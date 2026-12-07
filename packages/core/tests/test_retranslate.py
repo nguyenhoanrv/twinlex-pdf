@@ -23,6 +23,7 @@ from test_append import (
     tag,  # noqa: F401 - pytest fixture shared with the append test
 )
 from twinlex import edits, parmap
+from twinlex.memory import TranslationMemory
 
 
 @pytest.mark.slow
@@ -88,6 +89,13 @@ def test_retranslate(check, stub_llm, book, tag, tmp_path):  # noqa: F811 - `tag
         ),
         encoding="utf-8",
     )
+
+    def remembered(key: str) -> str | None:
+        memory = TranslationMemory(out / "translations.json")
+        memory.load()
+        return memory.get(key)
+
+    machine = remembered(target["source_key"])
     glossary = out / book.out_name("glossary.csv")
     glossary_sha, segments_before = sha(glossary), result_of(out)["segments"]
     before = page_texts(mono)
@@ -105,6 +113,29 @@ def test_retranslate(check, stub_llm, book, tag, tmp_path):  # noqa: F811 - `tag
     check(after[2].count("ZGAMMA") > after[2].count("ZALPHA"), "trang 3 được dịch bằng câu mới (mã ZGAMMA)")
     check("[SUATAY]" in after[2], "chỗ sửa tay trên trang 3 vẫn được áp")
     check(sha(glossary) == glossary_sha, "bảng thuật ngữ không đổi khi chỉ dịch lại")
+    check(
+        machine is not None and remembered(target["source_key"]) == machine,
+        "bộ nhớ dịch vẫn giữ bản máy dịch của đoạn sửa tay (không bị thay bằng chỗ sửa)",
+    )
+
+    print("== dịch lại trang 3 dùng lại câu đã lưu, sau khi sửa một thuật ngữ")
+    map3 = parmap.read_map(out)["paragraphs"]
+    elsewhere = {r["source_key"] for r in map3 if r["page"] != 3}
+    term, para = next(
+        (w, r)
+        for r in map3
+        if r["page"] == 3 and r["kind"] == "body" and r["source_key"] not in elsewhere and r["source_key"] != target["source_key"]
+        for w in r["src_raw"].split()
+        if len(w) > 6 and w.isalpha() and w.lower() not in target["src_raw"].lower()
+    )  # a word of a paragraph found only on page 3, absent from the hand-edited paragraph
+    (out / edits.USER_GLOSSARY_FILE).write_text(f"source,target\n{term},THUATNGUMOI\n", encoding="utf-8")
+    tag.set("ZDELTA")
+    n0 = len(requests(log))
+    proc = cli(pdf, out, "--append", "--pages", "3", "--retranslate", "reuse", "--no-toc")
+    check(proc.returncode == 0, f"chạy xong (mã {proc.returncode}) {proc.stderr[-300:] if proc.returncode else ''}")
+    sent = "\n".join(q for q in requests(log, n0) if "Phần đầu tài liệu:" not in q)
+    check(para["src_raw"][:60] in sent, f"đoạn có thuật ngữ vừa sửa ({term}) được gửi lại LLM")
+    check(target["src_raw"][:60] not in sent, "đoạn sửa tay không bị gửi lại")
 
     print("== bị từ chối")
     proc = cli(pdf, out, "--pages", "3", "--retranslate", "reuse", "--no-toc")

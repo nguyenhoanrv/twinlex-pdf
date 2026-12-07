@@ -25,7 +25,7 @@ const coreOk: AppState["core"] = { status: "ok" };
 const translation = (pages: string | null): Translation => ({
   mono: "/a/book-vi/book.vi.mono.pdf",
   date: "2026-11-20T10:00:00+07:00",
-  result: { status: "ok", input: "/a/book.pdf", out_dir: "/a/book-vi", pages, outputs: [], finished_at: "2026-11-20T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null },
+  result: { status: "ok", input: "/a/book.pdf", out_dir: "/a/book-vi", pages, outputs: [], finished_at: "2026-11-20T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, paragraph_count: 120 },
 });
 
 const zero = { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 };
@@ -209,6 +209,12 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(pagesInput().value).toBe("");
     expect(stat("trang sẽ dịch")).toBe("20");
     cleanup();
+    // chapter "Derivatives and Gradients" (43–62) translated in part: only its untranslated pages, no page translated again
+    setup({ translation: translation("43-50"), book: { translated: fromRanges([[43, 50]]) }, preselectPage: 55 });
+    expect(checkbox("Derivatives and Gradients").getAttribute("aria-checked")).toBe("false");
+    expect(pagesInput().value).toBe("51-62");
+    expect(screen.queryByText(/^Dịch lại \d+ trang/)).toBeNull();
+    cleanup();
     const { onStart } = setup({ book: { chapters: [] }, preselectPage: 7 });
     expect(pagesInput().value).toBe("7");
     fireEvent.click(start());
@@ -223,6 +229,19 @@ describe("hộp Dịch: mở từ một trang", () => {
     expect(screen.getByText(/^Dịch lại 1 trang/).textContent).toContain("6");
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "6", append: true, retranslate: "reuse" });
+  });
+});
+
+describe("hộp Dịch: bản dịch không có bản đồ đoạn", () => {
+  it("chỉ dịch lại cả phần đã dịch, theo đường cũ, có công tắc Dịch lại từ đầu", () => {
+    const old = translation("21-62");
+    const { onStart } = setup({ translation: { ...old, result: { ...old.result, paragraph_count: undefined, paragraph_map_error: "hỏng" } }, book: { translated: fromRanges([[21, 62]]) } });
+    expect(screen.getByTestId("translate-legacy")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Chương của tài liệu" })).toBeNull();
+    expect(stat("trang sẽ dịch")).toBe("42");
+    fireEvent.click(screen.getByRole("switch", { name: "Dịch lại từ đầu" }));
+    fireEvent.click(start());
+    expect(lastRequest(onStart)).toMatchObject({ pages: "21-62", append: false, choice: { fresh: true } });
   });
 });
 

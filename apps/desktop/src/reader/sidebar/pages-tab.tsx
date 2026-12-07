@@ -1,6 +1,6 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { Languages } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { covers } from "../../library/doc-cover";
@@ -81,11 +81,17 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslate
       return emptySet;
     }
   }, [translation, pdf]);
-  // One menu for the whole grid: the page is the thumbnail the menu was opened on.
+  // One menu for the whole grid: the page is the thumbnail the menu was opened on; the gap between thumbnails opens nothing.
   const [menuPage, setMenuPage] = useState<number | null>(null);
-  const onContextMenu = (e: MouseEvent) => {
-    const page = Number((e.target as HTMLElement).closest<HTMLElement>("[data-page]")?.dataset.page);
-    setMenuPage(Number.isInteger(page) && page > 0 ? page : null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const onMenuOpenChange = (open: boolean, details: { event?: Event }) => {
+    if (open) {
+      const target = details.event?.target;
+      const page = target instanceof Element ? Number(target.closest<HTMLElement>("[data-page]")?.dataset.page) : NaN;
+      if (!Number.isInteger(page) || page < 1) return;
+      setMenuPage(page);
+    }
+    setMenuOpen(open);
   };
 
   return (
@@ -113,8 +119,8 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslate
           </div>
         )}
         {pdf && (
-          <ContextMenu disabled={!onTranslatePage}>
-            <ContextMenuTrigger render={<div />} onContextMenu={onContextMenu}>
+          <ContextMenu disabled={!onTranslatePage} open={menuOpen} onOpenChange={onMenuOpenChange}>
+            <ContextMenuTrigger render={<div />}>
               <ul className="grid grid-cols-2 gap-3 pt-1" aria-label="Các trang">
                 {pages.map((n) => (
                   <li key={n}>

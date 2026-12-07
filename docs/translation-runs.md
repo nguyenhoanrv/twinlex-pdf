@@ -73,10 +73,12 @@ twinlex translate book.pdf --out book-vi --pages 5-8,63-80 --append --retranslat
 ```
 
 - `reuse` takes every paragraph from the translation memory and only lays the pages out again: near zero cost. A
-  paragraph whose text is cut differently by the new layout misses the memory and calls the LLM.
+  paragraph whose text is cut differently by the new layout misses the memory and calls the LLM, and so does a
+  paragraph containing a glossary term the user changed since the last rebuild (replaying it would keep the old term).
+  Entries of a contents page that was not detected before are new text too: one batched request.
 - `fresh` first forgets the memory entries found on those pages, so their paragraphs call the LLM again. An entry that
   also appears on a page outside the run (a running header, a repeated sentence) is kept, so the pages not translated
-  again stay consistent with it.
+  again stay consistent with it; so is the machine translation of a paragraph with a hand edit.
 - Both modes: paragraph and glossary edits (`overrides.json`, `glossary-user.json`) still win; glossary extraction
   (pass 0) only reads the new pages, and with no new page the book glossary is used unchanged. The redo pages are
   replaced as a whole; highlights and notes on them are bound again by text, and those whose text changed are marked

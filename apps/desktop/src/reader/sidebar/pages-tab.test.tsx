@@ -107,6 +107,14 @@ describe("tab Các trang", () => {
     expect(await screen.findByRole("menuitem", { name: "Dịch trang này…" })).toBeTruthy();
   });
 
+  it("chuột phải khoảng trống giữa các ảnh trang không mở menu rỗng", async () => {
+    render(withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={vi.fn()} />, { doc: { path: "/a/b.pdf" } }));
+    await act(() => settle());
+    fireEvent.contextMenu(screen.getByRole("list", { name: "Các trang" }));
+    await act(() => settle());
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("không có lối dịch thì chuột phải không mở menu", async () => {
     render(withState(<PagesTab reader={fakeReader(2)} side="left" marks={marks} loader={loader()} />, { doc: { path: "/a/b.pdf" } }));
     await act(() => settle());

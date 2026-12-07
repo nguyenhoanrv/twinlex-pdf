@@ -87,6 +87,12 @@ class TranslationMemory:
             self._dirty = self._dirty or bool(doomed)
         return len(doomed)
 
+    def keys_matching(self, terms: list[str]) -> set[str]:
+        """Keys of the entries whose source text contains one of `terms` (case-insensitive), as `drop_matching` would delete."""
+        lowered = [strip_cjk_spaces(t).lower() for t in terms if t.strip()]
+        with self._lock:
+            return {k for k, v in self._items.items() if any(t in strip_cjk_spaces(v["src"]).lower() for t in lowered)}
+
     def count_matching(self, terms: list[str]) -> int:
         """Number of entries whose source text contains one of `terms` (like `drop_matching` without deleting)."""
         lowered = [strip_cjk_spaces(t).lower() for t in terms if t.strip()]

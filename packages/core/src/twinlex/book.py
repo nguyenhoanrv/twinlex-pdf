@@ -62,7 +62,9 @@ FIRST_RUN_KEYS = (
     "proxy_stats",
     "timing",
 )
-RETRANSLATE_HINT = 'hãy dịch lại phần đã có bằng "Dịch lại" (hoặc dịch lại từ đầu) để có bộ nhớ dịch và bản đồ đoạn rồi dịch thêm'
+RETRANSLATE_HINT = (
+    "hãy dịch lại cả phần đã có (hộp thoại Dịch của app làm vậy với bản dịch này) để có bộ nhớ dịch và bản đồ đoạn rồi dịch thêm"
+)
 
 
 class BookError(RuntimeError):
@@ -295,8 +297,8 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
         for fname in SEED:
             if (out_dir / fname).is_file():
                 shutil.copyfile(out_dir / fname, work / fname)
-        if book.redo_pages and opts.retranslate == "fresh":
-            _forget_redo_pages(book, work, log)
+        if book.redo_pages:
+            _forget_redo_pages(book, work, opts.retranslate == "fresh", log)
         glossary_opts: dict = {"glossary": None, "glossary_pages": new_spec or None}
         if not book.new_pages:  # only retranslated pages: no new terms to extract, the run uses a copy of the book's table
             shutil.copyfile(job.glossary, work / job.glossary.name)
@@ -338,21 +340,31 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
     return result
 
 
-def _forget_redo_pages(book: Book, work: Path, log) -> None:
-    """`--retranslate fresh`: drop from the run's copy of the translation memory the paragraphs found only on the retranslated pages, so
-    the LLM translates them again. A paragraph that also appears on a page not run this time (a running head) keeps its translation:
-    translating it again would change the text of that page at the next rebuild. User edits are keyed by source text and win anyway."""
+def _forget_redo_pages(book: Book, work: Path, fresh: bool, log) -> None:
+    """Drop from the run's copy of the translation memory the paragraphs of the retranslated pages that must call the LLM again: with
+    `--retranslate fresh` every paragraph found only on those pages; with `reuse` only those containing a glossary term the user changed
+    since the last rebuild (replaying them would keep the old term). A paragraph that also appears on a page not run this time (a running
+    head) keeps its translation: translating it again would change the text of that page at the next rebuild. A paragraph with a hand
+    edit keeps it too: the edit wins without an LLM call, so nothing would refill the memory but the edited text itself."""
     old_map = parmap.read_map(book.out_dir) or {"paragraphs": []}
     redo_1 = {i + 1 for i in book.redo_pages}
     run_1 = {i + 1 for i in book.run_pages}
     on_redo = {r["source_key"] for r in old_map["paragraphs"] if r["page"] in redo_1}
     elsewhere = {r["source_key"] for r in old_map["paragraphs"] if r["page"] not in run_1}
+    candidates = on_redo - elsewhere - set(edits.load_overrides(book.out_dir)[0])
     memory = TranslationMemory(work / MEMORY_FILE, source_lang=book.old.get("source_lang") or "en")
-    if not memory.load():
+    if not candidates or not memory.load():
         return
-    dropped = memory.drop_keys(on_redo - elsewhere)
-    memory.save()
-    log(f"== Dịch lại bằng câu mới: bỏ {dropped} đoạn của trang {to_spec(book.redo_pages)} khỏi bộ nhớ dịch")
+    if fresh:
+        dropped = memory.drop_keys(candidates)
+        log(f"== Dịch lại bằng câu mới: bỏ {dropped} đoạn của trang {to_spec(book.redo_pages)} khỏi bộ nhớ dịch")
+    else:
+        changed = edits.changed_terms(edits.load_user_glossary(book.out_dir), edits.load_applied(book.out_dir))
+        dropped = memory.drop_keys(candidates & memory.keys_matching(changed)) if changed else 0
+        if dropped:
+            log(f"== Thuật ngữ đã sửa: dịch lại {dropped} đoạn của trang {to_spec(book.redo_pages)} có thuật ngữ đó")
+    if dropped:
+        memory.save()
 
 
 def _merge_into_work(pdf: Path, book: Book, work: Path, mode: str = "append") -> None:
