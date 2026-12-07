@@ -1,6 +1,6 @@
 import { createContext, useContext, type Dispatch } from "react";
 import type { CoreInfo, EnvCheck, ModelConfigPath, RecentView, TranslateResult } from "../translate/client";
-import { pickOutputs } from "../translate/client";
+import { translatedPdfOf } from "../translate/client";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { AssistState } from "../translate/assist";
 import type { ChatContext } from "./chat";
@@ -8,8 +8,7 @@ import type { RunStats } from "../translate/sidecar";
 import { actionJobId, activeJob, emptyQueue, isFinishedPhase, queueReducer, type QueueAction, type QueueJob, type QueueState } from "./queue";
 
 export interface Translation {
-  mono: string | null;
-  dual: string | null;
+  mono: string;
   result: TranslateResult;
   /** Translation date (ISO 8601). */
   date: string;
@@ -72,10 +71,6 @@ export interface AppState {
   /** `model_config_path` has answered (with a path or an error): the env file in use is known. */
   modelConfigLoaded: boolean;
   core: { status: "checking" | "ok" | "missing"; info?: CoreInfo; error?: string };
-  /** split: original and translation side by side; dual: one pane showing the core's bilingual version. */
-  view: "split" | "dual";
-  /** Page to open next when switching between the two panes and the single dual pane; used once and then dropped. */
-  resumePage: number | null;
   sidebar: { open: boolean; tab: SidebarTab };
   /** Incremented on each request to put the cursor in the search box (Cmd+F). */
   searchFocus: number;
@@ -105,8 +100,6 @@ export const initialState: AppState = {
   modelConfig: null,
   modelConfigLoaded: false,
   core: { status: "checking" },
-  view: "split",
-  resumePage: null,
   sidebar: { open: false, tab: "outline" },
   searchFocus: 0,
   parmap: noParmap,
@@ -127,12 +120,10 @@ export type Action =
   | { type: "model_config_loaded"; config: ModelConfigPath | null }
   | { type: "recents_loaded"; recents: RecentView[] }
   | { type: "run_stats_loaded"; stats: RunStats }
-  | { type: "translation_found"; path: string; mono: string | null; dual: string | null; result: TranslateResult; date: string }
+  | { type: "translation_found"; path: string; mono: string; result: TranslateResult; date: string }
   | { type: "queue"; action: QueueAction }
-  | { type: "set_view"; view: AppState["view"]; page?: number | null }
   | { type: "set_sidebar"; open?: boolean; tab?: SidebarTab }
   | { type: "focus_search" }
-  | { type: "resume_page_used" }
   | { type: "dismiss_error" }
   | { type: "set_error"; message: string }
   | { type: "set_notice"; message: string }
@@ -159,9 +150,9 @@ export const docWaiting = (state: AppState): QueueJob | null =>
 /** The core is running on the open document (translating or rebuilding): editing is locked, because the core reads edits at start. */
 export const editsLocked = (state: AppState): boolean => docJob(state) !== null;
 
-const translationOf = (result: TranslateResult): Translation => {
-  const { mono, dual } = pickOutputs(result.outputs);
-  return { mono, dual, result, date: result.finished_at ?? new Date().toISOString() };
+const translationOf = (result: TranslateResult): Translation | null => {
+  const mono = translatedPdfOf(result.outputs);
+  return mono ? { mono, result, date: result.finished_at ?? new Date().toISOString() } : null;
 };
 
 /** Apply a queue operation; when a job of the open document finishes, update the translation and report errors/notices as before. */
@@ -181,7 +172,8 @@ function onQueue(state: AppState, action: QueueAction): AppState {
   const append = job.kind === "append";
   if (job.phase === "done" && job.result) {
     const translation = translationOf(job.result);
-    return append && job.result.appended ? { ...next, translation, notice: `Đã dịch thêm trang ${job.result.appended}.` } : { ...next, translation };
+    const parts = append ? [job.result.appended ? `dịch thêm trang ${job.result.appended}` : "", job.result.retranslated ? `dịch lại trang ${job.result.retranslated}` : ""].filter(Boolean) : [];
+    return parts.length ? { ...next, translation, notice: `Đã ${parts.join(", ")}.` } : { ...next, translation };
   }
   if (job.phase === "cancelled") return { ...next, notice: rebuild ? "Đã dừng dựng lại. Bản dịch cũ vẫn còn nguyên." : append ? "Đã dừng dịch thêm. Bản dịch cũ vẫn còn nguyên." : "Đã dừng việc dịch." };
   const err = job.error ?? { message: "Không rõ lỗi.", logPath: null, tail: [] };
@@ -192,9 +184,9 @@ function onQueue(state: AppState, action: QueueAction): AppState {
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "open_doc":
-      return { ...state, doc: { path: action.path }, translation: null, error: null, notice: null, view: "split", parmap: noParmap, chatContext: null };
+      return { ...state, doc: { path: action.path }, translation: null, error: null, notice: null, parmap: noParmap, chatContext: null };
     case "close_doc":
-      return { ...state, doc: null, translation: null, error: null, notice: null, view: "split", parmap: noParmap, chatContext: null, resumePage: null };
+      return { ...state, doc: null, translation: null, error: null, notice: null, parmap: noParmap, chatContext: null };
     case "settings_loaded":
       return { ...state, settings: { ...state.settings, ...action.settings }, settingsLoaded: true };
     case "settings_changed":
@@ -213,17 +205,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case "translation_found":
       // the user has opened another document, or a job that just finished has set a newer translation
       if (state.doc?.path !== action.path || state.translation) return state;
-      return { ...state, translation: { mono: action.mono, dual: action.dual, result: action.result, date: action.date } };
+      return { ...state, translation: { mono: action.mono, result: action.result, date: action.date } };
     case "queue":
       return onQueue(state, action.action);
-    case "set_view":
-      return { ...state, view: action.view, resumePage: action.page ?? null };
     case "set_sidebar":
       return { ...state, sidebar: { open: action.open ?? state.sidebar.open, tab: action.tab ?? state.sidebar.tab } };
     case "focus_search":
       return { ...state, sidebar: { open: true, tab: "search" }, searchFocus: state.searchFocus + 1 };
-    case "resume_page_used":
-      return { ...state, resumePage: null };
     case "dismiss_error":
       return { ...state, error: null };
     case "set_error":

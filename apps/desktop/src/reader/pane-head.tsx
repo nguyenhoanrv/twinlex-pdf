@@ -17,10 +17,10 @@ interface Props {
   /** Focus mode: the pane header fades out and reappears when hovering the pane. */
   focus?: boolean;
   /**
-   * Button to show only this pane across the reading area (wide window). `active`: it is shown alone (click to return to two panes);
-   * `disabled`: reason it cannot be used (Bilingual is already a single pane). Omitted means no button.
+   * Button to show only this pane across the reading area (wide window). `active`: it is shown alone (click to return to two panes).
+   * Omitted means no button.
    */
-  solo?: { active: boolean; disabled?: string | null; onToggle(): void };
+  solo?: { active: boolean; onToggle(): void };
   /** Language of the original (label of the original pane: EN, JA); missing means English. */
   sourceLang?: SourceLang;
 }
@@ -36,8 +36,8 @@ const SOLO: Record<NarrowPane, { label: string; key: string }> = {
   dst: { label: "Chỉ xem bản dịch", key: "2" },
 };
 
-function SoloButton({ side, active, disabled = null, onToggle }: { side: NarrowPane } & NonNullable<Props["solo"]>) {
-  const label = disabled ?? (active ? "Về hai khung" : SOLO[side].label);
+function SoloButton({ side, active, onToggle }: { side: NarrowPane } & NonNullable<Props["solo"]>) {
+  const label = active ? "Về hai khung" : SOLO[side].label;
   const Icon = active ? Minimize2 : Maximize2;
   return (
     <Tooltip>
@@ -48,9 +48,7 @@ function SoloButton({ side, active, disabled = null, onToggle }: { side: NarrowP
             size="icon-xs"
             className="pt-ui text-muted-foreground"
             aria-label={label}
-            aria-pressed={disabled ? undefined : active}
-            disabled={!!disabled}
-            focusableWhenDisabled
+            aria-pressed={active}
             onClick={onToggle}
           />
         }
@@ -59,13 +57,11 @@ function SoloButton({ side, active, disabled = null, onToggle }: { side: NarrowP
       </TooltipTrigger>
       <TooltipContent side="bottom" className="pt-ui motion-reduce:animate-none">
         {label}
-        {!disabled && (
-          <KbdGroup>
-            {platformKeys(["⇧", "⌘", active ? "0" : SOLO[side].key]).map((k) => (
-              <Kbd key={k}>{k}</Kbd>
-            ))}
-          </KbdGroup>
-        )}
+        <KbdGroup>
+          {platformKeys(["⇧", "⌘", active ? "0" : SOLO[side].key]).map((k) => (
+            <Kbd key={k}>{k}</Kbd>
+          ))}
+        </KbdGroup>
       </TooltipContent>
     </Tooltip>
   );

@@ -72,6 +72,8 @@ export interface EstimateInput {
   review: boolean;
   /** Source language of the document (guessed or chosen by the user); English when missing. Only runs in the same language are used for coefficients. */
   sourceLang?: SourceLang;
+  /** Pages among `pages` that cost no LLM call (translated again from the translation memory): they count toward time, not price. */
+  freePages?: PageSet;
 }
 
 /** Total characters to translate, counting image pages as `IMAGE_PAGE_CHARS`; null while some page is not counted yet. */
@@ -119,7 +121,10 @@ function rate(runs: readonly RunRecord[], value: (r: RunRecord) => number | null
 export function estimate(input: EstimateInput): Estimate | null {
   const words = wordsOf(input.pages, input.chars, input.sourceLang);
   if (!words) return null;
-  return estimateWords(count(input.pages), words, input);
+  const all = estimateWords(count(input.pages), words, input);
+  const free = input.freePages?.length ? wordsOf(input.freePages, input.chars, input.sourceLang) : null;
+  if (!free || all.usd === null || !words.chars) return all;
+  return { ...all, usd: (all.usd * Math.max(0, words.chars - free.chars)) / words.chars };
 }
 
 /**

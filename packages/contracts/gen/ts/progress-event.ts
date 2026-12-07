@@ -238,6 +238,14 @@ export interface TranslateResult {
    */
   appended?: string;
   /**
+   * May be absent: already translated pages that the last append translated again (`--retranslate`).
+   */
+  retranslated?: string;
+  /**
+   * May be absent: how those pages were translated again; `reuse` (translation memory first) or `fresh` (sent to the LLM again).
+   */
+  retranslate_mode?: "reuse" | "fresh";
+  /**
    * May be absent: sha256 of the original PDF (append and rebuild).
    */
   source_sha256?: string;
@@ -1184,6 +1192,17 @@ export const TranslateEventJsonSchema: z.core.JSONSchema.JSONSchema = {
         "appended": {
           "description": "May be absent: pages of the last append.",
           "type": "string"
+        },
+        "retranslated": {
+          "description": "May be absent: already translated pages that the last append translated again (`--retranslate`).",
+          "type": "string"
+        },
+        "retranslate_mode": {
+          "description": "May be absent: how those pages were translated again; `reuse` (translation memory first) or `fresh` (sent to the LLM again).",
+          "enum": [
+            "reuse",
+            "fresh"
+          ]
         },
         "source_sha256": {
           "description": "May be absent: sha256 of the original PDF (append and rebuild).",

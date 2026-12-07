@@ -67,7 +67,7 @@ def _rebuild(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Pr
     """Rebuilds an existing translation from the translation memory plus the user's edits; only missing paragraphs call the LLM.
 
     Runs in a temporary folder next to the output folder and swaps it with the old one only on success: if the rebuild fails or is
-    cancelled, the old translation (mono, dual, paragraph map, result.json) stays intact."""
+    cancelled, the old translation (PDF, paragraph map, result.json) stays intact."""
     pdf = pdf.resolve()
     name = pdf.stem
     out_dir = (opts.out_dir or pdf.parent / f"{name}-vi").resolve()

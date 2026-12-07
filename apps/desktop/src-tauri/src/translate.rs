@@ -159,11 +159,17 @@ pub struct TranslateOptions {
     /// translation directory; never combined with `rebuild`. `ignore_cache` is ignored (appending does not use BabelDOC's cache).
     #[serde(default)]
     pub append: bool,
+    /// With `append`: the already translated pages of `pages` are translated again (`--retranslate reuse|fresh`). `reuse` lays them out
+    /// again from the translation memory (near zero cost); `fresh` sends their paragraphs to the LLM again. Missing: they are skipped.
+    #[serde(default)]
+    pub retranslate: Option<String>,
     /// Source language picked by the user: `auto` (the core detects it), `en` or `ja`; missing means `auto`. Only passed for a normal translation: appending and
     /// rebuilding let the core use the language of the existing translation (passing a flag different from the old one is an error, and new all-Latin pages must not turn a Japanese book into an English one).
     #[serde(default)]
     pub source_lang: Option<String>,
 }
+/// Modes the core accepts through `--retranslate`.
+pub const RETRANSLATE_MODES: [&str; 2] = ["reuse", "fresh"];
 /// Source languages the core accepts through `--source-lang`.
 pub const SOURCE_LANGS: [&str; 3] = ["auto", "en", "ja"];
 
@@ -268,6 +274,14 @@ pub fn validate_options(options: &TranslateOptions) -> Result<(), String> {
     if options.append && options.rebuild {
         return Err("Không thể vừa dịch thêm vừa dựng lại trong cùng một lần chạy.".into());
     }
+    if let Some(mode) = options.retranslate.as_deref() {
+        if !options.append {
+            return Err("Dịch lại trang chỉ chạy cùng với dịch thêm vào bản dịch đã có.".into());
+        }
+        if !RETRANSLATE_MODES.contains(&mode) {
+            return Err(format!("Cách dịch lại \"{mode}\" không hỗ trợ: chỉ nhận reuse hoặc fresh."));
+        }
+    }
     match options.pages.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(pages) => validate_pages(pages)?,
         None if options.append => return Err("Dịch thêm cần chọn các trang cần dịch: hãy chọn chương hoặc nhập khoảng trang.".into()),
@@ -342,6 +356,9 @@ pub fn build_command(core: &CoreInfo, input: &str, options: &TranslateOptions) -
         }
         if options.append {
             cmd.arg("--append");
+            if let Some(mode) = options.retranslate.as_deref().filter(|m| RETRANSLATE_MODES.contains(m)) {
+                cmd.arg("--retranslate").arg(mode);
+            }
         } else {
             if options.ignore_cache {
                 cmd.arg("--ignore-cache");
@@ -789,6 +806,22 @@ mod tests {
         assert_eq!(o.source_lang.as_deref(), Some("ja"));
         let o: TranslateOptions = serde_json::from_str(r#"{"envFile":null}"#).unwrap();
         assert_eq!(o.source_lang, None, "payload cũ không có sourceLang");
+    }
+
+    #[test]
+    fn retranslate_goes_with_append_only() {
+        let o = TranslateOptions { append: true, pages: Some("3,5".into()), retranslate: Some("reuse".into()), out: Some("/a/x-vi".into()), ..Default::default() };
+        assert!(validate_options(&o).is_ok());
+        let args = args_of(&build_command(&fake_core(), "/x.pdf", &o));
+        let at = args.iter().position(|a| a == "--retranslate").expect("có --retranslate");
+        assert_eq!(args[at + 1], "reuse");
+        assert!(args.contains(&"--append".into()));
+        let lone = TranslateOptions { retranslate: Some("fresh".into()), pages: Some("3".into()), ..Default::default() };
+        assert!(validate_options(&lone).is_err(), "không có append thì từ chối");
+        let bad = TranslateOptions { append: true, pages: Some("3".into()), retranslate: Some("all".into()), ..Default::default() };
+        assert!(validate_options(&bad).is_err(), "chế độ lạ bị từ chối");
+        let plain = TranslateOptions { append: true, pages: Some("6".into()), ..Default::default() };
+        assert!(!args_of(&build_command(&fake_core(), "/x.pdf", &plain)).contains(&"--retranslate".into()), "dịch thêm thường không có --retranslate");
     }
 
     #[test]

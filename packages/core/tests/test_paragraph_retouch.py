@@ -49,8 +49,8 @@ def _ref_lines(page: pymupdf.Page | None) -> tuple[pymupdf.Rect, list[pymupdf.Re
     return pymupdf.Rect(72, REF_TOP, max(r.x1 for r in links), y), links
 
 
-def build(tmp: Path, *, blocker: bool = False, dual: bool = False, heading_size: float = 9) -> tuple[Path, list[Path], list[dict]]:
-    """Source PDF, BabelDOC-like outputs and the paragraph-map records. `blocker`: a box right of the heading on the output page."""
+def build(tmp: Path, *, blocker: bool = False, heading_size: float = 9) -> tuple[Path, Path, list[dict]]:
+    """Source PDF, BabelDOC-like output and the paragraph-map records. `blocker`: a box right of the heading on the output page."""
     src = pymupdf.open()
     sp = src.new_page(width=W, height=H)
     sp.insert_text((72, 150), HEADING, fontname="tibo", fontsize=14)
@@ -77,14 +77,6 @@ def build(tmp: Path, *, blocker: bool = False, dual: bool = False, heading_size:
         op.draw_rect(pymupdf.Rect(230, 128, 300, 152), color=(0, 0, 0), fill=(0.8, 0.8, 0.8))
     mono = tmp / "book.vi.mono.pdf"
     out.save(str(mono))
-    outputs = [mono]
-    if dual:
-        d = pymupdf.open()
-        page = d.new_page(width=2 * W, height=H)
-        page.show_pdf_page(pymupdf.Rect(0, 0, W, H), src, 0)
-        page.show_pdf_page(pymupdf.Rect(W, 0, 2 * W, H), out, 0)
-        d.save(str(tmp / "book.vi.dual.pdf"))
-        outputs.append(tmp / "book.vi.dual.pdf")
 
     def rec(i: int, label: str, s: pymupdf.Rect, dst: pymupdf.Rect, src_text: str, dst_text: str) -> dict:
         return {
@@ -106,7 +98,7 @@ def build(tmp: Path, *, blocker: bool = False, dual: bool = False, heading_size:
         rec(2, "plain text", body_src, body_src, BODY.strip(), BODY_VI.strip()),
         rec(3, "plain text", refs_src, refs_dst, " ".join(f"{a}{b}" for a, b in REFS), merged),
     ]
-    return src_path, outputs, records
+    return src_path, mono, records
 
 
 def spans_in(page: pymupdf.Page, rect: pymupdf.Rect) -> list[dict]:
@@ -211,10 +203,10 @@ def test_reference_section_stays_in_its_column():
 
 
 def test_shrunk_heading_is_redrawn_at_source_size(tmp_path):
-    src, outputs, records = build(tmp_path)
-    updated, report = retouch(src, outputs, records)
+    src, output, records = build(tmp_path)
+    updated, report = retouch(src, output, records)
     assert report["headings"] == [1]
-    page = pymupdf.open(str(outputs[0]))[0]
+    page = pymupdf.open(str(output))[0]
     spans = [s for s in spans_in(page, pymupdf.Rect(60, 120, 560, 160)) if "Tìm" in s["text"] or "hưởng" in s["text"]]
     assert ["".join(s["text"] for s in spans)] == [HEADING_VI]  # one line, the shrunk two-line version is gone
     assert all(abs(s["size"] - 14) < 0.1 and "Bold" in s["font"] for s in spans)
@@ -225,10 +217,10 @@ def test_shrunk_heading_is_redrawn_at_source_size(tmp_path):
 
 
 def test_heading_shrinks_or_wraps_before_an_obstacle(tmp_path):
-    src, outputs, records = build(tmp_path, blocker=True)
-    updated, report = retouch(src, outputs, records)
+    src, output, records = build(tmp_path, blocker=True)
+    updated, report = retouch(src, output, records)
     assert report["headings"] == [1]
-    page = pymupdf.open(str(outputs[0]))[0]
+    page = pymupdf.open(str(output))[0]
     spans = [s for s in spans_in(page, pymupdf.Rect(60, 120, 560, 168)) if s["font"].startswith("NotoSerif-Bold")]
     assert spans and all(s["bbox"][2] <= 230 for s in spans)  # nothing drawn into the grey box
     assert all(s["size"] >= 14 * 0.8 - 0.01 for s in spans)
@@ -236,20 +228,20 @@ def test_heading_shrinks_or_wraps_before_an_obstacle(tmp_path):
 
 
 def test_heading_close_to_source_size_is_left_alone(tmp_path):
-    src, outputs, records = build(tmp_path, heading_size=13)
+    src, output, records = build(tmp_path, heading_size=13)
     records = records[:2]  # heading and body only
-    before = outputs[0].read_bytes()
-    updated, report = retouch(src, outputs, records)
+    before = output.read_bytes()
+    updated, report = retouch(src, output, records)
     assert report == {"headings": [], "references": [], "skipped": []}
     assert updated == records
-    assert outputs[0].read_bytes() == before
+    assert output.read_bytes() == before
 
 
 def test_reference_list_restored_from_source(tmp_path):
-    src, outputs, records = build(tmp_path)
-    updated, report = retouch(src, outputs, records)
+    src, output, records = build(tmp_path)
+    updated, report = retouch(src, output, records)
     assert report["references"] == [1]
-    page = pymupdf.open(str(outputs[0]))[0]
+    page = pymupdf.open(str(output))[0]
     refs_src, links = _ref_lines(None)
     lines = [s["text"].strip() for s in spans_in(page, refs_src)]
     assert lines == [part for label, url in REFS for part in (label.strip(), url)]  # one entry per line, as in the source
@@ -266,21 +258,11 @@ def test_reference_list_restored_from_source(tmp_path):
     assert rec["dst_raw"] == records[2]["dst_raw"]  # the machine translation stays: memory and the edit box compare against it
 
 
-def test_dual_pdf_gets_the_edited_translated_half(tmp_path):
-    src, outputs, records = build(tmp_path, dual=True)
-    retouch(src, outputs, records)
-    page = pymupdf.open(str(outputs[1]))[0]
-    right = pymupdf.Rect(W, 0, 2 * W, H)
-    assert any(abs(s["size"] - 14) < 0.1 and "Tìm" in s["text"] for s in spans_in(page, right))
-    assert len([link for link in page.get_links() if pymupdf.Rect(link["from"]).x0 >= W]) == len(REFS)
-    assert HEADING in page.get_text(clip=pymupdf.Rect(0, 0, W, H))  # the source half is still the source
-
-
 def test_outline_and_links_into_the_page_survive(tmp_path):
     """Citations on another page point at the reference list, and the outline points at the page: both must still work."""
-    src, outputs, records = build(tmp_path, dual=True)
+    src, output, records = build(tmp_path)
     toc = [[1, "References", 1], [1, "End", 2]]
-    for path in (src, *outputs):
+    for path in (src, output):
         doc = pymupdf.open(str(path))
         page = doc.new_page(width=doc[0].rect.width, height=H)
         page.insert_link({"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(72, 72, 120, 84), "page": 0, "to": pymupdf.Point(72, REF_TOP)})
@@ -288,100 +270,73 @@ def test_outline_and_links_into_the_page_survive(tmp_path):
         doc.save(str(path) + ".tmp")
         doc.close()
         Path(str(path) + ".tmp").replace(path)
-    updated, report = retouch(src, outputs, records)
+    updated, report = retouch(src, output, records)
     assert report["references"] == [1]
-    for path in outputs:
-        with pymupdf.open(str(path)) as doc:
-            assert doc.get_toc() == toc, path.name
-            assert [link["page"] for link in doc[1].get_links()] == [0], path.name
-
-
-def test_alternating_dual_layout(tmp_path):
-    """BabelDOC's other bilingual layout: source page, then translated page. A link to page 0 of the mono PDF must point at the
-    translated page (1) of the bilingual one."""
-    src, outputs, records = build(tmp_path)
-    doc = pymupdf.open(str(src))
-    doc[0].insert_link(
-        {"kind": pymupdf.LINK_GOTO, "from": pymupdf.Rect(72, REF_TOP, 90, REF_TOP + 12), "page": 0, "to": pymupdf.Point(0, 0)}
-    )
-    doc.save(str(src) + ".tmp")
-    doc.close()
-    Path(str(src) + ".tmp").replace(src)
-    dual = tmp_path / "book.vi.dual.pdf"
-    d = pymupdf.open()
-    d.insert_pdf(pymupdf.open(str(src)))
-    d.insert_pdf(pymupdf.open(str(outputs[0])))
-    d.save(str(dual))
-    retouch(src, [*outputs, dual], records)
-    with pymupdf.open(str(dual)) as d:
-        assert len(d) == 2
-        assert HEADING in d[0].get_text() and "Tìm" not in d[0].get_text()  # the source page is untouched
-        assert any(abs(s["size"] - 14) < 0.1 and "Tìm" in s["text"] for s in spans_in(d[1], d[1].rect))
-        gotos = [link["page"] for link in d[1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
-        assert gotos == [1]
-        assert sorted(link["uri"] for link in d[1].get_links() if link["kind"] == pymupdf.LINK_URI) == sorted(u for _, u in REFS)
+    with pymupdf.open(str(output)) as doc:
+        assert doc.get_toc() == toc
+        assert [link["page"] for link in doc[1].get_links()] == [0]
 
 
 def test_hand_edited_reference_keeps_its_translation(tmp_path):
-    src, outputs, records = build(tmp_path)
-    before = spans_in(pymupdf.open(str(outputs[0]))[0], pymupdf.Rect(60, REF_TOP - 4, 560, REF_TOP + 34))
-    updated, report = retouch(src, outputs, records, keep={records[2]["source_key"]})
+    src, output, records = build(tmp_path)
+    before = spans_in(pymupdf.open(str(output))[0], pymupdf.Rect(60, REF_TOP - 4, 560, REF_TOP + 34))
+    updated, report = retouch(src, output, records, keep={records[2]["source_key"]})
     assert report["references"] == [] and updated[2] == records[2]
-    after = spans_in(pymupdf.open(str(outputs[0]))[0], pymupdf.Rect(60, REF_TOP - 4, 560, REF_TOP + 34))
+    after = spans_in(pymupdf.open(str(output))[0], pymupdf.Rect(60, REF_TOP - 4, 560, REF_TOP + 34))
     assert [s["text"] for s in after] == [s["text"] for s in before]
 
 
 def test_italic_or_formula_heading_is_left_alone(tmp_path):
-    src, outputs, records = build(tmp_path)
+    src, output, records = build(tmp_path)
     doc = pymupdf.open(str(src))
     doc[0].insert_text((72 + 140, 150), "x", fontname="tiit", fontsize=14)  # an italic variable on the heading's line
     doc.save(str(src) + ".tmp")
     doc.close()
     Path(str(src) + ".tmp").replace(src)
     records[0]["src_box"][2] = 0.5  # the box now covers the variable too
-    _, report = retouch(src, outputs, records)
+    _, report = retouch(src, output, records)
     assert report["headings"] == []
 
 
 def test_change_that_would_hit_a_neighbour_is_skipped(tmp_path):
     """A line of the next paragraph sits where the source reference list will be drawn: the list is left as BabelDOC made it."""
-    src, outputs, records = build(tmp_path)
-    doc = pymupdf.open(str(outputs[0]))
+    src, output, records = build(tmp_path)
+    doc = pymupdf.open(str(output))
     doc[0].insert_text((300, REF_TOP + 44), "neighbour", fontname="tiro", fontsize=10)
-    doc.save(str(outputs[0]) + ".tmp")
+    doc.save(str(output) + ".tmp")
     doc.close()
-    Path(str(outputs[0]) + ".tmp").replace(outputs[0])
-    updated, report = retouch(src, outputs, records)
+    Path(str(output) + ".tmp").replace(output)
+    updated, report = retouch(src, output, records)
     assert report["references"] == [] and report["skipped"] == [1]
     assert report["headings"] == [1]  # the rest of the page is still fixed
     assert updated[2] == records[2]
-    assert "neighbour" in pymupdf.open(str(outputs[0]))[0].get_text()
+    assert "neighbour" in pymupdf.open(str(output))[0].get_text()
 
 
-def test_failure_on_the_dual_pdf_leaves_every_output_alone(tmp_path, monkeypatch):
-    src, outputs, records = build(tmp_path, dual=True)
-    before = [p.read_bytes() for p in outputs]
+def test_failure_while_writing_leaves_the_output_alone(tmp_path, monkeypatch):
+    src, output, records = build(tmp_path)
+    before = output.read_bytes()
 
     def broken(*_args, **_kwargs):
         raise RuntimeError("disk full")
 
-    monkeypatch.setattr(paragraph_retouch, "_retouch_dual", broken)
+    monkeypatch.setattr(paragraph_retouch.os, "replace", broken)
     with pytest.raises(RuntimeError):
-        retouch(src, outputs, records)
-    assert [p.read_bytes() for p in outputs] == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["book.pdf", *(p.name for p in outputs)])  # no temp files left
+        retouch(src, output, records)
+    assert output.read_bytes() == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(["book.pdf", output.name])  # no temp files left
 
 
 def test_page_count_mismatch_leaves_outputs_alone(tmp_path):
-    src, outputs, records = build(tmp_path)
-    doc = pymupdf.open(str(outputs[0]))
+    src, output, records = build(tmp_path)
+    doc = pymupdf.open(str(output))
     doc.new_page(width=W, height=H)
     doc.saveIncr()
     doc.close()
-    before = outputs[0].read_bytes()
-    updated, report = retouch(src, outputs, records, progress_log=lambda _m: None)
+    before = output.read_bytes()
+    updated, report = retouch(src, output, records, progress_log=lambda _m: None)
     assert updated == records and report == {"headings": [], "references": [], "skipped": []}
-    assert outputs[0].read_bytes() == before
+    assert output.read_bytes() == before
 
 
 def _ctx(tmp_path, outputs, *, retouch: bool = True, scanned: bool = False):
@@ -399,13 +354,13 @@ def _ctx(tmp_path, outputs, *, retouch: bool = True, scanned: bool = False):
 
 @pytest.mark.parametrize("kwargs", [{"retouch": False}, {"scanned": True}])
 def test_step_skips_when_off_or_scanned(tmp_path, kwargs):
-    _, outputs, records = build(tmp_path)
-    before = outputs[0].read_bytes()
-    assert retouch_step.run(_ctx(tmp_path, outputs, **kwargs), records) is records  # pyright: ignore[reportArgumentType] - a minimal stand-in context
-    assert outputs[0].read_bytes() == before
+    _, output, records = build(tmp_path)
+    before = output.read_bytes()
+    assert retouch_step.run(_ctx(tmp_path, [output], **kwargs), records) is records  # pyright: ignore[reportArgumentType] - a minimal stand-in context
+    assert output.read_bytes() == before
 
 
 def test_step_failure_keeps_the_records(tmp_path):
-    _, outputs, records = build(tmp_path)
+    _, output, records = build(tmp_path)
     (tmp_path / "book.pdf").unlink()  # the source is gone: the step fails and only logs
-    assert retouch_step.run(_ctx(tmp_path, outputs), records) is records  # pyright: ignore[reportArgumentType] - a minimal stand-in context
+    assert retouch_step.run(_ctx(tmp_path, [output]), records) is records  # pyright: ignore[reportArgumentType] - a minimal stand-in context

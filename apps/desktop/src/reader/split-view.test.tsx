@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Translation } from "../state/store";
-import type { TranslateResult } from "../translate/client";
-import { SplitView, toggleSolo, twoPanes } from "./split-view";
+import { SplitView, toggleSolo } from "./split-view";
 
 // happy-dom does no layout: give the panel group a 1000px width so react-resizable-panels can compute the layout.
 const realRect = HTMLElement.prototype.getBoundingClientRect;
@@ -22,7 +20,7 @@ afterAll(() => {
 afterEach(cleanup);
 
 const view = (props: Partial<React.ComponentProps<typeof SplitView>> = {}) =>
-  render(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split narrow={false} pane="dst" onSwipe={() => undefined} {...props} />);
+  render(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} narrow={false} pane="dst" onSwipe={() => undefined} {...props} />);
 
 const separator = () => screen.getByRole("separator", { name: "Chia khung bản gốc và bản dịch" });
 const press = async (key: string, expected: number) => {
@@ -43,14 +41,6 @@ describe("vạch chia hai khung", () => {
     await press("ArrowLeft", 25);
     await press("End", 75);
     await press("ArrowRight", 75);
-  });
-
-  it("chưa có bản dịch: khung trái chiếm hết; có bản dịch thì chia đều", async () => {
-    const { rerender } = view({ split: false });
-    await waitFor(() => expect(separator().getAttribute("aria-valuenow")).toBe("100"));
-    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split narrow={false} pane="dst" onSwipe={() => undefined} />);
-    await waitFor(() => expect(separator().getAttribute("aria-valuenow")).toBe("50"));
-    await press("End", 75);
   });
 
   it("bấm đúp về 50%", async () => {
@@ -85,26 +75,24 @@ describe("vạch chia hai khung", () => {
     const root = container.firstElementChild!;
     await press("End", 75);
     for (const solo of ["src", "dst"] as const) {
-      rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split narrow={false} pane="src" solo={solo} onSwipe={() => undefined} />);
+      rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} narrow={false} pane="src" solo={solo} onSwipe={() => undefined} />);
       expect(root.hasAttribute("data-single")).toBe(true);
       expect(root.getAttribute("data-pane")).toBe(solo);
     }
-    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split narrow={false} pane="src" solo={null} onSwipe={() => undefined} />);
+    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} narrow={false} pane="src" solo={null} onSwipe={() => undefined} />);
     expect(root.hasAttribute("data-single")).toBe(false);
     expect(root.hasAttribute("data-pane")).toBe(false);
     expect(separator().getAttribute("aria-valuenow")).toBe("75");
     expect(separator().getAttribute("aria-valuetext")).toBe("Bản gốc 75%");
   });
 
-  it("xem riêng không bắt vuốt; một khung sẵn (Song ngữ) thì bỏ qua; cửa sổ hẹp theo khung đang chọn", () => {
+  it("xem riêng không bắt vuốt; cửa sổ hẹp theo khung đang chọn", () => {
     const onSwipe = vi.fn();
     const { container, rerender } = view({ solo: "dst", onSwipe });
     const root = container.firstElementChild!;
     root.dispatchEvent(new WheelEvent("wheel", { deltaX: 300, bubbles: true, cancelable: true }));
     expect(onSwipe).not.toHaveBeenCalled();
-    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split={false} narrow={false} pane="src" solo="dst" onSwipe={onSwipe} />);
-    expect(root.hasAttribute("data-pane")).toBe(false);
-    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} split narrow pane="src" solo="dst" onSwipe={onSwipe} />);
+    rerender(<SplitView left={<div>gốc</div>} right={<div>dịch</div>} narrow pane="src" solo="dst" onSwipe={onSwipe} />);
     expect(root.getAttribute("data-pane")).toBe("src");
   });
 
@@ -123,12 +111,4 @@ describe("xem riêng một bên", () => {
     expect(toggleSolo("src", "dst")).toBe("dst");
   });
 
-  it("chỉ có hai khung ở Song song, khi có bản mono hay chưa có bản dịch", () => {
-    const result = { status: "ok", input: "/d/a.pdf", out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-20T10:00:00Z", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null } as TranslateResult;
-    const tr = (mono: string | null): Translation => ({ mono, dual: "/d/a-vi/a.dual.pdf", result, date: result.finished_at });
-    expect(twoPanes("split", null)).toBe(true);
-    expect(twoPanes("split", tr("/d/a-vi/a.mono.pdf"))).toBe(true);
-    expect(twoPanes("split", tr(null))).toBe(false);
-    expect(twoPanes("dual", tr("/d/a-vi/a.mono.pdf"))).toBe(false);
-  });
 });

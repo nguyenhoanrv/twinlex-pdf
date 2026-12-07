@@ -6,7 +6,6 @@ content into the existing page and set its links explicitly.
 """
 
 import logging
-from collections.abc import Callable
 
 import pymupdf
 
@@ -31,21 +30,14 @@ def transplant(doc: pymupdf.Document, donor: pymupdf.Document, donor_index: int,
     doc.delete_page(len(doc) - 1)
 
 
-def replace_links(
-    page: pymupdf.Page, area: pymupdf.Rect, links: list[dict], dx: float = 0.0, page_map: Callable[[int], int] = lambda p: p
-) -> None:
-    """Drop the links whose start lies in `area` and add `links`, shifted right by `dx`, with their target page mapped by `page_map`."""
+def replace_links(page: pymupdf.Page, area: pymupdf.Rect, links: list[dict]) -> None:
+    """Drop the links whose start lies in `area` and add `links`."""
     for link in page.get_links():
         start = pymupdf.Rect(link["from"])
         if area.contains((start.tl + start.br) / 2):
             page.delete_link(link)
     for link in links:
-        moved = dict(link)
-        moved["from"] = pymupdf.Rect(link["from"]) + (dx, 0, dx, 0)
-        target = link.get("page")
-        if link.get("kind") == pymupdf.LINK_GOTO and isinstance(target, int) and target >= 0:
-            moved["page"] = page_map(target)
         try:
-            page.insert_link(moved)
+            page.insert_link(dict(link))
         except Exception as e:  # noqa: BLE001 - one odd link must not stop the page
             log.warning("không gắn lại được một liên kết: %s", e)

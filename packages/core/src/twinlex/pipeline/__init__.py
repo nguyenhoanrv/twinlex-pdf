@@ -1,5 +1,5 @@
 """Chains the steps into one translation run: read the text of image pages (Apple Vision or RapidOCR, or RapidOCR OCR for a scan) → pass 0
-(glossary) → translate through the review proxy (pdf2zh_next for pages with text, redraw for image pages) → mono and bilingual PDFs.
+(glossary) → translate through the review proxy (pdf2zh_next for pages with text, redraw for image pages) → the Vietnamese PDF.
 
 Layout: `entry.translate` (the command's entry point) → `orchestrator._run` (one run) → `orchestrator.translate_steps` calls the steps in
 `steps/` with a `RunContext`; `rebuild._rebuild` is the rebuild path. The names below are the interface other modules and tests use."""

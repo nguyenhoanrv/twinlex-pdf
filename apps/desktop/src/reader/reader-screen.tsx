@@ -9,6 +9,7 @@ import type { NarrowPane } from "../shell/title-bar";
 import { openExported } from "../translate/client";
 import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
 import { FocusExit } from "./focus-exit";
+import type { PreselectScope } from "../dialogs/translate-dialog";
 import { ExplainCard } from "./floating/explain-card";
 import { NoteCard } from "./floating/note-card";
 import { SelectionBar } from "./floating/selection-bar";
@@ -40,8 +41,8 @@ interface Props {
   onSolo(solo: Solo): void;
   /** Opens the Translate dialog (translation pane with no translation yet). */
   onTranslate(): void;
-  /** Opens the Translate dialog on the chapter of `page`. */
-  onTranslatePage(page: number): void;
+  /** Opens the Translate dialog on the chapter of `page`, or on `page` alone (`scope` "page"). */
+  onTranslatePage(page: number, scope?: PreselectScope): void;
   onOpenSettings(): void;
   onShowLog(snapshot: LogSnapshot | null): void;
   /** Opens the dialog listing the changes made by the review pass (Translation tab). */
@@ -67,7 +68,7 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const locked = editsLocked(state);
   const overridesBroken = reading.overrides.status === "broken" ? (reading.overrides.error ?? "Không đọc được overrides.json.") : null;
-  const canSync = state.view === "split" && !!state.translation?.mono && !narrow;
+  const canSync = !!state.translation && !narrow;
   const { composing, explain } = reading;
   const sidebarEdited = useMemo(() => [...reading.pending.edited, ...reading.pending.restored], [reading.pending]);
   const composedHighlight = reading.composingHighlight;

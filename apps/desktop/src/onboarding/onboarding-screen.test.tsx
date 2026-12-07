@@ -255,7 +255,7 @@ describe("Màn chào: dịch thử", () => {
   });
 
   it("PDF đã có bản dịch thì không dịch thử, chỉ mở bài", async () => {
-    const services = fakeServices({ probe: vi.fn(async () => ({ result: doneResult, out_dir: "/docs/paper-vi", mono: null, dual: null })) });
+    const services = fakeServices({ probe: vi.fn(async () => ({ result: doneResult, out_dir: "/docs/paper-vi", mono: "/docs/paper-vi/paper.vi.mono.pdf" })) });
     const { app, openPdf, onClose } = await toTrial(services);
     fireEvent.click(next("Chọn PDF…"));
     fireEvent.click(await screen.findByRole("button", { name: "Mở bài" }));

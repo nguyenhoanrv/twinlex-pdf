@@ -94,10 +94,25 @@ describe("tab Các trang", () => {
     expect(reader.overlay.flashPage).toHaveBeenCalledWith(3);
   });
 
-  it("chế độ song ngữ (số trang khác bản gốc): không đặt dấu", async () => {
-    render(withState(<PagesTab reader={fakeReader(2)} side="left" marks={marks} loader={loader()} />, { view: "dual" }));
+  it("chuột phải ảnh trang: Dịch lại trang này… cho trang đã dịch, Dịch trang này… cho trang chưa dịch; chọn thì mở hộp Dịch đúng trang", async () => {
+    const onTranslatePage = vi.fn();
+    const translation = { mono: "/a/b-vi/b.vi.mono.pdf", date: "", result: { status: "ok", input: "/a/b.pdf", out_dir: "/a/b-vi", pages: "1-2", outputs: [], finished_at: "", run_id: "r", run_ids: ["r"], title: null, title_vi: null } };
+    render(withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={onTranslatePage} />, { doc: { path: "/a/b.pdf" }, translation } as never));
     await act(() => settle());
-    expect(document.querySelector("[data-dot]")).toBeNull();
-    expect(screen.queryByLabelText("Chú giải")).toBeNull();
+    const buttons = within(screen.getByRole("list", { name: "Các trang" })).getAllByRole("button");
+    fireEvent.contextMenu(buttons[1]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Dịch lại trang này…" }));
+    expect(onTranslatePage).toHaveBeenCalledWith(2);
+    fireEvent.contextMenu(buttons[2]);
+    expect(await screen.findByRole("menuitem", { name: "Dịch trang này…" })).toBeTruthy();
   });
+
+  it("không có lối dịch thì chuột phải không mở menu", async () => {
+    render(withState(<PagesTab reader={fakeReader(2)} side="left" marks={marks} loader={loader()} />, { doc: { path: "/a/b.pdf" } }));
+    await act(() => settle());
+    fireEvent.contextMenu(within(screen.getByRole("list", { name: "Các trang" })).getAllByRole("button")[0]);
+    await act(() => settle());
+    expect(screen.queryByRole("menuitem")).toBeNull();
+  });
+
 });

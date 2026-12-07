@@ -82,12 +82,12 @@ describe("một cửa dịch", () => {
     act(() => open().openTranslate());
     fireEvent.change(await screen.findByLabelText("Trang cần dịch"), { target: { value: "2-4" } });
     fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
-    fireEvent.click(screen.getByRole("button", { name: "Bắt đầu dịch" }));
-    expect(controller.appendPages).toHaveBeenCalledWith("2-4", 30, expect.objectContaining({ pages: 3 }), { review: false, fresh: false, sourceLang: "auto" });
+    fireEvent.click(screen.getByRole("button", { name: "Dịch 3 trang" }));
+    expect(controller.appendPages).toHaveBeenCalledWith("2-4", 30, expect.objectContaining({ pages: 3 }), { review: false, fresh: false, sourceLang: "auto" }, null);
     expect(controller.changeSettings).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     act(() => open().openTranslate());
-    fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu dịch" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dịch 30 trang" }));
     expect(controller.translate).toHaveBeenCalledWith(expect.objectContaining({ pages: 30 }), { review: true, fresh: false, sourceLang: "auto", pages: null });
   });
 

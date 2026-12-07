@@ -5,7 +5,7 @@ without calling a real LLM.
 
 Builds a PDF: page 1 has a paragraph, an image diagram with labels, a noise image without text, a small logo with text; page 2 has only
 one full-page image (handled by the image-page route). Checks: only the labeled diagram is redrawn; the translated labels (the stub returns
-"[VI] ...") sit inside the image frame in the mono PDF and in the translated half of the dual PDF, both side-by-side and alternating pages;
+"[VI] ...") sit inside the image frame in the mono PDF;
 a PDF with a different page count is skipped without changing the file; one figure failing to translate does not lose the step; an error
 inside the step is recorded in result.json while the PDF stays unchanged; the --no-figure-labels flag turns the step off. The redraw part
 needs an OCR engine (Apple Vision or RapidOCR); skipped without one. The LLM stub runs in a thread.
@@ -72,21 +72,6 @@ def make_pdf(path: Path) -> None:
     doc.save(str(path))
 
 
-def make_dual(src: Path, mono: Path, dual: Path, alternate: bool) -> None:
-    a, b = pymupdf.open(str(src)), pymupdf.open(str(mono))
-    out = pymupdf.open()
-    for i in range(len(a)):
-        w, h = a[i].rect.width, a[i].rect.height
-        if alternate:
-            out.insert_pdf(a, from_page=i, to_page=i)
-            out.insert_pdf(b, from_page=i, to_page=i)
-        else:
-            page = out.new_page(width=2 * w, height=h)
-            page.show_pdf_page(pymupdf.Rect(0, 0, w, h), a, i)
-            page.show_pdf_page(pymupdf.Rect(w, 0, 2 * w, h), b, i)
-    out.save(str(dual))
-
-
 def vi_text(path: Path, page: int, clip: pymupdf.Rect) -> str:
     with pymupdf.open(str(path)) as doc:
         return doc[page].get_text(clip=clip)
@@ -143,26 +128,21 @@ def test_figure_labels(check, tmp_path, settings, monkeypatch):
     quiet = lambda *_: None  # noqa: E731
     mono = tmp / "doc.vi.mono.pdf"
     shutil.copyfile(src, mono)
-    side, alt = tmp / "doc.vi.dual.pdf", tmp / "alt.vi.dual.pdf"
-    make_dual(src, mono, side, alternate=False)
-    make_dual(src, mono, alt, alternate=True)
-    pristine = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in (mono, side, alt)}
+    pristine = hashlib.sha256(mono.read_bytes()).hexdigest()
 
     def failing(*_a, **_k):
         raise RuntimeError("nhà cung cấp lỗi giả lập")
 
     bad = PageTranslator(state, glossary, cache_path=tmp / "bad-cache.json")
     bad.translate_page = failing
-    report = translate_figures(src, [mono, side, alt], figures, bad, 2, log=quiet)
+    report = translate_figures(src, [mono], figures, bad, 2, log=quiet)
     check(
-        len(report["failed"]) == 1
-        and not report["drawn"]
-        and all(hashlib.sha256(p.read_bytes()).hexdigest() == h for p, h in pristine.items()),
+        len(report["failed"]) == 1 and not report["drawn"] and hashlib.sha256(mono.read_bytes()).hexdigest() == pristine,
         "hình dịch lỗi được ghi vào failed, không hình nào vẽ thì không ghi lại file",
     )
 
     translator = PageTranslator(state, glossary, cache_path=tmp / "imagepage-cache.json")
-    report = translate_figures(src, [mono, side, alt], figures, translator, 2, log=quiet)
+    report = translate_figures(src, [mono], figures, translator, 2, log=quiet)
     check(
         [tuple(round(v) for v in d["box"]) for d in report["drawn"]] == [tuple(round(v) for v in DIAGRAM)],
         f"chỉ sơ đồ có nhãn được vẽ (được {len(report['drawn'])} hình)",
@@ -176,9 +156,6 @@ def test_figure_labels(check, tmp_path, settings, monkeypatch):
     check("[VI]" in vi_text(mono, 0, DIAGRAM), "mono: nhãn dịch nằm trong khung sơ đồ")
     check("[VI]" not in vi_text(mono, 0, pymupdf.Rect(0, 0, 595, 290)), "mono: không vẽ ra ngoài hình")
     check("[VI]" not in vi_text(mono, 1, pymupdf.Rect(0, 0, 595, 842)), "mono: trang chỉ có ảnh không bị đụng")
-    right = pymupdf.Rect(DIAGRAM.x0 + 595, DIAGRAM.y0, DIAGRAM.x1 + 595, DIAGRAM.y1)
-    check("[VI]" in vi_text(side, 0, right) and "[VI]" not in vi_text(side, 0, DIAGRAM), "song ngữ hai nửa: chỉ vẽ ở nửa bản dịch")
-    check("[VI]" in vi_text(alt, 1, DIAGRAM) and "[VI]" not in vi_text(alt, 0, DIAGRAM), "song ngữ xen trang: chỉ vẽ ở trang bản dịch")
     check(not list(tmp.glob("*.tmp")), "không còn file tạm")
 
     short = tmp / "short.vi.mono.pdf"

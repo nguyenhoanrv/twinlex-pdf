@@ -25,6 +25,7 @@ import {
   type ExportReport,
   type RecentEntry,
   type RecentView,
+  type RetranslateMode,
   type TranslateResult,
 } from "../translate/client";
 import type { Estimate } from "../translate/estimate";
@@ -33,7 +34,7 @@ import { listRunStats, loadParagraphMap, loadRebuildBaseline, type RebuildBaseli
 import { ChatStore } from "./chat";
 import { OverridesStore, UserGlossaryStore } from "./edits";
 import { NotesStore } from "./notes";
-import { emptySet, isEmpty, minus, parseSpec, toSpec, union, type PageSet } from "../pdf/page-set";
+import { emptySet, intersect, isEmpty, minus, parseSpec, toSpec, union, type PageSet } from "../pdf/page-set";
 import { LastPageSaver } from "./library";
 import { toasts } from "./toasts";
 import { activeJob, appendPlan, isFinishedPhase, newJobId, nextJob, pendingFor, pendingNonAppendFor, pendingPagesFor, queueReducer, type JobOptions, type QueueAction, type QueueJob } from "./queue";
@@ -136,7 +137,8 @@ export interface Controller {
    * Append pages `spec` (page string; `numPages` is the document's page count) of the open document: into the existing translation (core `--append`),
    * or as the book's first translation when there is no translation yet. Pages already translated or already queued are skipped. Returns true if anything was enqueued.
    */
-  appendPages(spec: string, numPages: number, estimate?: Estimate | null, choice?: TranslateChoice): Promise<boolean>;
+  /** Append the untranslated pages of `spec`; with `retranslate`, its already translated pages are translated again in that mode. */
+  appendPages(spec: string, numPages: number, estimate?: Estimate | null, choice?: TranslateChoice, retranslate?: RetranslateMode | null): Promise<boolean>;
   /** Translate whole documents for several items (the Library's batch Translate dialog) with the same choices; items already in the queue are skipped. Returns the number enqueued. */
   translateFiles(items: readonly BatchItem[], choice: TranslateChoice): Promise<number>;
   /** Rebuild the open translation from translation memory plus edits; jumps to the front of the queue. */
@@ -454,7 +456,7 @@ export function useController(): Controller {
       dispatch({ type: "open_doc", path });
       void probeTranslation(path)
         .then((probe) => {
-          if (probe) dispatch({ type: "translation_found", path, mono: probe.mono, dual: probe.dual, result: probe.result, date: probe.result.finished_at });
+          if (probe) dispatch({ type: "translation_found", path, mono: probe.mono, result: probe.result, date: probe.result.finished_at });
           else void rememberUntranslated(path);
         })
         .catch((error) => console.warn("Không dò được bản dịch có sẵn:", error));
@@ -541,6 +543,7 @@ export function useController(): Controller {
           corePath: settings.corePath,
           rebuild: job.kind === "rebuild",
           append: job.kind === "append",
+          retranslate: job.kind === "append" ? (job.options.retranslate ?? null) : null,
           out: job.kind === "translate" && job.outDir === defaultOutDir(job.pdf) ? null : job.outDir,
         });
         queue({ type: "started", id: job.id });
@@ -662,7 +665,7 @@ export function useController(): Controller {
   );
 
   const appendPages = useCallback(
-    async (spec: string, numPages: number, estimate: Estimate | null = null, choice?: TranslateChoice): Promise<boolean> => {
+    async (spec: string, numPages: number, estimate: Estimate | null = null, choice?: TranslateChoice, retranslate: RetranslateMode | null = null): Promise<boolean> => {
       const { doc, translation, queue: q } = latest.current;
       if (!doc) return false;
       let wanted: PageSet;
@@ -674,13 +677,16 @@ export function useController(): Controller {
       }
       const done: PageSet = translation ? parseSpec(translation.result.pages ?? null, numPages) : emptySet;
       const queued = pendingPagesFor(q, doc.path).reduce<PageSet>((acc, j) => union(acc, parseSpec(j.pages, numPages)), emptySet);
+      const redo = retranslate && translation ? minus(intersect(wanted, done), queued) : emptySet; // pages translated again
       const fresh = minus(minus(wanted, done), queued);
-      if (isEmpty(fresh)) {
-        const why = isEmpty(wanted) ? "Khoảng trang này không có trang nào trong tài liệu." : isEmpty(minus(wanted, done)) ? "Các trang này đã được dịch rồi." : "Các trang này đã có trong hàng đợi dịch.";
+      const run = union(fresh, redo);
+      if (isEmpty(run)) {
+        const why = isEmpty(wanted) ? "Khoảng trang này không có trang nào trong tài liệu." : isEmpty(minus(wanted, done)) && !retranslate ? "Các trang này đã được dịch rồi." : "Các trang này đã có trong hàng đợi dịch.";
         dispatch({ type: "set_notice", message: why });
         return false;
       }
-      const newSpec = toSpec(fresh, numPages) ?? `1-${numPages}`;
+      const mode = isEmpty(redo) ? null : retranslate;
+      const newSpec = toSpec(run, numPages) ?? `1-${numPages}`;
       const blocker = await blockerNow(newSpec);
       if (blocker) {
         dispatch({ type: "set_error", message: blocker });
@@ -696,9 +702,10 @@ export function useController(): Controller {
         dispatch({ type: "set_notice", message: `Đã thêm vào hàng đợi: dịch trang ${newSpec}.` });
         return true;
       }
-      const plan = appendPlan(latest.current.queue, doc.path);
-      queue({ type: "append", id: newJobId(), pdf: doc.path, outDir, pages: newSpec, numPages, options: jobOptionsOf(latest.current.settings, choice), estimate });
-      dispatch({ type: "set_notice", message: plan === "merge" ? "Đã thêm vào lần dịch đang chờ." : activeJob(latest.current.queue) ? "Đã thêm vào hàng đợi; lần dịch thêm chạy khi lần dịch hiện tại xong." : `Đã thêm vào hàng đợi: dịch thêm trang ${newSpec}.` });
+      const plan = appendPlan(latest.current.queue, doc.path, mode);
+      queue({ type: "append", id: newJobId(), pdf: doc.path, outDir, pages: newSpec, numPages, options: { ...jobOptionsOf(latest.current.settings, choice), retranslate: mode }, estimate });
+      const what = [isEmpty(fresh) ? "" : `dịch thêm trang ${toSpec(fresh, numPages)}`, isEmpty(redo) ? "" : `dịch lại trang ${toSpec(redo, numPages)}`].filter(Boolean).join(", ");
+      dispatch({ type: "set_notice", message: plan === "merge" ? "Đã thêm vào lần dịch đang chờ." : activeJob(latest.current.queue) ? "Đã thêm vào hàng đợi; lần dịch chạy khi lần dịch hiện tại xong." : `Đã thêm vào hàng đợi: ${what}.` });
       return true;
     },
     [blockerNow, queue, stores],
@@ -791,7 +798,6 @@ export function useController(): Controller {
       const notesStore = stores?.notes;
       if (!doc || !translation || !notesStore) throw new Error("Chưa có bản dịch.");
       const pdf = side === "src" ? doc.path : translation.mono;
-      if (!pdf) throw new Error("Bản dịch này không có PDF chỉ tiếng Việt (mono) để xuất.");
       const suggested = `${stem(doc.path)}-ghi-chu-${side === "src" ? "ban-goc" : "ban-dich"}.pdf`;
       const outPath = await save({ title: "Lưu PDF có ghi chú", defaultPath: joinPath(dirName(doc.path), suggested), filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (!outPath) return null;

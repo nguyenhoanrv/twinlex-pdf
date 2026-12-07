@@ -24,7 +24,6 @@ const coreOk: AppState["core"] = { status: "ok" };
 
 const translation = (pages: string | null): Translation => ({
   mono: "/a/book-vi/book.vi.mono.pdf",
-  dual: null,
   date: "2026-11-20T10:00:00+07:00",
   result: { status: "ok", input: "/a/book.pdf", out_dir: "/a/book-vi", pages, outputs: [], finished_at: "2026-11-20T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null },
 });
@@ -62,6 +61,7 @@ interface Setup {
   core?: AppState["core"];
   translation?: Translation | null;
   preselectPage?: number | null;
+  preselectScope?: "chapter" | "page";
   runs?: RunRecord[];
   queueBusy?: boolean;
 }
@@ -83,6 +83,7 @@ function setup(over: Setup = {}) {
       translation={translated}
       book={book}
       preselectPage={over.preselectPage ?? null}
+      preselectScope={over.preselectScope}
       queueBusy={over.queueBusy}
       onOpenSettings={onOpenSettings}
       onStart={onStart}
@@ -93,7 +94,7 @@ function setup(over: Setup = {}) {
 }
 
 const checkbox = (name: string) => within(screen.getByRole("list", { name: "Chương của tài liệu" })).getByRole("checkbox", { name: new RegExp(`^${name}`) });
-const start = () => screen.getByRole("button", { name: "Bắt đầu dịch" }) as HTMLButtonElement;
+const start = () => screen.getByRole("button", { name: /^(Dịch \d+ trang|Bắt đầu dịch)$/ }) as HTMLButtonElement;
 const stats = () => within(screen.getByRole("group", { name: "Ước tính" }));
 const stat = (label: string) => stats().getByText(label).previousElementSibling?.textContent;
 const pagesInput = () => screen.getByLabelText(/Trang cần dịch|Thêm trang gõ tay/) as HTMLInputElement;
@@ -105,6 +106,8 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(stat("trang sẽ dịch")).toBe("634");
     expect(stat("chi phí ước tính")).toMatch(/^~[\d,]+ USD$/);
     expect(stat("thời gian ước tính")).toMatch(/^~\d+ giờ/);
+    expect(start().textContent).toBe("Dịch 634 trang");
+    expect(screen.getByRole("heading", { name: "Dịch tài liệu" })).toBeTruthy();
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(lastRequest(onStart)).toMatchObject({ pages: null, append: false, numPages: 634, choice: { review: true, fresh: false } });
@@ -119,17 +122,24 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(lastRequest(onStart)).toMatchObject({ pages: "21-62", append: true });
   });
 
-  it("chương đã dịch hết bị khóa và ghi Đã dịch; chương dịch một phần chỉ dịch phần còn lại", () => {
+  it("chương đã dịch tích được và ghi Đã dịch; chọn thì tách Dịch mới và Dịch lại, mặc định dùng lại câu đã lưu", () => {
     const translated: PageSet = fromRanges([[21, 50]]);
     const { onStart } = setup({ translation: translation("21-50"), book: { translated } });
-    expect(checkbox("Introduction").getAttribute("aria-disabled")).toBe("true");
+    expect(checkbox("Introduction").getAttribute("aria-disabled")).not.toBe("true");
+    expect(checkbox("Introduction").getAttribute("aria-checked")).toBe("false");
     expect(within(checkbox("Introduction").parentElement!).getByText("Đã dịch")).toBeTruthy();
-    expect(checkbox("Derivatives and Gradients").getAttribute("aria-disabled")).not.toBe("true");
     expect(screen.getAllByText("Dịch một phần").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("switch", { name: "Dịch lại bằng câu mới" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Dịch lại từ đầu" })).toBeNull();
     fireEvent.click(checkbox("Derivatives and Gradients"));
-    expect(stat("trang sẽ dịch")).toBe("12");
+    expect(stat("trang sẽ dịch")).toBe("20");
+    const summary = within(screen.getByTestId("translate-summary"));
+    expect(summary.getByText(/^Dịch mới 12 trang/).textContent).toContain("51–62");
+    expect(summary.getByText(/^Dịch lại 8 trang/).textContent).toContain("43–50");
+    expect(screen.getByRole("switch", { name: "Dịch lại bằng câu mới" }).getAttribute("aria-checked")).toBe("false");
+    expect(start().textContent).toBe("Dịch 20 trang");
     fireEvent.click(start());
-    expect(lastRequest(onStart)).toMatchObject({ pages: "51-62", append: true });
+    expect(lastRequest(onStart)).toMatchObject({ pages: "43-62", append: true, retranslate: "reuse" });
   });
 
   it("chương trong hàng đợi ghi Trong hàng đợi và bị khóa; trang đang chờ không tính vào số trang", () => {
@@ -149,31 +159,48 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(lastRequest(onStart)).toMatchObject({ pages: "43-62,100-101", append: true });
   });
 
-  it("đã có bản dịch một phần mà không chọn gì: Dịch thêm là mọi trang chưa dịch", () => {
+  it("đã có bản dịch một phần mà không chọn gì: mọi trang chưa dịch, không bao giờ ngầm dịch lại", () => {
     const { onStart } = setup({ translation: translation("21-42"), book: { translated: fromRanges([[21, 42]]) } });
-    expect(screen.getByRole("button", { name: "Dịch thêm" }).getAttribute("aria-pressed")).toBe("true");
-    expect(stat("trang sẽ dịch")).toBe("612");
-    fireEvent.click(start());
-    expect(lastRequest(onStart)).toMatchObject({ pages: "1-20,43-634", append: true });
-  });
-
-  it("Dịch lại cả bản tách khỏi Dịch thêm: dịch lại đúng các trang đã dịch, bật được Dịch lại từ đầu", () => {
-    const { onStart } = setup({ translation: translation("21-62"), book: { translated: fromRanges([[21, 62]]) } });
-    expect((screen.getByRole("switch", { name: "Dịch lại từ đầu" }) as HTMLButtonElement).getAttribute("aria-disabled")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "Dịch lại cả bản" }));
-    expect(screen.queryByRole("list", { name: "Chương của tài liệu" })).toBeNull();
-    expect(stat("trang sẽ dịch")).toBe("42");
-    fireEvent.click(screen.getByRole("switch", { name: "Dịch lại từ đầu" }));
-    fireEvent.click(start());
-    expect(lastRequest(onStart)).toMatchObject({ pages: "21-62", append: false, choice: { review: true, fresh: true } });
-  });
-
-  it("bản dịch đã phủ cả tài liệu: chỉ còn Dịch lại", () => {
-    const { onStart } = setup({ translation: translation(null), book: { translated: fromRanges([[1, 634]]) } });
-    expect(screen.getByRole("heading", { name: "Dịch lại tài liệu" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dịch thêm" })).toBeNull();
+    expect(stat("trang sẽ dịch")).toBe("612");
+    expect(screen.queryByText(/^Dịch lại \d+ trang/)).toBeNull();
     fireEvent.click(start());
-    expect(lastRequest(onStart)).toMatchObject({ pages: null, append: false });
+    expect(lastRequest(onStart)).toMatchObject({ pages: "1-20,43-634", append: true, retranslate: null });
+  });
+
+  it("gõ tay trang đã dịch lẫn trang mới: tách đúng hai dòng; bật câu mới thì gửi fresh và tính tiền cả trang dịch lại", () => {
+    const { onStart } = setup({ translation: translation("1-30"), book: { chapters: [], translated: fromRanges([[1, 30]]), chars: () => 1000 }, runs: [run] });
+    fireEvent.change(pagesInput(), { target: { value: "5-8, 31" } });
+    expect(screen.getByText(/^Dịch mới 1 trang/).textContent).toContain("31");
+    expect(screen.getByText(/^Dịch lại 4 trang/).textContent).toContain("5–8");
+    // reuse: only the new page costs money (1000 characters at 0.42 USD per 22 000)
+    expect(stat("chi phí ước tính")).toBe("~0,02 USD");
+    fireEvent.click(screen.getByRole("switch", { name: "Dịch lại bằng câu mới" }));
+    expect(stat("chi phí ước tính")).toBe("~0,10 USD");
+    fireEvent.click(start());
+    expect(lastRequest(onStart)).toMatchObject({ pages: "5-8,31", append: true, retranslate: "fresh" });
+  });
+
+  it("link chọn nhanh: Mọi trang đã dịch điền ô trang, Mọi trang chưa dịch xóa lựa chọn", () => {
+    setup({ translation: translation("21-62"), book: { translated: fromRanges([[21, 62]]) } });
+    fireEvent.click(checkbox("Introduction"));
+    fireEvent.click(screen.getByRole("button", { name: "Mọi trang đã dịch" }));
+    expect(pagesInput().value).toBe("21-62");
+    expect(checkbox("Introduction").getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(/^Dịch lại 42 trang/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mọi trang chưa dịch" }));
+    expect(pagesInput().value).toBe("");
+    expect(stat("trang sẽ dịch")).toBe("592");
+  });
+
+  it("bản dịch đã phủ cả tài liệu: không có gì để dịch cho tới khi chọn trang dịch lại", () => {
+    const { onStart } = setup({ translation: translation(null), book: { translated: fromRanges([[1, 634]]) } });
+    expect(screen.getByRole("heading", { name: "Dịch tài liệu" })).toBeTruthy();
+    expect(screen.getByText("Mọi trang đã dịch. Chọn trang để dịch lại.")).toBeTruthy();
+    expect(start().disabled).toBe(true);
+    fireEvent.click(checkbox("Introduction"));
+    fireEvent.click(start());
+    expect(lastRequest(onStart)).toMatchObject({ pages: "21-42", append: true, retranslate: "reuse" });
   });
 
   it("mở từ băng chưa dịch: chương chứa trang được chọn sẵn; không có mục lục thì điền ô trang", () => {
@@ -186,6 +213,16 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(pagesInput().value).toBe("7");
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "7", append: true });
+  });
+});
+
+describe("hộp Dịch: mở từ một trang", () => {
+  it("chuột phải trang đã dịch: ô gõ là đúng trang đó, không thay bằng chương; tóm tắt Dịch lại 1 trang", () => {
+    const { onStart } = setup({ translation: translation("1-30"), book: { translated: fromRanges([[1, 30]]) }, preselectPage: 6, preselectScope: "page" });
+    expect(pagesInput().value).toBe("6");
+    expect(screen.getByText(/^Dịch lại 1 trang/).textContent).toContain("6");
+    fireEvent.click(start());
+    expect(lastRequest(onStart)).toMatchObject({ pages: "6", append: true, retranslate: "reuse" });
   });
 });
 

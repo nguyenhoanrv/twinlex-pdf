@@ -33,10 +33,10 @@ function byPage(results: readonly SearchResult[]): { page: number; items: { r: S
  * results from anywhere.
  */
 export function SearchTab({ reader }: { reader: Reader | null }) {
-  const { translation, searchFocus, view } = useAppState();
+  const { translation, searchFocus } = useAppState();
   const snap = useSearchSnapshot(reader);
   // searching the translation only when the right pane is the translation (two-pane mode)
-  const hasRight = !!translation?.mono && view === "split";
+  const hasRight = !!translation;
   const pane: SearchPane = hasRight ? snap.pane : "left";
   const [query, setQuery] = useState(snap.query);
   const input = useRef<HTMLInputElement>(null);

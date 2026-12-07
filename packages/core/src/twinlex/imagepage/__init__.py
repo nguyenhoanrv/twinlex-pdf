@@ -4,7 +4,7 @@ translation is redrawn onto the image with the original text erased.
   vision.py     picks the text-reading engine (Apple Vision, macOS only, or rapid.py) and builds a PDF with a hidden text layer for pass 0
   layout.py     merges lines into blocks, recognises containers and text style (font, weight, colour, size, alignment)
   translate.py  translates blocks through the existing Vietnamese layer (glossary, draft, review, gate), with a cache
-  render.py     erases the original text, draws the translation, checks after drawing, writes the mono and bilingual PDFs
+  render.py     erases the original text, draws the translation, checks after drawing, writes the Vietnamese PDF
 
 Outside macOS, or when the user picks `--image-mode babeldoc`, the pipeline uses the old path (OCRmyPDF with RapidOCR + BabelDOC).
 The functions here are the orchestration that `pipeline.py` calls; each step is usable on its own (see

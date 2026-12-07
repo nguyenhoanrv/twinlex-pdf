@@ -4,8 +4,7 @@ The source page is copied into a temporary document; entry titles (and page numb
 and are redrawn with the Noto fonts, while section numbers and everything else stay as they are. Dot leaders (text or vector
 drawings) are erased and redrawn as round dots with the same pitch. When a Vietnamese title is longer, the page number moves
 along (contents styles where the page number follows the title) or the title shrinks/wraps to fit (right-aligned page numbers).
-The mono PDF takes the redrawn page's content; the bilingual PDF takes the source page and the redrawn page side by side (or the
-redrawn page alone in the alternating layout). The page objects stay, so outline entries and links pointing at them stay valid.
+The output PDF takes the redrawn page's content. The page objects stay, so outline entries and links pointing at them stay valid.
 """
 
 import logging
@@ -15,7 +14,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pymupdf
-import regex
 
 from .. import resource_path
 from ..page_swap import clean_links, replace_links, transplant
@@ -274,28 +272,6 @@ def build_pages(src: pymupdf.Document, tocs: list[TocPage], raster: bool = False
     return work
 
 
-def _words(text: str) -> set[str]:
-    """Words of a text (to measure how similar two pages are): Japanese has no spaces, so each CJK character is one item; other
-    text is split on spaces as before."""
-    from ..cjk import CLASS
-
-    return set(regex.findall(rf"[{CLASS}]|[^\s{CLASS}]+", text))
-
-
-def _same_text(a: str, b: str) -> float:
-    x, y = _words(a), _words(b)
-    return len(x & y) / max(1, len(x | y))
-
-
-def _first_is_source(first: str, second: str, reference: str, native_text: bool) -> bool:
-    """Whether the first half (or page) is the source. Scanned PDF without text: the half without text is the source (page numbers
-    and OCR text shared with the translation make the similarity check guess wrong). PDF with text: whichever half is closer to the
-    source page's text."""
-    if not native_text and bool(first.strip()) != bool(second.strip()):
-        return not first.strip()
-    return _same_text(first, reference) >= _same_text(second, reference)
-
-
 def _save(doc: pymupdf.Document, path: Path) -> None:
     tmp = path.with_name(path.name + ".tmp")
     doc.save(str(tmp), garbage=1, deflate=True)
@@ -308,42 +284,4 @@ def apply_to_mono(path: Path, work: pymupdf.Document, tocs: list[TocPage]) -> No
     for j, toc in enumerate(tocs):
         transplant(doc, work, j, toc.index)
         replace_links(doc[toc.index], doc[toc.index].rect, toc.links)
-    _save(doc, path)
-
-
-def apply_to_dual(
-    path: Path, src: pymupdf.Document, work: pymupdf.Document, tocs: list[TocPage], text_ref: pymupdf.Document | None = None
-) -> None:
-    """Replace the contents pages of the bilingual PDF. BabelDOC has two layouts: one double-width page (two halves), or two
-    alternating pages. The order (source first or translation first) is detected from the file itself: whichever half or page is
-    closer to the source page is the source. Link targets follow the layout: page p of the source is page 2p + offset in the
-    alternating layout."""
-    doc = pymupdf.open(str(path))
-    alternate = len(doc) == 2 * len(src)
-    for j, toc in enumerate(tocs):
-        w, h = toc.width, toc.height
-        native_text = bool(src[toc.index].get_text().strip())  # pyright: ignore[reportAttributeAccessIssue] - pymupdf get_text() with no option returns str
-        source_text = (text_ref or src)[toc.index].get_text()  # a scanned PDF has no text: compare against the OCR text layer
-        if alternate:
-            first_is_source = _first_is_source(doc[2 * toc.index].get_text(), doc[2 * toc.index + 1].get_text(), source_text, native_text)  # pyright: ignore[reportArgumentType] - pymupdf get_text() with no option returns str
-            offset = 1 if first_is_source else 0
-            idx = 2 * toc.index + offset
-            transplant(doc, work, j, idx)
-            replace_links(doc[idx], doc[idx].rect, toc.links, page_map=lambda p, o=offset: 2 * p + o)
-            continue
-        old = doc[toc.index]
-        left_text, right_text = old.get_text(clip=pymupdf.Rect(0, 0, w, h)), old.get_text(clip=pymupdf.Rect(w, 0, 2 * w, h))
-        source_left = _first_is_source(left_text, right_text, source_text, native_text)  # pyright: ignore[reportArgumentType] - pymupdf get_text() with no option returns str
-        fresh = pymupdf.open()
-        page = fresh.new_page(width=2 * w, height=h)
-        halves = (pymupdf.Rect(0, 0, w, h), pymupdf.Rect(w, 0, 2 * w, h))
-        for rect, from_source in zip(halves, (source_left, not source_left)):
-            if from_source:
-                page.show_pdf_page(rect, src, toc.index)
-            else:
-                page.show_pdf_page(rect, work, j)
-        transplant(doc, fresh, 0, toc.index)
-        fresh.close()
-        for rect in halves:
-            replace_links(doc[toc.index], rect, toc.links, dx=rect.x0)
     _save(doc, path)

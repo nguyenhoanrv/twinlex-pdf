@@ -1,5 +1,5 @@
 """Redraw image pages: erase the original text, then draw the translation in the right style, fitted to its container, and write
-the mono and bilingual PDFs.
+the Vietnamese PDF.
 
 The page's original image keeps its bytes (usually JPEG); erased text is covered with small losslessly compressed (PNG) patches
 exactly at each line's box, so the file does not bloat and the whole page need not be recompressed. The translation is real text
@@ -474,58 +474,42 @@ def _pt_rect(scan: PageScan, box):
 
 
 class OverlayWriter:
-    """Writes image pages one by one into a copy of the PDF, then exports mono and bilingual.
+    """Writes image pages one by one into a copy of the PDF, then saves it.
 
-    `base` is the PDF drawn onto (defaults to `src` itself); for a mixed document, `base` is BabelDOC's result for the text pages,
-    while `src` is the original PDF used for the left column of the bilingual output."""
+    `base` is the PDF drawn onto (defaults to `src` itself); for a mixed document, `base` is BabelDOC's result for the text pages
+    and must have the page count of `src`."""
 
     def __init__(self, src: Path, base: Path | None = None):
         import pymupdf
 
         self.fonts = Fonts()
-        self.original = pymupdf.open(str(src))
         self.doc = pymupdf.open(str(base or src))
-        if len(self.doc) != len(self.original):
-            raise RuntimeError(f"PDF nền có {len(self.doc)} trang, PDF gốc có {len(self.original)} trang")
+        with pymupdf.open(str(src)) as original:
+            if len(self.doc) != len(original):
+                raise RuntimeError(f"PDF nền có {len(self.doc)} trang, PDF gốc có {len(original)} trang")
 
     def render(self, scan: PageScan, layout: PageLayout, outputs: dict[int, str]) -> PageRender:
         return render_page(scan, layout, outputs, self.doc[scan.index], self.fonts)
 
-    def save(self, mono: Path | None, dual: Path | None) -> None:
-        import pymupdf
-
+    def save(self, out: Path) -> None:
         try:
             self.doc.subset_fonts()
         except Exception:  # noqa: BLE001 - if subsetting fails the file is only larger
             pass
-        if mono:
-            self.doc.save(str(mono), garbage=3, deflate=True)
-        if dual:
-            both = pymupdf.open()
-            for i in range(len(self.doc)):
-                w, h = self.original[i].rect.width, self.original[i].rect.height
-                page = both.new_page(width=2 * w, height=h)
-                page.show_pdf_page(pymupdf.Rect(0, 0, w, h), self.original, i)
-                page.show_pdf_page(pymupdf.Rect(w, 0, 2 * w, h), self.doc, i)
-            both.save(str(dual), garbage=3, deflate=True)
-            both.close()
+        self.doc.save(str(out), garbage=3, deflate=True)
 
     def close(self) -> None:
         self.doc.close()
-        self.original.close()
 
 
-def write_pdfs(
-    src: Path, renders_input: dict[int, tuple[PageScan, PageLayout, dict[int, str]]], mono: Path | None, dual: Path | None
-) -> dict[int, PageRender]:
-    """Mono PDF (same page count and size as `src`, image pages erased and redrawn with the translation) and bilingual PDF (original
-    left, translation right).
+def write_pdfs(src: Path, renders_input: dict[int, tuple[PageScan, PageLayout, dict[int, str]]], out: Path) -> dict[int, PageRender]:
+    """PDF with the page count and size of `src`, image pages erased and redrawn with the translation.
 
     Pages not in `renders_input` stay as in the original. Returns the per-page drawing report."""
     writer = OverlayWriter(src)
     try:
         reports = {index: writer.render(scan, layout, outputs) for index, (scan, layout, outputs) in sorted(renders_input.items())}
-        writer.save(mono, dual)
+        writer.save(out)
     finally:
         writer.close()
     return reports

@@ -96,8 +96,6 @@ class BabeldocPass:
     out_dir: Path
     flags: list[str]
     pages: str | None
-    dual: bool = True
-    mono: bool = True
     base: float = 0.0
     span: float = 100.0
 
@@ -105,8 +103,7 @@ class BabeldocPass:
 def babeldoc_run(
     job: BabeldocPass, settings: Settings, opts: TranslateOptions, glossary: Path, state: ProxyState, progress: Progress
 ) -> None:
-    """Translates `job.source` with pdf2zh_next through the review proxy; the outputs land in `job.out_dir` as `<source>.vi.mono.pdf` and
-    `.dual.pdf`."""
+    """Translates `job.source` with pdf2zh_next through the review proxy; the output lands in `job.out_dir` as `<source>.vi.mono.pdf`."""
     log = progress.log
     with Proxy(state, port=opts.port) as proxy:
         if proxy.port != opts.port:
@@ -139,6 +136,7 @@ def babeldoc_run(
             "--term-openai-compatible-model",
             settings.model,
             "--no-auto-extract-glossary",
+            "--no-dual",  # only the Vietnamese PDF is wanted
             "--glossaries",
             str(glossary),
             "--custom-system-prompt",
@@ -152,10 +150,6 @@ def babeldoc_run(
             ]  # the default of 5 characters skips short Japanese headings (概要, はじめに); spike: 2-character headings translate fine
         if job.pages:
             args += ["--pages", job.pages]
-        if not job.dual:
-            args.append("--no-dual")
-        if not job.mono:
-            args.append("--no-mono")
         if opts.ignore_cache or opts.bypass_cache:
             args.append("--ignore-cache")
         args += [*opts.extra_args, str(job.source)]
@@ -182,9 +176,9 @@ def _overlay_base(ctx: RunContext, share: float) -> Path | None:
         f"== {len(ctx.text_pages)} trang có chữ đi đường BabelDOC (trang "
         f"{pages_spec(ctx.text_pages)}), {len(ctx.image_pages)} trang ảnh vẽ lại sau"
     )
-    # BabelDOC builds the base (mono only, its bilingual copy is skipped: the bilingual PDF is rebuilt from the original and final output)
+    # BabelDOC builds the base the image pages are drawn onto
     babeldoc_run(
-        BabeldocPass(ctx.pdf, ctx.out_dir, [], pages_spec(ctx.text_pages), dual=False, mono=True, base=0.0, span=100.0 * share),
+        BabeldocPass(ctx.pdf, ctx.out_dir, [], pages_spec(ctx.text_pages), base=0.0, span=100.0 * share),
         ctx.settings,
         ctx.opts,
         ctx.glossary,
@@ -213,7 +207,7 @@ def overlay(ctx: RunContext) -> None:
 
     assert ctx.glossary is not None and ctx.state is not None
     log, opts, settings, state, out_dir, result = ctx.progress.log, ctx.opts, ctx.settings, ctx.state, ctx.out_dir, ctx.result
-    mono_path, dual_path = out_dir / f"{ctx.name}.vi.mono.pdf", out_dir / f"{ctx.name}.vi.dual.pdf"
+    mono_path = out_dir / f"{ctx.name}.vi.mono.pdf"
     share = len(ctx.text_pages) / (len(ctx.text_pages) + len(ctx.image_pages))  # share of the progress bar for text pages
     base_pdf = _overlay_base(ctx, share)
     if not ctx.text_pages:  # with text pages the translate stage was already reported in the BabelDOC step
@@ -249,7 +243,7 @@ def overlay(ctx: RunContext) -> None:
                 "translate", 100.0 * share + (100.0 - 100.0 * share) * done / total, done, total
             ),
         )
-        writer.save(mono_path if opts.mono else None, dual_path if opts.dual else None)
+        writer.save(mono_path)
         ok = True
     finally:
         writer.close()
@@ -298,7 +292,7 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
             overlay(ctx)
         else:
             babeldoc_run(
-                BabeldocPass(ctx.source, out_dir, ctx.flags, opts.pages, opts.dual, opts.mono),
+                BabeldocPass(ctx.source, out_dir, ctx.flags, opts.pages),
                 ctx.settings,
                 opts,
                 ctx.glossary,

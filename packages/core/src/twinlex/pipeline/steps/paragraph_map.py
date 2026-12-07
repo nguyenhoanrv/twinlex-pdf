@@ -43,7 +43,7 @@ def map_pass(ctx: RunContext, pages: str | None) -> list[dict]:
     state.replay = True
     try:
         babeldoc_run(
-            BabeldocPass(copy, work, ctx.flags, pages, dual=False, mono=True),
+            BabeldocPass(copy, work, ctx.flags, pages),
             ctx.settings,
             dataclasses.replace(opts, extra_args=[*opts.extra_args, "--debug"]),
             ctx.glossary,

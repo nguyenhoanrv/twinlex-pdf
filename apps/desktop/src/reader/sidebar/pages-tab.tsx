@@ -1,7 +1,10 @@
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Languages } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { cn } from "cn";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { covers } from "../../library/doc-cover";
+import { emptySet, has, parseSpec, type PageSet } from "../../pdf/page-set";
 import type { Reader } from "../../pdf/reader";
 import { useAppState } from "../../state/store";
 import type { Highlight, HighlightColor } from "../../translate/sidecar";
@@ -50,26 +53,40 @@ function labelOf(page: number, f: PageFlags): string {
 
 interface Props {
   reader: Reader | null;
-  /** Pane to render from: the left pane (original or bilingual edition) or the right pane (translation). */
+  /** Pane to render from: the left pane (original) or the right pane (translation). */
   side: "left" | "right";
   marks: PageMarks;
   loader?: ThumbLoader;
+  /** Opens the Translate dialog with just this page chosen (right-click on a thumbnail); missing: no menu. */
+  onTranslatePage?(page: number): void;
 }
 
-/** Pages tab: a thumbnail grid of the selected pane, with page numbers and marks; click to go to the page. */
-export function PagesTab({ reader, side, marks, loader = pageThumbs }: Props) {
+/** Pages tab: a thumbnail grid of the selected pane, with page numbers and marks; click to go to the page, right-click (or Shift+F10) to translate it. */
+export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslatePage }: Props) {
   const snap = useReaderSnapshot(reader);
-  const { doc, view } = useAppState();
+  const { doc, translation } = useAppState();
   const pane = reader ? (side === "right" && reader.right.doc ? reader.right : reader.left) : null;
   const pdf = pane?.doc ?? null;
-  // the bilingual edition numbers pages differently from the original: no per-page marks
-  const marked = view === "split";
   // page 1 of the original is the Library cover (reuse it when already rendered)
-  const cover = pane === reader?.left && view === "split" && doc ? covers.peek(doc.path) : undefined;
+  const cover = pane === reader?.left && doc ? covers.peek(doc.path) : undefined;
   const coverUrl = cover?.status === "ok" ? cover.url : undefined;
   const pages = useMemo(() => Array.from({ length: pdf?.numPages ?? 0 }, (_, i) => i + 1), [pdf]);
-  const anyHighlight = marked && marks.highlights.length > 0;
-  const anyFlag = marked && (marks.editedPages.size > 0 || marks.rejectedPages.size > 0 || marks.checkPages.size > 0);
+  const anyHighlight = marks.highlights.length > 0;
+  const anyFlag = marks.editedPages.size > 0 || marks.rejectedPages.size > 0 || marks.checkPages.size > 0;
+  const translated = useMemo<PageSet>(() => {
+    if (!translation || !pdf) return emptySet;
+    try {
+      return parseSpec(translation.result.pages ?? null, pdf.numPages);
+    } catch {
+      return emptySet;
+    }
+  }, [translation, pdf]);
+  // One menu for the whole grid: the page is the thumbnail the menu was opened on.
+  const [menuPage, setMenuPage] = useState<number | null>(null);
+  const onContextMenu = (e: MouseEvent) => {
+    const page = Number((e.target as HTMLElement).closest<HTMLElement>("[data-page]")?.dataset.page);
+    setMenuPage(Number.isInteger(page) && page > 0 ? page : null);
+  };
 
   return (
     <>
@@ -96,24 +113,36 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs }: Props) {
           </div>
         )}
         {pdf && (
-          <ul className="grid grid-cols-2 gap-3 pt-1" aria-label="Các trang">
-            {pages.map((n) => (
-              <li key={n}>
-                <PageThumb
-                  doc={pdf}
-                  page={n}
-                  loader={loader}
-                  preset={n === 1 ? coverUrl : undefined}
-                  current={n === snap.page}
-                  flags={marked ? flagsOf(marks, n) : null}
-                  onGo={() => {
-                    reader?.goToPage(n);
-                    reader?.overlay.flashPage(n);
-                  }}
-                />
-              </li>
-            ))}
-          </ul>
+          <ContextMenu disabled={!onTranslatePage}>
+            <ContextMenuTrigger render={<div />} onContextMenu={onContextMenu}>
+              <ul className="grid grid-cols-2 gap-3 pt-1" aria-label="Các trang">
+                {pages.map((n) => (
+                  <li key={n}>
+                    <PageThumb
+                      doc={pdf}
+                      page={n}
+                      loader={loader}
+                      preset={n === 1 ? coverUrl : undefined}
+                      current={n === snap.page}
+                      flags={flagsOf(marks, n)}
+                      onGo={() => {
+                        reader?.goToPage(n);
+                        reader?.overlay.flashPage(n);
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              {menuPage !== null && (
+                <ContextMenuItem onClick={() => onTranslatePage?.(menuPage)}>
+                  <Languages />
+                  {has(translated, menuPage) ? "Dịch lại trang này…" : "Dịch trang này…"}
+                </ContextMenuItem>
+              )}
+            </ContextMenuContent>
+          </ContextMenu>
         )}
       </PanelBody>
     </>
@@ -127,7 +156,7 @@ interface ThumbProps {
   /** A ready-made image (the Library cover). */
   preset: string | undefined;
   current: boolean;
-  flags: PageFlags | null;
+  flags: PageFlags;
   onGo(): void;
 }
 
@@ -176,12 +205,13 @@ function PageThumb({ doc, page, loader, preset, current, flags, onGo }: ThumbPro
         current && "bg-background text-primary shadow-sm",
       )}
       aria-current={current ? "page" : undefined}
-      aria-label={flags ? labelOf(page, flags) : `Trang ${page}`}
+      aria-label={labelOf(page, flags)}
+      data-page={page}
       onClick={onGo}
     >
       <span className={cn("relative block aspect-[8.5/11] overflow-hidden rounded-[2px] bg-paper shadow-sm", current && "ring-2 ring-primary")}>
         {thumb ? <img src={thumb} alt="" className="size-full object-cover object-top" draggable={false} /> : <span className="block size-full bg-muted" aria-hidden />}
-        {flags && (flags.check || flags.colors.length > 0) && (
+        {(flags.check || flags.colors.length > 0) && (
           <span className="absolute right-1 bottom-1 flex gap-0.5" aria-hidden>
             {flags.check && <i className="size-1.5 rounded-full bg-warning ring-[1.5px] ring-paper" data-dot="check" />}
             {flags.colors.map((c) => (
@@ -189,9 +219,9 @@ function PageThumb({ doc, page, loader, preset, current, flags, onGo }: ThumbPro
             ))}
           </span>
         )}
-        {flags?.rejected ? (
+        {flags.rejected ? (
           <span className="absolute bottom-1 left-1 rounded-[3px] bg-destructive/15 px-1 text-[9px] leading-snug font-bold text-destructive">bị từ chối</span>
-        ) : flags?.edited ? (
+        ) : flags.edited ? (
           <span className="absolute bottom-1 left-1 rounded-[3px] bg-primary/15 px-1 text-[9px] leading-snug font-bold text-primary">đã sửa</span>
         ) : null}
       </span>

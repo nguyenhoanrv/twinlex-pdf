@@ -42,8 +42,8 @@ class Book:
         return self.pdf.stem
 
     def out_name(self, kind: str) -> str:
-        """Output file name: `mono`, `dual`, `glossary` (…glossary.csv) and so on."""
-        return {"mono": f"{self.stem}.vi.mono.pdf", "dual": f"{self.stem}.vi.dual.pdf"}.get(kind, f"{self.stem}.{kind}")
+        """Output file name: `mono`, `glossary` (…glossary.csv) and so on."""
+        return {"mono": f"{self.stem}.vi.mono.pdf"}.get(kind, f"{self.stem}.{kind}")
 
     @property
     def stub_terms(self) -> str:

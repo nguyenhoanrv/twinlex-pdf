@@ -1,7 +1,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { chapterOf } from "../pdf/chapters";
-import { count, has } from "../pdf/page-set";
+import { has } from "../pdf/page-set";
 import type { Reader } from "../pdf/reader";
 import { LibraryScreen } from "../library/library-screen";
 import { useJobToasts } from "../library/use-job-toasts";
@@ -15,12 +15,12 @@ import { useAppDialogs } from "../dialogs/app-dialogs";
 import { useEditDialogs } from "../dialogs/edit-dialogs";
 import { useBookPlan } from "../dialogs/use-book-plan";
 import { useReading } from "../reader/use-reading";
-import { toggleSolo, twoPanes, type Solo } from "../reader/split-view";
+import { toggleSolo, type Solo } from "../reader/split-view";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
 import { escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { linkOffReason, StatusButton, statusOf } from "./status-button";
-import { LibraryTitleBar, ReaderTitleBar, type NarrowPane, type TranslateLabel } from "./title-bar";
+import { LibraryTitleBar, ReaderTitleBar, type NarrowPane } from "./title-bar";
 import { useNoticeToasts } from "./use-notice-toasts";
 
 /** The screen currently shown; App picks it from state. */
@@ -28,7 +28,7 @@ export type Screen = "library" | "reader" | "stats";
 
 /**
  * App breakpoints of the redesign, written with the Tailwind prefix `max-[…px]:` (width below the value):
- * 1180 hides the document name subline; 1024 hides the zoom group and the Song song/Song ngữ labels; 900 hides the document name and
+ * 1180 hides the document name subline; 1024 hides the zoom group; 900 hides the document name and
  * the sidebar overlays the page; 760 is single-pane, the Translate and status buttons become icon-only; 560 hides Focus and Open PDF
  * becomes icon-only. Only the 760 breakpoint (single pane) is needed in JS here.
  */
@@ -90,10 +90,9 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
   const [focusMode, setFocusMode] = useState(false);
   const narrow = useMediaQuery(NARROW_QUERY);
   const [pane, setPane] = useState<NarrowPane>("dst");
-  // View one side only in wide windows; meaningful only with two panes (narrow windows are already single-pane, per `pane`).
+  // View one side only in wide windows (narrow windows are already single-pane, per `pane`).
   const [soloPick, setSolo] = useState<Solo>(null);
-  const hasTwoPanes = twoPanes(state.view, state.translation);
-  const solo = hasTwoPanes && !narrow ? soloPick : null;
+  const solo = narrow ? null : soloPick;
   const [mountedChat, setChatThread] = useState<ChatThread | null>(null);
   // A thread published by the host of a document that has since closed is never handed on.
   const chat = mountedChat && mountedChat.store === controller.chat ? mountedChat : null;
@@ -126,17 +125,15 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reader, partial, translatedPages, queuedPages, bookChapters]);
 
-  const translateLabel: TranslateLabel = !state.translation ? "Dịch" : partial && count(translatedPages) < book.numPages ? "Dịch thêm" : "Dịch lại";
-
   // Single pane: a document with a translation opens on the translation, otherwise on the original. The swipe hint shows only once.
-  const translatedDoc = state.translation?.mono ? state.translation.result.out_dir : null;
+  const translatedDoc = state.translation?.result.out_dir ?? null;
   useEffect(() => setPane(translatedDoc ? "dst" : "src"), [translatedDoc]);
   // Opening another document returns to two panes
   const docPath = state.doc?.path ?? null;
   useEffect(() => setSolo(null), [docPath]);
   useEffect(() => {
-    if (narrow && inReader && translatedDoc && state.view === "split" && !swipeHintShown()) toasts.show("Vuốt ngang trên trang để chuyển giữa bản gốc và bản dịch.");
-  }, [narrow, inReader, translatedDoc, state.view]);
+    if (narrow && inReader && translatedDoc && !swipeHintShown()) toasts.show("Vuốt ngang trên trang để chuyển giữa bản gốc và bản dịch.");
+  }, [narrow, inReader, translatedDoc]);
 
   const floatingOpen = !!(reading.selection || reading.composing || reading.explain);
   const toggleSidebar = () => {
@@ -146,7 +143,7 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
   };
   // ⇧⌘1, ⇧⌘2: in wide windows toggle viewing one side only; in narrow windows (already single-pane) switch to that side
   const soloKey = (side: NarrowPane) => {
-    if (!inReader || !hasTwoPanes) return;
+    if (!inReader) return;
     if (narrow) setPane(side);
     else setSolo((current) => toggleSolo(current, side));
   };
@@ -213,11 +210,9 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
               onToggleFocus={() => setFocusMode(true)}
               onTranslate={() => openOptions()}
               onSettings={openSettings}
-              onView={(view) => dispatch({ type: "set_view", view, page: reader?.getSnapshot().page || null })}
               narrow={narrow}
               pane={pane}
               onPane={setPane}
-              translateLabel={translateLabel}
               status={
                 <StatusButton
                   view={status}

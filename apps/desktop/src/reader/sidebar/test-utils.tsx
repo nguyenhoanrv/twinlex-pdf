@@ -23,7 +23,6 @@ export const fakeReader = () =>
 
 export const translationOf = (over: Partial<TranslateResult> = {}) => ({
   mono: "/a/b-vi/b.vi.mono.pdf",
-  dual: null,
   date: "2026-11-24T10:00:00+07:00",
   result: { status: "ok" as const, finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, input: "/a/b.pdf", out_dir: "/a/b-vi", outputs: [], glossary: "/a/b-vi/b.glossary.csv", ...over },
 });

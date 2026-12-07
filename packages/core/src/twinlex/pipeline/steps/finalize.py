@@ -36,10 +36,10 @@ def collect_outputs(ctx: RunContext) -> None:
     assert ctx.state is not None
     source, name, out_dir, result, state = ctx.source, ctx.name, ctx.out_dir, ctx.result, ctx.state
     if source != ctx.pdf and result.ocr:  # pdf2zh_next names outputs after the OCRed file: drop the .ocr suffix from the output names
-        for p in out_dir.glob(f"{source.stem}.vi.*.pdf"):
-            p.replace(out_dir / p.name.replace(f"{source.stem}.", f"{name}.", 1))
-    result.outputs = sorted(str(p) for p in out_dir.glob(f"{name}.vi.*.pdf"))
-    if not result.outputs:  # check that files came out, since we glob the whole folder rather than rely only on the finish event
+        for p in ctx.translated_pdfs(source.stem):
+            p.replace(out_dir / f"{name}.vi.mono.pdf")
+    result.outputs = [str(p) for p in ctx.translated_pdfs(name)]
+    if not result.outputs:  # check that the file came out rather than rely only on the finish event
         detail = f" ({state.stats['errors']} request tới nhà cung cấp bị lỗi)" if state.stats["errors"] else ""
         raise RuntimeError(f"{'không' if ctx.image_pages else 'pdf2zh_next không'} tạo được PDF{detail}; xem {ctx.run_log}")
     result.proxy_stats = dict(state.stats)

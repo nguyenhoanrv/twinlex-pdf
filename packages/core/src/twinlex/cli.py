@@ -1,6 +1,6 @@
 """Lệnh `twinlex`.
 
-  twinlex translate <file.pdf> [--out DIR] [--glossary CSV] [--no-review] [--pages 1-3] [--image-mode auto|overlay|babeldoc] [--no-toc] [--no-figure-labels] [--no-retouch] [--rebuild | --append] [--progress-json] ...
+  twinlex translate <file.pdf> [--out DIR] [--glossary CSV] [--no-review] [--pages 1-3] [--image-mode auto|overlay|babeldoc] [--no-toc] [--no-figure-labels] [--no-retouch] [--rebuild | --append [--retranslate reuse|fresh]] [--progress-json] ...
   twinlex glossary  <file.pdf> --out <glossary.csv> [--core CSV] [--no-review] [--pages 1-3]
   twinlex ocr       <scan.pdf> <out.pdf> [--lang eng]
   twinlex proxy     [--port 8765] [--log FILE] [--dump FILE] [--no-review]
@@ -123,6 +123,8 @@ def _source_lang_arg(args) -> str:
 def _cmd_translate(args):
     from .pipeline import TranslateOptions, translate
 
+    if args.retranslate and not args.append:
+        raise SystemExit("--retranslate chỉ đi cùng --append (dịch lại trang trong bản dịch đã có)")
     progress = Progress(jsonl=args.progress_json, out=isolate_stdout() if args.progress_json else None)
     signal.signal(signal.SIGTERM, raise_on_sigterm)  # the app cancels with SIGTERM: clean up child processes, then exit with code 130
     if args.cancel_on_stdin_eof:  # Windows: the app cancels by closing stdin
@@ -136,14 +138,13 @@ def _cmd_translate(args):
         source_lang=_source_lang_arg(args),
         image_mode=args.image_mode,
         pages=args.pages,
-        dual=not args.no_dual,
-        mono=not args.no_mono,
         ignore_cache=args.ignore_cache,
         toc=not args.no_toc,
         figure_labels=not args.no_figure_labels,
         retouch=not args.no_retouch,
         rebuild=args.rebuild,
         append=args.append,
+        retranslate=args.retranslate,
         port=args.port,
         timeout=args.timeout,
         extra_args=args.pdf2zh_args,
@@ -285,7 +286,7 @@ def cmd_assist(args):
 
 
 def _add_translate(sub) -> None:
-    t = sub.add_parser("translate", help="dịch một PDF Anh→Việt, ra PDF chỉ tiếng Việt và PDF song ngữ")
+    t = sub.add_parser("translate", help="dịch một PDF Anh→Việt, ra PDF tiếng Việt")
     t.add_argument("pdf", type=Path)
     t.add_argument("--out", type=Path, help="thư mục đầu ra (mặc định <tên>-vi/ cạnh file gốc)")
     t.add_argument("--glossary", type=Path, help="CSV thuật ngữ đã có (source,target,tgt_lng); bỏ qua lượt 0")
@@ -309,8 +310,6 @@ def _add_translate(sub) -> None:
         "không có engine nào); babeldoc = luôn OCR RapidOCR rồi BabelDOC (ô trắng chữ đen)",
     )
     t.add_argument("--pages", help="trang cần dịch, cú pháp pdf2zh_next: 1,2,5-8")
-    t.add_argument("--no-dual", action="store_true", help="không xuất PDF song ngữ")
-    t.add_argument("--no-mono", action="store_true", help="không xuất PDF chỉ tiếng Việt")
     t.add_argument("--ignore-cache", action="store_true", help="dịch lại dù BabelDOC đã có cache")
     t.add_argument(
         "--rebuild",
@@ -323,6 +322,14 @@ def _add_translate(sub) -> None:
         action="store_true",
         help="dịch thêm các trang của --pages chưa dịch vào bản dịch của cuốn sách đã có trong --out (cần --out và --pages): chỉ trang mới "
         "gọi LLM, bản dịch, highlight, ghi chú và chỗ sửa cũ giữ nguyên; hỏng thì bản cũ còn nguyên",
+    )
+    t.add_argument(
+        "--retranslate",
+        choices=["reuse", "fresh"],
+        default=None,
+        help="đi cùng --append: các trang đã dịch trong --pages được dịch lại trong cùng lần chạy. reuse = dùng lại câu đã lưu "
+        "trong bộ nhớ dịch (gần như không tốn tiền, trang được dàn lại); fresh = gửi lại LLM các đoạn chỉ có ở những trang đó. "
+        "Chỗ sửa tay vẫn được áp",
     )
     t.add_argument(
         "--no-toc", action="store_true", help="không dựng lại trang mục lục theo cột của trang gốc (giữ nguyên kết quả BabelDOC)"

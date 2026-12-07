@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartColumn, Columns2, Languages, Layers, Maximize2, PanelLeft, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, ChartColumn, Languages, Maximize2, PanelLeft, Plus, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -18,7 +18,6 @@ export function docTitle(path: string, title: string | null | undefined, titleVi
 }
 
 /** Translate button label by translation state: none, partial, or the whole book. */
-export type TranslateLabel = "Dịch" | "Dịch thêm" | "Dịch lại";
 
 interface ReaderProps {
   onLibrary(): void;
@@ -26,12 +25,10 @@ interface ReaderProps {
   onToggleFocus(): void;
   onTranslate(): void;
   onSettings(): void;
-  onView(view: "split" | "dual"): void;
-  /** Single pane (windows ≤760px): Gốc/Dịch buttons replace the view mode toggle. */
+  /** Single pane (windows ≤760px): Gốc/Dịch buttons choose the visible pane. */
   narrow: boolean;
   pane: NarrowPane;
   onPane(pane: NarrowPane): void;
-  translateLabel: TranslateLabel;
   status: ReactNode;
 }
 
@@ -73,19 +70,18 @@ export function LibraryTitleBar({ onOpen, onStats, onSettings }: { onOpen?(): vo
 
 /**
  * Reader title bar. Left: back to Library, sidebar, document name (subline hidden at ≤1180px, the whole name hidden at ≤900px).
- * Center: Song song / Song ngữ (locked when there is no translation), or Gốc / Dịch in single pane. Right: status, Focus (hidden at
+ * Center: Gốc / Dịch in single pane. Right: status, Focus (hidden at
  * ≤560px), Translate (icon-only at ≤760px), Settings.
  */
 export function ReaderTitleBar(props: ReaderProps) {
   const state = useAppState();
-  const { doc, translation, view, sidebar, core } = state;
+  const { doc, translation, sidebar, core } = state;
   if (!doc) return null;
   const recent = state.recents.find((r) => r.pdf === doc.path);
   const { main, sub } = docTitle(doc.path, translation?.result.title ?? recent?.title, translation?.result.title_vi ?? recent?.title_vi);
   const running = docJob(state) !== null;
-  const hasPair = !!translation?.mono;
   const translateBlocked = running ? "Đang dịch hoặc dựng lại tài liệu này" : core.status !== "ok" ? "Chưa tìm thấy lõi dịch" : null;
-  const showPanes = props.narrow && view === "split" && hasPair;
+  const showPanes = props.narrow && !!translation;
 
   return (
     <header className={BAR}>
@@ -102,29 +98,10 @@ export function ReaderTitleBar(props: ReaderProps) {
         </div>
       </div>
 
-      {showPanes ? (
+      {showPanes && (
         <ToggleGroup value={[props.pane]} onValueChange={(v: string[]) => v[0] && props.onPane(v[0] as NarrowPane)} variant="outline" spacing={0} aria-label="Khung đang xem">
           <ToggleGroupItem value="src">Gốc</ToggleGroupItem>
           <ToggleGroupItem value="dst">Dịch</ToggleGroupItem>
-        </ToggleGroup>
-      ) : (
-        <ToggleGroup
-          value={[view]}
-          onValueChange={(v: string[]) => (v[0] === "split" || v[0] === "dual") && props.onView(v[0])}
-          variant="outline"
-          spacing={0}
-          aria-label="Cách xem"
-          disabled={!translation}
-          title={translation ? undefined : "Chưa có bản dịch"}
-        >
-          <ToggleGroupItem value="split" title="Bản gốc và bản dịch cạnh nhau">
-            <Columns2 />
-            <span className="max-[1024px]:hidden">Song song</span>
-          </ToggleGroupItem>
-          <ToggleGroupItem value="dual" disabled={!translation?.dual} title={translation?.dual ? "Bản song ngữ của lõi: trang gốc rồi tới trang dịch" : "Bản dịch này không có bản song ngữ"}>
-            <Layers />
-            <span className="max-[1024px]:hidden">Song ngữ</span>
-          </ToggleGroupItem>
         </ToggleGroup>
       )}
 
@@ -133,9 +110,9 @@ export function ReaderTitleBar(props: ReaderProps) {
         <Button variant="ghost" size="icon" onClick={props.onToggleFocus} aria-label="Chế độ tập trung" title="Chế độ tập trung (F)" className="max-[560px]:hidden">
           <Maximize2 />
         </Button>
-        <Button variant="outline" onClick={props.onTranslate} disabled={translateBlocked !== null} title={translateBlocked ?? undefined} aria-label={props.translateLabel}>
+        <Button variant="outline" onClick={props.onTranslate} disabled={translateBlocked !== null} title={translateBlocked ?? undefined} aria-label="Dịch">
           <Languages />
-          <span className="max-[760px]:hidden">{props.translateLabel}</span>
+          <span className="max-[760px]:hidden">Dịch</span>
         </Button>
         <SettingsButton onSettings={props.onSettings} />
       </div>

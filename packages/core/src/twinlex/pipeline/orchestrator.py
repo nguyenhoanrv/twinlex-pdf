@@ -78,14 +78,14 @@ def translate_steps(ctx: RunContext) -> None:
         toc.run(
             ctx,
             ctx.source,
-            sorted(ctx.out_dir.glob(f"{ctx.source.stem}.vi.*.pdf")),
+            ctx.translated_pdfs(ctx.source.stem),
             ctx.selected,
             ocr=ctx.source if ctx.source != ctx.pdf else None,
         )  # before the .ocr suffix is dropped from the output names
     if (
         ctx.opts.figure_labels and not ctx.image_pages and ctx.source == ctx.pdf
     ):  # scanned PDF: each page is an image with an OCR text layer, there are no separate figures to read
-        figures.run(ctx, sorted(ctx.out_dir.glob(f"{ctx.name}.vi.*.pdf")), ctx.selected)
+        figures.run(ctx, ctx.translated_pdfs(ctx.name), ctx.selected)
     finalize.collect_outputs(ctx)
     records = paragraph_map.run(ctx)
     finalize.run(ctx, records)

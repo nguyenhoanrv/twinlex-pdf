@@ -7,7 +7,7 @@
 Scenarios on self-built PDFs: a contents list with page numbers right after the titles (like the sample book), one with right-aligned page
 numbers, one with titles wrapping onto a second line. Each scenario must: be recognized as contents, be rebuilt with longer Vietnamese
 titles while section numbers stay the same, page numbers do not overlap titles, all text stays inside the page; then be swapped into fake
-mono and dual PDFs. Prose pages and numeric table pages must not be misrecognized. If `TOC_CHECK_PDF` is set, it also prints the
+output PDF. Prose pages and numeric table pages must not be misrecognized. If `TOC_CHECK_PDF` is set, it also prints the
 recognized pages of that PDF (and checks the pages in `TOC_CHECK_PAGES`, 1-based, comma-separated). The prebuilt PDFs live in
 packages/core/tests/support/toc.py; the part on the real guidebook needs samples/ja (marker `samples`).
 """
@@ -27,7 +27,7 @@ from support.toc import CHAPTERS, LEADER_KINDS, VI, build_source
 from twinlex.review import ProxyState
 from twinlex.tocpage import find_toc_pages
 from twinlex.tocpage.detect import parse_page
-from twinlex.tocpage.render import apply_to_dual, apply_to_mono, build_pages
+from twinlex.tocpage.render import apply_to_mono, build_pages
 from twinlex.tocpage.translate import translate_page
 
 KINDS = ("ragged", "aligned", "wrapped", "merged", "bottom", "leaders", "leadersame", "vdots", "vdash")
@@ -140,34 +140,16 @@ def test_scenario(check, kind: str) -> None:
         rights = {round(w[2]) for e in toc.entries for w in ws if w[4] == e.page.text.strip() and abs(w[3] - e.page.y1) < 40}
         check(any(abs(r - 500) <= 1 for r in rights), "số trang vẫn canh lề phải")
     with tempfile.TemporaryDirectory() as tmp:
-        mono, dual = Path(tmp, "x.vi.mono.pdf"), Path(tmp, "x.vi.dual.pdf")
-        base = pymupdf.open()  # fake output PDF: 3 pages, page 1 is the contents page (twice as wide for dual)
+        mono = Path(tmp, "x.vi.mono.pdf")
+        base = pymupdf.open()  # fake output PDF: 3 pages, page 1 is the contents page
         for _ in range(3):
             base.new_page(width=576, height=648).insert_text((60, 100), "English body", fontname="tiro", fontsize=10)
         base.save(str(mono))
-        wide = pymupdf.open()
-        for _ in range(3):
-            wide.new_page(width=1152, height=648).insert_text((60, 100), "English body", fontname="tiro", fontsize=10)
-        wide.save(str(dual))
-        three = pymupdf.open()
-        three.insert_pdf(src)
-        three.new_page(width=576, height=648)
-        three.new_page(width=576, height=648)
         apply_to_mono(mono, work, [toc])
-        apply_to_dual(dual, three, work, [toc])
-        m, d = pymupdf.open(str(mono)), pymupdf.open(str(dual))
+        m = pymupdf.open(str(mono))
         check(
             len(m) == 3 and "Giới thiệu" in m[0].get_text() and "English body" in m[1].get_text(),
-            "mono: thay đúng trang mục lục, giữ các trang khác",
-        )
-        left, right = d[0].get_text(clip=pymupdf.Rect(0, 0, 576, 648)), d[0].get_text(clip=pymupdf.Rect(576, 0, 1152, 648))
-        check(
-            len(d) == 3
-            and d[0].rect.width == 1152
-            and "Introduction" in left
-            and "Giới thiệu" in right
-            and "English body" in d[1].get_text(),
-            "song ngữ: trái gốc, phải tiếng Việt",
+            "thay đúng trang mục lục, giữ các trang khác",
         )
     keep = os.environ.get("TOC_CHECK_KEEP")
     if keep:
@@ -256,51 +238,13 @@ def test_edge_cases(check, tmp_path: Path) -> None:
     translate_page(toc, vi_state(mapping), None, "S")
     work = build_pages(src, [toc])
     with tempfile.TemporaryDirectory() as tmp:
-        mono, dual = Path(tmp, "x.vi.mono.pdf"), Path(tmp, "x.vi.dual.pdf")
-        for path, width in ((mono, 576), (dual, 1152)):
-            d = pymupdf.open()
-            for _ in range(4):
-                d.new_page(width=width, height=648)
-            d.save(str(path))
-        apply_to_mono(mono, work, [toc])
-        apply_to_dual(dual, src, work, [toc])
-        check(len(pymupdf.open(str(mono))[0].get_links()) == len(rows), "mono giữ đủ liên kết")
-        check(len(pymupdf.open(str(dual))[0].get_links()) == 2 * len(rows), "song ngữ có liên kết ở cả hai nửa")
-
-    print("thứ tự PDF song ngữ")
-    src = plain_toc(rows, "Contents")
-    toc = parse_page(src[0], 0)
-    translate_page(toc, vi_state(mapping), None, "S")
-    work = build_pages(src, [toc])
-    with tempfile.TemporaryDirectory() as tmp:
-        for first in ("dịch", "gốc"):
-            dual = Path(tmp, f"{first}.vi.dual.pdf")
-            d = pymupdf.open()
-            page = d.new_page(width=1152, height=648)
-            babel_translated = pymupdf.open()
-            bp = babel_translated.new_page(width=576, height=648)
-            bp.insert_text((60, 100), "Nền tảng Phương pháp Gradient", fontname="tiro", fontsize=10)
-            halves = [
-                (pymupdf.Rect(0, 0, 576, 648), babel_translated if first == "dịch" else src),
-                (pymupdf.Rect(576, 0, 1152, 648), src if first == "dịch" else babel_translated),
-            ]
-            for rect, doc_ in halves:
-                page.show_pdf_page(rect, doc_, 0)
-            d.save(str(dual))
-            apply_to_dual(dual, src, work, [toc])
-            out = pymupdf.open(str(dual))[0]
-            left, right = out.get_text(clip=pymupdf.Rect(0, 0, 576, 648)), out.get_text(clip=pymupdf.Rect(576, 0, 1152, 648))
-            ok = ("Nền tảng" in left and "Foundations" in right) if first == "dịch" else ("Foundations" in left and "Nền tảng" in right)
-            check(ok, f"bản {first} đứng trước thì vẫn giữ nguyên thứ tự đó")
-        alt = Path(tmp, "alt.vi.dual.pdf")
+        mono = Path(tmp, "x.vi.mono.pdf")
         d = pymupdf.open()
-        d.insert_pdf(src)
-        tr = d.new_page(width=576, height=648)
-        tr.insert_text((60, 100), "Nền tảng Phương pháp Gradient", fontname="tiro", fontsize=10)
-        d.save(str(alt))
-        apply_to_dual(alt, src, work, [toc])
-        a = pymupdf.open(str(alt))
-        check(len(a) == 2 and "Foundations" in a[0].get_text() and "Nền tảng" in a[1].get_text(), "dual xen kẽ: thay đúng trang bản dịch")
+        for _ in range(4):
+            d.new_page(width=576, height=648)
+        d.save(str(mono))
+        apply_to_mono(mono, work, [toc])
+        check(len(pymupdf.open(str(mono))[0].get_links()) == len(rows), "giữ đủ liên kết")
 
     print("trang ngắn")
     short = plain_toc(rows[:3], "Contents")
@@ -403,8 +347,8 @@ def _goto_targets(page) -> list[int]:
 
 
 def test_targets_of_contents_page_survive(check, tmp_path: Path) -> None:
-    """Outline entries and links on other pages that point at the contents page stay after it is redrawn, in mono and in both
-    bilingual layouts; the contents page's own links point at the right page of each layout."""
+    """Outline entries and links on other pages that point at the contents page stay after it is redrawn; the contents page's own
+    links keep their targets."""
     rows = [(str(i + 1), name, str(3 + 4 * i)) for i, name in enumerate(["Foundations", "Methods", "Gradients", "Descent", "Momentum"])]
     mapping = {
         "Foundations": "Nền tảng",
@@ -436,37 +380,12 @@ def test_targets_of_contents_page_survive(check, tmp_path: Path) -> None:
         d.new_page(width=576, height=648).insert_text((60, 100), "Nội dung tiếng Việt", fontname="tiro", fontsize=10)
     finish(d, mono, 1)
 
-    wide = tmp_path / "wide.vi.dual.pdf"
-    d = pymupdf.open()
-    for i in range(n):
-        page = d.new_page(width=1152, height=648)
-        page.show_pdf_page(pymupdf.Rect(0, 0, 576, 648), src, i)
-        page.insert_text((636, 100), "Nội dung tiếng Việt", fontname="tiro", fontsize=10)
-    finish(d, wide, 1)
-
-    alt = tmp_path / "alt.vi.dual.pdf"
-    d = pymupdf.open()
-    for i in range(n):  # source page first, then its translation
-        d.insert_pdf(src, from_page=i, to_page=i, links=False)
-        d.new_page(width=576, height=648).insert_text((60, 100), "Nội dung tiếng Việt", fontname="tiro", fontsize=10)
-    finish(d, alt, 3)
-
     apply_to_mono(mono, work, [toc])
-    apply_to_dual(wide, src, work, [toc])
-    apply_to_dual(alt, src, work, [toc])
-    for path, target, own_targets, label in (
-        (mono, 1, [3] * len(rows), "mono"),
-        (wide, 1, [3] * 2 * len(rows), "song ngữ trang đôi"),
-        (alt, 3, [7] * len(rows), "song ngữ xen kẽ"),
-    ):
-        out = pymupdf.open(str(path))
-        check(
-            [entry[:3] for entry in out.get_toc()] == [[1, "Cover", 1], [1, "Contents", target + 1]],
-            f"{label}: mục lục điện tử vẫn trỏ tới trang mục lục",
-        )
-        check(_goto_targets(out[len(out) - 1]) == [target], f"{label}: liên kết từ trang khác vẫn trỏ tới trang mục lục")
-        check(_goto_targets(out[target]) == own_targets, f"{label}: liên kết của trang mục lục trỏ đúng trang trong bố cục này")
-        check("Nền tảng" in out[target].get_text(), f"{label}: trang mục lục đã được vẽ lại")
+    out = pymupdf.open(str(mono))
+    check([entry[:3] for entry in out.get_toc()] == [[1, "Cover", 1], [1, "Contents", 2]], "mục lục điện tử vẫn trỏ tới trang mục lục")
+    check(_goto_targets(out[len(out) - 1]) == [1], "liên kết từ trang khác vẫn trỏ tới trang mục lục")
+    check(_goto_targets(out[1]) == [3] * len(rows), "liên kết của trang mục lục giữ đúng trang đích")
+    check("Nền tảng" in out[1].get_text(), "trang mục lục đã được vẽ lại")
 
 
 def test_scan(check) -> None:
@@ -483,15 +402,12 @@ def test_scan(check) -> None:
         scan_path, ocr_path = Path(tmp, "scan.pdf"), Path(tmp, "scan.ocr.pdf")
         scan.save(str(scan_path))
         text_pdf.save(str(ocr_path))  # fake OCR text layer: same text positions as the image
-        mono, dual = Path(tmp, "scan.ocr.vi.mono.pdf"), Path(tmp, "scan.ocr.vi.dual.pdf")
-        for path, width in ((mono, 576), (dual, 1152)):
-            d = pymupdf.open()
-            d.new_page(width=width, height=648).insert_text(
-                (60 if width == 576 else 640, 100), "English merged paragraph", fontname="tiro", fontsize=10
-            )
-            d.save(str(path))  # dual: the right half is the translation, with text
+        mono = Path(tmp, "scan.ocr.vi.mono.pdf")
+        d = pymupdf.open()
+        d.new_page(width=576, height=648).insert_text((60, 100), "English merged paragraph", fontname="tiro", fontsize=10)
+        d.save(str(mono))
         short = {e.title: "Ngắn" for e in toc0.entries} | {"Contents": "Mục lục", "contents": "nội dung"}
-        report = retouch_contents(scan_path, [mono, dual], None, vi_state(short), None, "S", lambda *_: None, ocr=ocr_path)
+        report = retouch_contents(scan_path, [mono], None, vi_state(short), None, "S", lambda *_: None, ocr=ocr_path)
         check(report["pages"] == [1] and report["scanned"], "nhận ra trang mục lục từ lớp chữ OCR")
         m = pymupdf.open(str(mono))
         check(
@@ -506,23 +422,6 @@ def test_scan(check) -> None:
         t = longest.lines[-1]
         band = img[int((t.base - 8) * k) : int((t.base + 2) * k), int((t.x0 + 70) * k) : int((longest.page.x1 + 2) * k)]
         check((band < 160).mean() < 0.003, f"chữ Anh cũ đã bị xóa khỏi ảnh (điểm mực còn lại {(band < 160).mean():.4f})")
-        d = pymupdf.open(str(dual))
-        right = d[0].get_text(clip=pymupdf.Rect(576, 0, 1152, 648))
-        check("Ngắn" in right and d[0].rect.width == 1152, "song ngữ: nửa phải là trang đã vẽ lại")
-        # BabelDOC with scans: the original half is only an image (no text), the translated half has text whose page numbers match the
-        # OCR layer
-        real = Path(tmp, "scan2.ocr.vi.dual.pdf")
-        bd = pymupdf.open()
-        bp = bd.new_page(width=1152, height=648)
-        bp.show_pdf_page(pymupdf.Rect(0, 0, 576, 648), scan, 0)
-        bp.insert_text((600, 100), "Giới thiệu 1 2 4 5 7 10 14 23", fontname="tiro", fontsize=10)
-        bd.save(str(real))
-        retouch_contents(scan_path, [real], None, vi_state(short), None, "S", lambda *_: None, ocr=ocr_path)
-        r = pymupdf.open(str(real))[0]
-        check(
-            "Ngắn" in r.get_text(clip=pymupdf.Rect(576, 0, 1152, 648)) and not r.get_text(clip=pymupdf.Rect(0, 0, 576, 648)).strip(),
-            "song ngữ scan: nửa không có chữ vẫn là bản gốc dù nửa dịch trùng số với OCR",
-        )
     # OCR often misreads section numbers ("3.1" as "3-1", "4.1" as "4a"): still recognized
     ocr_rows = [
         ("3.", "Bracketing", "43"),
@@ -838,6 +737,61 @@ def test_japanese_guidebook(check, sample) -> None:
         len(pages[0].entries) >= 30 and pages[0].entries[0].title == "４.５ ４章 まとめ" and pages[0].entries[0].page.text == "26",
         "trang 5: mục đầu '４.５ ４章 まとめ' trang 26",
     )
+
+
+def _tight_toc(rows, top: float = 160, heading: str | None = None, chapters=(), running: str | None = None) -> pymupdf.Document:
+    """Contents like the BABOK guide: page number 0.83 em after the title (closer than MERGE_GAP), "®" raised as a superscript
+    inside a title (written as "BABOK^"), first row at `top`, chapter headings without page numbers before the given rows,
+    optional running head at the top of the page."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=576, height=648)
+    if running:
+        page.insert_text((60, 30), running, fontname="tiro", fontsize=8)
+    if heading:
+        page.insert_text((60, top - 30), heading, fontname="tiit", fontsize=20)
+    y = top
+    for i, (num, title, pg) in enumerate(rows):
+        if i in chapters:
+            page.insert_text((60, y), f"Chapter {i + 1}: Part {i + 1}", fontname="tibo", fontsize=12)
+            y += 17.5
+        page.insert_text((100, y), num, fontname="tiro", fontsize=10)
+        x = 140.0
+        for k, part in enumerate(title.split("^")):
+            if k:
+                page.insert_text((x, y - 3), "®", fontname="tiro", fontsize=7)
+                x += pymupdf.get_text_length("®", fontname="tiro", fontsize=7)
+            page.insert_text((x, y), part, fontname="tiro", fontsize=10)
+            x += pymupdf.get_text_length(part, fontname="tiro", fontsize=10)
+        page.insert_text((x + 8.3, y), pg, fontname="tiro", fontsize=10)
+        y += 17.5
+    return doc
+
+
+def test_tight_layouts(check) -> None:
+    print("mục lục số trang sát tên mục, ký hiệu ®, bắt đầu sát mép trên")
+    rows = [(f"1.{i}", f"Section number {i}", str(3 * i + 1)) for i in range(1, 9)]
+    toc = parse_page(_tight_toc(rows)[0], 0)
+    check(toc is not None and len(toc.entries) == 8, "số trang cách tên mục 0.83 em vẫn là cột số trang")
+    check(toc is not None and toc.entries[0].page.text.strip() == "4", "số trang không bị gộp vào tên mục")
+
+    sup = [(n, f"The BABOK^ Guide {t[-1]}", p) for n, t, p in rows]
+    toc = parse_page(_tight_toc(sup)[0], 0)
+    check(toc is not None and len(toc.entries) == 8, "ký hiệu ® nâng lên không làm hỏng dòng")
+    check(toc is not None and toc.entries[0].title.startswith("The BABOK®"), "® nằm trong tên mục, đúng vị trí")
+
+    toc = parse_page(_tight_toc(rows, top=40, running="Table of Contents")[0], 0)
+    check(toc is not None and len(toc.entries) == 8, "mục đầu trang nằm trong dải mép trên vẫn được giữ")
+    stray = _tight_toc(rows, top=160)
+    stray[0].insert_text((300, 40), "2.3", fontname="tiro", fontsize=8)
+    stray[0].insert_text((330, 40), "Running head", fontname="tiro", fontsize=8)
+    stray[0].insert_text((400, 40), "17", fontname="tiro", fontsize=8)
+    toc = parse_page(stray[0], 0)
+    check(toc is not None and len(toc.entries) == 8, "dòng đầu trang có số mục lệch cột vẫn là running head")
+
+    few = rows[:7]
+    titled = _tight_toc(rows, heading="Table of Contents", chapters=(0, 3, 5))
+    check(parse_page(titled[0], 0) is not None, "trang có tiêu đề Contents chia mục theo chương vẫn nhận ra")
+    check(parse_page(_tight_toc(few, chapters=(0, 2, 4, 6))[0], 0) is None, "không có tiêu đề: nhiều dòng không số trang thì không nhận")
 
 
 def test_not_toc(check) -> None:

@@ -65,8 +65,7 @@ export type TranslateResult = Omit<result.TranslateResult, AppResultKeys> &
 export interface Probe {
   result: TranslateResult;
   out_dir: string;
-  mono: string | null;
-  dual: string | null;
+  mono: string;
 }
 
 /** new: a PDF opened or dropped into the app but not translated yet; needs_retranslate: result.json is not in the core's current format (Rust `result_state`). */
@@ -117,6 +116,10 @@ export interface JobExitPayload {
   cancelled: boolean;
 }
 
+/** How already translated pages are translated again (`--retranslate`): `reuse` lays them out again from the translation memory (near zero cost),
+ * `fresh` sends their paragraphs to the LLM again. Hand edits win either way. */
+export type RetranslateMode = "reuse" | "fresh";
+
 export interface TranslateOptions {
   /** The managed model file; null makes Rust pass `--env-file /dev/null`. */
   envFile?: string | null;
@@ -133,6 +136,8 @@ export interface TranslateOptions {
   rebuild?: boolean;
   /** Append (`--append`): `pages` are the pages to add (required, non-empty), `out` is the folder of the existing translation; Rust drops `ignoreCache`. */
   append?: boolean;
+  /** With `append`: the already translated pages of `pages` are translated again in this mode; null or missing skips them. */
+  retranslate?: RetranslateMode | null;
 }
 
 /** custom: a path set by the user; repo: `uv run` in the source tree; installed: an install on PATH. */
@@ -294,11 +299,9 @@ export function defaultOutDir(pdfPath: string): string {
   return joinPath(dirName(pdfPath), `${stem(pdfPath)}-vi`);
 }
 
-export function pickOutputs(outputs: string[]): { mono: string | null; dual: string | null } {
-  return {
-    mono: outputs.find((p) => p.endsWith(".vi.mono.pdf")) ?? null,
-    dual: outputs.find((p) => p.endsWith(".vi.dual.pdf")) ?? null,
-  };
+/** The translated PDF among a result's `outputs`; null when the run wrote none. */
+export function translatedPdfOf(outputs: string[]): string | null {
+  return outputs.find((p) => p.endsWith(".vi.mono.pdf")) ?? null;
 }
 
 /** Opens in Preview a file `exportNotes` just wrote in this session (Rust rejects other paths). */

@@ -107,19 +107,17 @@ describe("bốn dạng của nút trạng thái", () => {
 describe("làm sáng chéo đang tắt", () => {
   const translation = (result: Partial<TranslateResult> = {}): AppState["translation"] => ({
     mono: "/d/a-vi/a.vi.mono.pdf",
-    dual: null,
     date: "2026-11-24T10:00:00+07:00",
     result: { out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...result } as TranslateResult,
   });
 
-  it("lý do lấy từ paragraph_map_error của lõi, hay file hỏng; có bản đồ, đang nạp, hay xem Song ngữ thì không báo", () => {
-    expect(linkOffReason({ translation: translation({ paragraph_map_error: "IL đã đổi" }), parmap: { ...noParmap, status: "missing" }, view: "split" })).toBe("Lõi không dựng được bản đồ đoạn: IL đã đổi");
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "missing" }, view: "split" })).toContain("không có bản đồ đoạn");
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "error", error: "JSON hỏng" }, view: "split" })).toContain("JSON hỏng");
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "ready" }, view: "split" })).toBeNull();
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "loading" }, view: "split" })).toBeNull();
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "missing" }, view: "dual" })).toBeNull();
-    expect(linkOffReason({ translation: null, parmap: noParmap, view: "split" })).toBeNull();
+  it("lý do lấy từ paragraph_map_error của lõi, hay file hỏng; có bản đồ hay đang nạp thì không báo", () => {
+    expect(linkOffReason({ translation: translation({ paragraph_map_error: "IL đã đổi" }), parmap: { ...noParmap, status: "missing" } })).toBe("Lõi không dựng được bản đồ đoạn: IL đã đổi");
+    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "missing" } })).toContain("không có bản đồ đoạn");
+    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "error", error: "JSON hỏng" } })).toContain("JSON hỏng");
+    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "ready" } })).toBeNull();
+    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "loading" } })).toBeNull();
+    expect(linkOffReason({ translation: null, parmap: noParmap })).toBeNull();
   });
 
   it("đứng sau mọi dạng khác; bấm thì thấy lý do", async () => {

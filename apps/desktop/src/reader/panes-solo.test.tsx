@@ -45,12 +45,11 @@ const { Panes } = await import("./panes");
 afterEach(cleanup);
 
 const result = { status: "ok", input: "/d/a.pdf", out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-20T10:00:00Z", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null } as TranslateResult;
-const translated = (view: AppState["view"]): AppState => ({
+const translated: AppState = {
   ...initialState,
   doc: { path: "/d/a.pdf" },
-  view,
-  translation: { mono: "/d/a-vi/a.mono.pdf", dual: "/d/a-vi/a.dual.pdf", result, date: result.finished_at },
-});
+  translation: { mono: "/d/a-vi/a.mono.pdf", result, date: result.finished_at },
+};
 const untranslated: AppState = { ...initialState, doc: { path: "/d/a.pdf" } };
 
 async function show(state: AppState, { solo = null, narrow = false }: { solo?: Solo; narrow?: boolean } = {}) {
@@ -89,24 +88,15 @@ describe("xem riêng một bên ở đầu khung", () => {
   });
 
   it("có bản dịch, chỉ xem bản gốc: khung bản dịch bị ẩn, bấm Chỉ xem bản dịch thì chuyển thẳng", async () => {
-    const { root, section, onSolo } = await show(translated("split"), { solo: "src" });
+    const { root, section, onSolo } = await show(translated, { solo: "src" });
     expect(root.getAttribute("data-pane")).toBe("src");
     expect(section("Bản dịch").hasAttribute("inert")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Chỉ xem bản dịch" }));
     expect(onSolo).toHaveBeenLastCalledWith("dst");
   });
 
-  it("Song ngữ: nút của khung đang hiện bị tắt, không có khung nào bị ẩn", async () => {
-    const { root } = await show(translated("dual"), { solo: "dst" });
-    expect(root.hasAttribute("data-pane")).toBe(false);
-    const buttons = screen.getAllByRole("button", { name: "Song ngữ đã là một khung" });
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const b of buttons) expect(b.hasAttribute("disabled") || b.getAttribute("aria-disabled") === "true").toBe(true);
-    expect(screen.queryByRole("button", { name: "Chỉ xem bản gốc" })).toBeNull();
-  });
-
   it("cửa sổ hẹp: không có nút, khung hiện theo khung đang chọn", async () => {
-    const { root } = await show(translated("split"), { narrow: true, solo: "src" });
+    const { root } = await show(translated, { narrow: true, solo: "src" });
     expect(root.getAttribute("data-pane")).toBe("dst");
     expect(screen.queryByRole("button", { name: /Chỉ xem|Về hai khung/ })).toBeNull();
   });

@@ -28,8 +28,8 @@ const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 5;
 
 /**
- * Two PDF.js panes with synchronized scrolling and one shared zoom level. The left pane is the original (or the dual PDF in single-pane
- * mode), the right pane is the translation. All navigation and zoom actions of the UI go through here.
+ * Two PDF.js panes with synchronized scrolling and one shared zoom level. The left pane is the original,
+ * the right pane is the translation. All navigation and zoom actions of the UI go through here.
  */
 export class Reader {
   readonly left: PdfPane;

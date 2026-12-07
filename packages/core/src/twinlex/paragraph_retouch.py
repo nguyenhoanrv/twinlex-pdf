@@ -1,4 +1,4 @@
-"""Repair two layout defects BabelDOC leaves in its output PDFs, using the paragraphs of the paragraph map (before it is written).
+"""Repair two layout defects BabelDOC leaves in its output PDF, using the paragraphs of the paragraph map (before it is written).
 
 1. Shrunk headings. BabelDOC lays a heading out in its source box, which is only as wide as the English text; the Vietnamese
    heading is longer, so BabelDOC shrinks the font (14 pt can come out at 9 pt) instead of using the free width of the column.
@@ -15,28 +15,25 @@
    on it); only `dst_text` and the boxes follow what is drawn.
 
 Every change is tried on a copy of the page first and kept only if no other word of the page disappears or gets drawn over. The
-pages keep their page objects (only their content is replaced), so the outline and the links pointing at them survive. All outputs
-are written to temporary files and replace the originals only when every one of them succeeded. Only PDFs with a text layer, on
+pages keep their page objects (only their content is replaced), so the outline and the links pointing at them survive. The output
+is written to a temporary file and replaces the original only when it succeeded. Only PDFs with a text layer, on
 unrotated pages: scanned documents and rotated pages are left alone. The returned paragraphs carry the new boxes, so the app's
 cross-highlighting matches the redrawn PDF.
 """
 
-import logging
 import os
 import re
-import shutil
 import tempfile
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
 import pymupdf
 
 from . import resource_path
-from .tocpage.render import FONT_FILES, _first_is_source, apply_to_dual
-
-log = logging.getLogger(__name__)
+from .page_swap import replace_links, transplant
+from .tocpage.render import FONT_FILES
 
 SHRUNK = 0.9  # a heading drawn below 90% of its source size is redrawn
 MIN_SCALE = 0.8  # a redrawn heading may shrink down to 80% of its source size before wrapping
@@ -61,16 +58,6 @@ BOLD_NAME_RE = re.compile(r"bold|black|heavy|semibold|demi", re.IGNORECASE)
 SERIF_NAME_RE = re.compile(r"serif|times|roman|georgia|garamond|minion|cambria|palatino|book", re.IGNORECASE)
 ITALIC_NAME_RE = re.compile(r"italic|oblique", re.IGNORECASE)
 MATH_NAME_RE = re.compile(r"cmmi|cmsy|cmex|msam|msbm|eur[mbs]|rsfs|math|symbol|stix", re.IGNORECASE)
-
-
-@dataclass
-class PageSwap:
-    """A page whose translated side changed, in the shape `tocpage.render.apply_to_dual` expects."""
-
-    index: int
-    width: float
-    height: float
-    links: list[dict] = field(default_factory=list)
 
 
 def is_reference_entry(text: str) -> bool:
@@ -392,70 +379,6 @@ def _links(page: pymupdf.Page) -> list[dict]:
     return [_clean(link) for link in page.get_links()]
 
 
-def _transplant(doc: pymupdf.Document, donor: pymupdf.Document, donor_index: int, index: int) -> None:
-    """Gives page `index` of `doc` the content of page `donor_index` of `donor`, keeping the page object: outline entries and links
-    pointing at the page stay valid, its annotations stay (the caller fixes its links). Deleting and re-inserting the page instead
-    makes PyMuPDF drop the outline entries and links that point at it."""
-    doc.insert_pdf(donor, from_page=donor_index, to_page=donor_index, links=False, annots=False)
-    new, old = doc[len(doc) - 1].xref, doc[index].xref
-    for key in ("Contents", "Resources", "MediaBox", "CropBox", "Rotate"):
-        kind, value = doc.xref_get_key(new, key)
-        doc.xref_set_key(old, key, "null" if kind == "null" else value)
-    doc.delete_page(len(doc) - 1)
-
-
-def _replace_links(page: pymupdf.Page, area: pymupdf.Rect, links: list[dict], dx: float = 0.0, page_map=lambda p: p) -> None:
-    """Drops the links whose start lies in `area` and adds `links`, shifted right by `dx`, with their target page mapped by `page_map`."""
-    for link in page.get_links():
-        if area.contains((pymupdf.Rect(link["from"]).tl + pymupdf.Rect(link["from"]).br) / 2):
-            page.delete_link(link)
-    for link in links:
-        moved = dict(link)
-        moved["from"] = pymupdf.Rect(link["from"]) + (dx, 0, dx, 0)
-        target = link.get("page")
-        if link.get("kind") == pymupdf.LINK_GOTO and isinstance(target, int) and target >= 0:
-            moved["page"] = page_map(target)
-        try:
-            page.insert_link(moved)
-        except Exception as e:  # noqa: BLE001 - one odd link must not stop the page
-            log.warning("không gắn lại được một liên kết: %s", e)
-
-
-def _retouch_dual(path: Path, dest: Path, src: pymupdf.Document, mono: pymupdf.Document, pages: list[int], scratch: Path) -> None:
-    """Writes `dest` = bilingual PDF `path` with the translated half (or page) of `pages` taken from the edited `mono`. The new pages
-    are laid out by `apply_to_dual` in a copy, then only their content is moved into the original pages."""
-    copy = scratch / f"layout-{path.name}"
-    shutil.copyfile(path, copy)
-    work = pymupdf.open()
-    for i in pages:
-        work.insert_pdf(mono, from_page=i, to_page=i, links=False, annots=False)
-    apply_to_dual(copy, src, work, [PageSwap(i, mono[i].rect.width, mono[i].rect.height) for i in pages])  # pyright: ignore[reportArgumentType] - PageSwap has the fields apply_to_dual reads
-    work.close()
-    doc, fresh = pymupdf.open(str(path)), pymupdf.open(str(copy))
-    try:
-        alternate = len(doc) == 2 * len(src)
-        for i in pages:
-            reference = cast(str, src[i].get_text())
-            if alternate:  # the side is decided on the untouched file, as apply_to_dual did on its identical copy
-                first_is_source = _first_is_source(cast(str, doc[2 * i].get_text()), cast(str, doc[2 * i + 1].get_text()), reference, True)
-                offset = 1 if first_is_source else 0
-                slot = 2 * i + offset
-                _transplant(doc, fresh, slot, slot)
-                _replace_links(doc[slot], doc[slot].rect, _links(mono[i]), page_map=lambda p, o=offset: 2 * p + o)
-            else:
-                w, h = mono[i].rect.width, mono[i].rect.height
-                halves = (pymupdf.Rect(0, 0, w, h), pymupdf.Rect(w, 0, 2 * w, h))
-                left, right = (cast(str, doc[i].get_text(clip=r)) for r in halves)
-                source_left = _first_is_source(left, right, reference, True)
-                _transplant(doc, fresh, i, i)
-                translated = halves[1] if source_left else halves[0]
-                _replace_links(doc[i], translated, _links(mono[i]), dx=translated.x0)
-        doc.save(str(dest), garbage=1, deflate=True)
-    finally:
-        doc.close()
-        fresh.close()
-
-
 # ---- the step ------------------------------------------------------------------------------------------------------------------
 
 
@@ -489,37 +412,28 @@ def _fix_page(
             rec["dst_boxes"] = [edit.box]
             report["headings"].append(rec["page"])
     if erased:
-        _transplant(mono, current, 0, index)
+        transplant(mono, current, 0, index)
         page = mono[index]
         for link in page.get_links():  # links of the erased text (BabelDOC keeps few) go; the source's come back
             if any(pymupdf.Rect(link["from"]).intersects(r) for r in erased):
                 page.delete_link(link)
-        _replace_links(page, pymupdf.Rect(), links)
+        replace_links(page, pymupdf.Rect(), links)
     current.close()
     return bool(erased)
 
 
 def retouch(
-    source: Path, outputs: list[Path], records: list[dict], progress_log=print, keep: set[str] | frozenset[str] = frozenset()
+    source: Path, output: Path, records: list[dict], progress_log=print, keep: set[str] | frozenset[str] = frozenset()
 ) -> tuple[list[dict], dict]:
-    """Fixes shrunk headings and reference lists in `outputs` (BabelDOC's mono and bilingual PDFs, made from `source`). `keep`: source
+    """Fixes shrunk headings and reference lists in `output` (BabelDOC's Vietnamese PDF, made from `source`). `keep`: source
     keys of paragraphs the user edited by hand (their translation stays). Returns the paragraphs with updated boxes and the report
-    (`headings`, `references`, `skipped`: 1-based page numbers, one entry per paragraph). On any error the outputs are untouched."""
+    (`headings`, `references`, `skipped`: 1-based page numbers, one entry per paragraph). On any error the output is untouched."""
     report: dict = {"headings": [], "references": [], "skipped": []}
-    mono_path = next((p for p in outputs if ".mono." in p.name), None)
-    if mono_path is None:
-        return records, report
     updated = [dict(r) for r in records]
-    with pymupdf.open(str(source)) as src, pymupdf.open(str(mono_path)) as mono:
+    with pymupdf.open(str(source)) as src, pymupdf.open(str(output)) as mono:
         if len(mono) != len(src):  # BabelDOC kept only some pages: the page mapping is unknown, leave it alone
-            progress_log(f"   {mono_path.name}: số trang khác PDF gốc, bỏ qua bước sửa tiêu đề và tài liệu tham khảo")
+            progress_log(f"   {output.name}: số trang khác PDF gốc, bỏ qua bước sửa tiêu đề và tài liệu tham khảo")
             return records, report
-        duals = [p for p in outputs if ".dual." in p.name]
-        for path in list(duals):
-            with pymupdf.open(str(path)) as probe:
-                if len(probe) not in (len(src), 2 * len(src)):
-                    progress_log(f"   {path.name}: số trang khác PDF gốc, bỏ qua bước sửa tiêu đề và tài liệu tham khảo")
-                    return records, report  # mono and bilingual must stay alike, or the app's two views disagree
         references = reference_ids(src, updated)
         by_page: dict[int, list[tuple[dict, bool]]] = {}
         for rec in updated:
@@ -537,13 +451,8 @@ def retouch(
         ]
         if not changed:
             return records, report
-        with tempfile.TemporaryDirectory(prefix=".retouch-", dir=mono_path.parent) as tmp:
-            scratch = Path(tmp)
-            ready = [(scratch / mono_path.name, mono_path)]
-            mono.save(str(ready[0][0]), garbage=1, deflate=True)
-            for path in duals:
-                ready.append((scratch / path.name, path))
-                _retouch_dual(path, ready[-1][0], src, mono, changed, scratch)
-            for new, target in ready:  # every output is ready: swap them in together
-                os.replace(new, target)
+        with tempfile.TemporaryDirectory(prefix=".retouch-", dir=output.parent) as tmp:
+            ready = Path(tmp) / output.name
+            mono.save(str(ready), garbage=1, deflate=True)
+            os.replace(ready, output)
     return updated, report

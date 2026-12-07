@@ -8,11 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { chapterOf, chapterSet, chapterStatus, type Chapter } from "../pdf/chapters";
-import { count, isEmpty, minus, toSpec, union, wholeDoc, type PageSet } from "../pdf/page-set";
+import { count, intersect, isEmpty, minus, toSpec, union, wholeDoc, type PageSet } from "../pdf/page-set";
 import type { AppState, Settings, Translation } from "../state/store";
-import type { EnvCheck } from "../translate/client";
+import type { EnvCheck, RetranslateMode } from "../translate/client";
 import type { ModelContext } from "../state/settings";
 import { estimate as estimateOf, type Estimate } from "../translate/estimate";
 import type { RunRecord } from "../translate/sidecar";
@@ -21,15 +20,20 @@ import { sourceLangOf } from "../translate/source-lang";
 import { BlockerAlert, defaultChoice, effectiveSource, EstimateStats, modelInUse, QueueAlert, RunSwitches, SourceLangField, startBlocker, type RunChoice } from "./translate-parts";
 import type { BookView } from "./use-book-plan";
 
+/** What a preselected page selects: the chapter containing it, or the page alone. */
+export type PreselectScope = "chapter" | "page";
+
 /** A translation the user has chosen in the dialog. */
 export interface TranslateRequest {
-  /** Page range; null means the whole document (or every page of the existing translation, when retranslating the whole thing). */
+  /** Page range; null means the whole document. */
   pages: string | null;
-  /** true: translate the `pages` pages (appended to the existing translation, or a first translation of just those pages); false: translate the whole document or retranslate the whole thing. */
+  /** true: translate the `pages` pages (into the existing translation, or a first translation of just those pages); false: translate the whole document. */
   append: boolean;
   numPages: number;
   estimate: Estimate | null;
   choice: RunChoice;
+  /** With `append`: how the already translated pages of `pages` are translated again; null leaves them alone. */
+  retranslate?: RetranslateMode | null;
 }
 
 interface Props {
@@ -48,6 +52,8 @@ interface Props {
   book: BookView;
   /** Preselected page when the dialog is opened from the "chưa dịch" banner: the chapter containing it is preselected (without a table of contents it is filled into the page field). */
   preselectPage?: number | null;
+  /** "page": the preselected page alone is filled into the page field (right-click on a page), not replaced by its chapter. */
+  preselectScope?: PreselectScope;
   /** Another document is translating: this translation goes into the queue. */
   queueBusy?: boolean;
   onOpenSettings(): void;
@@ -55,7 +61,6 @@ interface Props {
   onClose(): void;
 }
 
-type Mode = "append" | "redo";
 type RowStatus = "done" | "queued" | "partial" | "none";
 
 /** Flatten the chapter tree into a list (both top level and children). */
@@ -67,65 +72,67 @@ const ROW_BADGE: Record<Exclude<RowStatus, "none">, string> = { done: "Đã dị
 /** Do not capture Enter when focus is on a button or a select (Enter presses them); input fields submit the form themselves. */
 const OWNS_ENTER = "button, a, input, textarea, select, [role=switch], [role=checkbox], [role=radio], [contenteditable=true]";
 
+/** "5–8, 31" for display. */
+const pretty = (set: PageSet, numPages: number) => (toSpec(set, numPages) ?? "").replace(/-/g, "–").replace(/,/g, ", ");
+
 /**
- * Translate dialog of the open document: the only way to start a paid translation (translate, append, retranslate). The three estimate tiles update
- * with the chapters, hand-typed pages and the review pass; the page field is validated on blur. The review pass and "Dịch lại từ đầu" only apply to this run and are not saved to Settings.
+ * Translate dialog of the open document: the only way to start a paid translation. One way to choose pages (chapters and a page field); the dialog splits
+ * the choice into pages translated for the first time and already translated pages translated again, and says so. Nothing chosen means every page not yet
+ * translated, never a page already translated. The estimate tiles update with the choice and the switches; the page field is validated on blur. The
+ * switches only apply to this run and are not saved to Settings.
  * The dialog's state is kept when it is closed temporarily to open Settings ("Đổi model…") and then comes back; for a new dialog the caller remounts the component.
  */
-export function TranslateDialog({ open, fileName, settings, envCheck, core, modelContext, history, translation, book, preselectPage = null, queueBusy = false, onOpenSettings, onStart, onClose }: Props) {
+export function TranslateDialog({ open, fileName, settings, envCheck, core, modelContext, history, translation, book, preselectPage = null, preselectScope = "chapter", queueBusy = false, onOpenSettings, onStart, onClose }: Props) {
   const { numPages, chapters, translated, queued, request, chars, version, detected } = book;
   const hasTranslation = translation !== null;
-  const whole = hasTranslation && numPages > 0 && count(translated) >= numPages;
-  const [mode, setMode] = useState<Mode>(whole && preselectPage === null ? "redo" : "append");
-  const activeMode: Mode = whole ? "redo" : hasTranslation ? mode : "append";
 
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [text, setText] = useState(preselectPage === null ? "" : String(preselectPage));
   const [showError, setShowError] = useState(false);
   const [choice, setChoice] = useState<RunChoice>(defaultChoice(!settings.noReview));
+  const [newSentences, setNewSentences] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   // The table of contents loads after the dialog opens: select the chapter containing the preselected page, replacing the page number that was filled in.
   const preselected = useRef(false);
   useEffect(() => {
-    if (preselected.current || preselectPage === null || !chapters.length) return;
+    if (preselected.current || preselectPage === null || preselectScope === "page" || !chapters.length) return;
     preselected.current = true;
     const chapter = chapterOf(chapters, preselectPage);
     if (!chapter) return;
     setChosen(new Set([chapter.id]));
     setText((t) => (t === String(preselectPage) ? "" : t));
-  }, [chapters, preselectPage]);
+  }, [chapters, preselectPage, preselectScope]);
 
   const all = useMemo(() => flatten(chapters), [chapters]);
   const typed = useMemo(() => readPageInput(text, numPages), [text, numPages]);
   const done = useMemo(() => union(translated, queued), [translated, queued]);
   const selection = useMemo(() => all.filter((c) => chosen.has(c.id)).reduce<PageSet>((acc, c) => union(acc, chapterSet(c)), typed.set), [all, chosen, typed.set]);
 
-  // First translation with nothing selected: whole document. Append with nothing selected: every page neither translated nor pending. Retranslate: the translated pages.
+  // Nothing chosen: every page neither translated nor pending (the whole document on a first translation). Already translated pages are only translated again when chosen.
   const wholeFirst = !hasTranslation && isEmpty(selection) && isEmpty(queued);
-  const pages = useMemo<PageSet>(() => {
-    if (!numPages) return [];
-    if (activeMode === "redo") return translated;
-    return minus(isEmpty(selection) ? wholeDoc(numPages) : selection, done);
-  }, [numPages, activeMode, translated, selection, done]);
+  const fresh = useMemo<PageSet>(() => (numPages ? minus(isEmpty(selection) ? wholeDoc(numPages) : selection, done) : []), [numPages, selection, done]);
+  const redo = useMemo<PageSet>(() => (hasTranslation ? minus(intersect(selection, translated), queued) : []), [hasTranslation, selection, translated, queued]);
+  const pages = useMemo(() => union(fresh, redo), [fresh, redo]);
+  const mode: RetranslateMode | null = isEmpty(redo) ? null : newSentences ? "fresh" : "reuse";
 
   useEffect(() => {
     if (open && numPages) request(pages);
   }, [open, numPages, pages, request]);
 
   const model = modelInUse(settings, envCheck);
-  // Append uses the language of the existing translation (the core does not detect it again); first translations and whole retranslations follow the choice or what was guessed.
-  const locked = hasTranslation && activeMode === "append" ? sourceLangOf(translation.result) : null;
+  // Adding to a translation uses its language (the core does not detect it again); a first translation follows the choice or what was guessed.
+  const locked = hasTranslation ? sourceLangOf(translation.result) : null;
   const sourceLang = locked ?? effectiveSource(choice.sourceLang, detected);
   const estimate = useMemo(
-    () => (numPages && !isEmpty(pages) ? estimateOf({ pages, chars, history, model, review: choice.review, sourceLang }) : null),
+    () => (numPages && !isEmpty(pages) ? estimateOf({ pages, chars, history, model, review: choice.review, sourceLang, freePages: mode === "reuse" ? redo : undefined }) : null),
     // `version` changes when more character counts arrive
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pages, chars, version, history, model, choice.review, numPages, sourceLang],
+    [pages, redo, mode, chars, version, history, model, choice.review, numPages, sourceLang],
   );
 
   const blocker = startBlocker(settings, envCheck, core, modelContext);
-  const inputError = activeMode === "append" && typed.error ? typed.error : null;
+  const inputError = typed.error;
   const n = count(pages);
   const ready = numPages > 0 && n > 0 && !inputError && !blocker;
 
@@ -136,9 +143,8 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
       return;
     }
     if (!ready) return;
-    if (activeMode === "redo") onStart({ pages: translation?.result.pages ?? null, append: false, numPages, estimate, choice });
-    else if (wholeFirst) onStart({ pages: null, append: false, numPages, estimate, choice });
-    else onStart({ pages: toSpec(pages, numPages) ?? `1-${numPages}`, append: true, numPages, estimate, choice });
+    if (wholeFirst) onStart({ pages: null, append: false, numPages, estimate, choice });
+    else onStart({ pages: toSpec(pages, numPages) ?? `1-${numPages}`, append: true, numPages, estimate, choice, retranslate: mode });
   };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -149,6 +155,11 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
     if ((e.target as HTMLElement).closest(OWNS_ENTER)) return;
     e.preventDefault();
     submit();
+  };
+  const pick = (spec: string) => {
+    setChosen(new Set());
+    setText(spec);
+    setShowError(false);
   };
 
   const toggle = (c: Chapter) =>
@@ -165,7 +176,7 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
   };
   const row = (c: Chapter) => {
     const status = rowStatus(c);
-    const locked = status === "done" || status === "queued";
+    const locked = status === "queued";
     const id = `chapter-${c.id}`;
     return (
       <li key={c.id} data-status={status} className="flex flex-col gap-1">
@@ -196,47 +207,21 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
     );
   };
 
-  const title = !hasTranslation ? "Dịch tài liệu" : whole ? "Dịch lại tài liệu" : "Dịch thêm hoặc dịch lại";
-  const translatedLabel = translation?.result.pages ? `trang ${translation.result.pages.replace(/-/g, "–").replace(/,/g, ", ")}` : "cả tài liệu";
-  const nothingLeft = activeMode === "append" && numPages > 0 && n === 0 && !inputError;
+  const allDone = numPages > 0 && isEmpty(minus(wholeDoc(numPages), done));
+  const nothing = numPages > 0 && n === 0 && !inputError;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl" onKeyDown={onKeyDown}>
         <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>Dịch tài liệu</DialogTitle>
           <DialogDescription className="truncate">{numPages ? `${fileName} · ${numPages} trang` : fileName}</DialogDescription>
         </DialogHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} noValidate>
           <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4" data-testid="translate-body">
             <EstimateStats pages={inputError ? null : numPages ? n : null} estimate={inputError ? null : estimate} />
 
-            {hasTranslation && !whole && (
-              <div className="grid gap-2">
-                <ToggleGroup
-                  aria-label="Cách dịch"
-                  value={[activeMode]}
-                  onValueChange={(value: unknown[]) => {
-                    const next = value[0];
-                    if (next === "append" || next === "redo") setMode(next);
-                  }}
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                >
-                  <ToggleGroupItem value="append">Dịch thêm</ToggleGroupItem>
-                  <ToggleGroupItem value="redo">Dịch lại cả bản</ToggleGroupItem>
-                </ToggleGroup>
-                <p className="text-xs text-muted-foreground">
-                  {activeMode === "append"
-                    ? "Dịch các trang chưa dịch vào bản dịch đang có. Chọn chương hoặc gõ trang; để trống là mọi trang còn lại."
-                    : `Dịch lại ${translatedLabel} đã dịch. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp khi dịch lại.`}
-                </p>
-              </div>
-            )}
-            {whole && <p className="text-xs text-muted-foreground">Tài liệu đã dịch hết. Dịch lại cả bản; chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp khi dịch lại.</p>}
-
-            {activeMode === "append" && chapters.length > 0 && (
+            {chapters.length > 0 && (
               <Field>
                 <FieldLabel>Chương</FieldLabel>
                 <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto rounded-md border p-2" aria-label="Chương của tài liệu">
@@ -245,35 +230,65 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
               </Field>
             )}
 
-            {activeMode === "append" && (
-              <Field data-invalid={(showError && !!inputError) || undefined}>
-                <FieldLabel htmlFor="translate-pages">{chapters.length ? "Thêm trang gõ tay" : "Trang cần dịch"}</FieldLabel>
-                <Input
-                  ref={input}
-                  id="translate-pages"
-                  placeholder="Ví dụ 1-3, 7"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={text}
-                  aria-invalid={(showError && !!inputError) || undefined}
-                  aria-describedby="translate-pages-help"
-                  onChange={(e) => setText(e.target.value)}
-                  onBlur={() => setShowError(true)}
-                />
-                {showError && inputError ? (
-                  <FieldError>{inputError}</FieldError>
-                ) : (
-                  <FieldDescription id="translate-pages-help">
-                    {chapters.length ? "Cộng thêm vào các chương đã chọn. " : ""}
-                    {hasTranslation || !isEmpty(queued) ? "Để trống là mọi trang chưa dịch." : "Để trống là cả tài liệu."}
-                  </FieldDescription>
+            <Field data-invalid={(showError && !!inputError) || undefined}>
+              <FieldLabel htmlFor="translate-pages">{chapters.length ? "Thêm trang gõ tay" : "Trang cần dịch"}</FieldLabel>
+              <Input
+                ref={input}
+                id="translate-pages"
+                placeholder="Ví dụ 1-3, 7"
+                inputMode="numeric"
+                autoComplete="off"
+                value={text}
+                aria-invalid={(showError && !!inputError) || undefined}
+                aria-describedby="translate-pages-help"
+                onChange={(e) => setText(e.target.value)}
+                onBlur={() => setShowError(true)}
+              />
+              {showError && inputError ? (
+                <FieldError>{inputError}</FieldError>
+              ) : (
+                <FieldDescription id="translate-pages-help">
+                  {chapters.length ? "Cộng thêm vào các chương đã chọn. " : ""}
+                  {hasTranslation ? "Gõ được cả trang đã dịch. Để trống là mọi trang chưa dịch." : isEmpty(queued) ? "Để trống là cả tài liệu." : "Để trống là mọi trang chưa dịch."}
+                </FieldDescription>
+              )}
+              {hasTranslation && !isEmpty(translated) && (
+                <div className="flex flex-wrap gap-x-3 text-xs">
+                  <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => pick("")}>
+                    Mọi trang chưa dịch
+                  </Button>
+                  <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => pick(toSpec(translated, numPages) ?? "")}>
+                    Mọi trang đã dịch
+                  </Button>
+                </div>
+              )}
+            </Field>
+
+            {hasTranslation && n > 0 && !inputError && (
+              <div className="grid gap-1 rounded-lg border p-3 text-sm" data-testid="translate-summary">
+                {!isEmpty(fresh) && (
+                  <p>
+                    Dịch mới {count(fresh)} trang: <span className="text-muted-foreground">{pretty(fresh, numPages)}</span>
+                  </p>
                 )}
-              </Field>
+                {!isEmpty(redo) && (
+                  <>
+                    <p>
+                      Dịch lại {count(redo)} trang: <span className="text-muted-foreground">{pretty(redo, numPages)}</span>
+                    </p>
+                    <p className="text-xs text-muted-foreground">Trang dịch lại thay bản cũ. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp; ghi chú và đánh dấu trên các trang này có thể cần xem lại.</p>
+                  </>
+                )}
+              </div>
             )}
-            {nothingLeft && <p className="text-sm text-muted-foreground" role="status">Các trang đã chọn đã được dịch hoặc đang chờ dịch.</p>}
+            {nothing && (
+              <p className="text-sm text-muted-foreground" role="status">
+                {allDone && isEmpty(selection) ? "Mọi trang đã dịch. Chọn trang để dịch lại." : "Các trang đã chọn đang chờ dịch."}
+              </p>
+            )}
 
             <SourceLangField choice={choice.sourceLang} detected={detected} locked={locked} onChange={(next) => setChoice({ ...choice, sourceLang: next })} />
-            <RunSwitches choice={choice} onChange={setChoice} freshDisabled={activeMode === "append" && hasTranslation ? "Chỉ dùng khi dịch lại; dịch thêm dùng lại bảng thuật ngữ của bản dịch đang có." : null} />
+            <RunSwitches choice={choice} onChange={setChoice} showFresh={!hasTranslation} newSentences={isEmpty(redo) ? undefined : { checked: newSentences, onChange: setNewSentences }} />
             <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>
             {queueBusy && <QueueAlert />}
             {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
@@ -287,7 +302,7 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
               Hủy
             </Button>
             <Button type="submit" disabled={!ready && !inputError}>
-              Bắt đầu dịch
+              {n > 0 && !inputError ? `Dịch ${n} trang` : "Bắt đầu dịch"}
             </Button>
           </DialogFooter>
         </form>

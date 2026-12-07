@@ -22,12 +22,11 @@ function translatedPagesOf(pages: string | null | undefined, numPages: number): 
 /** Contents tab: the outline embedded in the PDF, or one built from headings; the entry being read is highlighted from the current page. */
 export function OutlineTab({ reader }: { reader: Reader | null }) {
   const snap = useReaderSnapshot(reader);
-  const { parmap, translation, view } = useAppState();
+  const { parmap, translation } = useAppState();
   const dispatch = useDispatch();
   const [nodes, setNodes] = useState<OutlineNode[] | null>(null);
   const [generated, setGenerated] = useState(false);
-  // the generated outline uses the paragraph map only when the left pane is the original (the bilingual edition numbers pages differently)
-  const map = view === "split" ? parmap.map : null;
+  const map = parmap.map;
   const pagesSpec = translation?.result.pages;
   const ready = snap.pages > 0;
 

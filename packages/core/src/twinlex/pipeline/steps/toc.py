@@ -8,7 +8,7 @@ from ..context import RunContext
 
 
 def run(ctx: RunContext, pdf: Path, outputs: list[Path], page_indexes: list[int] | None, ocr: Path | None = None) -> None:
-    """Rebuilds the contents pages, following the original page's columns, in `outputs` (BabelDOC's mono or bilingual PDF); a failure
+    """Rebuilds the contents pages, following the original page's columns, in `outputs` (BabelDOC's Vietnamese PDF); a failure
     does not lose the translation already made.
 
     `pdf` is the PDF the pages are built from (the OCRed copy of a scanned PDF); `ocr` is the OCRed copy, if any."""

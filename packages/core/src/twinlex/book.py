@@ -181,18 +181,24 @@ class Book:
     sha: str
     new_pages: list[int]
     book_rev: int
+    redo_pages: list[int] = dataclasses.field(default_factory=list)  # already translated pages translated again (`--retranslate`)
+
+    @property
+    def run_pages(self) -> list[int]:
+        """Every page run this time (0-based): new pages and retranslated pages."""
+        return sorted(set(self.new_pages) | set(self.redo_pages))
 
 
-def open_book(pdf: Path, out_dir: Path, pages_spec: str | None) -> Book:
-    """Input checks for `--append`; raises BookError when the append cannot be done."""
+def open_book(pdf: Path, out_dir: Path, pages_spec: str | None, retranslate: str | None = None) -> Book:
+    """Input checks for `--append`; raises BookError when the append cannot be done. With `retranslate`, the already translated pages of
+    `pages_spec` are run again too (`Book.redo_pages`) instead of being skipped."""
     if not pages_spec or not pages_spec.strip():
         raise BookError("--append cần --pages: hãy chọn trang cần dịch thêm")
     old = read_result(out_dir)
     if not result_ok(old):
         raise BookError(f"chưa có bản dịch tốt trong {out_dir} để dịch thêm: hãy dịch phần đầu trước")
     name = pdf.stem
-    outputs = [(out_dir / f"{name}.vi.mono.pdf"), (out_dir / f"{name}.vi.dual.pdf")]
-    if not any(p.is_file() for p in outputs):
+    if not (out_dir / f"{name}.vi.mono.pdf").is_file():
         raise BookError(f"thiếu PDF bản dịch trong {out_dir}: hãy dịch lại từ đầu")
     memory = TranslationMemory(out_dir / MEMORY_FILE, source_lang=old.get("source_lang") or "en")
     if not memory.load() or not len(memory) or parmap.read_map(out_dir) is None:
@@ -223,8 +229,10 @@ def open_book(pdf: Path, out_dir: Path, pages_spec: str | None) -> Book:
         raise BookError(f"--pages sai: {e}") from e
     if not chosen:
         raise BookError(f'--pages "{pages_spec}" không có trang nào trong tài liệu ({total} trang)')
-    fresh = sorted(set(chosen) - covered(old.get("pages"), total))
-    if not fresh:
+    done = covered(old.get("pages"), total)
+    fresh = sorted(set(chosen) - done)
+    redo = sorted(set(chosen) & done) if retranslate else []
+    if not fresh and not redo:
         raise BookError(f"các trang {to_spec(chosen)} đã được dịch rồi, không có trang mới để dịch thêm")
     map_rev = (parmap.read_map(out_dir) or {}).get("book_rev", 0)
     if map_rev != old.get("book_rev", 0):
@@ -232,7 +240,7 @@ def open_book(pdf: Path, out_dir: Path, pages_spec: str | None) -> Book:
             f"paragraphs.json (lần commit {map_rev}) và result.json (lần commit {old.get('book_rev', 0)}) không cùng một lần dịch, có thể "
             f"do app bị tắt cứng lúc đang ghi: hãy dựng lại bản dịch trước"
         )
-    return Book(out_dir, name, total, old, sha, fresh, int(old.get("book_rev", 0)) + 1)
+    return Book(out_dir, name, total, old, sha, fresh, int(old.get("book_rev", 0)) + 1, redo)
 
 
 def _merge_cache(old: Path, work: Path) -> None:
@@ -276,12 +284,10 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
         raise BookError("--append không đi cùng --rebuild hay --ignore-cache")
     out_dir = opts.out_dir.resolve()
     stale_workdirs(out_dir)
-    old_dual = (out_dir / f"{pdf.stem}.vi.dual.pdf").is_file()
-    old_mono = (out_dir / f"{pdf.stem}.vi.mono.pdf").is_file()
-    book = open_book(pdf, out_dir, opts.pages)
+    book = open_book(pdf, out_dir, opts.pages, opts.retranslate)
     name, total, old = book.name, book.total, book.old
-    job = BookJob(pdf, settings, opts, progress, out_dir, old, book.new_pages, out_dir / f"{name}.glossary.csv", start)
-    new_spec = to_spec(book.new_pages)
+    job = BookJob(pdf, settings, opts, progress, out_dir, old, book.run_pages, out_dir / f"{name}.glossary.csv", start)
+    new_spec, redo_spec = to_spec(book.new_pages), to_spec(book.redo_pages)
     work = out_dir.parent / f".{out_dir.name}.append-{uuid.uuid4().hex[:8]}"
     work.mkdir(parents=True)
     log = progress.log
@@ -289,22 +295,29 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
         for fname in SEED:
             if (out_dir / fname).is_file():
                 shutil.copyfile(out_dir / fname, work / fname)
+        if book.redo_pages and opts.retranslate == "fresh":
+            _forget_redo_pages(book, work, log)
+        glossary_opts: dict = {"glossary": None, "glossary_pages": new_spec or None}
+        if not book.new_pages:  # only retranslated pages: no new terms to extract, the run uses a copy of the book's table
+            shutil.copyfile(job.glossary, work / job.glossary.name)
+            glossary_opts = {"glossary": work / job.glossary.name}
         run_opts = dataclasses.replace(
             opts,
             out_dir=work,
-            pages=new_spec,
-            glossary=None,
+            pages=to_spec(book.run_pages),
+            **glossary_opts,
             book_glossary=job.glossary,
             append=False,
             appending=True,
             rebuild=False,
             replay_memory=True,
             ignore_cache=True,
-            mono=old_mono,
-            dual=old_dual,
+        )
+        what = " và ".join(
+            part for part in (f"dịch thêm trang {new_spec}" if new_spec else "", f"dịch lại trang {redo_spec}" if redo_spec else "") if part
         )
         log(
-            f"== Dịch thêm trang {new_spec} vào cuốn sách ({total} trang; đã dịch: "
+            f"== {what[:1].upper()}{what[1:]} trong cuốn sách ({total} trang; đã dịch: "
             f"{canonical(covered(old.get('pages'), total), total) or 'cả cuốn'}) trong thư mục tạm {work}"
         )
         try:
@@ -312,7 +325,7 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
             fail_on_request_errors(result, work, "dịch thêm")
             if result.paragraph_map_error:
                 raise RuntimeError(f"không dựng được bản đồ đoạn của các trang mới ({result.paragraph_map_error}); giữ nguyên bản dịch cũ")
-            progress.progress("translate", 100.0, message="Ghép trang mới vào cuốn sách")
+            progress.progress("translate", 100.0, message="Ghép trang vào cuốn sách")
             _merge_into_work(pdf, book, work)
         except BaseException:
             failed = work / "result.json"
@@ -325,21 +338,37 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
     return result
 
 
+def _forget_redo_pages(book: Book, work: Path, log) -> None:
+    """`--retranslate fresh`: drop from the run's copy of the translation memory the paragraphs found only on the retranslated pages, so
+    the LLM translates them again. A paragraph that also appears on a page not run this time (a running head) keeps its translation:
+    translating it again would change the text of that page at the next rebuild. User edits are keyed by source text and win anyway."""
+    old_map = parmap.read_map(book.out_dir) or {"paragraphs": []}
+    redo_1 = {i + 1 for i in book.redo_pages}
+    run_1 = {i + 1 for i in book.run_pages}
+    on_redo = {r["source_key"] for r in old_map["paragraphs"] if r["page"] in redo_1}
+    elsewhere = {r["source_key"] for r in old_map["paragraphs"] if r["page"] not in run_1}
+    memory = TranslationMemory(work / MEMORY_FILE, source_lang=book.old.get("source_lang") or "en")
+    if not memory.load():
+        return
+    dropped = memory.drop_keys(on_redo - elsewhere)
+    memory.save()
+    log(f"== Dịch lại bằng câu mới: bỏ {dropped} đoạn của trang {to_spec(book.redo_pages)} khỏi bộ nhớ dịch")
+
+
 def _merge_into_work(pdf: Path, book: Book, work: Path, mode: str = "append") -> None:
     """All merging and splicing happens in the temporary directory: `out_dir` is not touched yet. It may take as long as it needs; on
     failure the whole temporary directory is discarded."""
     out_dir, name, total = book.out_dir, book.name, book.total
-    new_idx = book.new_pages
+    new_idx = book.run_pages
     # PDF: splice the new pages into a copy of the book
-    for kind in ("mono", "dual"):
-        target = work / f"{name}.vi.{kind}.pdf"
-        base = out_dir / f"{name}.vi.{kind}.pdf"
-        if target.is_file() and base.is_file():
-            merged = target.with_name(target.name + ".merged")
-            splice.splice_pages(base, target, new_idx, total, merged)
-            os.replace(merged, target)
-        elif base.is_file():
-            raise RuntimeError(f"lần dịch thêm không tạo {target.name}")
+    target = work / f"{name}.vi.mono.pdf"
+    base = out_dir / f"{name}.vi.mono.pdf"
+    if target.is_file() and base.is_file():
+        merged = target.with_name(target.name + ".merged")
+        splice.splice_pages(base, target, new_idx, total, merged)
+        os.replace(merged, target)
+    elif base.is_file():
+        raise RuntimeError(f"lần dịch thêm không tạo {target.name}")
     # paragraph map
     old_map, new_map = parmap.read_map(out_dir), parmap.read_map(work)
     if old_map is None or new_map is None:
@@ -356,8 +385,8 @@ def _merge_into_work(pdf: Path, book: Book, work: Path, mode: str = "append") ->
     # glossary and its report
     glossary_name = f"{name}.glossary.csv"
     report_new, report_old = work / f"{name}.glossary.report.json", out_dir / f"{name}.glossary.report.json"
-    if mode == "append" and report_new.is_file():
-        merged_report = merge_book_reports(_load_json(report_old), _load_json(report_new), to_spec(new_idx))
+    if mode == "append" and book.new_pages and report_new.is_file():
+        merged_report = merge_book_reports(_load_json(report_old), _load_json(report_new), to_spec(book.new_pages))
         report_new.write_text(json.dumps(merged_report, ensure_ascii=False, indent=2), encoding="utf-8")
     if not (work / glossary_name).is_file():
         shutil.copyfile(out_dir / glossary_name, work / glossary_name)
@@ -390,8 +419,13 @@ def _commit(job: BookJob, book: Book, work: Path, result: RunResult, mode: str =
     final = RunResult.from_data(json.loads(dump_result(result).replace(str(work), str(out_dir))))
     assert final.run_id is not None  # `_run` sets it when creating the result
     if mode == "append":
-        final.segments = [*segments_of(old, total), segment_of(result_data(final), to_spec(book.new_pages))]
-        final.appended = to_spec(book.new_pages)
+        final.segments = segments_of(old, total)
+        if book.new_pages:  # a run of retranslated pages only adds no part: its cost says nothing about translating new pages
+            final.segments = [*final.segments, segment_of(result_data(final), to_spec(book.new_pages))]
+            final.appended = to_spec(book.new_pages)
+        if book.redo_pages:
+            final.retranslated = to_spec(book.redo_pages)
+            final.retranslate_mode = job.opts.retranslate
     else:
         final.segments = segments_of(old, total)
         final.rebuild = True
@@ -429,7 +463,6 @@ def rebuild_pages(job: BookJob) -> RunResult:
     pdf, out_dir, old, pages, glossary, progress = job.pdf, job.out_dir, job.old, job.pages, job.glossary, job.progress
     name = pdf.stem
     total = old.get("total_pages") or page_count(pdf)
-    old_mono, old_dual = (out_dir / f"{name}.vi.mono.pdf").is_file(), (out_dir / f"{name}.vi.dual.pdf").is_file()
     work = out_dir.parent / f".{out_dir.name}.rebuild-{uuid.uuid4().hex[:8]}"
     work.mkdir(parents=True)
     spec = to_spec(pages)
@@ -449,8 +482,6 @@ def rebuild_pages(job: BookJob) -> RunResult:
             rebuild=False,
             append=False,
             replay_memory=True,
-            mono=old_mono,
-            dual=old_dual,
         )
         progress.log(
             f"== Dựng lại trang {spec} ({len(pages)}/{len(covered(old.get('pages'), total))} "

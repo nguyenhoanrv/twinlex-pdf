@@ -38,7 +38,7 @@ const review: ReviewEntry[] = [
   { run_id: "r1", status: "changed", source_key: "k1", draft: "a", final: "b" },
   { run_id: "r1", status: "rejected", source_key: "mất", reason: "x" },
 ];
-const translation = { mono: "/sach/bai-vi/bai.vi.mono.pdf", dual: null, result, date: result.finished_at };
+const translation = { mono: "/sach/bai-vi/bai.vi.mono.pdf", result, date: result.finished_at };
 
 describe("số liệu của tab Bản dịch", () => {
   it("chi phí ba lượt của lần dịch đầu, tổng mọi lần chạy (cả lần bị hủy), đoạn đã soát và đã sửa của các lần còn góp vào bản dịch", () => {

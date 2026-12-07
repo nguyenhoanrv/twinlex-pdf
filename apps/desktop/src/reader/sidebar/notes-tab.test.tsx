@@ -108,9 +108,9 @@ describe("Xuất ghi chú", () => {
     expect(onOpen).toHaveBeenCalledWith("/x/ra.pdf");
   });
 
-  it("lỗi hiện rõ; đóng hộp thoại lưu thì không báo gì; không có bản mono thì không chọn được bản dịch", async () => {
+  it("lỗi hiện rõ; đóng hộp thoại lưu thì không báo gì; chưa có bản dịch thì không chọn được bản dịch", async () => {
     const onExport = vi.fn().mockRejectedValueOnce("Không xuất được ghi chú: lỗi lõi").mockResolvedValueOnce(null);
-    render(withState(<ExportNotes onExport={onExport} onClose={vi.fn()} />, { translation: { ...translationOf(), mono: null } }));
+    render(withState(<ExportNotes onExport={onExport} onClose={vi.fn()} />, { translation: null }));
     expect(screen.getByRole("radio", { name: "Bản dịch" }).getAttribute("aria-disabled")).toBe("true");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Chọn nơi lưu…" })));
     expect(onExport).toHaveBeenCalledWith("src");

@@ -741,12 +741,12 @@ def test_pipeline_map(check, stub_llm, book, tmp_path, label, extra):
         f"[{label}] thư mục kết quả không có file debug hay thư mục tạm: {names}",
     )
     check(
-        {book.out_name("mono"), book.out_name("dual"), "paragraphs.json", "translations.json"} <= set(names),
+        {book.out_name("mono"), "paragraphs.json", "translations.json"} <= set(names),
         f"[{label}] tên file kết quả giữ nguyên và có paragraphs.json, translations.json",
     )
     check(
-        sorted(Path(p).name for p in result["outputs"]) == [book.out_name("dual"), book.out_name("mono")],
-        f"[{label}] result.outputs chỉ có mono và dual",
+        [Path(p).name for p in result["outputs"]] == [book.out_name("mono")] and not any(".dual." in n for n in names),
+        f"[{label}] result.outputs chỉ có PDF tiếng Việt, không có PDF song ngữ",
     )
     with pymupdf.open(str(out / book.out_name("mono"))) as mono:
         text = "".join(p.get_text() for p in mono)

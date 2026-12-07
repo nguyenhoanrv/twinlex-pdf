@@ -99,8 +99,8 @@ not load any other `.env`. Every `*_API_KEY` value is redacted from `run.log`, s
 twinlex translate paper.pdf
 ```
 
-The result goes to `paper-vi/`: `paper.vi.mono.pdf` (Vietnamese only), `paper.vi.dual.pdf` (bilingual, original page
-next to the translated page), the glossary used and why, the review log, the run ledger, `run.log` and `result.json`.
+The result goes to `paper-vi/`: `paper.vi.mono.pdf` (the Vietnamese PDF), the glossary used and why, the review log,
+the run ledger, `run.log` and `result.json`.
 Every file of that directory is described in [docs/file-formats.md](docs/file-formats.md).
 
 ```bash

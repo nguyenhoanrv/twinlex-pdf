@@ -359,6 +359,20 @@ describe("hàng đợi: lựa chọn, chi phí, mốc từng bước", () => {
     expect(again.jobs[0]?.options.ignoreCache).toBe(false);
   });
 
+  it("dịch lại trang: chỉ gộp khi chế độ dịch lại khớp hoặc một bên không dịch lại; job gộp mang chế độ của bên có", () => {
+    const book = "/d/book.pdf";
+    const a = (id: string, pages: string, retranslate: JobOptions["retranslate"]): QueueAction => ({ type: "append", id, pdf: book, outDir: "/d/book-vi", pages, numPages: 634, options: { ...options, retranslate } });
+    let q = run([a("a", "21-30", null), a("b", "5-6", "reuse")]);
+    expect(ids(q)).toEqual(["a"]);
+    expect(q.jobs[0]).toMatchObject({ pages: "5-6,21-30", options: { retranslate: "reuse" } });
+    expect(appendPlan(q, book, "fresh")).toBe("queue");
+    q = run([a("c", "7", "fresh"), a("d", "40", null), a("e", "8", "fresh")], q);
+    expect(q.jobs.map((j) => [j.id, j.pages, j.options.retranslate])).toEqual([["a", "5-6,21-30,40", "reuse"], ["c", "7-8", "fresh"]]);
+    const failed = run([...startAll("c"), { type: "exit", id: "c", code: 1, cancelled: false }], q);
+    const again = run([{ type: "retry", id: "c2", job: failed.jobs.find((j) => j.id === "c")! }], failed);
+    expect(again.jobs.find((j) => j.id === "c2")?.options.retranslate).toBe("fresh");
+  });
+
   it("gộp hai lần dịch thêm thì cộng ước tính; thiếu một bên thì không có ước tính", () => {
     const book = "/d/book.pdf";
     const a = (id: string, pages: string, e: Estimate | null): QueueAction => ({ type: "append", id, pdf: book, outDir: "/d/book-vi", pages, numPages: 634, options, estimate: e });

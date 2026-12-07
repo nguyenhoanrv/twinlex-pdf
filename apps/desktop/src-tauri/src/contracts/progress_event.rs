@@ -399,6 +399,12 @@ pub struct TranslateResult {
     #[doc = "May be absent: pages rebuilt by the last rebuild (empty when nothing had to be rebuilt)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rebuilt_pages: ::std::option::Option<::std::string::String>,
+    #[doc = "May be absent: how those pages were translated again; `reuse` (translation memory first) or `fresh` (sent to the LLM again)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub retranslate_mode: ::std::option::Option<TranslateResultRetranslateMode>,
+    #[doc = "May be absent: already translated pages that the last append translated again (`--retranslate`)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub retranslated: ::std::option::Option<::std::string::String>,
     #[doc = "Always written; null when the review pass is off."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub review_model: ::std::option::Option<::std::string::String>,
@@ -491,6 +497,57 @@ impl ::std::convert::TryFrom<&str> for TranslateResultImageMode {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for TranslateResultImageMode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "May be absent: how those pages were translated again; `reuse` (translation memory first) or `fresh` (sent to the LLM again)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TranslateResultRetranslateMode {
+    #[serde(rename = "reuse")]
+    Reuse,
+    #[serde(rename = "fresh")]
+    Fresh,
+}
+impl ::std::fmt::Display for TranslateResultRetranslateMode {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Reuse => f.write_str("reuse"),
+            Self::Fresh => f.write_str("fresh"),
+        }
+    }
+}
+impl ::std::str::FromStr for TranslateResultRetranslateMode {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "reuse" => Ok(Self::Reuse),
+            "fresh" => Ok(Self::Fresh),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TranslateResultRetranslateMode {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TranslateResultRetranslateMode {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

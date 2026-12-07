@@ -19,7 +19,7 @@ export interface SelectionPartText extends SelectionPart {
 
 /** A selection just completed on one pane (mouse released). */
 export interface PaneSelection {
-  /** Side of the selection; null in single-pane mode (bilingual PDF), when there is no separate original/translation. */
+  /** Side of the selection; null when there is no translation (the overlay is off). */
   side: Side | null;
   /** Selected text (whitespace collapsed). */
   text: string;
@@ -56,8 +56,8 @@ export interface RejectedClick {
   anchor: { top: number; bottom: number; left: number; right: number };
 }
 
-/** split: two panes, original and translation, with cross-highlighting; single: one pane (text selection only); off: no translation yet, do nothing. */
-export type OverlayMode = "split" | "single" | "off";
+/** split: original and translation, with cross-highlighting; off: no translation yet, do nothing. */
+export type OverlayMode = "split" | "off";
 
 /** "Not translated" banner at the top of each untranslated page of a partial translation (translation pane). */
 export interface UntranslatedBanner {

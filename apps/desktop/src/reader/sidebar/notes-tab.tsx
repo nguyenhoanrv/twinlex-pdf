@@ -192,7 +192,7 @@ export function ExportNotes({ onExport, onOpenExported, onClose }: { onExport(si
   const { translation } = useAppState();
   const [st, setSt] = useState<ExportState>({ kind: "idle" });
   const { control, handleSubmit } = useForm({ resolver: zodResolver(exportSchema), defaultValues: { side: "src" as const } });
-  const hasMono = !!translation?.mono;
+  const hasMono = !!translation;
   const run = handleSubmit(async ({ side }) => {
     setSt({ kind: "busy" });
     try {

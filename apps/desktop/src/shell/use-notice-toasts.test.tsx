@@ -56,7 +56,7 @@ describe("thông báo thành toast", () => {
   const translated = (result: Partial<TranslateResult>, parmap: AppState["parmap"]): AppState => ({
     ...initialState,
     doc: { path: "/d/a.pdf" },
-    translation: { mono: "/d/a-vi/a.vi.mono.pdf", dual: null, date: "2026-11-24T10:00:00+07:00", result: { out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...result } as TranslateResult },
+    translation: { mono: "/d/a-vi/a.vi.mono.pdf", date: "2026-11-24T10:00:00+07:00", result: { out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...result } as TranslateResult },
     parmap,
   });
 

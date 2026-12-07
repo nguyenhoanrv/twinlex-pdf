@@ -18,6 +18,7 @@ import { PagesTab, type PageMarks } from "./pages-tab";
 import { checkItems, ReportTab, useReview } from "./report-tab";
 import { SearchTab } from "./search-tab";
 import { keyHint } from "@/lib/platform";
+import type { PreselectScope } from "../../dialogs/translate-dialog";
 
 interface TabDef {
   id: SidebarTab;
@@ -78,8 +79,8 @@ export interface SidebarProps {
   onOpenExported(path: string): Promise<void>;
   /** Opens the Translate dialog. */
   onTranslate(): void;
-  /** Opens the Translate dialog on the chapter of `page` (a citation of an untranslated page in Ask AI). */
-  onTranslatePage(page: number): void;
+  /** Opens the Translate dialog on the chapter of `page` (a citation of an untranslated page in Ask AI), or on `page` alone (`scope` "page": the Pages tab menu). */
+  onTranslatePage(page: number, scope?: PreselectScope): void;
   onRetry(jobId: string): void;
   /** Opens the floating Note card of a highlight. */
   onEditNote(id: string): void;
@@ -154,7 +155,7 @@ export function Sidebar(props: SidebarProps) {
           <SearchTab reader={reader} />
         </TabsContent>
         <TabsContent value="pages" className="flex min-h-0 flex-col">
-          <PagesTab reader={reader} side={props.pagesSide} marks={marks} />
+          <PagesTab reader={reader} side={props.pagesSide} marks={marks} onTranslatePage={(page) => props.onTranslatePage(page, "page")} />
         </TabsContent>
         <TabsContent value="report" className="flex min-h-0 flex-col">
           <ReportTab reader={reader} map={map} rejected={rejected} review={review} onTranslate={props.onTranslate} onRetry={props.onRetry} onOpenReview={props.onOpenReview} />

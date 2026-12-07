@@ -13,7 +13,7 @@ from ..context import RunContext, TranslateOptions
 
 
 def run(ctx: RunContext, outputs: list[Path], page_indexes: list[int] | None) -> None:
-    """Translates the text in bitmap figures of text pages and redraws it on `outputs` (mono or bilingual PDF); a failure does not lose the
+    """Translates the text in bitmap figures of text pages and redraws it on `outputs` (the Vietnamese PDF); a failure does not lose the
     translation already made."""
     assert ctx.glossary is not None and ctx.state is not None
     log, result, state, settings, opts = ctx.progress.log, ctx.result, ctx.state, ctx.settings, ctx.opts

@@ -15,7 +15,7 @@
 // - Events of a job that is not the active job (old job, unknown job) are ignored.
 // - Finished, failed or cancelled jobs stay in the list for the user to see until removed. The queue is not kept after the app quits.
 import { parseSpec, toSpec, union } from "../pdf/page-set";
-import type { Stage, TranslateEvent, TranslateResult } from "../translate/client";
+import type { RetranslateMode, Stage, TranslateEvent, TranslateResult } from "../translate/client";
 import type { SourceChoice } from "../translate/source-lang";
 import type { Estimate, EstimateStep } from "../translate/estimate";
 
@@ -38,6 +38,8 @@ export interface JobOptions {
   ignoreCache: boolean;
   /** Source language the user chose at enqueue time; missing means `auto` (the core detects it). Kept across retries. */
   sourceLang?: SourceChoice;
+  /** Append jobs: the already translated pages in `pages` are translated again in this mode (`--retranslate`); missing or null: none. */
+  retranslate?: RetranslateMode | null;
 }
 
 export interface QueueJob {
@@ -125,11 +127,17 @@ export const pendingNonAppendFor = (q: QueueState, pdf: string): QueueJob | null
 /** Pending or running job of `pdf` with its own page range (append, or a normal translation carrying `pages`). */
 export const pendingPagesFor = (q: QueueState, pdf: string): QueueJob[] => q.jobs.filter((j) => j.pdf === pdf && isPending(j) && j.pages !== null);
 
-/** Pending append job of `pdf` (not running yet: more pages can still be merged into it). */
-export const waitingAppendFor = (q: QueueState, pdf: string): QueueJob | null => q.jobs.find((j) => j.pdf === pdf && j.kind === "append" && j.phase === "waiting") ?? null;
+/** Two append requests can share one run unless both translate already translated pages again, in different modes: the pages of a plain
+ * append are all untranslated, so the mode of the other request does not touch them. */
+const sameRetranslate = (a: RetranslateMode | null | undefined, b: RetranslateMode | null | undefined): boolean => !a || !b || a === b;
+
+/** Pending append job of `pdf` (not running yet: more pages can still be merged into it); with `retranslate`, only one whose mode fits. */
+export const waitingAppendFor = (q: QueueState, pdf: string, retranslate: RetranslateMode | null = null): QueueJob | null =>
+  q.jobs.find((j) => j.pdf === pdf && j.kind === "append" && j.phase === "waiting" && sameRetranslate(j.options.retranslate, retranslate)) ?? null;
 
 /** What will happen to an append request for `pdf`: merged into the pending append job, or queued as a new job. */
-export const appendPlan = (q: QueueState, pdf: string): "merge" | "queue" => (waitingAppendFor(q, pdf) ? "merge" : "queue");
+export const appendPlan = (q: QueueState, pdf: string, retranslate: RetranslateMode | null = null): "merge" | "queue" =>
+  waitingAppendFor(q, pdf, retranslate) ? "merge" : "queue";
 
 export const waitingCount = (q: QueueState): number => q.jobs.filter((j) => j.phase === "waiting").length;
 
@@ -260,11 +268,12 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
     }
     case "append": {
       if (q.jobs.some((j) => j.id === a.id)) return q;
-      const waiting = waitingAppendFor(q, a.pdf);
+      const waiting = waitingAppendFor(q, a.pdf, a.options.retranslate ?? null);
       if (waiting) {
         const total = Math.max(a.numPages, waiting.numPages ?? 0);
         const merged = toSpec(union(parseSpec(waiting.pages, total), parseSpec(a.pages, total)), total) ?? `1-${total}`;
-        return update(q, waiting.id, (j) => ({ ...j, pages: merged, numPages: total, estimate: mergeEstimates(j.estimate, a.estimate ?? null) }));
+        const retranslate = waiting.options.retranslate ?? a.options.retranslate ?? null;
+        return update(q, waiting.id, (j) => ({ ...j, pages: merged, numPages: total, options: { ...j.options, retranslate }, estimate: mergeEstimates(j.estimate, a.estimate ?? null) }));
       }
       const jobs = q.jobs.filter((j) => j.pdf !== a.pdf || isPending(j));
       return { jobs: trimFinished([...jobs, newJob(a, "append", a.pages, a.numPages)]) };

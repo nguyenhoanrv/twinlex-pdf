@@ -12,8 +12,7 @@ cannot say: who writes each file, when, and what it means.
 
 | File | Written by | Schema | Meaning |
 |---|---|---|---|
-| `<name>.vi.mono.pdf` | core | | Vietnamese only (not written with `--no-mono`) |
-| `<name>.vi.dual.pdf` | core | | Bilingual: original page next to the translated page (not written with `--no-dual`) |
+| `<name>.vi.mono.pdf` | core | | The Vietnamese PDF |
 | `<name>.glossary.csv`, `<name>.glossary.report.json` | core (pass 0) | | The glossary used, and the reasons for its choices. Pass 0 reuses them when the PDF, pages, domain table, models and version match |
 | `<name>.glossary.effective.csv` | core | | Only when `glossary-user.csv` has terms: that file merged over pass 0's table, used as the run's glossary |
 | `result.json` | core | [`result.schema.json`](../packages/contracts/schema/result.schema.json) | The outcome of the last run; see [below](#resultjson) |
@@ -64,7 +63,8 @@ when a good translation already exists. A failed run therefore leaves no cost he
 - `figures`: the report of [figure labels](cli.md#--no-figure-labels).
 - Rebuild adds `rebuild`, `rebuilt_pages`, `first_run` and more `proxy_stats` counters
   ([`--rebuild`](cli.md#--rebuild)); a book adds `segments`, `source_sha256`, `book_rev`, `appended`
-  ([long books](translation-runs.md#long-books-translated-in-parts)).
+  ([long books](translation-runs.md#long-books-translated-in-parts)), and `retranslated` and `retranslate_mode` after
+  [translating pages again](translation-runs.md#translating-pages-again).
 
 Money comes from the price the provider returns with each call; for providers that report no price, and models
 LiteLLM has no price table for, it is `null`. The key order differs between run paths (the schema's description lists

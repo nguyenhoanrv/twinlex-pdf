@@ -134,7 +134,7 @@ def test_book(check, stub_llm, book, tag, tmp_path):
     proc = cli(pdf, out, "--pages", "1-2", "--no-toc")
     check(proc.returncode == 0, f"dịch trang 1–2 xong (mã {proc.returncode}) {proc.stderr[-200:] if proc.returncode else ''}")
     first = result_of(out)
-    mono, dual = out / book.out_name("mono"), out / book.out_name("dual")
+    mono = out / book.out_name("mono")
     check(
         first["pages"] == "1-2" and len(first.get("segments", [])) == 1,
         f"lần đầu: pages 1-2, một phần ({first.get('pages')}, {len(first.get('segments', []))})",
@@ -211,20 +211,16 @@ def test_book(check, stub_llm, book, tag, tmp_path):
         all(k in res["segments"][1] for k in ("model", "finished_at", "translate_s", "setup_s", "glossary_usd", "translate_usd")),
         "mỗi segment có đủ trường ước tính",
     )
-    t_mono, t_dual = page_texts(mono), page_texts(dual)
+    t_mono = page_texts(mono)
     check(len(t_mono) == book.pages and [t for t in t_mono[:2]] == text1[:2], "chữ trang 1–2 giống hệt trước khi thêm (mono)")
     check(
         "ZALPHA" in t_mono[0] and "ZBETA" not in t_mono[0] and "ZBETA" in t_mono[2] and "ZBETA" in t_mono[3] and "ZBETA" not in t_mono[4],
         "trang 3–4 mang mã ZBETA, trang 5 còn tiếng Anh",
     )
-    check(
-        "ZALPHA" in t_dual[0] and "ZBETA" in t_dual[2] and "ZBETA" in t_dual[3] and "ZBETA" not in t_dual[4],
-        "song ngữ: trang cũ giữ mã ZALPHA, trang mới mang ZBETA",
-    )
-    with pymupdf.open(str(mono)) as m, pymupdf.open(str(dual)) as d:
-        check(m.get_toc() == old_toc and d.get_toc() == old_toc, "mục lục PDF giống bản gốc ở mono và song ngữ")
+    with pymupdf.open(str(mono)) as m:
+        check(m.get_toc() == old_toc, "mục lục PDF giống bản gốc")
         check(
-            all(m[i].rect == pymupdf.open(str(pdf))[i].rect for i in range(book.pages)) and len(d) == book.pages,
+            all(m[i].rect == pymupdf.open(str(pdf))[i].rect for i in range(book.pages)) and len(m) == book.pages,
             "số trang và kích thước trang giữ nguyên",
         )
     only12 = {r["src_raw"] for r in map1 if r["page"] <= 2} - {r["src_raw"] for r in parmap.read_map(out)["paragraphs"] if r["page"] > 2}

@@ -106,8 +106,20 @@ export function SourceLangField({ choice, detected, locked = null, line, onChang
   );
 }
 
-/** Two switches: review the translation, retranslate from scratch. `freshDisabled` carries the reason when the flag has no effect (append). */
-export function RunSwitches({ choice, onChange, freshDisabled = null }: { choice: RunChoice; onChange(next: RunChoice): void; freshDisabled?: string | null }) {
+/** Switches of one run: review the translation; retranslate from scratch (only `showFresh`: a first translation of a document, where it drops the cached
+ * translations and extracts the glossary again); "Dịch lại bằng câu mới" (only when `newSentences` is given: pages translated again call the LLM instead of
+ * reusing the saved sentences). */
+export function RunSwitches({
+  choice,
+  onChange,
+  showFresh = true,
+  newSentences,
+}: {
+  choice: RunChoice;
+  onChange(next: RunChoice): void;
+  showFresh?: boolean;
+  newSentences?: { checked: boolean; onChange(next: boolean): void };
+}) {
   return (
     <div className="grid gap-3 rounded-lg border p-3">
       <Field orientation="horizontal">
@@ -117,13 +129,24 @@ export function RunSwitches({ choice, onChange, freshDisabled = null }: { choice
         </FieldContent>
         <Switch id="run-review" checked={choice.review} onCheckedChange={(review) => onChange({ ...choice, review })} />
       </Field>
-      <Field orientation="horizontal" data-disabled={freshDisabled !== null || undefined}>
-        <FieldContent>
-          <FieldLabel htmlFor="run-fresh">Dịch lại từ đầu</FieldLabel>
-          <FieldDescription>{freshDisabled ?? "Bỏ qua bản dịch đã lưu tạm và rút lại bảng thuật ngữ."}</FieldDescription>
-        </FieldContent>
-        <Switch id="run-fresh" checked={freshDisabled === null && choice.fresh} disabled={freshDisabled !== null} onCheckedChange={(fresh) => onChange({ ...choice, fresh })} />
-      </Field>
+      {showFresh && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="run-fresh">Dịch lại từ đầu</FieldLabel>
+            <FieldDescription>Bỏ qua bản dịch đã lưu tạm và rút lại bảng thuật ngữ.</FieldDescription>
+          </FieldContent>
+          <Switch id="run-fresh" checked={choice.fresh} onCheckedChange={(fresh) => onChange({ ...choice, fresh })} />
+        </Field>
+      )}
+      {newSentences && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor="run-new-sentences">Dịch lại bằng câu mới</FieldLabel>
+            <FieldDescription>Gửi lại các đoạn của trang dịch lại cho model. Tắt thì dàn lại trang bằng câu đã lưu, gần như không tốn tiền.</FieldDescription>
+          </FieldContent>
+          <Switch id="run-new-sentences" checked={newSentences.checked} onCheckedChange={newSentences.onChange} />
+        </Field>
+      )}
     </div>
   );
 }

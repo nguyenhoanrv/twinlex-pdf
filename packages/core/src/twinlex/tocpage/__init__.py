@@ -1,7 +1,7 @@
 """Separate path for contents pages: BabelDOC merges the lines of a block into one paragraph and lays it out again as prose,
 losing the columns for section number, entry title and page number. After BabelDOC finishes translating, we find the contents
 pages in the source PDF (detect.py), translate each entry title separately through the existing Vietnamese layer (translate.py),
-redraw them in the exact columns of the source page and swap them into the mono and bilingual PDFs (render.py). Only applies to
+redraw them in the exact columns of the source page and swap them into the Vietnamese PDF (render.py). Only applies to
 PDFs with a text layer; scanned PDFs take the OCR path and skip this step.
 """
 
@@ -13,7 +13,7 @@ import pymupdf
 from ..memory import source_key
 from ..review import ProxyState
 from .detect import NEIGHBOR_ENTRIES, TocPage, parse_page
-from .render import apply_to_dual, apply_to_mono, build_pages
+from .render import apply_to_mono, build_pages
 from .translate import split_prefix, translate_pages
 
 log = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ def retouch_contents(  # noqa: PLR0913 - positional interface that the pipeline 
     ocr: Path | None = None,
     workers: int = 1,
 ) -> dict:
-    """Replace the contents pages in `outputs` (BabelDOC's mono or bilingual PDFs) with the redrawn version. Return the report for
+    """Replace the contents pages in `outputs` (BabelDOC's Vietnamese PDFs) with the redrawn version. Return the report for
     result.json. `ocr`: the OCRed scanned PDF; text positions come from the OCR text layer, while the source text in the `source`
     image is painted over with the background and redrawn. `workers`: number of contents pages translated at once (one draft and
     review request per page)."""
@@ -107,16 +107,11 @@ def retouch_contents(  # noqa: PLR0913 - positional interface that the pipeline 
 
 def _replace_pages(source: Path, outputs: list[Path], translated: list[TocPage], progress_log, ocr: Path | None) -> None:
     """Redraw the translated contents pages and swap them into each PDF in `outputs`."""
-    with pymupdf.open(str(source)) as src, pymupdf.open(str(ocr or source)) as text_doc:
+    with pymupdf.open(str(source)) as src:
         work = build_pages(src, translated, raster=ocr is not None)
         for path in outputs:
             with pymupdf.open(str(path)) as probe:
-                if len(probe) != len(src) and not (
-                    ".dual." in path.name and len(probe) == 2 * len(src)
-                ):  # BabelDOC kept only some pages: the page mapping is unknown, leave it alone
+                if len(probe) != len(src):  # BabelDOC kept only some pages: the page mapping is unknown, leave it alone
                     progress_log(f"   {path.name}: số trang khác PDF gốc, bỏ qua bước mục lục")
                     continue
-            if ".dual." in path.name:
-                apply_to_dual(path, src, work, translated, text_doc)
-            else:
-                apply_to_mono(path, work, translated)
+            apply_to_mono(path, work, translated)

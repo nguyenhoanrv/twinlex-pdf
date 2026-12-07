@@ -50,7 +50,7 @@ async function setup(chat: ChatThread | null = null) {
   const dispatch = vi.fn();
   // Fake controller: `useReading` only reads state, notes, dispatch, overrides, userGlossary, baseline
   const controller = {
-    state: { ...initialState, view: "split", translation: { mono: "/d/a.vi.pdf", dual: null, result, date: "2026-11-24" } },
+    state: { ...initialState, translation: { mono: "/d/a.vi.pdf", result, date: "2026-11-24" } },
     dispatch,
     notes,
     overrides: null,

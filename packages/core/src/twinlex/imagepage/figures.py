@@ -13,7 +13,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 import numpy as np
 
@@ -113,25 +112,9 @@ def ascii_punctuation(text: str) -> str:
     return "".join(chr(ord(c) - 0xFEE0) if 0xFF01 <= ord(c) <= 0xFF5E and not c.isalnum() else c for c in text)
 
 
-def _targets(doc, src, index: int) -> tuple[int, float] | None:
-    """(page, x offset) of the translation of page `index` in a result PDF: mono, bilingual with one double-width page, or bilingual
-    with interleaved pages."""
-    import pymupdf
-
-    from ..tocpage.render import _first_is_source
-
-    w, h = src[index].rect.width, src[index].rect.height
-    reference = src[index].get_text()
-    if len(doc) == len(src) and abs(doc[index].rect.width - w) < 1:
-        return index, 0.0
-    if len(doc) == len(src) and abs(doc[index].rect.width - 2 * w) < 1:
-        left = doc[index].get_text(clip=pymupdf.Rect(0, 0, w, h))
-        right = doc[index].get_text(clip=pymupdf.Rect(w, 0, 2 * w, h))
-        return index, (w if _first_is_source(left, right, reference, True) else 0.0)
-    if len(doc) == 2 * len(src):
-        first_is_source = _first_is_source(doc[2 * index].get_text(), doc[2 * index + 1].get_text(), reference, True)
-        return 2 * index + (1 if first_is_source else 0), 0.0
-    return None
+def _same_layout(doc, src, index: int) -> bool:
+    """Whether page `index` of a result PDF is the translation of page `index` of the original (same page count and width)."""
+    return len(doc) == len(src) and abs(doc[index].rect.width - src[index].rect.width) < 1
 
 
 def _save(doc, path: Path) -> None:
@@ -158,7 +141,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
     languages: tuple[str, ...] = ("en-US",),
     log: Callable[[str], None] = print,
 ) -> dict:
-    """OCR, translate, then redraw each figure into every PDF in `outputs` (mono, bilingual halves or interleaved pages), finishing one
+    """OCR, translate, then redraw each figure into every PDF in `outputs`, finishing one
     figure before the next so only one 300 dpi image is held in memory. All PyMuPDF, pdfium and OCR calls run on the calling thread.
 
     A figure whose translation fails (provider error) is skipped and recorded in `failed`; the other figures are still drawn. A PDF whose
@@ -166,8 +149,6 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
     A file is rewritten, through a temporary file, only when some figure was drawn.
     Returns {"found", "drawn", "failed", "skipped_outputs", "warnings", "untranslated", "blocks"}; `blocks` are rows for the paragraph
     map."""
-    import dataclasses
-
     import pymupdf
 
     report: dict = {
@@ -186,7 +167,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
         try:
             for path in outputs:
                 doc = pymupdf.open(str(path))
-                if all(_targets(doc, src, f.page) is not None for f in figures):
+                if all(_same_layout(doc, src, f.page) for f in figures):
                     docs.append((path, doc, Fonts()))
                 else:
                     doc.close()
@@ -216,10 +197,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                     continue
                 result.outputs = {k: ascii_punctuation(v) for k, v in result.outputs.items()}
                 for n, (_path, doc, fonts) in enumerate(docs):
-                    # the result PDFs of this very run, in a layout `_targets` knows (None still fails on unpacking, as before)
-                    page_no, dx = cast(tuple[int, float], _targets(doc, src, fig.page))
-                    ox, oy = scan.origin
-                    drawn = render_page(dataclasses.replace(scan, origin=(ox + dx, oy)), layout, result.outputs, doc[page_no], fonts)
+                    drawn = render_page(scan, layout, result.outputs, doc[fig.page], fonts)
                     if n == 0:  # same layout in every file: warnings are recorded once
                         report["warnings"] += drawn.warnings
                 report["drawn"].append({"page": fig.page + 1, "box": [round(v, 1) for v in fig.box]})

@@ -6,7 +6,7 @@ Vietnamese; this page describes them in English. The authority for the exact fla
 
 | Command | Purpose |
 |---|---|
-| `translate <file.pdf>` | Translate a PDF into a Vietnamese-only PDF and a bilingual PDF |
+| `translate <file.pdf>` | Translate a PDF into a Vietnamese PDF |
 | `glossary <file.pdf> --out <glossary.csv>` | Run only pass 0: extract and review the glossary (accepts `--pages`, `--core`, `--no-review`, `--source-lang`) |
 | `ocr <scan.pdf> <out.pdf> [--lang eng\|jpn]` | OCR a scanned PDF into a PDF whose text layer sits above the image |
 | `proxy [--port 8765] [--log FILE] [--dump FILE] [--no-review]` | Run the review proxy on its own, for the evaluation scripts or debugging (`--dump` writes every request; `--log` the paragraphs changed or rejected) |
@@ -51,6 +51,7 @@ The ones used most often. Positional: the PDF, then optional arguments for pdf2z
 | `--core file.csv` | Domain table used as a reference by pass 0 (default: the bundled AI/NLP table `packages/core/src/twinlex/data/ai-vi.csv`) |
 | `--pages 1-3,7` | Translate only some pages (syntax `1,3,5-8`, `5-` to the end, `-3` from page 1); pass 0 also extracts terms only from those pages. Page numbers outside the document are dropped; an empty `--pages` means the whole document, except with `--append`, where it is refused. A normal translation into a directory that already holds a translation made of several parts must cover every translated page; otherwise it fails and suggests `--append` (so the other parts do not turn back into English) |
 | `--append` | Translate the pages of `--pages` that are not translated yet into the book translation already in `--out` (both required). Only new pages call the LLM; the translation, paragraph map, translation memory, highlights, notes and edits of the old part stay as they are, including glossary edits waiting for a rebuild. See [long books](translation-runs.md#long-books-translated-in-parts). Not combined with `--rebuild` or `--ignore-cache` |
+| `--retranslate reuse\|fresh` | Only with `--append`: the already translated pages of `--pages` are translated again too, instead of being skipped. `reuse` lays them out again from the translation memory (almost no LLM calls: the way to pick up a layout fix such as contents pages); `fresh` sends their paragraphs to the LLM again. Hand edits apply in both modes. See [translating pages again](translation-runs.md#translating-pages-again) |
 | `--image-mode auto\|overlay\|babeldoc` | How image-only pages are handled. `auto` (default): Apple Vision (macOS) or RapidOCR (elsewhere) reads the text, then the translation is redrawn on the image with colour, font and size taken from the image. `overlay`: always redraw, fail if the machine has no engine. `babeldoc`: RapidOCR OCR then BabelDOC (white boxes, black text, colour and font lost) |
 | `--ocr force` / `--ocr skip` | Force the RapidOCR + BabelDOC OCR path for the whole document (`force`), or skip that path's scan detection (`skip`). Default `auto` |
 | `--source-lang auto\|en\|ja` | Language of the document. Default `auto`: detected from the PDF's text; for a scan, a quick OCR of the first pages; if a scan gives too little evidence, it fails and asks you to choose. The OCR language follows the source language. Rebuild and append use the language of the existing translation; passing a different flag fails. `--ocr-lang eng\|jpn` is an old alias (`en`, `ja`), hidden from `--help`. See [Japanese sources](translation-runs.md#japanese-sources) |
@@ -59,7 +60,6 @@ The ones used most often. Positional: the PDF, then optional arguments for pdf2z
 | `--no-toc` | Do not rebuild contents pages; see [below](#--no-toc) |
 | `--no-figure-labels` | Do not translate text inside image figures; see [below](#--no-figure-labels) |
 | `--no-retouch` | Keep BabelDOC's shrunk headings and reflowed reference lists; see [below](#--no-retouch) |
-| `--no-dual`, `--no-mono` | Do not write the bilingual PDF, or the Vietnamese-only PDF |
 | `--port PORT` | Port of the review proxy (default 8765) |
 | `--timeout SECONDS` | Timeout of each translation request |
 | `--progress-json` | Machine-readable progress on stdout; see [below](#--progress-json) |
@@ -105,8 +105,8 @@ columns of the original page instead of BabelDOC's version, because BabelDOC mer
 
 By default, on pages that have a text layer, large enough images (short side from 80 pt) without vector text are read
 by OCR (Apple Vision or RapidOCR, as for image pages). The labels (diagrams, axis labels, legends, tables captured as
-images) are translated through the same glossary, review pass and guard, then redrawn on the figure in the mono and
-bilingual PDFs. Vertical labels, numbers, symbols and blocks of fewer than 3 letters stay as they are. Vector text in
+images) are translated through the same glossary, review pass and guard, then redrawn on the figure in the
+Vietnamese PDF. Vertical labels, numbers, symbols and blocks of fewer than 3 letters stay as they are. Vector text in
 figures is translated by BabelDOC.
 
 The result is recorded under `figures` in `result.json`, and the labels appear in `paragraphs.json` with `kind`
@@ -114,7 +114,7 @@ The result is recorded under `figures` in `result.json`, and the labels appear i
 
 ### `--no-retouch`
 
-By default, two things BabelDOC lays out badly are repaired on the mono and bilingual PDFs while the paragraph map is
+By default, two things BabelDOC lays out badly are repaired on the Vietnamese PDF while the paragraph map is
 built, so the map's boxes match what is drawn:
 
 - A one-line heading drawn below 90% of its original size (BabelDOC keeps the heading box as wide as the English text

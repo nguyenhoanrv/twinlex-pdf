@@ -67,7 +67,7 @@ export function selectionKeyFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrl
 /** `chat` is the chat thread of the open document (null while none is mounted): "Hỏi tiếp" on the Explain card seeds it. */
 export function useReading(reader: Reader | null, controller: Controller, chat: ChatThread | null = null) {
   const { state, notes, dispatch, overrides, userGlossary, baseline } = controller;
-  const { translation, view, parmap } = state;
+  const { translation, parmap } = state;
   const [selection, setSelection] = useState<PaneSelection | null>(null);
   const [explain, setExplain] = useState<ExplainOpen | null>(null);
   /** Id of the paragraph open in the edit dialog. */
@@ -78,7 +78,7 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const snap = useReaderSnapshot(reader);
   const outDir = translation?.result.out_dir ?? null;
 
-  const mode: OverlayMode = !translation ? "off" : view === "split" && translation.mono ? "split" : "single";
+  const mode: OverlayMode = translation ? "split" : "off";
 
   useEffect(() => reader?.overlay.setMode(mode), [reader, mode]);
 

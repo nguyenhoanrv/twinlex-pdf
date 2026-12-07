@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useGroupRef, usePanelRef, type Layout } from "react-resizable-panels";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useGroupRef, type Layout } from "react-resizable-panels";
 import { cn } from "@/lib/utils";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import type { AppState } from "../state/store";
 import type { NarrowPane } from "../shell/title-bar";
 
 /** Original pane share (percent): split evenly by default, draggable within 25–75. */
@@ -23,25 +22,15 @@ export type Solo = NarrowPane | null;
 /** Pressing one side's button or key: if that side is shown alone, return to two panes; otherwise show it alone. */
 export const toggleSolo = (current: Solo, side: NarrowPane): Solo => (current === side ? null : side);
 
-/**
- * Two panes (original and translation pane): Side-by-side mode, with a mono PDF or with no translation yet (the translation pane
- * shows the status). Bilingual, or a translation that has only the dual PDF, is a single pane.
- */
-export const twoPanes = (view: AppState["view"], translation: AppState["translation"]): boolean =>
-  view === "split" && (!translation || translation.mono !== null);
-
 interface Props {
   left: ReactNode;
   right: ReactNode;
-  /** There is a translation to show in two panes; otherwise the right pane collapses to 0. */
-  split: boolean;
   /** Narrow window: only one pane (`pane`) is shown; swipe to switch. */
   narrow: boolean;
   pane: NarrowPane;
   /**
    * Show one side alone in a wide window: the other pane and the divider are hidden. The panel group layout does not change (CSS only),
-   * so returning to two panes restores the previous ratio. Ignored with a single pane (`split` off) or in a narrow window (already one
-   * pane, following `pane`).
+   * so returning to two panes restores the previous ratio. Ignored in a narrow window (already one pane, following `pane`).
    */
   solo?: Solo;
   /** Swipe left (`next`, to the translation) or right (`prev`, back to the original). */
@@ -59,19 +48,10 @@ const pansSideways = (target: EventTarget | null) => {
  * or Enter returns to 50%. Solo view (`solo`) and the narrow window share the same single-pane display: the two panes are stacked
  * (still full width, so PDF.js can lay out pages and sync scrolling), and only the `pane` pane is visible.
  */
-export function SplitView({ left, right, split, narrow, pane, solo = null, onSwipe }: Props) {
+export function SplitView({ left, right, narrow, pane, solo = null, onSwipe }: Props) {
   const group = useGroupRef();
-  const rightPanel = usePanelRef();
   const [leftSize, setLeftSize] = useState(SPLIT_DEFAULT);
-  const single = narrow && split;
-  const only: Solo = single ? pane : split ? solo : null;
-
-  // The right pane collapses to 0 when there is no translation. Runs in a layout effect, before the parent's file-opening effect, so
-  // PDF.js computes "page-width" from the real width.
-  useLayoutEffect(() => {
-    if (split) rightPanel.current?.resize(`${100 - SPLIT_DEFAULT}%`);
-    else rightPanel.current?.collapse();
-  }, [split, rightPanel]);
+  const only: Solo = narrow ? pane : solo;
 
   const reset = () => group.current?.setLayout(EVEN);
 
@@ -81,7 +61,7 @@ export function SplitView({ left, right, split, narrow, pane, solo = null, onSwi
   const groupEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = groupEl.current;
-    if (!el || !single) return;
+    if (!el || !narrow) return;
     let start: { x: number; y: number; id: number } | null = null;
     let acc = 0;
     let lockUntil = 0;
@@ -124,7 +104,7 @@ export function SplitView({ left, right, split, narrow, pane, solo = null, onSwi
       el.removeEventListener("wheel", wheel);
       window.clearTimeout(resetTimer);
     };
-  }, [single]);
+  }, [narrow]);
 
   return (
     <div
@@ -139,13 +119,11 @@ export function SplitView({ left, right, split, narrow, pane, solo = null, onSwi
       )}
     >
     <ResizablePanelGroup orientation="horizontal" groupRef={group} onLayoutChange={(layout) => setLeftSize(Math.round(layout.left ?? SPLIT_DEFAULT))}>
-      {/* without a translation the left pane takes all the space (the right pane collapses to 0) */}
-      <ResizablePanel id="left" minSize={`${SPLIT_MIN}%`} maxSize={split ? `${SPLIT_MAX}%` : "100%"} defaultSize={`${SPLIT_DEFAULT}%`}>
+      <ResizablePanel id="left" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${SPLIT_DEFAULT}%`}>
         {left}
       </ResizablePanel>
       <ResizableHandle
-        className={cn("pt-ui", !split && "hidden")}
-        disabled={!split}
+        className="pt-ui"
         withHandle
         aria-label="Chia khung bản gốc và bản dịch"
         aria-valuetext={`Bản gốc ${leftSize}%`}
@@ -156,17 +134,7 @@ export function SplitView({ left, right, split, narrow, pane, solo = null, onSwi
           reset();
         }}
       />
-      {/* collapsedThreshold equals minSize: dragging never collapses the right pane; only collapse() in code shrinks it to 0 */}
-      <ResizablePanel
-        id="right"
-        panelRef={rightPanel}
-        collapsible
-        collapsedSize="0%"
-        minSize={`${SPLIT_MIN}%`}
-        collapsedThreshold={`${SPLIT_MIN}%`}
-        maxSize={`${SPLIT_MAX}%`}
-        defaultSize={`${100 - SPLIT_DEFAULT}%`}
-      >
+      <ResizablePanel id="right" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${100 - SPLIT_DEFAULT}%`}>
         {right}
       </ResizablePanel>
     </ResizablePanelGroup>

@@ -46,7 +46,7 @@ describe("translatedPaneViewOf", () => {
   });
 
   it("đã có bản dịch thì null; lần lỗi cũ đã được thử lại xong hay bị hủy thì là chưa dịch", () => {
-    const translation = { mono: "/d/a-vi/a.mono.pdf", dual: null, date: "x", result: {} as TranslateResult };
+    const translation = { mono: "/d/a-vi/a.mono.pdf", date: "x", result: {} as TranslateResult };
     expect(translatedPaneViewOf(doc([job()], { translation }))).toBeNull();
     expect(translatedPaneViewOf(doc([job({ phase: "error" }), job({ id: "j2", phase: "cancelled" })]))).toEqual({ kind: "none" });
     expect(translatedPaneViewOf({ ...initialState })).toBeNull();

@@ -8,9 +8,9 @@ from ..context import RunContext
 
 
 def run(ctx: RunContext, records: list[dict]) -> list[dict]:
-    """Returns the paragraphs to write in the map (with new boxes where something was redrawn). A failure is only a warning: the PDFs and
-    the paragraphs stay as BabelDOC made them (`retouch` swaps the files in only when all of them are ready)."""
-    log, result = ctx.progress.log, ctx.result
+    """Returns the paragraphs to write in the map (with new boxes where something was redrawn). A failure is only a warning: the PDF and
+    the paragraphs stay as BabelDOC made them (`retouch` swaps the file in only when it is ready)."""
+    log = ctx.progress.log
     if (
         not ctx.opts.retouch or ctx.source != ctx.pdf or not records
     ):  # scanned PDF: the source page is an image, its text styles are unknown
@@ -19,8 +19,8 @@ def run(ctx: RunContext, records: list[dict]) -> list[dict]:
     try:  # no separate stage event: the app's stage contract is ocr, glossary, translate
         from ...paragraph_retouch import retouch
 
-        outputs = [Path(p) for p in result.outputs or []]
-        records, report = retouch(ctx.pdf, outputs, records, log, keep=set(ctx.overrides))
+        [output] = map(Path, ctx.result.outputs or [])
+        records, report = retouch(ctx.pdf, output, records, log, keep=set(ctx.overrides))
         for key, what in (
             ("headings", "tiêu đề vẽ lại đúng cỡ"),
             ("references", "đoạn tài liệu tham khảo giữ bản gốc"),

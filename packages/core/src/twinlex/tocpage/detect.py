@@ -20,12 +20,14 @@ from ..cjk import HAN, KANA, has_cjk, is_cjk
 MERGE_GAP = (
     0.9  # runs on one row closer than this (relative to font size) are one cell; title-to-page-number gaps are usually 1.5 em or more
 )
+PAGE_GAP = 0.5  # a span that is only a page number starts its own cell after a gap wider than this (word spaces are about 0.3 em)
 ROW_TOLERANCE = 0.5  # two cells are on one row when their baselines differ by less than this (relative to font size)
 HANGING_INDENT = 4.0  # Japanese contents: an entry's continuation line may sit up to this many em left of its first line
 CONTINUATION_PITCH = 1.8  # the continuation line of a wrapped title is less than this below the previous line (relative to font size)
 MIN_ENTRIES = 6
 COLUMN_START = 0.5  # a right column starts in the right half of the page with a section number or title (not a page number)
 MAX_HEADING_SHARE = 0.25  # heading rows (without page number) may be at most this share of the entries
+TITLED_HEADING_SHARE = 0.5  # a page titled "Contents" may group a few entries under each chapter heading
 MONOTONIC_SHARE = 0.9
 OCR_MONOTONIC_SHARE = 0.75  # the OCR text layer misreads a few page numbers
 MARGIN_BAND = 0.1  # rows inside this band (relative to page height) at the top or bottom of the page are running heads/feet
@@ -232,6 +234,24 @@ def page_frame(page) -> Frame:
     return Frame(angle, page.rect.width / 2, page.rect.height / 2)
 
 
+def _reading_order(spans: list[dict], geo: dict) -> list[dict]:
+    """Spans line by line, left to right. A line gathers the spans whose baseline is within ROW_TOLERANCE of its first (highest)
+    span, so a raised superscript ("BABOK®") stays between the text around it instead of being sorted into a line of its own."""
+    lines: list[list[dict]] = []
+    for s in sorted(spans, key=lambda s: geo[id(s)][4]):
+        if lines and geo[id(s)][4] - geo[id(lines[-1][0])][4] < ROW_TOLERANCE * max(s["size"], lines[-1][0]["size"]):
+            lines[-1].append(s)
+        else:
+            lines.append([s])
+    return [s for line in lines for s in sorted(line, key=lambda s: geo[id(s)][0])]
+
+
+def _page_after_title(last: Cell, text: str, gap: float, size: float) -> bool:
+    """A span holding only a page number, a little wider than a word space after a title: it is the page number column, not
+    the end of the title (some books leave less than MERGE_GAP between title and page number)."""
+    return gap > PAGE_GAP * size and bool(LETTERS_RE.search(last.text)) and bool(PAGE_RE.match(clean_page(text)))
+
+
 def read_cells(page, deskew: bool = False) -> list[Cell]:
     """The text cells of the page. `deskew`: scanned page, straightened along the overall text line direction (frame
     `page_frame`); cell coordinates are straightened coordinates."""
@@ -263,7 +283,7 @@ def read_cells(page, deskew: bool = False) -> list[Cell]:
         return ox, oy - s.get("ascender", 0.9) * s["size"], ox + width, oy - s.get("descender", -0.25) * s["size"], oy
 
     geo = {id(s): geometry(s) for s in spans}
-    spans.sort(key=lambda s: (round(geo[id(s)][4] / 2), geo[id(s)][0]))
+    spans = _reading_order(spans, geo)
     cache: list = []
 
     def words():  # words and positions of the whole page, only read when a span needs its leader dots split off
@@ -282,8 +302,9 @@ def read_cells(page, deskew: bool = False) -> list[Cell]:
             if (
                 last
                 and last.leader == leader
-                and abs(last.base - base) < ROW_TOLERANCE * s["size"]
+                and abs(last.base - base) < ROW_TOLERANCE * max(s["size"], last.size)
                 and -0.3 * s["size"] <= x0 - last.x1 < MERGE_GAP * s["size"]
+                and not _page_after_title(last, text, x0 - last.x1, s["size"])
             ):
                 joiner = (
                     " "
@@ -484,6 +505,7 @@ def _scan(cells: list[Cell], page, limit: float, tolerant: bool = False):
     headings: list[Heading] = []
     running: list[Heading] = []  # running heads and feet: translate the text, keep the page number next to it
     pending: list[tuple[Cell | None, Cell]] = []  # title-only rows waiting for a continuation line or a page number
+    top_entries: list[Entry] = []  # numbered entries inside the top band: kept when their section number lines up with the entries below
     bad = 0
 
     def flush():
@@ -504,6 +526,10 @@ def _scan(cells: list[Cell], page, limit: float, tolerant: bool = False):
         kind, number, title, page_cell, leader = _parse_row(row, tolerant)
         top = row[0].base < MARGIN_BAND * page.rect.height
         bottom = row[0].base > (1 - MARGIN_BAND) * page.rect.height and kind != "entry"  # a page's last entry may sit near the bottom band
+        if top and kind == "entry" and number is not None:
+            flush()
+            top_entries.append(Entry(number, [cast(Cell, title)], cast(Cell, page_cell), leader, limit))
+            continue
         if top or bottom:
             flush()
             running += [Heading(c, limit) for c in row if LETTERS_RE.search(c.text) and not PAGE_RE.match(c.text.strip())]
@@ -529,7 +555,12 @@ def _scan(cells: list[Cell], page, limit: float, tolerant: bool = False):
         else:
             pending.append((number, title))
     flush()
-    return entries, headings, running, bad
+    # a contents page filling the whole page starts inside the top band; a running head never has a section number in the
+    # entries' number column
+    columns = [e.number.x0 for e in entries if e.number is not None]
+    kept = [e for e in top_entries if any(abs(cast(Cell, e.number).x0 - x) <= 1 for x in columns)]
+    running += [Heading(c, limit) for e in top_entries if e not in kept for c in e.lines]
+    return kept + entries, headings, running, bad
 
 
 def parse_page(page, index: int, min_entries: int | None = None, deskew: bool = False) -> TocPage | None:
@@ -554,11 +585,12 @@ def parse_page(page, index: int, min_entries: int | None = None, deskew: bool = 
         running += r
         bad += b
 
-    need = min_entries or (SHORT_ENTRIES if any(TITLE_RE.search(h.title) for h in headings + running) else MIN_ENTRIES)
+    titled = any(TITLE_RE.search(h.title) for h in headings + running)
+    need = min_entries or (SHORT_ENTRIES if titled else MIN_ENTRIES)
     if (
         bad > max(1, len(entries) // (4 if deskew else 10))
         or len(entries) < need
-        or len(headings) > max(3, MAX_HEADING_SHARE * len(entries))
+        or len(headings) > max(3, (TITLED_HEADING_SHARE if titled else MAX_HEADING_SHARE) * len(entries))
     ):
         return None
     values = [page_value(clean_page(e.page.text)) for e in entries]

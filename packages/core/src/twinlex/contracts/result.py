@@ -421,6 +421,14 @@ class TranslateResult(BaseModel):
     """
     May be absent: pages of the last append.
     """
+    retranslated: StrictStr | None = None
+    """
+    May be absent: already translated pages that the last append translated again (`--retranslate`).
+    """
+    retranslate_mode: Literal["reuse", "fresh"] | None = None
+    """
+    May be absent: how those pages were translated again; `reuse` (translation memory first) or `fresh` (sent to the LLM again).
+    """
     source_sha256: StrictStr | None = None
     """
     May be absent: sha256 of the original PDF (append and rebuild).

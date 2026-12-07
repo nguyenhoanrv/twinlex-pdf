@@ -60,7 +60,7 @@ function Steps({ job }: { job: QueueJob }) {
   );
 }
 
-/** Translation pane content when there is no translation yet. Bilingual and Sync scroll are already disabled in the title bar and page bar. */
+/** Translation pane content when there is no translation yet. Sync scroll is already disabled in the page bar. */
 export function TranslatedPaneState({ view, onTranslate, onRetry, onOpenSettings, onShowLog }: Props) {
   if (view.kind === "error") {
     const why = explainError(view.job);

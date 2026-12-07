@@ -1,4 +1,0 @@
-[
- "[VI] Why route paragraphs?\n[VI] One large model for every block is slow\n[VI] Captions and tables need different handling\n[VI] Small models are good enough for easy text",
- "[VI] Results at a glance\n[VI] Quality 0.91 versus 0.92 for the large model\n[VI] 1.4 s per page instead of 3.1 s\n[VI] Biggest saving on captions and table cells"
-]

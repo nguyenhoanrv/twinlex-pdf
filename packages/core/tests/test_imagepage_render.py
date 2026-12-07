@@ -6,7 +6,7 @@
 
 Uses the translations saved in packages/core/tests/fixtures/slides-opus-effort-vi.json (keyed by page number and source text). Passes when:
   - there is no drawing warning (text does not leave its container, does not overlap other blocks, font size ≥ 70% of the original size);
-  - mono has the same page count and page size as the original, dual is twice as wide; mono is at most 1.5 times the original's file size;
+  - the output has the same page count and page size as the original and is at most 1.5 times the original's file size;
   - `get_text()` of mono contains the translated text;
   - running Vision on the mono image shows no original English text poking through in the translated blocks.
 Needs samples/slides/opus-effort-levels.pdf and Apple Vision.
@@ -67,26 +67,19 @@ def test_render(check, sample, tmp_path):
         layout = analyze(scan)
         inputs[i] = (scan, layout, outputs_for(layout, table[str(i + 1)]))
 
-    mono, dual = tmp_path / "mono.pdf", tmp_path / "dual.pdf"
-    reports = write_pdfs(pdf, inputs, mono, dual)
-    with pymupdf.open(str(pdf)) as src, pymupdf.open(str(mono)) as m, pymupdf.open(str(dual)) as d:
-        check(len(m) == len(src) and len(d) == len(src), f"số trang: gốc {len(src)}, mono {len(m)}, dual {len(d)}")
+    mono = tmp_path / "mono.pdf"
+    reports = write_pdfs(pdf, inputs, mono)
+    with pymupdf.open(str(pdf)) as src, pymupdf.open(str(mono)) as m:
+        check(len(m) == len(src), f"số trang: gốc {len(src)}, mono {len(m)}")
         for i in range(len(src)):
             sw, sh = src[i].rect.width, src[i].rect.height
             check(
                 abs(m[i].rect.width - sw) <= 0.01 and abs(m[i].rect.height - sh) <= 0.01,
                 f"trang {i + 1}: mono {m[i].rect} cùng khổ gốc {src[i].rect}",
             )
-            check(
-                abs(d[i].rect.width - 2 * sw) <= 0.01 and abs(d[i].rect.height - sh) <= 0.01,
-                f"trang {i + 1}: dual {d[i].rect} là hai trang cạnh nhau",
-            )
         mono_text = [normalize(p.get_text()) for p in m]
     ratio = mono.stat().st_size / pdf.stat().st_size
-    print(
-        f"dung lượng: gốc {pdf.stat().st_size / 1e3:.0f} KB, mono {mono.stat().st_size / 1e3:.0f} KB ({ratio:.2f}x), dual "
-        f"{dual.stat().st_size / 1e3:.0f} KB"
-    )
+    print(f"dung lượng: gốc {pdf.stat().st_size / 1e3:.0f} KB, mono {mono.stat().st_size / 1e3:.0f} KB ({ratio:.2f}x)")
     check(ratio <= MAX_MONO_RATIO, f"mono nặng {ratio:.2f} lần bản gốc (≤ 1,5)")
 
     for i, (scan, layout, outs) in inputs.items():

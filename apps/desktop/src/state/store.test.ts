@@ -10,7 +10,7 @@ const q = (action: QueueAction): Action => ({ type: "queue", action });
 const result = (pdf = "/a/b.pdf", extra: Partial<TranslateResult> = {}): TranslateResult => {
   const dir = pdf.replace(/\.pdf$/, "-vi");
   const stem = pdf.split("/").pop()!.replace(/\.pdf$/, "");
-  return { status: "ok", input: pdf, out_dir: dir, outputs: [`${dir}/${stem}.vi.dual.pdf`, `${dir}/${stem}.vi.mono.pdf`], finished_at: "2026-11-21T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...extra };
+  return { status: "ok", input: pdf, out_dir: dir, outputs: [`${dir}/${stem}.vi.mono.pdf`], finished_at: "2026-11-21T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...extra };
 };
 const ev = (id: string, event: TranslateEvent) => q({ type: "event", id, event });
 const begin = (id: string, pdf = "/a/b.pdf", kind: "add" | "rebuild" = "add"): Action[] => [
@@ -34,7 +34,7 @@ describe("reducer: job của tài liệu đang mở", () => {
     const s = reducer(afterDone, q({ type: "exit", id: "j1", code: 0, cancelled: false }));
     expect(docJob(s)).toBeNull();
     expect(editsLocked(s)).toBe(false);
-    expect(s.translation).toMatchObject({ mono: "/a/b-vi/b.vi.mono.pdf", dual: "/a/b-vi/b.vi.dual.pdf", date: "2026-11-21T10:00:00+07:00" });
+    expect(s.translation).toMatchObject({ mono: "/a/b-vi/b.vi.mono.pdf", date: "2026-11-21T10:00:00+07:00" });
   });
 
   it("báo lỗi của lõi kèm 20 dòng nhật ký cuối", () => {
@@ -70,14 +70,14 @@ describe("reducer: tách job khỏi tài liệu đang mở", () => {
   it("mở tài liệu khác không đụng tới hàng đợi; job xong cho tài liệu không mở không thay bản dịch đang đọc", () => {
     let s = run([...opened, ...succeed("x", result()), ...begin("j1"), ...succeed("j1", result())]);
     const reading = s.translation;
-    s = run([{ type: "open_doc", path: "/c/d.pdf" }, { type: "translation_found", path: "/c/d.pdf", mono: "/c/d-vi/d.vi.mono.pdf", dual: null, result: result("/c/d.pdf"), date: "t" }], s);
+    s = run([{ type: "open_doc", path: "/c/d.pdf" }, { type: "translation_found", path: "/c/d.pdf", mono: "/c/d-vi/d.vi.mono.pdf", result: result("/c/d.pdf"), date: "t" }], s);
     expect(s.translation?.mono).toBe("/c/d-vi/d.vi.mono.pdf");
     s = run([...begin("j2", "/e/f.pdf"), ev("j2", { type: "progress", stage: "translate", percent: 50, current: null, total: null, message: "", cost_usd: 0 })], s);
     expect(docJob(s)).toBeNull();
     const queue = s.queue;
     s = run([{ type: "open_doc", path: "/a/b.pdf" }], s);
     expect(s.queue).toBe(queue);
-    s = run([{ type: "open_doc", path: "/c/d.pdf" }, { type: "translation_found", path: "/c/d.pdf", mono: "/c/d-vi/d.vi.mono.pdf", dual: null, result: result("/c/d.pdf"), date: "t" }, ...succeed("j2", result("/e/f.pdf"))], s);
+    s = run([{ type: "open_doc", path: "/c/d.pdf" }, { type: "translation_found", path: "/c/d.pdf", mono: "/c/d-vi/d.vi.mono.pdf", result: result("/c/d.pdf"), date: "t" }, ...succeed("j2", result("/e/f.pdf"))], s);
     expect(s.translation?.mono).toBe("/c/d-vi/d.vi.mono.pdf");
     expect(s.queue.jobs.find((j) => j.id === "j2")?.phase).toBe("done");
     expect(s.error).toBeNull();
@@ -97,7 +97,7 @@ describe("reducer: tách job khỏi tài liệu đang mở", () => {
   });
 
   it("kết quả dò bản dịch đến muộn không đè bản vừa dịch xong", () => {
-    const s = run([...opened, ...begin("j1"), ...succeed("j1", result("/a/b.pdf", { finished_at: "mới" })), { type: "translation_found", path: "/a/b.pdf", mono: "cũ", dual: null, result: result(), date: "cũ" }]);
+    const s = run([...opened, ...begin("j1"), ...succeed("j1", result("/a/b.pdf", { finished_at: "mới" })), { type: "translation_found", path: "/a/b.pdf", mono: "cũ", result: result(), date: "cũ" }]);
     expect(s.translation?.date).toBe("mới");
   });
 
@@ -111,7 +111,7 @@ describe("reducer: tách job khỏi tài liệu đang mở", () => {
 
 describe("reducer: dựng lại", () => {
   const prev = result("/a/b.pdf", { finished_at: "lần 1" });
-  const base: Action[] = [...opened, { type: "translation_found", path: "/a/b.pdf", mono: "/a/b-vi/b.vi.mono.pdf", dual: "/a/b-vi/b.vi.dual.pdf", result: prev, date: "lần 1" }];
+  const base: Action[] = [...opened, { type: "translation_found", path: "/a/b.pdf", mono: "/a/b-vi/b.vi.mono.pdf", result: prev, date: "lần 1" }];
 
   it("trong lúc dựng lại vẫn đọc bản cũ; xong thì bản dịch mới (ngày mới) thay vào", () => {
     let s = run([...base, ...begin("r1", "/a/b.pdf", "rebuild")]);

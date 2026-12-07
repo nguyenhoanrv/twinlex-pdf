@@ -182,7 +182,7 @@ def test_edits_and_glossary(check, stub_llm, book, tmp_path):
         "first_run giữ thông tin lần dịch đầu",
     )
     check(res["pages"] == "1-3", "dựng lại dùng lại --pages của lần dịch trước")
-    check("SUATAY" in pdf_text(mono) and "SUATAY" in pdf_text(out / book.out_name("dual")), "chữ đã sửa nằm trong PDF mono và song ngữ")
+    check("SUATAY" in pdf_text(mono), "chữ đã sửa nằm trong PDF dịch")
     new_map = parmap.read_map(out)["paragraphs"]
     check(
         next(r for r in new_map if r["source_key"] == target["source_key"])["dst_text"].startswith("[SUATAY]"), "bản đồ mới có chữ đã sửa"
@@ -591,7 +591,7 @@ def test_rebuild_by_page(check, stub_llm, book, tmp_path):
     check(run("--pages", "1-2", "--no-toc").returncode == 0, "dịch trang 1–2")
     tag("ZBETA")
     check(run("--append", "--pages", "3-4", "--no-toc").returncode == 0, "dịch thêm trang 3–4")
-    mono, dual = out / book.out_name("mono"), out / book.out_name("dual")
+    mono = out / book.out_name("mono")
     base = result_of(out)
     texts = lambda: [page_text(mono, i) for i in range(4)]  # noqa: E731
     t0 = texts()
@@ -649,7 +649,7 @@ def test_rebuild_by_page(check, stub_llm, book, tmp_path):
         "book_rev tăng và khớp paragraphs.json",
     )
     check({p.name: sha(p) for p in out.glob("*.pdf")} != hashes, "PDF đã được thay")
-    check(page_texts_dual_ok(dual, book.pages), "song ngữ vẫn đủ trang")
+    check(page_count_is(mono, book.pages), "PDF dịch vẫn đủ trang")
     check(
         all(r["dst_raw"].startswith("[VI]") for r in parmap.read_map(out)["paragraphs"] if r["page"] in (3, 4))
         and len(parmap.read_map(out)["paragraphs"]) == len(recs),
@@ -787,7 +787,7 @@ def page_text(path: Path, index: int) -> str:
         return doc[index].get_text()
 
 
-def page_texts_dual_ok(path: Path, pages: int) -> bool:
+def page_count_is(path: Path, pages: int) -> bool:
     import pymupdf
 
     with pymupdf.open(str(path)) as doc:

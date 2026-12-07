@@ -92,6 +92,7 @@ fn stub_options(dir: &Path, out: &Path, port: u16) -> TranslateOptions {
         core_path: None,
         rebuild: false,
         append: false,
+        retranslate: None,
         source_lang: None,
     }
 }
@@ -238,7 +239,7 @@ async fn without_env_file_parent_keys_do_not_leak_into_the_core() {
     let _parent = ParentEnv::set(&[("OPENAI_API_KEY", "sk-parent-openai-0123456789")]);
     let dir = fresh_dir("twinlex-rs-noenv");
     let out = dir.join("out");
-    let options = TranslateOptions { env_file: None, model: Some("openai/stub".into()), pages: Some("1".into()), no_review: true, ignore_cache: true, out: Some(out.display().to_string()), core_path: None, rebuild: false, append: false, source_lang: None };
+    let options = TranslateOptions { env_file: None, model: Some("openai/stub".into()), pages: Some("1".into()), no_review: true, ignore_cache: true, out: Some(out.display().to_string()), core_path: None, rebuild: false, append: false, retranslate: None, source_lang: None };
     let (code, stdout, _) = run_to_end(command(&bert(), &options)).await;
     assert_ne!(code, Some(0));
     let error = stdout.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|e| e["type"] == "error").expect("phải có sự kiện error");
@@ -264,6 +265,7 @@ async fn wrong_key_does_not_leak_into_events_or_logs() {
         core_path: None,
         rebuild: false,
         append: false,
+        retranslate: None,
         source_lang: None,
     };
     let (code, stdout, stderr) = run_to_end(command(&bert(), &options)).await;

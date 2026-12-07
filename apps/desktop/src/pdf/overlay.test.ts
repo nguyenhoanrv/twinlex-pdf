@@ -152,7 +152,7 @@ describe("Overlay drawing", () => {
   it("draws nothing outside the split view", () => {
     const { src, overlay } = setup();
     overlay.setHighlights([hl()]);
-    overlay.setMode("single");
+    overlay.setMode("off");
     expect(src.views[0].div.querySelector(".pt-layer")).toBeNull();
   });
 });
@@ -316,7 +316,7 @@ describe("Overlay interaction", () => {
     expect(dst.views[0].div.querySelector(".pt-rejected")).toBeNull();
     expect(dst.views[0].div.querySelector(".pt-flags")).toBeNull();
     overlay.setMarks(new Map([["p1-03-d79da3", "rejected"]]));
-    overlay.setMode("single");
+    overlay.setMode("off");
     expect(dst.views[0].div.querySelector(".pt-rejected")).toBeNull();
     expect(dst.views[0].div.querySelector(".pt-flags")).toBeNull();
   });
@@ -490,7 +490,7 @@ describe("băng chưa dịch", () => {
     bannerOf(dst.views[1].div)!.remove(); // PDF.js removes every foreign layer when it re-renders a page
     dst.fire("pagerendered", 2);
     expect(bannerOf(dst.views[1].div)).not.toBeNull();
-    overlay.setMode("single");
+    overlay.setMode("off");
     expect(bannerOf(dst.views[1].div)).toBeNull();
     overlay.setTranslatedPages(null);
     expect(dst.views.map((v) => bannerOf(v.div))).toEqual([null, null]);

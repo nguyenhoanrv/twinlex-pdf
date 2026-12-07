@@ -28,7 +28,7 @@ twinlex translate book.pdf --out book-vi --pages 43-62 --append   # add chapter 
 
 Each append runs the existing pipeline on the new pages in a temporary directory next to `--out`, then:
 
-1. splices those pages into the mono and bilingual PDFs of the whole book (the page content is replaced in place, so
+1. splices those pages into the Vietnamese PDF of the whole book (the page content is replaced in place, so
    the PDF outline does not change), then merges fonts so the file does not grow with every splice;
 2. merges the paragraph map, the translation memory and the glossary;
 3. swaps the files atomically.
@@ -56,10 +56,33 @@ splicing is in `packages/core/src/twinlex/book.py` and `splice.py`.
   `book_rev` (incremented on every commit, also stored in `paragraphs.json`) and `appended` (the pages of the append
   that just finished). An old translation without `segments` counts as a single part. `translations.json` records the
   model of the latest append.
+- **Translating pages again** (`--append --retranslate reuse|fresh`): see [below](#translating-pages-again).
 - **Limits**: if the app or the machine is hard-killed (SIGKILL) exactly while the core is swapping files, the files
   may come from different commits; `book_rev` detects it (the next append fails, the app shows a warning) but does not
   repair it: rebuild. Scanned PDFs are OCRed as a whole on every append. The pipeline currently does not keep the links
   of the source PDF (an existing limitation, not caused by splicing).
+
+### Translating pages again
+
+`--append --retranslate MODE` also runs the already translated pages of `--pages` through the same splice, so one run can
+add new pages and redo old ones:
+
+```bash
+twinlex translate book.pdf --out book-vi --pages 5-8 --append --retranslate reuse    # redo the contents pages after a layout fix
+twinlex translate book.pdf --out book-vi --pages 5-8,63-80 --append --retranslate fresh
+```
+
+- `reuse` takes every paragraph from the translation memory and only lays the pages out again: near zero cost. A
+  paragraph whose text is cut differently by the new layout misses the memory and calls the LLM.
+- `fresh` first forgets the memory entries found on those pages, so their paragraphs call the LLM again. An entry that
+  also appears on a page outside the run (a running header, a repeated sentence) is kept, so the pages not translated
+  again stay consistent with it.
+- Both modes: paragraph and glossary edits (`overrides.json`, `glossary-user.json`) still win; glossary extraction
+  (pass 0) only reads the new pages, and with no new page the book glossary is used unchanged. The redo pages are
+  replaced as a whole; highlights and notes on them are bound again by text, and those whose text changed are marked
+  for review.
+- `result.json` records `retranslated` (the redo pages) and `retranslate_mode`. A run with no new page adds no entry
+  to `segments` and leaves `appended` unset.
 
 ## Japanese sources
 

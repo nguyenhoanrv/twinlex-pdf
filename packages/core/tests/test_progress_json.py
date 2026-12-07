@@ -236,15 +236,11 @@ def test_image_runs(check, stub_llm, sample, tmp_path):
         "layout_warnings" in on_disk and "vision_s" in on_disk["timing"] and "render_s" in on_disk["timing"],
         "result.json có layout_warnings, vision_s, render_s",
     )
-    mono, dual = [Path(p) for p in sorted(result["outputs"]) if p.endswith((".mono.pdf", ".dual.pdf"))][::-1]
-    with pymupdf.open(str(slides)) as src, pymupdf.open(str(mono)) as m, pymupdf.open(str(dual)) as d:
+    [mono] = [Path(p) for p in result["outputs"]]
+    with pymupdf.open(str(slides)) as src, pymupdf.open(str(mono)) as m:
         check.require(
-            len(m) == len(src) == len(d)
-            and all(
-                abs(m[i].rect.width - src[i].rect.width) < 0.01 and abs(d[i].rect.width - 2 * src[i].rect.width) < 0.01
-                for i in range(len(src))
-            ),
-            "mono và dual cùng số trang, khổ trang như bản gốc",
+            len(m) == len(src) and all(abs(m[i].rect.width - src[i].rect.width) < 0.01 for i in range(len(src))),
+            "PDF dịch cùng số trang, khổ trang như bản gốc",
         )
         check.require("[VI]" in m[0].get_text(), "mono có lớp chữ dịch tìm kiếm được")
 
@@ -265,8 +261,8 @@ def test_image_runs(check, stub_llm, sample, tmp_path):
     on_disk = json.loads((out / "result.json").read_text(encoding="utf-8"))
     check.require(on_disk["status"] == "ok" and on_disk["image_pages"] == [3], "result.json: image_pages [3]")
     mono = Path(next(p for p in on_disk["outputs"] if p.endswith(".vi.mono.pdf")))
-    with pymupdf.open(str(mono)) as m, pymupdf.open(str(next(p for p in on_disk["outputs"] if p.endswith(".vi.dual.pdf")))) as d:
-        check.require(len(m) == 3 and len(d) == 3, "mono và dual đủ 3 trang theo thứ tự gốc")
+    with pymupdf.open(str(mono)) as m:
+        check.require(len(m) == 3, "PDF dịch đủ 3 trang theo thứ tự gốc")
         check.require("[VI]" in m[0].get_text() and "[VI]" in m[2].get_text(), "trang 1 do BabelDOC dịch, trang 3 do đường vẽ lại dịch")
     check.require(not list(out.glob("*babeldoc-base*")), "không để lại file nền tạm")
 

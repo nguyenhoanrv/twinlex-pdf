@@ -10,20 +10,20 @@ import { BatchTranslateDialog } from "./batch-translate-dialog";
 import { countPdfChars, type CountPdf } from "./pdf-chars";
 import { SettingsDialog, type SettingsServices } from "./settings-dialog";
 import type { ModelServices } from "./use-model-catalog";
-import { TranslateDialog, type TranslateRequest } from "./translate-dialog";
+import { TranslateDialog, type PreselectScope, type TranslateRequest } from "./translate-dialog";
 import type { BookView } from "./use-book-plan";
 
 /** Enqueue the translation the user just chose in the Translate dialog. */
 export function startTranslation(controller: Pick<Controller, "translate" | "appendPages">, request: TranslateRequest): Promise<boolean> {
-  const { pages, append, numPages, estimate, choice } = request;
-  return append && pages ? controller.appendPages(pages, numPages, estimate, choice) : controller.translate(estimate, { ...choice, pages });
+  const { pages, append, numPages, estimate, choice, retranslate = null } = request;
+  return append && pages ? controller.appendPages(pages, numPages, estimate, choice, retranslate) : controller.translate(estimate, { ...choice, pages });
 }
 
-type Target = { key: number; kind: "doc"; page: number | null } | { key: number; kind: "batch"; pdfs: string[] };
+type Target = { key: number; kind: "doc"; page: number | null; scope: PreselectScope } | { key: number; kind: "batch"; pdfs: string[] };
 
 export interface AppDialogs {
-  /** Translate dialog of the open document; `page` is the preselected page (the "chưa dịch" banner). */
-  openTranslate(page?: number | null): void;
+  /** Translate dialog of the open document; `page` is preselected: its chapter (the "chưa dịch" banner, a citation), or the page alone (`scope` "page"). */
+  openTranslate(page?: number | null, scope?: PreselectScope): void;
   /** Batch Translate dialog for the documents selected in the Library. */
   openBatch(pdfs: string[]): void;
   openSettings(): void;
@@ -45,8 +45,8 @@ export function useAppDialogs(controller: Controller, book: BookView, { onOnboar
   /** Settings opened from "Đổi model…": closing Settings reopens the Translate dialog. */
   const [backToTranslate, setBackToTranslate] = useState(false);
 
-  const openTranslate = useCallback((page: number | null = null) => {
-    setTarget({ key: Date.now(), kind: "doc", page });
+  const openTranslate = useCallback((page: number | null = null, scope: PreselectScope = "chapter") => {
+    setTarget({ key: Date.now(), kind: "doc", page, scope });
     setTranslateOpen(true);
   }, []);
   const openBatch = useCallback((pdfs: string[]) => {
@@ -89,6 +89,7 @@ export function useAppDialogs(controller: Controller, book: BookView, { onOnboar
           translation={state.translation}
           book={book}
           preselectPage={target.page}
+          preselectScope={target.scope}
           queueBusy={!!activeJob(state.queue) && !docJob(state)}
           onOpenSettings={openSettings}
           onStart={(request) => {

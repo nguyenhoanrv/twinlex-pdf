@@ -26,7 +26,8 @@ def run(ctx: RunContext) -> None:
         else:
             progress.stage("glossary", "Rút và soát bảng thuật ngữ")
             log(f"== Lượt 0: rút và soát bảng thuật ngữ (model: {settings.glossary_model}) -> {glossary}")
-            page_indexes = parse_pages(opts.pages, ctx.total_pages)
+            glossary_spec = opts.glossary_pages or opts.pages  # appending with retranslated pages: terms come from the new pages only
+            page_indexes = parse_pages(glossary_spec, ctx.total_pages)
             report = extract_glossary(
                 ctx.source,
                 glossary,
@@ -37,7 +38,7 @@ def run(ctx: RunContext) -> None:
                 log=log,
                 progress=progress.callback("glossary"),
                 pages=page_indexes,
-                pages_spec=opts.pages,
+                pages_spec=glossary_spec,
                 identity=ctx.pdf,
                 resume=ctx.run.resume,
                 source_lang=opts.source_lang,

@@ -8,13 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-/// Result of `probe_translation`: the contents of `result.json` and the paths of the translations still on disk.
+/// Result of `probe_translation`: the contents of `result.json` and the path of the translated PDF.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Probe {
     pub result: serde_json::Value,
     pub out_dir: String,
-    pub mono: Option<String>,
-    pub dual: Option<String>,
+    pub mono: String,
 }
 
 /// State of a library item. `new`: a PDF opened in or dropped onto the app but not translated yet; `needs_retranslate`: `result.json` is not
@@ -112,17 +111,14 @@ fn read_result(out_dir: &Path) -> Option<serde_json::Value> {
     value.is_object().then_some(value)
 }
 
-/// The mono and dual copies of translation `stem` in `out_dir` that are still on disk.
-fn outputs_in(out_dir: &Path, stem: &str) -> (Option<String>, Option<String>) {
-    let existing = |suffix: &str| {
-        let p = out_dir.join(format!("{stem}.vi.{suffix}.pdf"));
-        p.is_file().then(|| p.to_string_lossy().into_owned())
-    };
-    (existing("mono"), existing("dual"))
+/// The translated PDF of `stem` in `out_dir`, if it is still on disk.
+fn output_in(out_dir: &Path, stem: &str) -> Option<String> {
+    let p = out_dir.join(format!("{stem}.vi.mono.pdf"));
+    p.is_file().then(|| p.to_string_lossy().into_owned())
 }
 
-/// Translation next to `pdf`: a `<name>-vi/` directory with a `result.json` in the current format (`ResultState::Current`) and at least
-/// one result PDF still on disk. Result paths are computed from the current directory, not taken from `outputs` (the directory may have
+/// Translation next to `pdf`: a `<name>-vi/` directory with a `result.json` in the current format (`ResultState::Current`) and the
+/// translated PDF still on disk. Its path is computed from the current directory, not taken from `outputs` (the directory may have
 /// been moved).
 pub fn probe(pdf: &Path) -> Option<Probe> {
     let stem = stem_of(pdf)?;
@@ -131,11 +127,8 @@ pub fn probe(pdf: &Path) -> Option<Probe> {
     if result_state(&out_dir, &result) != ResultState::Current {
         return None;
     }
-    let (mono, dual) = outputs_in(&out_dir, &stem);
-    if mono.is_none() && dual.is_none() {
-        return None;
-    }
-    Some(Probe { result, out_dir: out_dir.to_string_lossy().into_owned(), mono, dual })
+    let mono = output_in(&out_dir, &stem)?;
+    Some(Probe { result, out_dir: out_dir.to_string_lossy().into_owned(), mono })
 }
 
 /// Contents of `recents.json` as read: the readable items, the items this version cannot read (kept verbatim to be written back), and
@@ -244,8 +237,7 @@ fn view_of(mut entry: RecentEntry) -> RecentView {
     if let Some(result) = read_result(&out_dir) {
         entry.status = match result_state(&out_dir, &result) {
             ResultState::Current => {
-                let (mono, dual) = stem_of(&pdf).map(|s| outputs_in(&out_dir, &s)).unwrap_or((None, None));
-                outputs_exist = mono.is_some() || dual.is_some();
+                outputs_exist = stem_of(&pdf).and_then(|s| output_in(&out_dir, &s)).is_some();
                 RecentStatus::Ok
             }
             ResultState::Failed => RecentStatus::Error,
@@ -508,10 +500,9 @@ mod tests {
     #[test]
     fn probe_finds_a_translation_next_to_the_pdf_even_with_accents_and_spaces() {
         let dir = scratch("probe");
-        let pdf = translated(&dir, Some("ok"), &["bài báo.vi.mono.pdf", "bài báo.vi.dual.pdf"]);
+        let pdf = translated(&dir, Some("ok"), &["bài báo.vi.mono.pdf"]);
         let p = probe(&pdf).expect("có bản dịch");
-        assert!(p.mono.unwrap().ends_with("bài báo.vi.mono.pdf"));
-        assert!(p.dual.is_some());
+        assert!(p.mono.ends_with("bài báo.vi.mono.pdf"));
     }
 
     #[test]

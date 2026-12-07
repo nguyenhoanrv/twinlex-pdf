@@ -32,8 +32,6 @@ class TranslateOptions:
         "auto"  # auto | en | ja: `translate()` resolves it to en or ja before any step; rebuild and append keep the existing language
     )
     pages: str | None = None
-    dual: bool = True
-    mono: bool = True
     toc: bool = True  # rebuild contents pages following the original page's columns (PDFs with a text layer only)
     figure_labels: bool = True  # OCR text in bitmap figures of text pages, redraw translated labels on them (needs an OCR engine)
     retouch: bool = True  # redraw headings BabelDOC shrank and restore reference lists from the source page (PDFs with a text layer only)
@@ -44,10 +42,14 @@ class TranslateOptions:
         False  # internal: user edits exist, so the BabelDOC cache (blind to edits) is skipped and the translation memory replaces it
     )
     append: bool = False  # append the untranslated `pages` to the existing book translation in out_dir (see book.py)
+    # with `append`: the already translated pages of `pages` are translated again in the same run. "reuse": the translation memory answers
+    # first (near zero cost, the page is laid out again); "fresh": paragraphs found only on those pages are sent to the LLM again
+    retranslate: Literal["reuse", "fresh"] | None = None
     # internal: a child run of `append` (or a per-page rebuild): extract terms for these pages and merge them into the book's table, without
     # consuming all pending term edits
     appending: bool = False
     book_glossary: Path | None = None  # internal: the book's current glossary; its rows win over new rows
+    glossary_pages: str | None = None  # internal: pass 0 extracts terms only from these pages (None: `pages`)
     run: Run | None = None  # internal: the run in progress (runs.jsonl ledger, live cost, partial work); created by `translate`
     port: int = 8765
     timeout: int = 600
@@ -85,6 +87,11 @@ class RunContext:
     user_terms: dict[str, tuple[str, str]] = field(default_factory=dict)  # glossary-user.csv
     use_memory: bool = False
     overrides: dict[str, str] = field(default_factory=dict)  # accepted hand edits (source_key -> translation), from overrides.json
+
+    def translated_pdfs(self, stem: str) -> list[Path]:
+        """`<stem>.vi.mono.pdf` in the output folder, if it was written. Never a glob: other `.vi.*.pdf` files there are not this run's."""
+        path = self.out_dir / f"{stem}.vi.mono.pdf"
+        return [path] if path.is_file() else []
 
     @property
     def result(self) -> RunResult:

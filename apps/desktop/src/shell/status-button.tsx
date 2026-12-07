@@ -35,9 +35,9 @@ export interface StatusInput {
 }
 
 /** The two-pane translation has no segment map (core's `paragraph_map_error`, or a broken file): the reason the status button shows. */
-export function linkOffReason(state: Pick<AppState, "translation" | "parmap" | "view">): string | null {
-  const { translation, parmap, view } = state;
-  if (!translation?.mono || view !== "split" || (parmap.status !== "missing" && parmap.status !== "error")) return null;
+export function linkOffReason(state: Pick<AppState, "translation" | "parmap">): string | null {
+  const { translation, parmap } = state;
+  if (!translation || (parmap.status !== "missing" && parmap.status !== "error")) return null;
   if (parmap.status === "error") return `Không đọc được bản đồ đoạn (paragraphs.json)${parmap.error ? `: ${parmap.error}` : "."}`;
   return translation.result.paragraph_map_error ? `Lõi không dựng được bản đồ đoạn: ${translation.result.paragraph_map_error}` : "Bản dịch này không có bản đồ đoạn (paragraphs.json).";
 }
