@@ -116,6 +116,8 @@ export function PageBar({ reader, area, canSync }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const [hidden, show] = useAutoHide(area, bar);
   if (snap.pages === 0) return null;
+  // Centered by layout (mx-auto w-fit), not left-1/2 + -translate-x-1/2: a translate of half an odd width lands the text on a half pixel,
+  // which blurs it on a 1x display. Layout positions are snapped to whole pixels; translate is only used for the hide animation.
   return (
     <div
       ref={bar}
@@ -123,7 +125,7 @@ export function PageBar({ reader, area, canSync }: Props) {
       aria-label="Trang và thu phóng"
       data-hidden={hidden}
       onFocus={show}
-      className="pt-ui absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[translate,opacity] duration-200 ease-out data-[hidden=true]:pointer-events-none data-[hidden=true]:translate-y-[calc(100%+1rem)] data-[hidden=true]:opacity-0 data-[hidden=true]:ease-in motion-reduce:transition-none"
+      className="pt-ui absolute inset-x-0 bottom-4 z-20 mx-auto flex w-fit items-center gap-1 rounded-xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[translate,opacity] duration-200 ease-out data-[hidden=true]:pointer-events-none data-[hidden=true]:translate-y-[calc(100%+1rem)] data-[hidden=true]:opacity-0 data-[hidden=true]:ease-in motion-reduce:transition-none"
     >
       {canSync && (
         <>

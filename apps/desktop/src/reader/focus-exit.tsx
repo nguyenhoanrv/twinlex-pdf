@@ -53,7 +53,7 @@ export function FocusExit({ area, onExit }: { area: HTMLElement | null; onExit()
       data-hidden={hidden && !focused}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      className="pt-ui absolute top-3 left-1/2 z-30 -translate-x-1/2 rounded-xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[translate,opacity] duration-200 ease-out data-[hidden=true]:pointer-events-none data-[hidden=true]:-translate-y-[calc(100%+0.75rem)] data-[hidden=true]:opacity-0 motion-reduce:transition-none"
+      className="pt-ui absolute inset-x-0 top-3 z-30 mx-auto w-fit rounded-xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[translate,opacity] duration-200 ease-out data-[hidden=true]:pointer-events-none data-[hidden=true]:-translate-y-[calc(100%+0.75rem)] data-[hidden=true]:opacity-0 motion-reduce:transition-none"
     >
       <Button variant="ghost" size="sm" onClick={onExit}>
         Thoát chế độ tập trung <Kbd>Esc</Kbd>
