@@ -188,7 +188,7 @@ describe("Overlay interaction", () => {
     expect(src.views[0].div.querySelector(".pt-active")).toBeNull();
   });
 
-  it("báo đoạn vừa bấm (để hiện nút Sửa ở bên dịch) và báo null khi bấm ra ngoài", () => {
+  it("báo đoạn vừa bấm và báo null khi bấm ra ngoài", () => {
     const { src, dst, overlay } = setup();
     const clicks: unknown[] = [];
     const off = overlay.onParagraphClick((c) => clicks.push(c));
@@ -216,6 +216,63 @@ describe("Overlay interaction", () => {
     // a highlight on the source side does not catch clicks on the translated side
     click(dst.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
     expect(clicks[2]?.highlightId).toBeUndefined();
+  });
+
+  it("bấm một đoạn rồi thả chuột: cả đoạn thành vùng chọn (khung và chữ của đoạn khi lớp chữ chưa vẽ), chỉ trao một lần", () => {
+    const { dst, overlay } = setup();
+    const got: (PaneSelection | null)[] = [];
+    overlay.onSelect((s) => got.push(s));
+    window.getSelection()!.removeAllRanges();
+    click(dst.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    overlay.readSelection();
+    overlay.readSelection();
+    const p = map().byId("p1-03-d79da3")!;
+    expect(got[0]).toMatchObject({ side: "dst", text: p.dst_text.normalize("NFC").replace(/\s+/gu, " ").trim(), paragraph: { id: p.id } });
+    expect(got[0]!.parts).toEqual([{ page: 1, rotation: 0, rects: p.dst_boxes, text: got[0]!.text }]);
+    expect(got[0]!.anchor.top).toBeCloseTo(Math.min(...p.dst_boxes.map((b) => b[1])) * PAGE_H, 4);
+    expect(got[0]!.anchor.right).toBeCloseTo(Math.max(...p.dst_boxes.map((b) => b[2])) * PAGE_W, 4);
+    expect(got[1]).toBeNull();
+    // the paragraph stays lit on the side that was clicked too
+    expect(boxes(dst.views[0].div, "pt-active").length).toBeGreaterThan(0);
+  });
+
+  it("bấm một đoạn đã vẽ lớp chữ: lấy đúng các dòng chữ nằm trong đoạn, bỏ chữ ngoài đoạn", () => {
+    const { dst, overlay } = setup();
+    const p = map().byId("p1-03-d79da3")!;
+    const [x0, y0, x1, y1] = p.dst_boxes[0];
+    const layer = dst.views[0].div.querySelector(".textLayer")!;
+    const span = (text: string, r: number[]) => {
+      const el = document.createElement("span");
+      el.textContent = text;
+      el.dataset.r = r.join(",");
+      layer.append(el);
+    };
+    span("Tóm tắt", [x0 * PAGE_W, y0 * PAGE_H, (x1 - x0) * PAGE_W, (y1 - y0) * PAGE_H]);
+    span("chân trang", [0.1 * PAGE_W, 0.97 * PAGE_H, 0.2 * PAGE_W, 0.01 * PAGE_H]);
+    const rects = vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
+      const [left, top, width, height] = (this.startContainer.parentElement as HTMLElement).dataset.r!.split(",").map(Number);
+      return [{ left, top, width, height }] as unknown as DOMRectList;
+    });
+    const got: (PaneSelection | null)[] = [];
+    overlay.onSelect((s) => got.push(s));
+    window.getSelection()!.removeAllRanges();
+    click(layer as HTMLElement, (x0 + 0.01) * PAGE_W, ((y0 + y1) / 2) * PAGE_H);
+    overlay.readSelection();
+    rects.mockRestore();
+    expect(got[0]?.text).toBe("Tóm tắt");
+    expect(got[0]?.parts[0].rects).toHaveLength(1);
+    got[0]!.parts[0].rects[0].forEach((v, i) => expect(v).toBeCloseTo([x0, y0, x1, y1][i], 4));
+  });
+
+  it("bấm vào highlight thì không thành vùng chọn (thẻ Ghi chú lo phần đó)", () => {
+    const { src, overlay } = setup();
+    overlay.setHighlights([hl()]);
+    const got: (PaneSelection | null)[] = [];
+    overlay.onSelect((s) => got.push(s));
+    window.getSelection()!.removeAllRanges();
+    click(src.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    overlay.readSelection();
+    expect(got).toEqual([null]);
   });
 
   it("hitHighlight: cái tạo sau nằm trên, khác trang hay khác bên thì bỏ qua", () => {

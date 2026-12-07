@@ -30,7 +30,10 @@ export interface PaneSelection {
   anchor: { top: number; bottom: number; left: number; right: number };
 }
 
-/** A click (not a drag) on a paragraph: that paragraph has just been highlighted on both sides. */
+/**
+ * A click (not a drag) on a paragraph: that paragraph has just been highlighted on both sides. Unless the click is on a highlight, the
+ * selection listeners then receive the whole paragraph as a selection (`readSelection`), so the click offers the same bar as selecting it.
+ */
 export interface ParagraphClick {
   id: string;
   side: Side;
@@ -104,6 +107,8 @@ export class Overlay {
   private dismissListeners = new Set<() => void>();
   private jumpListeners = new Set<(side: Side) => void>();
   private clickListeners = new Set<(c: ParagraphClick | null) => void>();
+  /** The paragraph the last click landed on, as a selection: `readSelection` hands it on when the window selection is empty. */
+  private clickedParagraph: PaneSelection | null = null;
   private textCache: TextCache = new WeakMap();
   private cleanup: (() => void)[] = [];
   private translated: PageSet | null = null;
@@ -564,6 +569,7 @@ export class Overlay {
 
   private onClick(side: Side, e: MouseEvent): void {
     if (this.mode !== "split" || e.button !== 0) return;
+    this.clickedParagraph = null;
     const down = this.down;
     this.down = null;
     if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP_PX) return; // dragging to select, not a click
@@ -585,14 +591,59 @@ export class Overlay {
     const hit = this.map.hitTest(side, page, x, y, rotation) ?? (highlight ? this.map.byId(highlight.paragraph_id) : null);
     if (hit) this.activate(hit.id, ["src", "dst"], [otherSide(side)]);
     else this.clearActive();
+    // a click on a highlight opens its note instead; otherwise the paragraph counts as selected (handed on by readSelection)
+    if (hit && !highlight) this.clickedParagraph = this.paragraphSelection(side, hit, pageDiv, page, rotation);
     const click = hit ? { id: hit.id, side, x: e.clientX, y: e.clientY, highlightId: highlight?.id } : null;
     this.clickListeners.forEach((fn) => fn(click));
   }
 
+  /**
+   * Paragraph `para` on side `side` as a selection, as if its text had been selected by hand: the text-layer nodes whose first line falls
+   * inside the paragraph on the clicked page (both panes show a paragraph on a single page). When the text layer is not drawn yet, the
+   * paragraph's boxes and its text from the map stand in.
+   */
+  private paragraphSelection(side: Side, para: ParagraphRecord, pageDiv: HTMLElement, page: number, rotation: Rotation): PaneSelection {
+    const rects: Box[] = [];
+    const chunks: { text: string; top: number }[] = [];
+    const layer = pageDiv.querySelector(".textLayer");
+    if (layer && this.map) {
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? "";
+        if (!text.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const own = rangeRectsOnPage(range, pageDiv);
+        const first = own[0];
+        if (!first || this.map.hitTest(side, page, (first[0] + first[2]) / 2, (first[1] + first[3]) / 2, rotation)?.id !== para.id) continue;
+        rects.push(...own);
+        chunks.push({ text, top: first[1] });
+      }
+    }
+    const found = rects.length > 0 && chunks.length > 0;
+    const text = found ? joinChunks(chunks) : cleanText(side === "src" ? para.src_text : para.dst_text);
+    const partRects = found ? mergeRects(rects) : (this.map?.boxes(para, side) ?? []).map((b) => rotateBox(b, rotation));
+    const r = pageDiv.getBoundingClientRect();
+    const w = pageDiv.clientWidth || 1;
+    const h = pageDiv.clientHeight || 1;
+    const x0 = r.left + pageDiv.clientLeft;
+    const y0 = r.top + pageDiv.clientTop;
+    const anchor = {
+      top: y0 + Math.min(...partRects.map((b) => b[1])) * h,
+      bottom: y0 + Math.max(...partRects.map((b) => b[3])) * h,
+      left: x0 + Math.min(...partRects.map((b) => b[0])) * w,
+      right: x0 + Math.max(...partRects.map((b) => b[2])) * w,
+    };
+    return { side, text, parts: [{ page, rotation, rects: partRects, text }], paragraph: para, anchor };
+  }
+
   /** Read the window's current selection and notify the listener (null when empty or outside both panes). */
   readSelection(): void {
-    const result = this.mode === "off" ? null : this.currentSelection();
-    if (result?.paragraph && result.side && this.mode === "split") this.activate(result.paragraph.id, [otherSide(result.side)], [otherSide(result.side)]);
+    const picked = this.mode === "off" ? null : this.currentSelection();
+    // the click on a paragraph already highlighted it on both sides; only a hand selection lights up the other side here
+    if (picked?.paragraph && picked.side && this.mode === "split") this.activate(picked.paragraph.id, [otherSide(picked.side)], [otherSide(picked.side)]);
+    const result = picked ?? (this.mode === "off" ? null : this.clickedParagraph);
+    this.clickedParagraph = null;
     this.selectListeners.forEach((fn) => fn(result));
   }
 
@@ -669,18 +720,10 @@ export function selectionParts(range: Range, rotationOf: (page: number) => Rotat
     const sub = document.createRange();
     sub.setStart(node, start);
     sub.setEnd(node, end);
-    const r = pageDiv.getBoundingClientRect();
-    const w = pageDiv.clientWidth || 1;
-    const h = pageDiv.clientHeight || 1;
     const entry = byPage.get(page) ?? { div: pageDiv, rects: [], chunks: [] };
-    let top = Infinity;
-    for (const cr of Array.from(sub.getClientRects())) {
-      if (cr.width <= 0 || cr.height <= 0) continue;
-      const x0 = (cr.left - r.left - pageDiv.clientLeft) / w;
-      const y0 = (cr.top - r.top - pageDiv.clientTop) / h;
-      entry.rects.push([x0, y0, x0 + cr.width / w, y0 + cr.height / h].map((v) => Math.min(Math.max(v, 0), 1)) as Box);
-      top = Math.min(top, y0);
-    }
+    const own = rangeRectsOnPage(sub, pageDiv);
+    entry.rects.push(...own);
+    const top = Math.min(...own.map((b) => b[1]));
     entry.chunks.push({ text: (node.textContent ?? "").slice(start, end), top: Number.isFinite(top) ? top : (entry.chunks[entry.chunks.length - 1]?.top ?? 0) });
     byPage.set(page, entry);
   }
@@ -688,6 +731,21 @@ export function selectionParts(range: Range, rotationOf: (page: number) => Rotat
     .sort((a, b) => a[0] - b[0])
     .map(([page, e]) => ({ page, rotation: rotationOf(page), rects: mergeRects(e.rects), text: joinChunks(e.chunks) }))
     .filter((p) => p.rects.length > 0 && p.text);
+}
+
+/** Screen rectangles of `range`, normalized to the page div (0..1, display frame). */
+function rangeRectsOnPage(range: Range, pageDiv: HTMLElement): Box[] {
+  const r = pageDiv.getBoundingClientRect();
+  const w = pageDiv.clientWidth || 1;
+  const h = pageDiv.clientHeight || 1;
+  const out: Box[] = [];
+  for (const cr of Array.from(range.getClientRects())) {
+    if (cr.width <= 0 || cr.height <= 0) continue;
+    const x0 = (cr.left - r.left - pageDiv.clientLeft) / w;
+    const y0 = (cr.top - r.top - pageDiv.clientTop) / h;
+    out.push([x0, y0, x0 + cr.width / w, y0 + cr.height / h].map((v) => Math.min(Math.max(v, 0), 1)) as Box);
+  }
+  return out;
 }
 
 /** Join the text of the nodes: add a space on a new line, join directly on the same line (the text layer often splits mid-word). */

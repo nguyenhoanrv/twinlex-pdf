@@ -26,70 +26,65 @@ export interface SelectionActions {
 
 interface Props {
   anchor: AnchorRect;
-  /** Present on a selection: colour swatches, Note, Explain, Ask. Absent when a paragraph was only clicked. */
-  selection?: SelectionActions;
+  /** Colour swatches, Note, Explain, Ask: for a hand selection or a clicked paragraph (selected whole). */
+  selection: SelectionActions;
   /** Edit the paragraph's translation (translated side only). */
   edit?: Gate & { onEdit(): void };
 }
 
 /**
- * The single floating bar on the page: on a selection (4 highlight colour swatches, Note, Explain, Ask, and Edit translation on the
- * translated side) and on a click on a translated paragraph (Edit translation). Buttons do not take focus on click, so the page
- * selection stays intact until it is handled. In a narrow window the buttons wrap.
+ * The single floating bar on the page, on a selection or a click on a paragraph (which selects the whole paragraph): 4 highlight colour
+ * swatches, Note, Explain, Ask, and Edit translation on the translated side. Buttons do not take focus on click, so the page selection
+ * stays intact until it is handled. In a narrow window the buttons wrap.
  */
 export function SelectionBar({ anchor, selection, edit }: Props) {
-  if (!selection && !edit) return null;
   const keep = (e: MouseEvent) => e.preventDefault();
-  const hlBlocked = selection?.highlightBlocked ?? null;
+  const hlBlocked = selection.highlightBlocked;
   return (
     <Floating
       anchor={anchor}
       role="toolbar"
-      aria-label={selection ? "Thao tác với đoạn đã chọn" : "Thao tác với đoạn vừa bấm"}
+      aria-label="Thao tác với đoạn đã chọn"
       className="w-auto max-w-[calc(100vw-16px)] flex-row flex-wrap items-center gap-0.5 p-1"
       onMouseDown={keep}
     >
-      {selection && (
-        <>
-          <div role="group" aria-label="Highlight theo màu" className="flex items-center gap-0.5 px-0.5">
-            {HIGHLIGHT_META.map(({ color, name, meaning, swatch }) => {
-              const last = color === selection.lastColor;
-              return (
-                <Button
-                  key={color}
-                  variant="ghost"
-                  size="icon-sm"
-                  data-color={color}
-                  data-last={last}
-                  disabled={hlBlocked !== null}
-                  aria-label={`Highlight ${name}: ${meaning}`}
-                  title={hlBlocked ?? (last ? `${meaning} (H)` : meaning)}
-                  onClick={() => selection.onHighlight(color)}
-                >
-                  <span aria-hidden className={cn("size-4 rounded-full ring-1 ring-foreground/20", swatch, last && "ring-2 ring-foreground/60")} />
-                </Button>
-              );
-            })}
-          </div>
-          <Separator orientation="vertical" className="mx-0.5 h-5" />
-          <Button variant="ghost" size="sm" onClick={selection.onNote} disabled={hlBlocked !== null} title={hlBlocked ?? "Highlight và viết ghi chú (N)"}>
-            <StickyNote />
-            Ghi chú
-          </Button>
-          <Separator orientation="vertical" className="mx-0.5 h-5" />
-          <Button variant="ghost" size="sm" onClick={selection.onExplain} title="Giải thích phần đã chọn (E)">
-            <Sparkles />
-            Giải thích
-          </Button>
-          <Button variant="ghost" size="sm" onClick={selection.onAsk} title="Hỏi AI về phần đã chọn trong tab Hỏi AI">
-            <MessageSquare />
-            Hỏi
-          </Button>
-        </>
-      )}
+      <div role="group" aria-label="Highlight theo màu" className="flex items-center gap-0.5 px-0.5">
+        {HIGHLIGHT_META.map(({ color, name, meaning, swatch }) => {
+          const last = color === selection.lastColor;
+          return (
+            <Button
+              key={color}
+              variant="ghost"
+              size="icon-sm"
+              data-color={color}
+              data-last={last}
+              disabled={hlBlocked !== null}
+              aria-label={`Highlight ${name}: ${meaning}`}
+              title={hlBlocked ?? (last ? `${meaning} (H)` : meaning)}
+              onClick={() => selection.onHighlight(color)}
+            >
+              <span aria-hidden className={cn("size-4 rounded-full ring-1 ring-foreground/20", swatch, last && "ring-2 ring-foreground/60")} />
+            </Button>
+          );
+        })}
+      </div>
+      <Separator orientation="vertical" className="mx-0.5 h-5" />
+      <Button variant="ghost" size="sm" onClick={selection.onNote} disabled={hlBlocked !== null} title={hlBlocked ?? "Highlight và viết ghi chú (N)"}>
+        <StickyNote />
+        Ghi chú
+      </Button>
+      <Separator orientation="vertical" className="mx-0.5 h-5" />
+      <Button variant="ghost" size="sm" onClick={selection.onExplain} title="Giải thích phần đã chọn (E)">
+        <Sparkles />
+        Giải thích
+      </Button>
+      <Button variant="ghost" size="sm" onClick={selection.onAsk} title="Hỏi AI về phần đã chọn trong tab Hỏi AI">
+        <MessageSquare />
+        Hỏi
+      </Button>
       {edit && (
         <>
-          {selection && <Separator orientation="vertical" className="mx-0.5 h-5" />}
+          <Separator orientation="vertical" className="mx-0.5 h-5" />
           <Button variant="ghost" size="sm" onClick={edit.onEdit} disabled={edit.blocked !== null} title={edit.blocked ?? "Sửa bản dịch của đoạn này"}>
             <Pencil />
             Sửa bản dịch

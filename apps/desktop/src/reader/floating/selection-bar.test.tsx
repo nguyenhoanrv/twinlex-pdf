@@ -112,24 +112,3 @@ describe("SelectionBar khi bôi chọn", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
-
-describe("SelectionBar khi bấm một đoạn bên bản dịch", () => {
-  it("chỉ có Sửa bản dịch trong một thanh; bị khóa nêu lý do và giữ vùng chọn khi bấm", () => {
-    const onEdit = vi.fn();
-    render(<SelectionBar anchor={anchor} edit={{ blocked: "Lõi đang dịch", onEdit }} />);
-    const bar = screen.getByRole("toolbar", { name: "Thao tác với đoạn vừa bấm" });
-    const buttons = within(bar).getAllByRole("button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0].textContent).toBe("Sửa bản dịch");
-    expect((buttons[0] as HTMLButtonElement).disabled).toBe(true);
-    expect(buttons[0].title).toBe("Lõi đang dịch");
-    const ev = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
-    buttons[0].dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(true);
-  });
-
-  it("không vẽ gì khi không có việc để làm", () => {
-    render(<SelectionBar anchor={anchor} />);
-    expect(screen.queryByRole("toolbar")).toBeNull();
-  });
-});

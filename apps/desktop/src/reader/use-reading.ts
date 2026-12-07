@@ -1,8 +1,8 @@
 // Connects the reader (highlight layer, selection, paragraph clicks) to app state: the paragraph map, 4-colour highlights, the
-// floating bar on selection or paragraph click, the Note and Explain cards, the H/N/E keys after a selection, re-anchoring
+// floating bar on a selection (a click on a paragraph selects the whole paragraph), the Note and Explain cards, the H/N/E keys after a selection, re-anchoring
 // highlights after a re-translation or rebuild, the "Sửa bản dịch" (edit translation) button and the marks on edited paragraphs.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { OverlayMode, PaneSelection, ParagraphClick, ParagraphMark } from "../pdf/overlay";
+import type { OverlayMode, PaneSelection, ParagraphMark } from "../pdf/overlay";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { Reader } from "../pdf/reader";
 import { ESC_OWNERS, plainKeyBlocked } from "../shell/shortcuts";
@@ -70,8 +70,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const { translation, view, parmap } = state;
   const [selection, setSelection] = useState<PaneSelection | null>(null);
   const [explain, setExplain] = useState<ExplainOpen | null>(null);
-  /** Paragraph just clicked on the translated side, not on a highlight (the floating bar offers "Sửa bản dịch"). */
-  const [clicked, setClicked] = useState<ParagraphClick | null>(null);
   /** Id of the paragraph open in the edit dialog. */
   const [editing, setEditing] = useState<string | null>(null);
   const [composing, setComposing] = useState<NoteOpen | null>(null);
@@ -92,23 +90,15 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const highlights = notesSnap?.items;
   useEffect(() => reader?.overlay.setHighlights(highlights ?? []), [reader, highlights]);
 
-  // Selection → floating bar; click a highlight → Note card; click a paragraph → bar with "Sửa bản dịch"; scroll → hide the bar.
+  // Selection → floating bar (a click on a paragraph arrives as a selection of the whole paragraph); click a highlight → Note card;
+  // scroll → hide the bar.
   useEffect(() => {
     if (!reader) return;
-    const offSelect = reader.overlay.onSelect((s) => {
-      setSelection(s);
-      if (s) setClicked(null);
-    });
+    const offSelect = reader.overlay.onSelect(setSelection);
     const offClick = reader.overlay.onParagraphClick((c) => {
-      if (c?.highlightId) {
-        setClicked(null);
-        setComposing({ kind: "highlight", id: c.highlightId, anchor: pointAnchor(c.x, c.y) });
-      } else setClicked(c);
+      if (c?.highlightId) setComposing({ kind: "highlight", id: c.highlightId, anchor: pointAnchor(c.x, c.y) });
     });
-    const offDismiss = reader.overlay.onDismiss(() => {
-      setSelection(null);
-      setClicked(null);
-    });
+    const offDismiss = reader.overlay.onDismiss(() => setSelection(null));
     return () => {
       offSelect();
       offClick();
@@ -145,7 +135,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
       const t = e.target as HTMLElement | null;
       if (t?.closest(ESC_OWNERS)) return;
       setSelection(null);
-      setClicked(null);
       reader?.overlay.clearActive();
     };
     window.addEventListener("keydown", onKey);
@@ -156,7 +145,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   useEffect(() => {
     setExplain(null);
     setSelection(null);
-    setClicked(null);
     setEditing(null);
     setComposing(null);
   }, [outDir]);
@@ -204,7 +192,7 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   /** Opens the paragraph editor (from "Sửa bản dịch" on the page or from the rejected-paragraph card). */
   const openEditor = useCallback(
     (id: string) => {
-      setClicked(null);
+      setSelection(null);
       if (map?.byId(id)) setEditing(id);
     },
     [map],
@@ -212,7 +200,7 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
 
   /** Opens the Note card of a highlight (from the page, a toast, or the Notes tab); anchors to the highlight if it is shown on the page. */
   const openHighlight = useCallback((id: string, anchor?: AnchorRect) => {
-    setClicked(null);
+    setSelection(null);
     setComposing({ kind: "highlight", id, anchor: highlightRect(id) ?? anchor ?? centerAnchor() });
   }, []);
 
@@ -374,8 +362,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   /** "Sửa bản dịch" on the selection bar: only on the translated side in two-pane mode, when there is a map and a place to store edits. */
   const selectionEditable = !!(selection && selection.side === "dst" && mode === "split" && map && overrides);
   const selectionEditBlocked = !selectionEditable ? null : !selection!.paragraph || !map!.byId(selection!.paragraph.id) ? "Vùng chọn không nằm trong đoạn nào của bản dịch." : spansParagraphs(map!, selection!) ? MULTI_PARAGRAPH : null;
-  /** Clicking any paragraph on the translated side (not on a highlight): floating bar with "Sửa bản dịch". */
-  const editTarget = clicked && clicked.side === "dst" && mode === "split" && map?.byId(clicked.id) && overrides ? clicked : null;
 
   return {
     selection,
@@ -389,7 +375,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     assistDown,
     outDir,
     map,
-    editTarget,
     selectionEditable,
     selectionEditBlocked,
     composing,

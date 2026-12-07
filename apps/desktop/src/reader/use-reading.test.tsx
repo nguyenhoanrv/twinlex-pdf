@@ -138,7 +138,7 @@ describe("useReading: highlight 4 màu", () => {
     const r = t.hook.result.current;
     expect(r.composing).toMatchObject({ kind: "highlight", id });
     expect(r.composingHighlight?.id).toBe(id);
-    expect(r.editTarget).toBeNull();
+    expect(r.selection).toBeNull();
     act(() => r.highlightActions(r.composingHighlight!).color("blue"));
     await t.notes.flush();
     expect(t.files["/d"].highlights[0].color).toBe("blue");

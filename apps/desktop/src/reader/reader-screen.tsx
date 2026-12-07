@@ -8,7 +8,6 @@ import { PageBar } from "../shell/page-bar";
 import type { NarrowPane } from "../shell/title-bar";
 import { openExported } from "../translate/client";
 import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
-import { pointAnchor } from "./floating/anchor";
 import { FocusExit } from "./focus-exit";
 import { ExplainCard } from "./floating/explain-card";
 import { NoteCard } from "./floating/note-card";
@@ -49,7 +48,7 @@ interface Props {
   onOpenReview(): void;
 }
 
-/** Reader screen below the title bar: sidebar, two panes, floating page bar, and the floating bars on selection or paragraph click. */
+/** Reader screen below the title bar: sidebar, two panes, floating page bar, and the floating bar on a selection (a click on a paragraph selects it). */
 export function ReaderScreen({ controller, reader, onReader, reading, chat, focus, onExitFocus, narrow, pane, onPane, solo, onSolo, onTranslate, onTranslatePage, onOpenSettings, onShowLog, onOpenReview }: Props) {
   const { state } = controller;
   const latest = useRef(state);
@@ -67,7 +66,6 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
   }, [rejectedAt, rejectedReason]);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const locked = editsLocked(state);
-  const editTarget = reading.editTarget;
   const overridesBroken = reading.overrides.status === "broken" ? (reading.overrides.error ?? "Không đọc được overrides.json.") : null;
   const canSync = state.view === "split" && !!state.translation?.mono && !narrow;
   const { composing, explain } = reading;
@@ -128,9 +126,6 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
           }}
           edit={reading.selectionEditable ? { blocked: locked ? LOCKED : (overridesBroken ?? reading.selectionEditBlocked), onEdit: reading.toolbar.edit } : undefined}
         />
-      )}
-      {!reading.selection && editTarget && (
-        <SelectionBar anchor={pointAnchor(editTarget.x, editTarget.y)} edit={{ blocked: locked ? LOCKED : overridesBroken, onEdit: () => reading.openEditor(editTarget.id) }} />
       )}
       {composing?.kind === "selection" && (
         <NoteCard key="new" anchor={composing.anchor} quote={composing.selection.text} color={composing.color} onSave={reading.saveComposed} onClose={reading.closeComposer} />

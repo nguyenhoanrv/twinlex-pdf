@@ -138,7 +138,7 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
     if (narrow && inReader && translatedDoc && state.view === "split" && !swipeHintShown()) toasts.show("Vuốt ngang trên trang để chuyển giữa bản gốc và bản dịch.");
   }, [narrow, inReader, translatedDoc, state.view]);
 
-  const floatingOpen = !!(reading.selection || reading.editTarget || reading.composing || reading.explain);
+  const floatingOpen = !!(reading.selection || reading.composing || reading.explain);
   const toggleSidebar = () => {
     if (!state.doc) return;
     setFocusMode(false);
