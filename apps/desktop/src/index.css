@@ -191,8 +191,10 @@
     @apply h-full overflow-hidden;
     }
   /* WebKit draws the overlay scrollbar of the PDF pane on top of dialogs (a stray bar in the middle of the dialog, regardless of z-index).
-     While a dialog is open the pane behind it is blocked by the overlay so nobody can scroll it: hide that bar. */
-  body:has([data-slot="dialog-content"]) [data-pane-scroll] {
+     While a dialog is open the pane behind it is blocked by the overlay so nobody can scroll it: hide that bar. The same bar of the
+     original pane cuts through the "exit Focus" button, so hide it for the few seconds the button is shown. */
+  body:has([data-slot="dialog-content"]) [data-pane-scroll],
+  body:has([data-focus-exit][data-hidden="false"]) [data-pane-scroll] {
     scrollbar-width: none;
     }
 }
