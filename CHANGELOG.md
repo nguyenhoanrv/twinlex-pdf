@@ -5,9 +5,14 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+## [0.3.0] - 2026-12-07
+
 - Bỏ chế độ xem **Song ngữ**: màn đọc luôn là hai khung bản gốc và bản dịch cạnh nhau (vẫn xem riêng một bên được). Bản dịch mới không còn tạo file `.vi.dual.pdf`; file song ngữ đã có trên máy được giữ nguyên nhưng không còn được cập nhật. Dòng lệnh bỏ hai cờ `--no-dual` và `--no-mono`.
 - Trang mục lục được nhận ra và giữ đúng cột (số mục, tên mục, số trang) ở thêm nhiều kiểu sách: số trang đặt rất sát tên mục, tên mục có ký hiệu nâng lên như ®, mục lục bắt đầu sát mép trên trang, hoặc mục lục chia nhiều chương. Trước đây những trang này bị dồn thành một đoạn văn. Cần dịch lại các trang mục lục để thấy thay đổi.
 - **Dịch lại trang tùy chọn**: hộp thoại Dịch gộp dịch thêm và dịch lại vào một chỗ. Chọn chương hoặc gõ trang nào cũng được, kể cả trang đã dịch; hộp thoại tự tách "Dịch mới" và "Dịch lại". Mặc định trang dịch lại dùng lại câu đã dịch nên gần như không tốn tiền (hợp để lấy bản sửa bố cục như trang mục lục); bật "Dịch lại bằng câu mới" để model dịch lại. Chỗ bạn sửa vẫn được giữ. Chuột phải ảnh trang ở tab Trang có "Dịch lại trang này…". Nút trên thanh tiêu đề giờ luôn ghi "Dịch". Dòng lệnh có thêm `--retranslate reuse|fresh` đi cùng `--append`.
+- Bấm vào một đoạn (ở bên nào cũng được) là chọn cả đoạn và hiện đủ thanh công cụ như khi bôi đen: highlight, Ghi chú, Giải thích, Hỏi và Sửa bản dịch.
+- Chế độ tập trung: nút thoát hiện vài giây rồi tự ẩn, rê chuột lên mép trên vùng đọc thì hiện lại; thanh cuộn không còn đè lên nút.
+- Chữ trên thanh trang, nút thoát chế độ tập trung và các hộp thoại không còn bị mờ trên màn hình thường.
 
 ## [0.2.0] - 2026-12-04
 

@@ -40,7 +40,7 @@ calls to the LLM provider). The installers are not signed, so the operating syst
   before running it (adjust the file name and folder):
 
   ```powershell
-  Unblock-File "$HOME\Downloads\Twinlex PDF_0.2.0_x64-setup.exe"
+  Unblock-File "$HOME\Downloads\Twinlex PDF_0.3.0_x64-setup.exe"
   ```
 
 - **Linux, x86_64 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later: glibc 2.35 or newer and WebKitGTK 4.1)**: the
