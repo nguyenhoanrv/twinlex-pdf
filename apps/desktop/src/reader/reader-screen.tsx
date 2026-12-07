@@ -1,5 +1,3 @@
-import { Kbd } from "@/components/ui/kbd";
-import { Button } from "@/components/ui/button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RejectedClick } from "../pdf/overlay";
 import type { LogSnapshot } from "../shell/log-dialog";
@@ -11,6 +9,7 @@ import type { NarrowPane } from "../shell/title-bar";
 import { openExported } from "../translate/client";
 import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
 import { pointAnchor } from "./floating/anchor";
+import { FocusExit } from "./focus-exit";
 import { ExplainCard } from "./floating/explain-card";
 import { NoteCard } from "./floating/note-card";
 import { SelectionBar } from "./floating/selection-bar";
@@ -113,11 +112,7 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
             onShowLog={(job) => onShowLog(job.error ? { tail: job.error.tail, logPath: job.error.logPath } : null)}
           />
           <PageBar reader={reader} area={area} canSync={canSync} />
-          {focus && (
-            <Button variant="secondary" className="pt-ui absolute top-3 left-1/2 z-30 -translate-x-1/2 shadow-lg" onClick={onExitFocus}>
-              Thoát chế độ tập trung · <Kbd>Esc</Kbd>
-            </Button>
-          )}
+          {focus && <FocusExit area={area} onExit={onExitFocus} />}
         </div>
       </div>
       {reading.selection && reading.outDir && (

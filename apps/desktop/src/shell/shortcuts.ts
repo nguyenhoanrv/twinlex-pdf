@@ -92,7 +92,7 @@ export function plainKeyBlocked(target: EventTarget | null, key: string, doc: Do
 
 /**
  * What an Esc reaching the global listener (not belonging to a field or dialog) does: if a floating toolbar or card is open, let it
- * close; then exit Focus (the "Thoát chế độ tập trung · Esc" button is shown); then return to two panes when viewing one side only.
+ * close; then exit Focus (see reader/focus-exit.tsx); then return to two panes when viewing one side only.
  */
 export function escapeStep({ floatingOpen, focus, solo }: { floatingOpen: boolean; focus: boolean; solo: boolean }): "focus" | "solo" | null {
   if (floatingOpen) return null;
