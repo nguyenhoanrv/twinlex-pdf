@@ -123,6 +123,9 @@ Typical time and cost (measured on 2026-11-20 with the default model `openrouter
 | [docs/reader-app.md](docs/reader-app.md) | The reader app: settings, library, translating, editing, highlights, shortcuts, limitations |
 | [docs/architecture.md](docs/architecture.md) | Core, desktop and contracts blocks, the pipeline stages, data flow, the place reserved for sync |
 | [docs/development.md](docs/development.md) | Turbo commands, tests and shards, golden, lint and typecheck, code generation, building the core and installers, conventions |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up the development environment and submit a contribution |
+| [SECURITY.md](SECURITY.md) | How to report security vulnerabilities |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
 | [apps/desktop/README.md](apps/desktop/README.md) | The app's source layout, UI stack, contract with the core, security |
 | [packages/contracts/README.md](packages/contracts/README.md) | The JSON Schemas and how types are generated from them |
 
