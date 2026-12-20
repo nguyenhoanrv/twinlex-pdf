@@ -65,6 +65,23 @@ describe("NoteCard cho vùng chọn", () => {
 });
 
 describe("NoteCard cho highlight đã có", () => {
+  it("ghi chú markdown mở ra dạng đã render, không lộ dấu **; bấm Sửa ghi chú mới hiện ô nhập với nguyên văn", async () => {
+    render(<NoteCard anchor={anchor} quote="BERT" color="yellow" initial={"**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ"} tools={tools()} onSave={() => null} onClose={vi.fn()} />);
+    const view = await screen.findByTestId("note-view");
+    expect(view.querySelector("strong")?.textContent).toBe("Hiểu nhanh:");
+    expect(view.textContent).not.toContain("**");
+    expect(screen.queryByLabelText("Nội dung ghi chú")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sửa ghi chú" }));
+    expect((screen.getByLabelText("Nội dung ghi chú") as HTMLTextAreaElement).value).toBe("**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ");
+    expect(screen.queryByTestId("note-view")).toBeNull();
+  });
+
+  it("highlight chưa có ghi chú mở thẳng ô nhập", async () => {
+    render(<NoteCard anchor={anchor} quote="BERT" color="yellow" tools={tools()} onSave={() => null} onClose={vi.fn()} />);
+    expect(await screen.findByLabelText("Nội dung ghi chú")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sửa ghi chú" })).toBeNull();
+  });
+
   it("đổi màu áp ngay qua onColor; ghi chú chưa đổi thì không lưu được; Cmd+Enter lưu chữ mới", async () => {
     const onSave = vi.fn(async () => null);
     const onColor = vi.fn();
@@ -76,6 +93,8 @@ describe("NoteCard cho highlight đã có", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ghi nhớ (xanh lá)" }));
     expect(onColor).toHaveBeenCalledWith("green");
     expect(onSave).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Nội dung ghi chú")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sửa ghi chú" }));
     const box = screen.getByLabelText("Nội dung ghi chú") as HTMLTextAreaElement;
     expect(box.value).toBe("cũ");
     expect((screen.getByRole("button", { name: "Lưu ghi chú" }) as HTMLButtonElement).disabled).toBe(true);

@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { MAX_NOTE } from "../../state/notes";
+import { SafeMarkdown } from "../safe-markdown";
 import type { HighlightColor } from "../../translate/sidecar";
 import type { AnchorRect } from "./anchor";
 import { FloatingCard } from "./floating";
@@ -59,6 +60,9 @@ export function NoteCard({ anchor, quote, color: initialColor, initial = "", too
   const { control, handleSubmit, setError, clearErrors, formState } = useForm({ resolver: zodResolver(noteSchema), defaultValues: { note: initial } });
   const note = useWatch({ control, name: "note" });
   const existing = !!tools;
+  // An existing highlight that already has a note opens as rendered text (notes are markdown, often AI-written), edited on request;
+  // a new highlight or one without a note goes straight to the textarea.
+  const [editing, setEditing] = useState(!initial.trim());
   // a new highlight can be saved even with nothing typed (highlight only); an existing one needs a note change (colour applies immediately)
   const canSave = !formState.isSubmitting && (!existing || note.trim() !== initial.trim());
 
@@ -142,30 +146,39 @@ export function NoteCard({ anchor, quote, color: initialColor, initial = "", too
         </div>
       )}
       <form className="flex flex-col gap-2" onSubmit={save}>
-        <Controller
-          name="note"
-          control={control}
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid || !!formState.errors.root}>
-              <FieldLabel htmlFor={textId} className="text-xs">
-                Nội dung ghi chú
-              </FieldLabel>
-              <Textarea
-                id={textId}
-                autoFocus
-                rows={3}
-                placeholder="Có thể để trống"
-                aria-invalid={fieldState.invalid}
-                {...field}
-                onChange={(e) => {
-                  field.onChange(e);
-                  clearErrors("root");
-                }}
-              />
-              <FieldError errors={[fieldState.error, formState.errors.root]} />
-            </Field>
-          )}
-        />
+        {editing ? (
+          <Controller
+            name="note"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid || !!formState.errors.root}>
+                <FieldLabel htmlFor={textId} className="text-xs">
+                  Nội dung ghi chú
+                </FieldLabel>
+                <Textarea
+                  id={textId}
+                  autoFocus
+                  rows={3}
+                  placeholder="Có thể để trống"
+                  aria-invalid={fieldState.invalid}
+                  {...field}
+                  onChange={(e) => {
+                    field.onChange(e);
+                    clearErrors("root");
+                  }}
+                />
+                <FieldError errors={[fieldState.error, formState.errors.root]} />
+              </Field>
+            )}
+          />
+        ) : (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-medium">Ghi chú</span>
+            <div data-testid="note-view" className="max-h-60 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2 text-sm">
+              <SafeMarkdown text={initial} />
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           {tools ? (
             <Button type="button" variant="destructive" size="sm" onClick={tools.onRemove}>
@@ -177,11 +190,18 @@ export function NoteCard({ anchor, quote, color: initialColor, initial = "", too
           )}
           <span className="flex-1" />
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            Hủy
+            {editing ? "Hủy" : "Đóng"}
           </Button>
-          <Button type="submit" size="sm" disabled={!canSave}>
-            Lưu ghi chú
-          </Button>
+          {editing ? (
+            <Button type="submit" size="sm" disabled={!canSave}>
+              Lưu ghi chú
+            </Button>
+          ) : (
+            <Button type="button" size="sm" onClick={() => setEditing(true)}>
+              <Pencil />
+              Sửa ghi chú
+            </Button>
+          )}
         </div>
       </form>
     </FloatingCard>
