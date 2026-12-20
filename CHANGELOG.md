@@ -5,6 +5,10 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+## [0.3.1] - 2026-12-20
+
+- Mở một highlight đã có ghi chú giờ hiện ghi chú đã định dạng (chữ đậm, nghiêng, danh sách) thay vì lộ dấu `**` và `*`. Bấm **Sửa ghi chú** mới hiện ô nhập với nguyên văn. Highlight chưa có ghi chú vẫn mở thẳng ô nhập.
+
 ## [0.3.0] - 2026-12-07
 
 - Bỏ chế độ xem **Song ngữ**: màn đọc luôn là hai khung bản gốc và bản dịch cạnh nhau (vẫn xem riêng một bên được). Bản dịch mới không còn tạo file `.vi.dual.pdf`; file song ngữ đã có trên máy được giữ nguyên nhưng không còn được cập nhật. Dòng lệnh bỏ hai cờ `--no-dual` và `--no-mono`.
