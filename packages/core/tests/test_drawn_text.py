@@ -1,5 +1,7 @@
 """`drawn_text`: finds the box of each translated paragraph from the characters of the PDF."""
 
+import time
+
 import pymupdf
 import pytest
 
@@ -62,3 +64,14 @@ def test_character_missing_from_the_font_does_not_lose_the_paragraph(page):
 def test_text_with_regex_characters(page):
     draw(page, 60, 100, "f(x) = [a|b]* (1.5)")
     assert near(PageText(page).locate(Wanted(pymupdf.Rect(60, 100, 300, 112), ["f(x) = [a|b]* (1.5)"], [])), 60, 100, 112.5)
+
+
+def test_many_formulas_between_short_texts_do_not_stall(page):
+    for i in range(12):
+        draw(page, 60, 100 + 14 * i, "a, b, c, d, a, b, c, d, a, b, c, d, a, b")
+    text = PageText(page)
+    started = time.monotonic()
+    # 40 formulas, all but the last text present: trying every combination of gaps would take longer than the age of the universe
+    assert text.locate(Wanted(pymupdf.Rect(60, 100, 500, 270), [","] * 40 + ["khong co"], [6] * 40)) is None
+    assert text.locate(Wanted(pymupdf.Rect(60, 100, 500, 270), ["a", *[","] * 12], [6] * 12)) is not None
+    assert time.monotonic() - started < 5

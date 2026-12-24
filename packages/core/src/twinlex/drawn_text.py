@@ -53,13 +53,34 @@ class PageText:
         x0, y0, _, _ = self.boxes[start]
         return abs(x0 - source.x0) + abs(y0 - source.y0)
 
-    def _nearest(self, pattern: str, source: pymupdf.Rect) -> tuple[int, int] | None:
-        """The match of `pattern` that starts nearest the corner of `source`, not taken by another paragraph."""
+    def _spans(self, texts: list[str], gaps: list[range], starts: list[int]) -> dict[int, int]:
+        """Where `texts` follow each other with `gaps[i]` characters between text i and i + 1: start -> end, for each of `starts`. When
+        several gaps fit, the one that comes first in its range is taken.
+
+        Not a regular expression: with many formulas between short texts, one tries every combination of gaps and may never finish. Here
+        each text is tried once at each position."""
+        at = [{p for p in starts if self.text.startswith(texts[0], p)}]  # positions where text i can start
+        for before, text, gap in zip(texts[:-1], texts[1:], gaps, strict=True):
+            found = {p + len(before) + n for p in at[-1] for n in gap}
+            at.append({p for p in found if p <= len(self.text) and self.text.startswith(text, p)})
+        ends = {p: p + len(texts[-1]) for p in at[-1]}
+        for i in range(len(gaps) - 1, -1, -1):
+            after: dict[int, int] = {}
+            for p in at[i]:
+                gap_end = p + len(texts[i])
+                n = next((n for n in gaps[i] if gap_end + n in ends), None)
+                if n is not None:
+                    after[p] = ends[gap_end + n]
+            ends = after
+        return ends
+
+    def _nearest(self, texts: list[str], gaps: list[range], source: pymupdf.Rect) -> tuple[int, int] | None:
+        """The place of `texts` (see `_spans`) that starts nearest the corner of `source`, not taken by another paragraph."""
         reach = NEAR + source.height
-        spans = [m.span(1) for m in re.finditer(f"(?=({pattern}))", self.text, re.DOTALL)]
-        spans = [(a, b) for a, b in spans if b > a and not any(a < d and c < b for c, d in self.used)]
-        spans = [s for s in spans if self._distance(s[0], source) <= reach]
-        return min(spans, key=lambda s: self._distance(s[0], source), default=None)
+        starts = [i for i in range(len(self.boxes)) if self._distance(i, source) <= reach]
+        spans = [(a, b) for a, b in self._spans(texts, gaps, starts).items() if b > a]
+        spans = [(a, b) for a, b in spans if not any(a < d and c < b for c, d in self.used)]
+        return min(spans, key=lambda s: (self._distance(s[0], source), s[0]), default=None)
 
     def _cut_after_formula(self, found: tuple[int, int], count: int, source: pymupdf.Rect) -> tuple[int, int]:
         """`found` ends with a formula of at most `count` characters. BabelDOC draws some of them as curves, so the last ones may already
@@ -77,10 +98,9 @@ class PageText:
         texts = [_squeeze(t) for t in wanted.texts]
         if not any(texts):
             return None
-        pattern = re.escape(texts[0])
-        for count, text in zip(wanted.formulas, texts[1:]):
-            pattern += f".{{0,{count + FORMULA_SLACK}}}?{re.escape(text)}" if text else f".{{0,{count}}}"
-        found = self._nearest(pattern, wanted.source)
+        # a formula up to the next text is as short as possible; one with no text after it as long as BabelDOC reported
+        gaps = [range(n + FORMULA_SLACK + 1) if t else range(n, -1, -1) for n, t in zip(wanted.formulas, texts[1:], strict=True)]
+        found = self._nearest(texts, gaps, wanted.source)
         if found is not None and wanted.formulas and not texts[-1]:
             return self._cut_after_formula(found, wanted.formulas[-1], wanted.source)
         if found is None:  # a symbol no font has is not drawn: look for the longest run without such symbols, then add what surrounds it
@@ -89,7 +109,8 @@ class PageText:
             pieces = re.split("|".join(map(re.escape, sorted({c for c in joined if c not in drawn}))) or "(?!)", joined)
             piece = max(pieces, key=len)
             if len(piece) >= MIN_PIECE:
-                found = self._nearest("".join(re.escape(p) + ".{0,2}?" for p in pieces if p), wanted.source)
+                pieces = [p for p in pieces if p]
+                found = self._nearest(pieces, [range(3)] * (len(pieces) - 1), wanted.source)
         return found
 
     def locate(self, wanted: Wanted) -> pymupdf.Rect | None:
