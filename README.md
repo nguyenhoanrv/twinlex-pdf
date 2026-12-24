@@ -3,6 +3,15 @@
 Translates English and Japanese PDFs into Vietnamese while keeping the layout (two columns, formulas, figures,
 tables). It runs on your machine with your own LLM API key (bring your own key): there is no backend and no account.
 
+See it in 86 seconds (Vietnamese captions, music only):
+
+https://github.com/user-attachments/assets/3fb4a770-4db5-460b-8ed1-dcb86ab1093d
+
+<sub>The translation and the answers in the video were prepared in advance and the progress bar is sped up.
+Paper shown: Christensen et al., [Direct Measurements of Smartphone Screen-Time](https://doi.org/10.1371/journal.pone.0165331),
+PLOS ONE 2016, CC BY 4.0. Music: "Happy Beats / Business Moves Vol. 1" by [Sascha Ende](https://ende.app),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cut to fit the video.</sub>
+
 The translation and layout engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 (BabelDOC). What this project adds is the Vietnamese layer:
 
