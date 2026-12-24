@@ -1,9 +1,8 @@
 """Run a function on a module right after it is imported, without importing it now.
 
-pdf2zh_next runs BabelDOC in a `multiprocessing` child process, and the child re-imports `twinlex`. So a change to BabelDOC that must also
-hold in the child is registered from `twinlex/__init__.py`, and costs nothing in commands that never load BabelDOC. This relies on the main
-module importing `twinlex` (true for `python -m twinlex.cli` and the `twinlex` command); when the pipeline is called from `python -c` or a
-REPL, the spawned child does not re-run the main module and gets an unchanged BabelDOC.
+pdf2zh_next runs BabelDOC in a `multiprocessing` child process, and the child imports `twinlex` before BabelDOC (babeldoc_child.py). So a
+change to BabelDOC that must also hold in the child is registered from `twinlex/__init__.py`, and costs nothing in commands that never load
+BabelDOC.
 """
 
 import importlib.abc
