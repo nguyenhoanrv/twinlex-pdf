@@ -3,7 +3,7 @@
 import dataclasses
 from pathlib import Path
 
-from .. import book as _book, source_lang as _lang
+from .. import book as _book, source_lang as _lang, splice
 from ..config import Settings
 from ..contracts_io import RunResult
 from ..events import Progress
@@ -35,7 +35,7 @@ def translate(pdf: Path, settings: Settings, opts: TranslateOptions, progress: P
         else:
             assert home is not None
             _book.check_not_overwriting(
-                home, _book.page_count(pdf), opts.pages
+                home, splice.page_count(pdf), opts.pages
             )  # a plain translation must not overwrite a book translated in several parts
             result = _run(pdf, settings, opts, progress)
         status = "ok"

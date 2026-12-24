@@ -29,7 +29,8 @@ twinlex translate book.pdf --out book-vi --pages 43-62 --append   # add chapter 
 Each append runs the existing pipeline on the new pages in a temporary directory next to `--out`, then:
 
 1. splices those pages into the Vietnamese PDF of the whole book (the page content is replaced in place, so
-   the PDF outline does not change), then merges fonts so the file does not grow with every splice;
+   the PDF outline does not change), then merges fonts so the file does not grow with every splice. BabelDOC gets a copy
+   of the source in which the other pages are empty, since it works through every page it is given;
 2. merges the paragraph map, the translation memory and the glossary;
 3. swaps the files atomically.
 

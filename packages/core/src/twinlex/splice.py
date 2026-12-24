@@ -1,14 +1,43 @@
-"""Splice the pages of a partial translation run into the translated PDF of the whole book.
+"""Translate some pages of a long PDF without paying for the others: give BabelDOC a light copy, then splice its pages back.
 
-A run with `--pages` produces a PDF with every page of the original; pages that were not selected stay in English. Splicing takes
-the translated pages of the new file and puts them into the book's file while keeping the book's page objects: only `/Contents`,
-`/Resources` and the page size are replaced. That way the PDF outline and link destinations, which point at page objects, are left
-untouched. "Delete the page, then insert a page" makes PyMuPDF drop outline entries and links that point at the deleted page.
+BabelDOC reads, redraws and saves every page of its input, even those outside `--pages`, so the time for one page grew with the size of
+the book. `light_copy` keeps the page count, so page numbers stay the same everywhere, and empties the other pages.
+
+`splice_pages` takes the translated pages of the new file and puts them into the book's file while keeping the book's page objects:
+only `/Contents`, `/Resources` and the page size are replaced. That way the PDF outline and link destinations, which point at page
+objects, are left untouched. "Delete the page, then insert a page" makes PyMuPDF drop outline entries and links that point at the
+deleted page.
 """
 
 from pathlib import Path
 
 import pikepdf
+
+# parts of the catalog that point into every page of the document; BabelDOC does not need them and the book's own file keeps them
+_CATALOG_EXTRAS = ("/StructTreeRoot", "/Outlines", "/Names", "/Dests", "/OpenAction", "/PageLabels", "/AcroForm", "/Metadata")
+
+
+def page_count(pdf: Path) -> int:
+    with pikepdf.open(str(pdf)) as doc:
+        return len(doc.pages)
+
+
+def light_copy(source: Path, pages: list[int], out: Path) -> None:
+    """Write `out` = `source` with every page outside `pages` (0-based) emptied. Page sizes and page numbers stay the same."""
+    keep = set(pages)
+    with pikepdf.open(str(source)) as doc:
+        for index, page in enumerate(doc.pages):
+            if index in keep:
+                continue
+            page.obj["/Contents"] = doc.make_stream(b"")
+            page.obj["/Resources"] = pikepdf.Dictionary()
+            for key in ("/Annots", "/Thumb", "/B", "/StructParents", "/Metadata", "/PieceInfo"):
+                if key in page.obj:
+                    del page.obj[key]
+        for key in _CATALOG_EXTRAS:
+            if key in doc.Root:
+                del doc.Root[key]
+        doc.save(str(out))
 
 
 def splice_pages(base: Path, new: Path, pages: list[int], total: int, out: Path) -> None:
@@ -42,7 +71,8 @@ def splice_pages(base: Path, new: Path, pages: list[int], total: int, out: Path)
                 del dst.obj["/Annots"]
             if "/Annots" in src.obj:
                 dst.obj["/Annots"] = book.copy_foreign(indirect(src.obj["/Annots"]))
-        book.remove_unreferenced_resources()
+        for index in pages:  # the other pages did not change; going through a whole book takes longer than the rest of the splicing
+            book.pages[index].remove_unreferenced_resources()
         tmp = out.with_name(out.name + ".tmp")
         packed = out.with_name(out.name + ".packed")
         try:

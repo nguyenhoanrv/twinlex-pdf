@@ -50,6 +50,8 @@ class TranslateOptions:
     appending: bool = False
     book_glossary: Path | None = None  # internal: the book's current glossary; its rows win over new rows
     glossary_pages: str | None = None  # internal: pass 0 extracts terms only from these pages (None: `pages`)
+    # internal: the caller splices the pages of this run into the book's PDF, so this run's PDF may leave the pages outside `pages` blank
+    spliced: bool = False
     run: Run | None = None  # internal: the run in progress (runs.jsonl ledger, live cost, partial work); created by `translate`
     port: int = 8765
     timeout: int = 600

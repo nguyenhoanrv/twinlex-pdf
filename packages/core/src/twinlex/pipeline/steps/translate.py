@@ -8,14 +8,15 @@ import secrets
 import shutil
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ... import edits, source_lang as _lang
+from ... import edits, source_lang as _lang, splice
 from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
 from ...events import Progress, cancel_requested
 from ...glossary import glossary_terms, reference_region
+from ...pages import parse_pages
 from ...review import Proxy, ProxyState
 from ..context import REVIEW_FILE, RunContext, TranslateOptions
 from ..run_log import _LineHandler
@@ -116,6 +117,11 @@ def babeldoc_run(
     tap = job.out_dir / TAP_DIR  # its presence asks babeldoc_tap for the data of the paragraph map
     shutil.rmtree(tap, ignore_errors=True)
     tap.mkdir(parents=True)
+    source = job.source
+    pages = parse_pages(job.pages, splice.page_count(source)) if opts.spliced else None
+    if pages:  # BabelDOC works through every page of its input, also those it does not translate: give it a copy with these emptied
+        source = tap / job.source.name  # same name: BabelDOC names its output after it
+        splice.light_copy(job.source, pages, source)
     with Proxy(state, port=opts.port) as proxy:
         if proxy.port != opts.port:
             log(f"   cổng {opts.port} bận, proxy dùng cổng {proxy.port} (cache dịch của BabelDOC sẽ không trúng)")
@@ -165,12 +171,12 @@ def babeldoc_run(
             args += ["--pages", job.pages]
         if opts.ignore_cache or opts.bypass_cache:
             args.append("--ignore-cache")
-        args += [*opts.extra_args, str(job.source)]
+        args += [*opts.extra_args, str(source)]
         pdf2zh_settings = build_pdf2zh_settings(args)
         handler = _LineHandler(log)  # pdf2zh_next's log goes to the same place as the pipeline's log (stdout or stderr)
         logging.getLogger().addHandler(handler)
         try:
-            asyncio.run(run_pdf2zh(pdf2zh_settings, job.source, progress, log, job.base, job.span))
+            asyncio.run(run_pdf2zh(pdf2zh_settings, source, progress, log, job.base, job.span))
         finally:
             logging.getLogger().removeHandler(handler)
 
@@ -189,11 +195,11 @@ def _overlay_base(ctx: RunContext, share: float) -> Path | None:
         f"== {len(ctx.text_pages)} trang có chữ đi đường BabelDOC (trang "
         f"{pages_spec(ctx.text_pages)}), {len(ctx.image_pages)} trang ảnh vẽ lại sau"
     )
-    # BabelDOC builds the base the image pages are drawn onto
+    # BabelDOC builds the base the image pages are drawn onto, so it needs them too, even when the run is spliced later
     babeldoc_run(
         BabeldocPass(ctx.pdf, ctx.out_dir, [], pages_spec(ctx.text_pages), base=0.0, span=100.0 * share),
         ctx.settings,
-        ctx.opts,
+        replace(ctx.opts, spliced=False),
         ctx.glossary,
         ctx.state,
         ctx.progress,

@@ -85,13 +85,6 @@ def read_result(out_dir: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def page_count(pdf: Path) -> int:
-    import pikepdf
-
-    with pikepdf.open(str(pdf)) as doc:
-        return len(doc.pages)
-
-
 def segment_of(result: dict, pages: str | None) -> dict:
     """One part of the book, built from the `result` of the run that produced it. USD is None when the provider reports no price.
 
@@ -211,7 +204,7 @@ def open_book(pdf: Path, out_dir: Path, pages_spec: str | None, retranslate: str
         raise BookError(f"thiếu bảng thuật ngữ của cuốn sách trong {out_dir}: {RETRANSLATE_HINT}")
     if old.get("input") and Path(old["input"]).resolve() != pdf.resolve():
         raise BookError(f"{pdf.name} không phải cuốn sách của bản dịch này (bản dịch làm từ {old['input']})")
-    total = page_count(pdf)
+    total = splice.page_count(pdf)
     if old.get("total_pages") not in (None, total):
         raise BookError(f"{pdf.name} có {total} trang, bản dịch làm từ file {old['total_pages']} trang: không phải cùng một cuốn")
     sha = sha256_of(pdf) or ""
@@ -313,6 +306,7 @@ def run_append(pdf: Path, settings: Settings, opts: TranslateOptions, progress: 
             appending=True,
             rebuild=False,
             replay_memory=True,
+            spliced=True,
             ignore_cache=True,
         )
         what = " và ".join(
@@ -474,7 +468,7 @@ def rebuild_pages(job: BookJob) -> RunResult:
 
     pdf, out_dir, old, pages, glossary, progress = job.pdf, job.out_dir, job.old, job.pages, job.glossary, job.progress
     name = pdf.stem
-    total = old.get("total_pages") or page_count(pdf)
+    total = old.get("total_pages") or splice.page_count(pdf)
     work = out_dir.parent / f".{out_dir.name}.rebuild-{uuid.uuid4().hex[:8]}"
     work.mkdir(parents=True)
     spec = to_spec(pages)
@@ -494,6 +488,7 @@ def rebuild_pages(job: BookJob) -> RunResult:
             rebuild=False,
             append=False,
             replay_memory=True,
+            spliced=True,
         )
         progress.log(
             f"== Dựng lại trang {spec} ({len(pages)}/{len(covered(old.get('pages'), total))} "

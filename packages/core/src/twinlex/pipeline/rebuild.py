@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .. import book as _book, edits, parmap
+from .. import book as _book, edits, parmap, splice
 from ..config import Settings
 from ..contracts_io import RunResult, dump_result
 from ..events import Progress, cancel_deferred
@@ -46,7 +46,7 @@ def _rebuild_glossary(out_dir: Path, name: str, old: dict) -> Path:
 def _affected_pages(pdf: Path, out_dir: Path, old: dict, memory: TranslationMemory) -> tuple[set[int], set[int]]:
     """(pages to rebuild, translated pages), 0-based indexes."""
     # Rebuild only pages with a paragraph that differs from what it should be (hand edit, restore, edited term); others keep their file.
-    total = old.get("total_pages") or _book.page_count(pdf)
+    total = old.get("total_pages") or splice.page_count(pdf)
     translated = covered(old.get("pages"), total)
     parmap_file = parmap.read_map(out_dir)
     if parmap_file is not None and parmap_file.get("book_rev", 0) == old.get("book_rev", 0):
@@ -203,7 +203,7 @@ def _rebuild_nothing(pdf: Path, out_dir: Path, old: dict, progress: Progress, me
             "run_ids": [*(old.get("run_ids") or []), run.run_id],
             "usage": {"glossary": dict(zero), "draft": dict(zero), "review": dict(zero)},
             "paragraph_map_llm_items": 0,
-            "segments": _book.segments_of(old, old.get("total_pages") or _book.page_count(pdf)),
+            "segments": _book.segments_of(old, old.get("total_pages") or splice.page_count(pdf)),
         }
     )
     result.first_run = _book.first_run_of(old)
