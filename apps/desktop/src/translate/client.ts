@@ -312,5 +312,8 @@ export const openExported = (path: string) => invoke<void>("open_exported", { pa
  * chat and edits before quitting. Rust quits by itself after a few seconds even if the UI does not answer.
  */
 export const onExitRequested = (fn: () => void): Promise<UnlistenFn> => listen("app://exit-requested", () => fn());
+/** An item picked in the macOS app menu (see `app_menu.rs`). */
+export const onAppMenu = (fn: (item: "settings" | "check-updates") => void): Promise<UnlistenFn> =>
+  listen<"settings" | "check-updates">("app://menu", (e) => fn(e.payload));
 /** Tells Rust everything has been written and it can quit. */
 export const exitAfterFlush = () => invoke<void>("exit_after_flush");

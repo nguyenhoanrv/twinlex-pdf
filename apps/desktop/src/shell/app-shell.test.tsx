@@ -17,6 +17,15 @@ vi.mock("@tauri-apps/api/webview", () => ({
   }),
 }));
 
+let menuHandler: ((item: "settings" | "check-updates") => void) | null = null;
+vi.mock("../translate/client", async (original) => ({
+  ...(await original<typeof import("../translate/client")>()),
+  onAppMenu: (fn: (item: "settings" | "check-updates") => void) => {
+    menuHandler = fn;
+    return Promise.resolve(() => (menuHandler = null));
+  },
+}));
+
 afterEach(cleanup);
 
 function fakeController(): Controller {
@@ -78,5 +87,15 @@ describe("khung ứng dụng: kéo thả", () => {
     expect(controller.translate).not.toHaveBeenCalled();
     expect(controller.appendPages).not.toHaveBeenCalled();
     expect(controller.rebuild).not.toHaveBeenCalled();
+  });
+});
+
+describe("khung ứng dụng: menu macOS", () => {
+  it("Settings… mở hộp Cài đặt", async () => {
+    render(<AppShell controller={fakeController()} screen="library" />);
+    await act(async () => undefined);
+    expect(screen.queryByRole("dialog", { name: "Cài đặt" })).toBeNull();
+    await act(async () => menuHandler?.("settings"));
+    expect(screen.getByRole("dialog", { name: "Cài đặt" })).toBeTruthy();
   });
 });

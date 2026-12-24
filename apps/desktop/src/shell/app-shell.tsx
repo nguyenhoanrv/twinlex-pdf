@@ -1,5 +1,5 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { chapterOf } from "../pdf/chapters";
 import { has } from "../pdf/page-set";
 import type { Reader } from "../pdf/reader";
@@ -9,6 +9,8 @@ import { ReaderScreen } from "../reader/reader-screen";
 import { ChatRuntimeHost, type ChatThread } from "../reader/sidebar/chat-runtime";
 import { StatsScreen } from "../stats/stats-screen";
 import type { Controller } from "../state/controller";
+import { onAppMenu } from "../translate/client";
+import { useAppUpdateContext } from "../update/update-context";
 import { DispatchContext, docJob, docWaiting, StateContext } from "../state/store";
 import { toasts } from "../state/toasts";
 import { useAppDialogs } from "../dialogs/app-dialogs";
@@ -81,6 +83,26 @@ function useFileDrop(onDrop: (paths: string[]) => void): boolean {
   return dragging;
 }
 
+/** Items of the macOS app menu. "Check for Updates…" also opens Settings, where "already latest" and failures are shown. */
+function useAppMenu(openSettings: () => void, checkUpdates?: () => Promise<void>): void {
+  const latest = useRef({ openSettings, checkUpdates });
+  latest.current = { openSettings, checkUpdates };
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    onAppMenu((item) => {
+      latest.current.openSettings();
+      if (item === "check-updates") void latest.current.checkUpdates?.();
+    })
+      .then((fn) => (disposed ? fn() : (unlisten = fn)))
+      .catch((error) => console.warn("Không nghe được menu:", error));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+}
+
 /** Application shell: title bar, current screen, dialogs, notification toasts, shortcuts, Focus mode, drag and drop. */
 export function AppShell({ controller, screen, onStats, onOnboarding }: { controller: Controller; screen: Screen; onStats?(open: boolean): void; onOnboarding?(): void }) {
   const { state, dispatch } = controller;
@@ -105,6 +127,7 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
   const dialogs = useAppDialogs(controller, book, { onOnboarding });
   const { openSettings, openTranslate: openOptions } = dialogs;
   const showLog = useCallback((snapshot: LogSnapshot | null) => setLog({ open: true, snapshot }), []);
+  useAppMenu(openSettings, useAppUpdateContext()?.check);
   useJobToasts(controller);
   useNoticeToasts(state, dispatch, { onShowLog: showLog, onOpenSettings: openSettings, onTranslate: () => openOptions() });
 

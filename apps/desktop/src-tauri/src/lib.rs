@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod app_menu;
 mod assist;
 #[cfg(all(test, unix))] // the fake core is a shell script, stopped with Unix signals
 mod assist_integration_tests;
@@ -89,6 +91,8 @@ pub fn run() {
         .manage(export_notes::ExportedFiles::default())
         .manage(ExitGate::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app_menu::install(app.handle())?;
             if let Ok(dir) = app.path().resource_dir() {
                 core_locator::set_resource_dir(dir);
             }
