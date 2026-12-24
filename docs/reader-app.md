@@ -81,8 +81,8 @@ translate page 1 as a trial with an estimate, or go straight to the Library. It 
 A model can be paid in three ways: an API key (per use), the sign-in of an account, or a plan that gives its own key. The prefix of
 the model name says which one is used, and the app never changes from one to another by itself.
 
-**Not verified yet:** none of the sign-ins below has been used to translate with a real account. Everything was tested against a fake
-server on the machine. In particular, ChatGPT's sign-in has not been tried with a real account at all.
+**Tried with real accounts (2026-12-24):** Claude, and ChatGPT only briefly. The other sign-ins have only been tested against a fake server
+on the machine.
 
 Accounts you sign in to (Settings > Accounts, or while choosing the provider). The browser opens the provider's page; the tokens stay
 [on this machine](#where-the-key-is-kept):
@@ -90,7 +90,7 @@ Accounts you sign in to (Settings > Accounts, or while choosing the provider). T
 | Account | Models | Paid by | How it signs in |
 |---|---|---|---|
 | Claude | `claude/…` | The Claude plan | The way [Pi Roam](https://github.com/earendil-works/pi) does; see below |
-| ChatGPT | `chatgpt/…` | The ChatGPT plan | Sign in with ChatGPT. Not verified with a real account |
+| ChatGPT | `chatgpt/…` | The ChatGPT plan | Sign in with ChatGPT |
 | Kimi Code | `kimi-code/…` | The Kimi plan | With the client id of the Kimi CLI |
 | Meta Muse | `meta-muse/…` | The Meta plan | With the client id of the Muse Code CLI |
 | SuperGrok / X Premium | `supergrok/…` | The xAI plan | With the client id of the Grok CLI |
@@ -100,8 +100,8 @@ Plans that give their own key, entered like an API key: Kimi For Coding, OpenCod
 Plan. The provider's ordinary API key is not paid by the plan; the app links to the page about the right one.
 
 **Claude** signs in as Pi Roam does, through the same library (pi-ai): with the client id of Claude Code, and `claude/…` calls carry its
-request headers. Anthropic does not allow other apps to do this and may refuse the calls or block the account. It is also not known
-whether Anthropic counts these calls towards the plan or as paid extra usage. The app does not show this as a warning. A Claude API
+request headers. Anthropic does not allow other apps to do this and may refuse the calls or block the account. On the one account tried
+(2026-12-24) the calls counted towards the plan; Anthropic may bill them as paid extra usage instead. The app does not show this as a warning. A Claude API
 key (`anthropic/…`) has none of these limits.
 
 Meta, Kimi, GLM, Qwen, Xiaomi and OpenCode Go restrict their plans in their terms, mostly to coding tools or interactive use (read on
@@ -244,7 +244,7 @@ shortcuts behave while typing are in [apps/desktop/README.md](../apps/desktop/RE
 - The installers are not signed (see [README](../README.md#install) for the first-launch steps);
   `apps/desktop/scripts/install-local.sh` installs only on the machine that built it.
 - Keys and account tokens sit in plain-text files, as with the command line; the Keychain is not used yet.
-- Translating with a signed-in account has not been verified with a real account yet ([Use your own plan](#use-your-own-plan)).
+- Only Claude and ChatGPT have been tried with a real account ([Use your own plan](#use-your-own-plan)).
 - A translation written with `--out` to a directory that is not next to the source PDF can be reopened only through the
   library.
 - Searching Vietnamese text can be off by a few results compared with counting by hand, because BabelDOC breaks lines
