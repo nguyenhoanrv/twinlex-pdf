@@ -130,7 +130,7 @@ describe("một cửa dịch", () => {
       "2-4",
       30,
       expect.objectContaining({ pages: 3 }),
-      { review: false, fresh: false, sourceLang: "auto" },
+      { review: true, fresh: false, sourceLang: "auto" },
       null,
     );
     expect(controller.changeSettings).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe("một cửa dịch", () => {
     act(() => open().openTranslate());
     fireEvent.click(await screen.findByRole("button", { name: "Dịch 30 trang" }));
     expect(controller.translate).toHaveBeenCalledWith(expect.objectContaining({ pages: 30 }), {
-      review: true,
+      review: false,
       fresh: false,
       sourceLang: "auto",
       pages: null,
@@ -189,7 +189,7 @@ describe("một cửa dịch", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Bắt đầu dịch 2 bài" }));
     expect(controller.translateFiles).toHaveBeenCalledWith(
       [expect.objectContaining({ pdf: "/d/a.pdf" }), expect.objectContaining({ pdf: "/d/b.pdf" })],
-      { review: true, fresh: false, sourceLang: "auto" },
+      { review: false, fresh: false, sourceLang: "auto" },
     );
     expect(controller.translate).not.toHaveBeenCalled();
   });
