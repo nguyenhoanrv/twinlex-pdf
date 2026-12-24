@@ -4,7 +4,7 @@ uv run pytest -q packages/core/tests/test_catalog_live.py
 
 - a self-chosen endpoint ("other"): models come from `{base_url}/models`; only `TWINLEX_CUSTOM_API_KEY` is sent, never an
   `OPENAI_API_KEY` of the same env file; no key means no Authorization header;
-- the result matches the contract; models the price table does not know carry null prices, embedding models are kept and labelled;
+- the result matches the contract; its models carry null prices, embedding models are kept and labelled;
 - errors: a missing key or base URL, a base URL without `/v1`, a server that answers 401 with the key, one that does not speak the
   OpenAI model-list format, one that is not there: exit code 1 with a clear message, and the key never reaches stdout or stderr.
 
@@ -38,7 +38,7 @@ def config_file(tmp: Path, *lines: str) -> Path:
 
 
 def run_live(provider: str, config: Path | None, *args: str) -> subprocess.CompletedProcess:
-    clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith(("TWINLEX_", "LITELLM_"))}
+    clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith("TWINLEX_")}
     cmd = [sys.executable, "-m", "twinlex.cli", "catalog", "--provider", provider, "--live", *args]
     if config is not None:
         cmd += ["--env-file", str(config)]
@@ -85,14 +85,14 @@ def test_other_lists_models_with_only_its_own_key(check, stub_llm, tmp_path):
     models = {m["id"]: m for m in out["models"]}
     check(out["source"] == "live" and out["provider"] == "other", "nguồn live")
     check(
-        set(models) == {"openai/llama3.2", "openai/qwen2.5", "openai/nomic-embed-text"},
-        f"tên chuẩn hóa thành openai/<tên> ({sorted(models)})",
+        set(models) == {"other/llama3.2", "other/openai/qwen2.5", "other/nomic-embed-text"},
+        f"tên chuẩn hóa thành other/<tên> ({sorted(models)})",
     )
     check(
-        models["openai/nomic-embed-text"]["chat"] is False and models["openai/llama3.2"]["chat"] is None,
+        models["other/nomic-embed-text"]["chat"] is False and models["other/llama3.2"]["chat"] is None,
         "embedding gắn nhãn không dịch được, model lạ chưa biết",
     )
-    check(models["openai/llama3.2"]["price_in"] is None, "model không có trong bảng giá: giá null")
+    check(models["other/llama3.2"]["price_in"] is None, "máy chủ tự chọn: không biết giá")
     check(stub.gets() == ["/v1/models"], f"gọi đúng {{base}}/models ({stub.gets()})")
     check(stub.auths() == [f"Bearer {CUSTOM}"], "chỉ gửi key riêng của 'Khác'")
     check(

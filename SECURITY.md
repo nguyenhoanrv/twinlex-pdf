@@ -15,8 +15,9 @@ If private vulnerability reporting is unavailable, contact the repository owner 
 
 ## Important handling rules
 
-- Twinlex PDF keeps API keys outside the web UI and on the user's machine.
-- Never send real API keys, private documents or personal data when reporting or reproducing a vulnerability.
+- Twinlex PDF keeps API keys and the tokens of signed-in accounts outside the web UI and on the user's machine, in files only the user can read. How: [docs/reader-app.md](docs/reader-app.md#where-the-key-is-kept).
+- The local model gateway (`twinlex-gateway`) listens on the loopback address only and refuses requests without its one-time token. A way around either is a vulnerability.
+- Never send real API keys, the file `accounts.json`, private documents or personal data when reporting or reproducing a vulnerability.
 - Redact `*_API_KEY`, `*_API_BASE`, local paths and private document text from logs and attachments.
 
 ## Disclosure

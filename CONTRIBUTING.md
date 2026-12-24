@@ -11,11 +11,12 @@ Thanks for helping improve Twinlex PDF. Contributions should be small, specific 
 
 ## Development setup
 
-The repository requires npm, uv, Python 3.12 or 3.13, Node.js 22.13 or later and a recent Rust toolchain:
+The repository requires npm, uv, Python 3.12 or 3.13, Node.js 22.13 or later, Bun and a recent Rust toolchain:
 
 ```bash
 npm install
 uv sync
+npm run build --workspace @twinlex/gateway
 ```
 
 Useful repository-wide checks:

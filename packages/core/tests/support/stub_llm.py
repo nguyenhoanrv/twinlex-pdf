@@ -15,6 +15,8 @@ Recognizes each kind of twinlex prompt and returns an answer in the right format
     embedding model); the request is logged with its Authorization header like every other one
   - `--fail401-after N`: the first N requests are answered normally, from request N+1 on it returns 401 (a mid-run error that has cost
     money)
+  - `--fail402-after N`: the same with 402 "Insufficient credits" (the account ran out of money midway)
+  - `--fail503-after N`: the same with 503 (the provider has an outage)
 
 Usage:  uv run python packages/core/tests/support/stub_llm.py --port 9911
 Then:   OPENAI_API_KEY=stub uv run twinlex translate <pdf> --model openai/stub --api-base http://127.0.0.1:9911/v1
@@ -74,12 +76,21 @@ def answer(text: str) -> str:
 
 FAIL401_ALL = False  # --fail401: every request reports 401 containing the key
 FAIL401_AFTER: int | None = None  # --fail401-after N
+FAIL402_AFTER: int | None = None  # --fail402-after N
+FAIL503_AFTER: int | None = None  # --fail503-after N
 DELAY = 0.0  # --delay S
 MODELS = ["llama3.2", "nomic-embed-text"]  # --models
 NO_COST = False  # --no-cost
 SERVED = 0
 SERVED_LOCK = threading.Lock()
 LOG_PATH: str | None = None  # --log: write every request received (one JSON line) so tests can inspect its content
+
+
+def usage_of(text: str, content: str) -> dict:
+    usage = {"prompt_tokens": len(text) // 4, "completion_tokens": len(content) // 4, "total_tokens": (len(text) + len(content)) // 4}
+    if not NO_COST:
+        usage["cost"] = (len(text) * 0.28 + len(content) * 0.42) / 4e6  # fake per-token price: offline tests take the cost branch
+    return usage
 
 
 def sse(handler, req: dict, text: str, content: str) -> None:
@@ -110,18 +121,7 @@ def sse(handler, req: dict, text: str, content: str) -> None:
                 time.sleep(delay)
         send({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
         if (req.get("stream_options") or {}).get("include_usage"):
-            send(
-                {
-                    **base,
-                    "choices": [],
-                    "usage": {
-                        "prompt_tokens": len(text) // 4,
-                        "completion_tokens": len(content) // 4,
-                        "total_tokens": (len(text) + len(content)) // 4,
-                        "cost": 0.0001,
-                    },
-                }
-            )
+            send({**base, "choices": [], "usage": usage_of(text, content)})
         done = b"data: [DONE]\n\n"
         handler.wfile.write(f"{len(done):X}\r\n".encode() + done + b"\r\n0\r\n\r\n")
         handler.wfile.flush()
@@ -136,6 +136,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         pass
+
+    def _json(self, status: int, payload: dict):
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         if LOG_PATH:
@@ -164,8 +172,16 @@ class Handler(BaseHTTPRequestHandler):
         with SERVED_LOCK:
             SERVED += 1
             late = FAIL401_AFTER is not None and SERVED > FAIL401_AFTER
+            broke = FAIL402_AFTER is not None and SERVED > FAIL402_AFTER
+            down = FAIL503_AFTER is not None and SERVED > FAIL503_AFTER
         if DELAY:
             time.sleep(DELAY)
+        if broke:
+            self._json(402, {"error": {"message": "Insufficient credits. Add more at https://example.test/credits.", "code": 402}})
+            return
+        if down:
+            self._json(503, {"error": {"message": "Service temporarily unavailable", "code": 503}})
+            return
         if FAIL401_ALL or late or "[FAIL401]" in text:  # authentication error containing the key, as real providers do
             key = self.headers.get("Authorization", "").replace("Bearer ", "")
             body = json.dumps(
@@ -187,9 +203,6 @@ class Handler(BaseHTTPRequestHandler):
         if req.get("stream"):
             sse(self, req, text, content)
             return
-        usage = {"prompt_tokens": len(text) // 4, "completion_tokens": len(content) // 4, "total_tokens": (len(text) + len(content)) // 4}
-        if not NO_COST:
-            usage["cost"] = (len(text) * 0.28 + len(content) * 0.42) / 4e6  # fake per-token price: offline tests take the cost branch
         body = json.dumps(
             {
                 "id": "chatcmpl-stub",
@@ -197,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
                 "created": int(time.time()),
                 "model": "stub",
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
-                "usage": usage,
+                "usage": usage_of(text, content),
             }
         ).encode("utf-8")
         self.send_response(200)
@@ -216,6 +229,8 @@ if __name__ == "__main__":
     ap.add_argument("--no-cost", action="store_true", help="không báo giá trong usage")
     ap.add_argument("--delay", type=float, default=0.0, help="chờ ngần này giây trước khi trả lời mỗi request")
     ap.add_argument("--fail401-after", type=int, help="trả 401 cho mọi request sau N request đầu")
+    ap.add_argument("--fail402-after", type=int, help="trả 402 (hết tiền) cho mọi request sau N request đầu")
+    ap.add_argument("--fail503-after", type=int, help="trả 503 (nhà cung cấp hỏng) cho mọi request sau N request đầu")
     ap.add_argument("--models", help="các id model cách nhau dấu phẩy mà GET /v1/models trả về")
     ap.add_argument("--terms", help="các thuật ngữ cách nhau dấu phẩy mà lượt 0 rút ra khi chúng có trong khối chữ")
     args = ap.parse_args()
@@ -226,6 +241,8 @@ if __name__ == "__main__":
         MODELS = [m.strip() for m in args.models.split(",") if m.strip()]
     FAIL401_ALL = args.fail401
     FAIL401_AFTER = args.fail401_after
+    FAIL402_AFTER = args.fail402_after
+    FAIL503_AFTER = args.fail503_after
     DELAY = args.delay
     NO_COST = args.no_cost
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)

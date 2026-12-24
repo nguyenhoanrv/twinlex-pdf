@@ -70,6 +70,16 @@ describe("số liệu của tab Bản dịch", () => {
     expect(r.changed).toBe(1);
   });
 
+  it("lần chạy dùng gói: không có tiền nhưng cũng không phải chưa rõ giá", () => {
+    const usage = Object.fromEntries(
+      Object.entries(result.usage!).map(([k, u]) => [k, { ...u, cost_usd: null, billing: "plan" as const }]),
+    );
+    const plan = { ...result, first_run: undefined, usage, cost_usd: null, billing: "plan" as const, model: "claude/x" };
+    const r = reportOf(plan, null, []);
+    expect(r).toMatchObject({ totalUsd: null, unpricedRuns: 0, planRuns: 1 });
+    expect(r.passes.every((p) => p.plan)).toBe(true);
+  });
+
   it("cần kiểm tra chỉ gồm chỗ sửa tay bị từ chối và chỗ lượt soát bị chốt chặn từ chối, mỗi mục đúng trang", () => {
     const items = checkItems(map, rejected, review);
     expect(items.map((i) => [i.kind, i.paragraphId, i.page])).toEqual([

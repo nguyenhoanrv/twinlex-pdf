@@ -1,9 +1,10 @@
 """Configuration: environment variables and the .env file.
 
-Models use LiteLLM syntax, for example `openrouter/deepseek/deepseek-chat`, `anthropic/claude-sonnet-4-5`,
+Models are written `<prefix>/<name>`, for example `openrouter/deepseek/deepseek-chat`, `anthropic/claude-sonnet-4-5`,
 `gemini/gemini-2.5-pro`, `openai/gpt-4o`, or `openai/<name>` plus TWINLEX_API_BASE for a self-chosen
-OpenAI-compatible server (Ollama, LM Studio...). Keys go in each provider's environment variable following the
-LiteLLM convention: OPENROUTER_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY...
+OpenAI-compatible server (Ollama, LM Studio...). The prefix alone decides who pays: a provider's prefix uses the API key in that
+provider's environment variable (OPENROUTER_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY...), an
+account's prefix (`claude/`, `chatgpt/`...) uses the sign-in that the gateway keeps. `twinlex catalog` lists them all.
 
 twinlex's own variables:
   TWINLEX_MODEL         translation model (default openrouter/deepseek/deepseek-chat)
@@ -14,12 +15,14 @@ twinlex's own variables:
   TWINLEX_MERGE_BATCHES how many of BabelDOC's batches may share one LLM call (default 3; 1 sends each batch on its own)
   TWINLEX_WORKERS       parallel threads for pass 0 glossary extraction and for the contents pages (default 16)
   TWINLEX_PROVIDER_SORT for OpenRouter models: pick providers by throughput (default), latency or price;
-                              default lets OpenRouter split as before (see llm.provider_routing)
+                              default lets OpenRouter split as before (see llm.check_provider_sort)
+  TWINLEX_GATEWAY       path of the model gateway's executable (see gateway.executable for where it is looked for otherwise)
 """
 
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,60 +34,41 @@ PLACEHOLDER = "DIEN-KEY"  # placeholder value in the sample file
 # core sends exactly this value (see `custom_endpoint_key`) and no other provider's key.
 CUSTOM_KEY_VAR = "TWINLEX_CUSTOM_API_KEY"
 NO_KEY_PLACEHOLDER = "no-key"  # sent as the bearer token to a self-chosen endpoint that needs none (Ollama, LM Studio)
-
-
-@dataclass(frozen=True)
-class Provider:
-    """One row of the provider table, the only place that lists providers (the app builds its screens from `catalog`)."""
-
-    id: str
-    label: str
-    prefix: str  # LiteLLM model prefix
-    key_var: str
-    requires_key: bool
-    needs_base_url: bool
-    default_model: str | None
-    # Base URL to list models live over the OpenAI-compatible route; None when LiteLLM has its own model-info class (or no fixed URL)
-    models_base: str | None
-    live_only: bool  # the price table does not list this provider's models: list them live
-
-
-PROVIDERS = (
-    Provider("openrouter", "OpenRouter", "openrouter", "OPENROUTER_API_KEY", True, False, DEFAULT_MODEL, None, True),
-    Provider("openai", "OpenAI", "openai", "OPENAI_API_KEY", True, False, "openai/gpt-4o-mini", None, False),
-    Provider("anthropic", "Anthropic", "anthropic", "ANTHROPIC_API_KEY", True, False, "anthropic/claude-haiku-4-5", None, False),
-    Provider("gemini", "Google Gemini", "gemini", "GEMINI_API_KEY", True, False, "gemini/gemini-2.5-flash", None, False),
-    Provider(
-        "deepseek", "DeepSeek", "deepseek", "DEEPSEEK_API_KEY", True, False, "deepseek/deepseek-chat", "https://api.deepseek.com/v1", False
-    ),
-    Provider("groq", "Groq", "groq", "GROQ_API_KEY", True, False, "groq/openai/gpt-oss-20b", "https://api.groq.com/openai/v1", False),
-    Provider(
-        "mistral", "Mistral", "mistral", "MISTRAL_API_KEY", True, False, "mistral/mistral-small-latest", "https://api.mistral.ai/v1", False
-    ),
-    Provider("other", "Khác (tương thích OpenAI)", "openai", CUSTOM_KEY_VAR, False, True, None, None, True),
-)
-# Key variable per provider (LiteLLM model prefix -> variable name); "other" has none because its prefix is OpenAI's
-PROVIDER_KEY_VARS = {p.prefix: p.key_var for p in PROVIDERS if p.id != "other"}
+# Models that their provider has switched off, and the successor it names, called with the same key. DeepSeek discontinued `deepseek-chat`
+# on 2026-07-24 (at the end it was V4 Flash without thinking) and sends V4 Flash on to the model behind `deepseek-flash`:
+# https://api-docs.deepseek.com/updates. OpenRouter's own `openrouter/deepseek/deepseek-chat` is another service and stays as it is.
+SUCCESSORS = {"deepseek/deepseek-chat": "deepseek/deepseek-flash"}
 # Variable names of the old spike scripts: accepted as a fallback key source for OpenRouter
 LEGACY_KEY_VARS = ("PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "PDF2ZH_TERM_OPENAI_COMPATIBLE_API_KEY")
 
 
-SECRET_NAME_RE = re.compile(r"(?:API_KEY|API_TOKEN|ACCESS_KEY|SECRET|TOKEN)$", re.I)
-KEY_PATTERN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_\-]{8,}|Bearer\s+[A-Za-z0-9._\-]{12,})")
+# Names of variables that hold a secret. Every field the provider catalog marks as secret has to match (test_redact.py).
+SECRET_NAME_RE = re.compile(r"(?:API_KEY|API_TOKEN|ACCESS_KEY(?:_ID)?|SECRET|TOKEN(?:_BEDROCK)?)$", re.I)
+# Keys (`sk-...`), a Bearer header, and JWTs (the tokens of a sign-in)
+KEY_PATTERN_RE = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_\-]{8,}|Bearer\s+[A-Za-z0-9._\-]{12,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}(?:\.[A-Za-z0-9_\-]*)?)"
+)
 MIN_SECRET_LEN = 6
+_registered: set[str] = set()  # secrets that are in no environment variable (the gateway's token)
+
+
+def register_secret(value: str) -> None:
+    """Makes `redact` hide `value` from now on."""
+    _registered.add(value)
 
 
 def secret_values() -> list[str]:
-    """Values of environment variables named like `*_API_KEY`, longest first (a long value is replaced before a value inside it)."""
+    """Registered secrets and the values of environment variables named like `*_API_KEY`, longest first (a long value is replaced before a
+    value inside it)."""
     found = {
         v.strip() for k, v in os.environ.items() if SECRET_NAME_RE.search(k) and len(v.strip()) >= MIN_SECRET_LEN and PLACEHOLDER not in v
     }
-    return sorted(found, key=len, reverse=True)
+    return sorted(found | _registered, key=len, reverse=True)
 
 
 def redact(text: str, patterns: bool = True) -> str:
-    """Redacts every `*_API_KEY` value and (when `patterns`) key-like strings (`sk-...`, `Bearer ...`) in `text`: a provider's 401 or 402
-    error can contain part of the key.
+    """Redacts every `*_API_KEY` value and (when `patterns`) key-like strings (`sk-...`, `Bearer ...`, JWTs) in `text`: a provider's 401 or
+    402 error can contain part of the key.
 
     The JSON-escaped form of the key is redacted too, because `text` can be a JSON line. `patterns=False` is for legitimate text such as
     the assistant's answers (an explanation of code containing `sk-...` must not turn into `***`)."""
@@ -111,8 +95,6 @@ class RedactingStream:
 
 def install_redaction() -> None:
     """Redacts keys in this process's stderr. (The pipeline log and JSONL events redact themselves where they are written.)"""
-    import sys
-
     if not isinstance(sys.stderr, RedactingStream):
         sys.stderr = RedactingStream(sys.stderr)
 
@@ -122,34 +104,69 @@ def real_value(name: str) -> str | None:
     return v if v and PLACEHOLDER not in v else None
 
 
-def custom_endpoint_key(api_base: str | None) -> str | None:
-    """The key to send to a self-chosen endpoint, or None to let LiteLLM pick the provider's key from the environment as before.
-
-    Strict only when `api_base` is set and `TWINLEX_CUSTOM_API_KEY` is present in the environment, even with an empty value
-    (the app's managed file always writes it for "Khác"): then it is that value, or a placeholder when empty, never another
-    provider's key. An old `.env` has no such variable, so its behavior does not change."""
-    if not api_base or CUSTOM_KEY_VAR not in os.environ:
-        return None
-    return os.environ[CUSTOM_KEY_VAR].strip() or NO_KEY_PLACEHOLDER
-
-
 def provider_of(model: str) -> str:
     return model.split("/", 1)[0] if "/" in model else "openai"
 
 
-def ensure_provider_key(model: str) -> None:
-    """Fails clearly when the provider's key is missing, instead of a 401 error deep inside pdf2zh_next."""
-    var = PROVIDER_KEY_VARS.get(provider_of(model))
-    if var is None:
-        return  # unknown provider: let LiteLLM check it
-    if real_value(var):
+def custom_endpoint_key(model: str) -> str:
+    """The key to send to a self-chosen endpoint (`api_base`).
+
+    When `TWINLEX_CUSTOM_API_KEY` is present in the environment, even with an empty value (the app's managed file always writes it for
+    "Khác"), it is that value, or a placeholder when empty, never another provider's key. An old `.env` has no such variable: its endpoint
+    keeps receiving the key of the provider the model name starts with (`OPENAI_API_KEY` for `openai/<name>`), as it always did."""
+    from . import gateway
+
+    if CUSTOM_KEY_VAR in os.environ:
+        return os.environ[CUSTOM_KEY_VAR].strip() or NO_KEY_PLACEHOLDER
+    provider = gateway.provider_by_prefix(provider_of(model))
+    own = next((f["name"] for f in provider["fields"] if f["secret"]), None) if provider else None
+    return (real_value(own) if own else None) or NO_KEY_PLACEHOLDER
+
+
+def current_model(model: str, api_base: str | None = None) -> str:
+    """`model`, or its successor when the provider has switched it off (`SUCCESSORS`), so a saved setting keeps working. A self-chosen
+    server gives its own meaning to the name: nothing is replaced there."""
+    successor = None if api_base else SUCCESSORS.get(model)
+    if successor is None:
+        return model
+    print(f"model {model} đã bị nhà cung cấp ngừng, dùng bản thay thế {successor}", file=sys.stderr)
+    return successor
+
+
+def ensure_provider_key(model: str, api_base: str | None = None) -> None:
+    """Fails clearly when the model cannot be called (no key, not signed in), instead of an error in the middle of the run."""
+    from . import gateway
+
+    provider = gateway.provider_by_prefix(provider_of(model))
+    if provider is None:
+        return  # not in the table: the gateway accepts a few more spellings, and reports a name it does not know
+    is_account = provider["auth"] == "account"
+    if api_base:  # a self-chosen server may not need a key
+        if is_account:
+            raise RuntimeError(f"model {model} dùng tài khoản {provider['label']} nên không đi cùng base URL tự chọn")
         return
-    if var == "OPENROUTER_API_KEY":
+    if is_account:
+        state = gateway.account(provider["id"]) or {}
+        if state.get("expired"):
+            raise RuntimeError(f"phiên đăng nhập {provider['label']} đã hết hạn (model {model}): hãy đăng nhập lại")
+        if not state.get("signed_in"):
+            raise RuntimeError(f"chưa đăng nhập {provider['label']} (model {model})")
+        return
+    if missing := missing_key(provider):
+        raise RuntimeError(f"thiếu key cho model {model}: đặt {missing} trong .env hoặc môi trường (xem .env.example)")
+
+
+def missing_key(provider: dict) -> str | None:
+    """The variables to set before `provider` (a row of `gateway.providers`) can be called with a key; None when it already can."""
+    sets = provider["required_sets"]
+    if not sets or any(all(real_value(name) for name in names) for names in sets):
+        return None
+    if provider["id"] == "openrouter":
         for legacy in LEGACY_KEY_VARS:
-            if real_value(legacy):
-                os.environ[var] = real_value(legacy)  # type: ignore[arg-type]
-                return
-    raise RuntimeError(f"thiếu key cho model {model}: đặt {var} trong .env hoặc môi trường (xem .env.example)")
+            if value := real_value(legacy):
+                os.environ["OPENROUTER_API_KEY"] = value
+                return None
+    return ", hoặc ".join(" + ".join(names) for names in sets)
 
 
 def load_env_file(path: Path) -> list[str]:
@@ -198,9 +215,9 @@ class Settings:
         for k, v in overrides.items():
             if v is not None:
                 setattr(s, k, v)
-        s.review_model = s.review_model or s.model
-        s.glossary_model = s.glossary_model or s.model
-        if not s.api_base:  # a self-chosen server may not need a key
-            for m in (s.model, s.review_model, s.glossary_model):
-                ensure_provider_key(m)
+        chosen = (s.model, s.review_model or s.model, s.glossary_model or s.model)
+        current = {m: current_model(m, s.api_base) for m in dict.fromkeys(chosen)}  # each model once: one notice, one check
+        s.model, s.review_model, s.glossary_model = (current[m] for m in chosen)
+        for m in dict.fromkeys(current.values()):
+            ensure_provider_key(m, s.api_base)
         return s

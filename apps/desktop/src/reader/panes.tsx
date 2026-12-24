@@ -27,7 +27,7 @@ interface Props {
   onReportPage(page: number): void;
   /** Translation pane with no translation yet: open the Translate dialog, retry a failed job, open Settings, view the log. */
   onTranslate(): void;
-  onRetry(id: string): void;
+  onRetry(id: string, model?: string): void;
   onOpenSettings(): void;
   onShowLog(job: QueueJob): void;
 }
@@ -200,6 +200,7 @@ export function Panes({
           <div className="absolute inset-0 overflow-auto bg-desk">
             <TranslatedPaneState
               view={paneView}
+              settingsModel={state.settings.model}
               onTranslate={onTranslate}
               onRetry={onRetry}
               onOpenSettings={onOpenSettings}

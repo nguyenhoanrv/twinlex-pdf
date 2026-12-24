@@ -699,7 +699,7 @@ def test_assist_event_corpus_is_ag_ui(check) -> None:
         except ValueError as e:
             check(False, f"{line} không qua ag_ui.core ({e})")
     thread = assist.thread_id_of("/data/papers/sparse-routing-vi")
-    usage = {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031}
+    usage = {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031, "billing": "api"}
     built = [
         assist.run_line("q1", RunStartedEvent(thread_id=thread, run_id="q1")),
         assist.run_line("q1", TextMessageContentEvent(message_id="q1.answer", delta="Định tuyến ")),

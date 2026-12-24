@@ -21,6 +21,7 @@ from pathlib import Path
 from .. import resource_path
 from ..cjk import has_cjk, strip_cjk_spaces
 from ..events import cancel_requested
+from ..llm import stops_run
 from ..review import BATCH_MARKER, ProxyState, parse_json_array
 from ..source_lang import system_prompt
 from .layout import Block
@@ -207,6 +208,8 @@ class PageTranslator:
         page_text = " ".join(b.text for b in blocks)
         request = build_request(blocks, relevant_terms(self.entries, page_text), hints, self.source_lang)
         code, payload = self.state.handle({"messages": [{"role": "user", "content": request}], "temperature": 0.0})
+        if self.state.stop_error is not None and code != 200:
+            raise self.state.stop_error
         if code != 200:
             raise RuntimeError(payload.get("error", {}).get("message", f"nhà cung cấp trả mã {code}"))
         items = parse_json_array(payload["choices"][0]["message"]["content"]) or []
@@ -253,6 +256,8 @@ class PageTranslator:
         except KeyboardInterrupt:
             raise
         except Exception as e:  # noqa: BLE001
+            if stops_run(e):
+                raise
             raise RuntimeError(f"không dịch được trang {index + 1}: {e}") from e
         result = self._finish(todo, outputs, cached=False)
         if not result.missing:

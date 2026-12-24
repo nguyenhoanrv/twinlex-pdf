@@ -4,7 +4,7 @@
 #![allow(clippy::match_single_binding)]
 #![allow(clippy::clone_on_copy)]
 
-#[doc = "The one stdout line of `twinlex catalog`: the provider table, plus the models of one provider when `--provider` is given (from LiteLLM's price table, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI."]
+#[doc = "The one stdout line of `twinlex catalog`, which is the answer of `twinlex-gateway catalog` unchanged: the provider table, plus the models of one provider when `--provider` is given (from the gateway's bundled list, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ModelCatalog {
@@ -14,13 +14,13 @@ pub struct ModelCatalog {
     #[doc = "The provider the models belong to; null when no `--provider` was given."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub provider: ::std::option::Option<::std::string::String>,
-    #[doc = "Every provider the app offers, in display order."]
+    #[doc = "Every provider and account the app offers, in display order."]
     pub providers: ::std::vec::Vec<ProviderInfo>,
-    #[doc = "`registry`: LiteLLM's bundled price table (a suggestion list, fixed by the installed version); `live`: what the provider reports now. Null when no `--provider` was given."]
+    #[doc = "`registry`: the gateway's bundled list (suggestions, fixed by its version); `live`: what the provider reports now. Null when no `--provider` was given."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub source: ::std::option::Option<ModelCatalogSource>,
 }
-#[doc = "`registry`: LiteLLM's bundled price table (a suggestion list, fixed by the installed version); `live`: what the provider reports now. Null when no `--provider` was given."]
+#[doc = "`registry`: the gateway's bundled list (suggestions, fixed by its version); `live`: what the provider reports now. Null when no `--provider` was given."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -75,41 +75,161 @@ impl ::std::convert::TryFrom<::std::string::String> for ModelCatalogSource {
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ModelInfo {
-    #[doc = "True when the model can translate text, false when its name or price-table mode says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them)."]
+    #[doc = "True when the model can translate text, false when its name says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them)."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub chat: ::std::option::Option<bool>,
-    #[doc = "Model in LiteLLM syntax, `<prefix>/<name>`."]
+    #[doc = "Model name to use, `<prefix>/<name>`."]
     pub id: ::std::string::String,
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub max_input_tokens: ::std::option::Option<u64>,
-    #[doc = "USD per million input tokens; null when the price table does not know the model."]
+    #[doc = "Name to show."]
+    pub name: ::std::string::String,
+    #[doc = "USD per million input tokens; null when unknown, and for plans."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub price_in: ::std::option::Option<f64>,
-    #[doc = "USD per million output tokens; null when unknown."]
+    #[doc = "USD per million output tokens; null when unknown, and for plans."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub price_out: ::std::option::Option<f64>,
+}
+#[doc = "`ProviderField`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderField {
+    pub label: ::std::string::String,
+    #[doc = "Environment variable that carries the value (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`)."]
+    pub name: ::std::string::String,
+    #[doc = "True for a key: never shown, logged or written to `settings.json`."]
+    pub secret: bool,
 }
 #[doc = "`ProviderInfo`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ProviderInfo {
-    #[doc = "Model suggested first; null when the user must type one."]
+    #[doc = "`api_key`: the variables in `fields`; `account`: a sign-in (`twinlex-gateway login <id>`), no variables; `none`: no key needed, though one can be given in `fields`."]
+    pub auth: ProviderInfoAuth,
+    #[doc = "`plan`: calls use up a subscription and have no price of their own."]
+    pub billing: ProviderInfoBilling,
+    #[doc = "Model suggested first; null when the user must choose one."]
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub default_model: ::std::option::Option<::std::string::String>,
+    #[doc = "What the user fills in, in display order."]
+    pub fields: ::std::vec::Vec<ProviderField>,
     #[doc = "Stable id used by `--provider` and the app's settings (`other` is the self-chosen endpoint)."]
     pub id: ::std::string::String,
-    #[doc = "Environment variable holding the key (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`)."]
-    pub key_var: ::std::string::String,
     pub label: ::std::string::String,
-    #[doc = "True when the price table lacks most of this provider's models: the app should offer the live list."]
-    pub live_only: bool,
-    #[doc = "Base URL used to list models live over the OpenAI-compatible route; null when LiteLLM has its own listing for the provider or the URL is the user's."]
-    #[serde(deserialize_with = "::std::option::Option::deserialize")]
-    pub models_base: ::std::option::Option<::std::string::String>,
+    #[doc = "Whether `--live` works for this provider."]
+    pub live: bool,
     pub needs_base_url: bool,
-    #[doc = "LiteLLM model prefix: models of this provider are written `<prefix>/<name>`."]
+    #[doc = "Model prefix: models of this provider are written `<prefix>/<name>`. The prefix alone decides who pays (`anthropic`: the API key, `claude`: the signed-in account)."]
     pub prefix: ::std::string::String,
-    pub requires_key: bool,
+    #[doc = "Sets of variables: the provider is configured when every variable of any one set has a value. Empty when nothing is required."]
+    pub required_sets: ::std::vec::Vec<::std::vec::Vec<::std::string::String>>,
+}
+#[doc = "`api_key`: the variables in `fields`; `account`: a sign-in (`twinlex-gateway login <id>`), no variables; `none`: no key needed, though one can be given in `fields`."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProviderInfoAuth {
+    #[serde(rename = "api_key")]
+    ApiKey,
+    #[serde(rename = "account")]
+    Account,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for ProviderInfoAuth {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ApiKey => f.write_str("api_key"),
+            Self::Account => f.write_str("account"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProviderInfoAuth {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api_key" => Ok(Self::ApiKey),
+            "account" => Ok(Self::Account),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProviderInfoAuth {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProviderInfoAuth {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+#[doc = "`plan`: calls use up a subscription and have no price of their own."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum ProviderInfoBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for ProviderInfoBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for ProviderInfoBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ProviderInfoBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ProviderInfoBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = " Error types."]
 pub mod error {

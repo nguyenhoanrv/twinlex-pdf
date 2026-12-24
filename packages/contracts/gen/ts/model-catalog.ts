@@ -5,11 +5,11 @@
 import * as z from "zod";
 
 /**
- * The one stdout line of `twinlex catalog`: the provider table, plus the models of one provider when `--provider` is given (from LiteLLM's price table, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.
+ * The one stdout line of `twinlex catalog`, which is the answer of `twinlex-gateway catalog` unchanged: the provider table, plus the models of one provider when `--provider` is given (from the gateway's bundled list, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.
  */
 export interface ModelCatalog {
   /**
-   * Every provider the app offers, in display order.
+   * Every provider and account the app offers, in display order.
    */
   providers: ProviderInfo[];
   /**
@@ -21,7 +21,7 @@ export interface ModelCatalog {
    */
   models: ModelInfo[] | null;
   /**
-   * `registry`: LiteLLM's bundled price table (a suggestion list, fixed by the installed version); `live`: what the provider reports now. Null when no `--provider` was given.
+   * `registry`: the gateway's bundled list (suggestions, fixed by its version); `live`: what the provider reports now. Null when no `--provider` was given.
    */
   source: "registry" | "live" | null;
 }
@@ -36,27 +36,49 @@ export interface ProviderInfo {
   id: string;
   label: string;
   /**
-   * LiteLLM model prefix: models of this provider are written `<prefix>/<name>`.
+   * Model prefix: models of this provider are written `<prefix>/<name>`. The prefix alone decides who pays (`anthropic`: the API key, `claude`: the signed-in account).
    */
   prefix: string;
   /**
-   * Environment variable holding the key (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).
+   * `api_key`: the variables in `fields`; `account`: a sign-in (`twinlex-gateway login <id>`), no variables; `none`: no key needed, though one can be given in `fields`.
    */
-  key_var: string;
-  requires_key: boolean;
+  auth: "api_key" | "account" | "none";
+  /**
+   * `plan`: calls use up a subscription and have no price of their own.
+   */
+  billing: "api" | "plan";
+  /**
+   * What the user fills in, in display order.
+   */
+  fields: ProviderField[];
+  /**
+   * Sets of variables: the provider is configured when every variable of any one set has a value. Empty when nothing is required.
+   */
+  required_sets: string[][];
   needs_base_url: boolean;
   /**
-   * Model suggested first; null when the user must type one.
+   * Model suggested first; null when the user must choose one.
    */
   default_model: string | null;
   /**
-   * Base URL used to list models live over the OpenAI-compatible route; null when LiteLLM has its own listing for the provider or the URL is the user's.
+   * Whether `--live` works for this provider.
    */
-  models_base: string | null;
+  live: boolean;
+}
+/**
+ * This interface was referenced by `ModelCatalog`'s JSON-Schema
+ * via the `definition` "ProviderField".
+ */
+export interface ProviderField {
   /**
-   * True when the price table lacks most of this provider's models: the app should offer the live list.
+   * Environment variable that carries the value (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).
    */
-  live_only: boolean;
+  name: string;
+  label: string;
+  /**
+   * True for a key: never shown, logged or written to `settings.json`.
+   */
+  secret: boolean;
 }
 /**
  * This interface was referenced by `ModelCatalog`'s JSON-Schema
@@ -64,20 +86,24 @@ export interface ProviderInfo {
  */
 export interface ModelInfo {
   /**
-   * Model in LiteLLM syntax, `<prefix>/<name>`.
+   * Model name to use, `<prefix>/<name>`.
    */
   id: string;
   /**
-   * USD per million input tokens; null when the price table does not know the model.
+   * Name to show.
+   */
+  name: string;
+  /**
+   * USD per million input tokens; null when unknown, and for plans.
    */
   price_in: number | null;
   /**
-   * USD per million output tokens; null when unknown.
+   * USD per million output tokens; null when unknown, and for plans.
    */
   price_out: number | null;
   max_input_tokens: number | null;
   /**
-   * True when the model can translate text, false when its name or price-table mode says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).
+   * True when the model can translate text, false when its name says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).
    */
   chat: boolean | null;
 }
@@ -87,7 +113,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://twinlex.invalid/contracts/model-catalog.schema.json",
   "title": "ModelCatalog",
-  "description": "The one stdout line of `twinlex catalog`: the provider table, plus the models of one provider when `--provider` is given (from LiteLLM's price table, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.",
+  "description": "The one stdout line of `twinlex catalog`, which is the answer of `twinlex-gateway catalog` unchanged: the provider table, plus the models of one provider when `--provider` is given (from the gateway's bundled list, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.",
   "type": "object",
   "required": [
     "providers",
@@ -98,7 +124,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
   "additionalProperties": false,
   "properties": {
     "providers": {
-      "description": "Every provider the app offers, in display order.",
+      "description": "Every provider and account the app offers, in display order.",
       "type": "array",
       "items": {
         "$ref": "#/definitions/ProviderInfo"
@@ -122,7 +148,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
       }
     },
     "source": {
-      "description": "`registry`: LiteLLM's bundled price table (a suggestion list, fixed by the installed version); `live`: what the provider reports now. Null when no `--provider` was given.",
+      "description": "`registry`: the gateway's bundled list (suggestions, fixed by its version); `live`: what the provider reports now. Null when no `--provider` was given.",
       "type": [
         "string",
         "null"
@@ -141,12 +167,13 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
         "id",
         "label",
         "prefix",
-        "key_var",
-        "requires_key",
+        "auth",
+        "billing",
+        "fields",
+        "required_sets",
         "needs_base_url",
         "default_model",
-        "models_base",
-        "live_only"
+        "live"
       ],
       "additionalProperties": false,
       "properties": {
@@ -158,35 +185,77 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
           "type": "string"
         },
         "prefix": {
-          "description": "LiteLLM model prefix: models of this provider are written `<prefix>/<name>`.",
+          "description": "Model prefix: models of this provider are written `<prefix>/<name>`. The prefix alone decides who pays (`anthropic`: the API key, `claude`: the signed-in account).",
           "type": "string"
         },
-        "key_var": {
-          "description": "Environment variable holding the key (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).",
-          "type": "string"
+        "auth": {
+          "description": "`api_key`: the variables in `fields`; `account`: a sign-in (`twinlex-gateway login <id>`), no variables; `none`: no key needed, though one can be given in `fields`.",
+          "type": "string",
+          "enum": [
+            "api_key",
+            "account",
+            "none"
+          ]
         },
-        "requires_key": {
-          "type": "boolean"
+        "billing": {
+          "description": "`plan`: calls use up a subscription and have no price of their own.",
+          "type": "string",
+          "enum": [
+            "api",
+            "plan"
+          ]
+        },
+        "fields": {
+          "description": "What the user fills in, in display order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProviderField"
+          }
+        },
+        "required_sets": {
+          "description": "Sets of variables: the provider is configured when every variable of any one set has a value. Empty when nothing is required.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         },
         "needs_base_url": {
           "type": "boolean"
         },
         "default_model": {
-          "description": "Model suggested first; null when the user must type one.",
+          "description": "Model suggested first; null when the user must choose one.",
           "type": [
             "string",
             "null"
           ]
         },
-        "models_base": {
-          "description": "Base URL used to list models live over the OpenAI-compatible route; null when LiteLLM has its own listing for the provider or the URL is the user's.",
-          "type": [
-            "string",
-            "null"
-          ]
+        "live": {
+          "description": "Whether `--live` works for this provider.",
+          "type": "boolean"
+        }
+      }
+    },
+    "ProviderField": {
+      "type": "object",
+      "required": [
+        "name",
+        "label",
+        "secret"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Environment variable that carries the value (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).",
+          "type": "string"
         },
-        "live_only": {
-          "description": "True when the price table lacks most of this provider's models: the app should offer the live list.",
+        "label": {
+          "type": "string"
+        },
+        "secret": {
+          "description": "True for a key: never shown, logged or written to `settings.json`.",
           "type": "boolean"
         }
       }
@@ -195,6 +264,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
       "type": "object",
       "required": [
         "id",
+        "name",
         "price_in",
         "price_out",
         "max_input_tokens",
@@ -203,11 +273,15 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
       "additionalProperties": false,
       "properties": {
         "id": {
-          "description": "Model in LiteLLM syntax, `<prefix>/<name>`.",
+          "description": "Model name to use, `<prefix>/<name>`.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name to show.",
           "type": "string"
         },
         "price_in": {
-          "description": "USD per million input tokens; null when the price table does not know the model.",
+          "description": "USD per million input tokens; null when unknown, and for plans.",
           "type": [
             "number",
             "null"
@@ -215,7 +289,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
           "minimum": 0
         },
         "price_out": {
-          "description": "USD per million output tokens; null when unknown.",
+          "description": "USD per million output tokens; null when unknown, and for plans.",
           "type": [
             "number",
             "null"
@@ -230,7 +304,7 @@ export const ModelCatalogJsonSchema: z.core.JSONSchema.JSONSchema = {
           "minimum": 0
         },
         "chat": {
-          "description": "True when the model can translate text, false when its name or price-table mode says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).",
+          "description": "True when the model can translate text, false when its name says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).",
           "type": [
             "boolean",
             "null"

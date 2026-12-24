@@ -6,6 +6,7 @@ the code there is the authority for behaviour, this page only says where things 
 | Block | Directory | Language | Role |
 |---|---|---|---|
 | Core | `packages/core` | Python (uv) | The `twinlex` command: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant, annotation export |
+| Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
 | Desktop | `apps/desktop` | TypeScript (React, PDF.js) + Rust (Tauri 2) | The side-by-side reader. Runs the core as a child process; never translates by itself |
 | Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core, the Rust shell and the web UI; Python, Rust and TS types are generated from it |
 | Tools | `tools/` | Python | Maintainer tools: golden check, test shard runner, building and checking the bundled core, evaluation scripts, data and comment gates |
@@ -15,8 +16,14 @@ the code there is the authority for behaviour, this page only says where things 
 
 - **The core is a command line, not a library or a server.** The app spawns it and reads JSONL, so the app and the
   command line run the same code, and cancelling means stopping the child's process tree (`proc_tree.rs`). The app has
-  no backend and no account. Its keys stay on the user's machine in one `0600` file that only Rust reads (the web UI
+  no backend and no Twinlex account. Its keys stay on the user's machine in one `0600` file that the web UI cannot read (it
   never receives a key back; see [reader-app.md](reader-app.md#where-the-key-is-kept)).
+- **Model calls are a separate executable.** The core starts `twinlex-gateway serve` at its first model call and talks to it over HTTP
+  on `127.0.0.1` in OpenAI's format, so BabelDOC, the review pass, the glossary and the assistant do not know whether a key or a
+  plan pays. The gateway listens on the loopback only, at a random port, refuses any request without the token it gave the core at
+  start-up, and sends no CORS header, so a web page cannot use it. It exits when its stdin closes, that is, when the core ends in any
+  way. The model's prefix alone decides who is paid; nothing falls back from a plan to a key. Rate limiting, retries, cost totals
+  and redaction stay in the core (`llm.py`). Contract: [packages/gateway/README.md](../packages/gateway/README.md).
 - **The layout engine is not ours.** pdf2zh_next/BabelDOC only talks to an OpenAI-compatible endpoint, so the core puts
   an in-process proxy in front of the LLM (see [pipeline](#pipeline)). This is where the Vietnamese layer lives:
   glossary, review, guard, translation memory, hand edits.
@@ -36,6 +43,7 @@ the code there is the authority for behaviour, this page only says where things 
                │   ├─ translate.rs ── spawns ──────────┼──► twinlex translate --progress-json
                │   ├─ assist.rs ───── spawns ──────────┼──► twinlex assist --stdio
                │   ├─ export_notes.rs ─ spawns ────────┼──► twinlex annotate
+               │   ├─ accounts.rs ─── spawns ──────────┼──► twinlex-gateway login | logout | accounts
                │   ├─ sidecar_files.rs ─ reads/writes ─┼──► app files in <out>/ (notes, chat, overrides, glossary-user.csv)
                │   └─ recents.rs ─ reads/writes ───────┼──► recents.json (app data directory)
                └───────────────────────────────────────┘
@@ -43,11 +51,13 @@ the code there is the authority for behaviour, this page only says where things 
                                                               │ writes <out>/: PDFs, result.json, paragraphs.json,
                                                               │ translations.json, runs.jsonl, review.jsonl, ...
                                                               │ reads the app files on the next run
-                                                              └─► LLM provider via LiteLLM (the user's key)
+                                                              └─► twinlex-gateway serve (packages/gateway) ──► LLM provider
+                                                                    (the user's key, or the account's tokens in accounts.json)
 ```
 
 - The app passes configuration only through `--env-file`, and cleans the child's environment; see
-  [reader-app.md](reader-app.md#settings).
+  [reader-app.md](reader-app.md#settings). The path of the account tokens goes in `TWINLEX_ACCOUNTS_FILE`; only the gateway opens that
+  file.
 - The core writes every file of the output directory except the app's files; the app reads the core's files and writes
   its own only through typed Rust commands. Who writes and reads each file: [file-formats.md](file-formats.md) and the
   table in [packages/contracts/README.md](../packages/contracts/README.md).
@@ -96,7 +106,7 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    version in the same directory reuses the previous table. It writes a CSV for pdf2zh_next's `--glossaries`;
    BabelDOC's own term extraction is turned off.
 3. **Review proxy** (`review.py`). pdf2zh_next only talks to an OpenAI-compatible endpoint, so an in-process proxy
-   receives BabelDOC's requests and gets the draft through LiteLLM (any provider). BabelDOC cuts its batches small while
+   receives BabelDOC's requests and gets the draft through the model gateway (any provider). BabelDOC cuts its batches small while
    each one carries about 1,700 tokens of rules, so batches that wait at the same time are merged, up to three into one
    call (`merge.py`); a batch whose paragraphs are missing from the answer is sent again alone. Paragraphs that lost a
    formula placeholder are asked again once. Reference entries are returned verbatim without calling the LLM. An

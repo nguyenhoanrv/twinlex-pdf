@@ -5,6 +5,7 @@ import { QueueItem, type QueueItemActions } from "./queue-item";
 interface Props extends QueueItemActions {
   jobs: readonly QueueJob[];
   titleOf(pdf: string): string;
+  settingsModel: string;
 }
 
 /** Clock for elapsed and remaining time: ticks only while a job is running. */

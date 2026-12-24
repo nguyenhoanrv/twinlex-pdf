@@ -15,7 +15,7 @@
         "type": { "type": "string", "const": "stage" },
         "stage": { "$ref": "#/definitions/Stage" },
         "message": { "type": "string" },
-        "cost_usd": { "description": "Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown.", "type": ["number", "null"] }
+        "cost_usd": { "description": "Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown or a plan pays.", "type": ["number", "null"] }
       }
     },
     {
@@ -50,7 +50,8 @@
         "type": { "type": "string", "const": "error" },
         "message": { "type": "string" },
         "log_path": { "description": "Always written; null when there is no log yet.", "type": ["string", "null"] },
-        "cancelled": { "description": "Always written by the current core: the run was cancelled, not failed.", "type": "boolean" }
+        "cancelled": { "description": "Always written by the current core: the run was cancelled, not failed.", "type": "boolean" },
+        "code": { "description": "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`...).", "type": "string" }
       }
     }
   ],

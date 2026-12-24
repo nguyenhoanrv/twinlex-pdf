@@ -2,8 +2,9 @@
 # each job below by name, so a workflow that did not start (docs-only change) would leave the PR waiting for them forever.
 # Instead the core jobs start and skip their steps when no file the core's tests read has changed (see the shards job).
 # - core: one job per shard of packages/core/tests/shards.toml (the core's pytest except `samples` and `macos`; Linux golden
-#   is one shard), with the personal-data check in the golden job.
-# - desktop: Biome lint and format check of the TS packages and tools/, typecheck, UI tests, UI build, Rust tests, the tests of packages/contracts, and a check that the code generated from the schemas
+#   is one shard), with the personal-data check in the golden job. The core calls models through packages/gateway, so each job compiles it with Bun.
+# - desktop: Biome lint and format check of the TS packages and tools/, typecheck, UI tests, UI build, Rust tests, the tests of packages/contracts and packages/gateway (which
+#   needs Bun: they run the compiled executable), and a check that the code generated from the schemas
 #   matches the committed files (`gen -- --check`). This job has uv because the Rust tests call the repo's core through `uv run`, and because
 #   `gen` runs datamodel-code-generator (the `codegen` uv group). The core's lint (ruff) and typecheck (pyright) also run here,
 #   once for the whole CI, because the job already has both the uv and the node environment.
@@ -109,16 +110,27 @@ jobs:
           uv run python -c "from babeldoc.assets.assets import warmup; warmup()"
           uv run python -c "from twinlex import ocr_rapid; ocr_rapid._engine()"
 
-      # No npm cache here: only turbo is installed, and a cache sharing its key with the desktop job would be saved without the desktop's packages.
+      # No npm cache here: few packages are installed, and a cache sharing its key with the desktop job would be saved without the desktop's packages.
       - uses: actions/setup-node@v7
         if: needs.shards.outputs.core == 'true'
         with:
           node-version: 22
 
-      # Only turbo (a root devDependency); the core has no npm packages.
-      - name: Install turbo
+      # The gateway is compiled with Bun; its version is part of the executable, so it is pinned.
+      - uses: oven-sh/setup-bun@v2
         if: needs.shards.outputs.core == 'true'
-        run: npm ci --workspace @twinlex/core --include-workspace-root
+        with:
+          bun-version-file: packages/gateway/.bun-version
+
+      # turbo (a root devDependency) and the packages compiled into the gateway; the core has no npm packages.
+      - name: Install turbo and the gateway's packages
+        if: needs.shards.outputs.core == 'true'
+        run: npm ci --workspace @twinlex/core --workspace @twinlex/gateway --include-workspace-root
+
+      # The core finds it at packages/gateway/dist.
+      - name: Build the model gateway
+        if: needs.shards.outputs.core == 'true'
+        run: npm run build --workspace @twinlex/gateway
 
       - name: Configure the runner
         if: needs.shards.outputs.core == 'true'
@@ -164,6 +176,11 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev
 
+      # The gateway is compiled with Bun; its version is part of the executable, so it is pinned.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: packages/gateway/.bun-version
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -180,6 +197,11 @@ jobs:
       # ruff check, ruff format --check and pyright for packages/core (pinned in the `dev` uv group); pyright needs the job's node.
       - name: Lint and typecheck the core
         run: npx turbo run lint typecheck --filter=@twinlex/core --log-order=stream
+
+      # Its test script compiles the executable first. A step of its own, before the Rust tests: they run the repo's core, which starts that
+      # executable, and in one turbo run it could be replaced under them.
+      - name: Build, typecheck and test the model gateway
+        run: npx turbo run typecheck test --filter=@twinlex/gateway --log-order=stream
 
       # typecheck (tsc), UI build, then tests: vitest and cargo test (cargo test needs the built UI, see turbo.json);
       # plus typecheck and tests of packages/contracts (corpus through the schemas, the zod validators agree with ajv).

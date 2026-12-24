@@ -31,7 +31,7 @@ def config_file(tmp: Path, name: str, *lines: str) -> Path:
 
 
 def clean_env() -> dict:
-    return {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith(("TWINLEX_", "LITELLM_"))}
+    return {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith("TWINLEX_")}
 
 
 def report_of(config: Path) -> dict:
@@ -77,6 +77,26 @@ def test_failing_endpoint_does_not_leak_either_key(check, stub_llm, tmp_path):
         proc.returncode == 1 and CUSTOM not in proc.stdout + proc.stderr and CANARY not in proc.stdout + proc.stderr,
         "lỗi 401 chứa key: không lộ ra stdout hay stderr",
     )
+
+
+def test_old_file_sends_only_the_key_of_the_model_prefix(check, stub_llm, tmp_path):
+    stub = stub_llm(log=True)
+    other = "sk-ant-CANARY-0123456789abcdef"
+    lines = [f"OPENAI_API_KEY={CANARY}", f"ANTHROPIC_API_KEY={other}", f"TWINLEX_API_BASE={stub.url}"]
+    report_of(config_file(tmp_path, "openai.txt", *lines, "TWINLEX_MODEL=openai/stub"))
+    report_of(config_file(tmp_path, "anthropic.txt", *lines, "TWINLEX_MODEL=anthropic/stub"))
+    report_of(config_file(tmp_path, "unknown.txt", *lines, "TWINLEX_MODEL=may-chu-la/stub"))
+    check(
+        stub.auths() == [f"Bearer {CANARY}", f"Bearer {other}", "Bearer no-key"],
+        f"mỗi lượt chỉ mang key của tiền tố trong tên model, tiền tố lạ thì không mang key nào ({stub.auths()})",
+    )
+
+
+def test_account_model_does_not_go_to_a_self_chosen_endpoint(check, stub_llm, tmp_path):
+    stub = stub_llm(log=True)
+    config = config_file(tmp_path, "account.txt", f"TWINLEX_API_BASE={stub.url}", "TWINLEX_MODEL=claude/claude-sonnet-4-5")
+    report = report_of(config)
+    check(report["ok"] is False and "Claude" in report["error"] and stub.auths() == [], f"báo lỗi rõ, không gọi đi đâu ({report})")
 
 
 @pytest.mark.slow

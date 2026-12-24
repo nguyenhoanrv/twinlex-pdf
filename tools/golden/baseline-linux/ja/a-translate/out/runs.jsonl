@@ -16,22 +16,26 @@
     "prompt_tokens": 2114,
     "completion_tokens": 68,
     "calls": 4,
-    "cost_usd": 0.000621
+    "cost_usd": 0.000621,
+    "billing": "api"
    },
    "draft": {
     "prompt_tokens": 3612,
     "completion_tokens": 137,
     "calls": 5,
-    "cost_usd": 0.001072
+    "cost_usd": 0.001072,
+    "billing": "api"
    },
    "review": {
     "prompt_tokens": 5077,
     "completion_tokens": 153,
     "calls": 3,
-    "cost_usd": 0.001487
+    "cost_usd": 0.001487,
+    "billing": "api"
    }
   },
   "cost_usd": 0.00318,
+  "billing": "api",
   "timing": {
    "glossary_s": "<float>",
    "translate_s": "<float>",

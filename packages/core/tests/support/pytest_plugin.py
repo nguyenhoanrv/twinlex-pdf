@@ -9,7 +9,8 @@ Fixture API (tests must use these instead of spawning the stub or hard-coding po
       counted the same way but stops the test at the first failure (for scripts that used to stop early).
       The terminal summary prints, per test file, how many checks ran and passed.
 
-  stub_llm(*, log=False, tag_file=None, terms=None, delay=None, fail401=False, fail401_after=None, no_cost=False, models=None) -> Stub
+  stub_llm(*, log=False, tag_file=None, terms=None, delay=None, fail401=False, fail401_after=None, fail402_after=None,
+           fail503_after=None, no_cost=False, models=None) -> Stub
       Starts packages/core/tests/support/stub_llm.py on a free port chosen by the OS and waits until it listens. Every flag of the
       stub is a keyword (`log=True` creates a log file in a temporary directory, or pass a Path). Returns a `Stub`
       with `.url` (".../v1", for --api-base), `.port`, `.log` (Path or None) and `.requests()` (logged request
@@ -30,11 +31,11 @@ Fixture API (tests must use these instead of spawning the stub or hard-coding po
 
 Markers: `samples` (needs samples/), `macos` (skipped automatically off macOS), `slow` (runs BabelDOC).
 
-Environment: like the baseline run, every test starts without `*_API_KEY`, `TWINLEX_*`, `LITELLM_*`,
-`ANTHROPIC_*`, `OPENAI_*` and `OPENROUTER_*` variables. Change the environment, PATH or cwd only through `monkeypatch`.
+Environment: like the baseline run, every test starts without `*_API_KEY`, `TWINLEX_*`, `ANTHROPIC_*`, `OPENAI_*` and `OPENROUTER_*`
+variables. Change the environment, PATH or cwd only through `monkeypatch`.
 Build subprocess environments inside the test (not at import time) so they see the cleaned environment.
-`LITELLM_LOCAL_MODEL_COST_MAP` is set for the whole session: LiteLLM otherwise downloads its price table at every import, which
-costs about 0.5 s per CLI process and makes the tests depend on the network.
+Model calls go through the real gateway (packages/gateway), which has to be built first: `npm run build --workspace @twinlex/gateway`.
+It keeps its accounts in a file of the test session, never in the user's own.
 On macOS the session also puts support/cpu-provider on PYTHONPATH, so spawned CLI processes run the layout model on
 onnxruntime's CPU provider like Linux (set TWINLEX_TEST_COREML=1 to keep CoreML).
 """
@@ -58,24 +59,20 @@ import pytest
 from support.books import Book, bert_book, synthetic_book
 from support.paths import SAMPLES, STUB, SUPPORT
 
-_ENV_PREFIXES = ("TWINLEX_", "LITELLM_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_")
-_LOCAL_PRICES = "LITELLM_LOCAL_MODEL_COST_MAP"
-_STUB_START_TIMEOUT_S = 90  # a cold machine (CI) imports litellm and twinlex slowly
+_ENV_PREFIXES = ("TWINLEX_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_")
+_STUB_START_TIMEOUT_S = 90  # a cold machine (CI) imports twinlex slowly
 _TOTALS: dict[str, list[int]] = {}  # test file -> [checks run, checks passed]
 
 
 # ---------- environment ----------
-def pytest_configure() -> None:
-    os.environ[_LOCAL_PRICES] = "true"  # before collection: some test modules import litellm at the top
-
-
 @pytest.fixture(scope="session", autouse=True)
-def _clean_env() -> Iterator[None]:
+def _clean_env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     keep_coreml = bool(os.environ.get("TWINLEX_TEST_COREML"))  # read before the prefix sweep below removes it
     with pytest.MonkeyPatch.context() as mp:
         for name in list(os.environ):
-            if name != _LOCAL_PRICES and (name.endswith("_API_KEY") or name.startswith(_ENV_PREFIXES)):
+            if name.endswith("_API_KEY") or name.startswith(_ENV_PREFIXES):
                 mp.delenv(name)
+        mp.setenv("TWINLEX_ACCOUNTS_FILE", str(tmp_path_factory.mktemp("accounts") / "accounts.json"))
         if sys.platform == "darwin" and not keep_coreml:
             # CLI processes spawned by the tests run the layout model on the CPU provider; see support/cpu-provider/sitecustomize.py.
             mp.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(SUPPORT / "cpu-provider"), os.environ.get("PYTHONPATH")])))
@@ -197,6 +194,8 @@ class StubFactory:
         delay: float | None = None,
         fail401: bool = False,
         fail401_after: int | None = None,
+        fail402_after: int | None = None,
+        fail503_after: int | None = None,
         no_cost: bool = False,
         models: str | list[str] | None = None,
     ) -> Stub:
@@ -215,6 +214,10 @@ class StubFactory:
             cmd.append("--fail401")
         if fail401_after is not None:
             cmd += ["--fail401-after", str(fail401_after)]
+        if fail402_after is not None:
+            cmd += ["--fail402-after", str(fail402_after)]
+        if fail503_after is not None:
+            cmd += ["--fail503-after", str(fail503_after)]
         if no_cost:
             cmd.append("--no-cost")
         if models:

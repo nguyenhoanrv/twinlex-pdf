@@ -13,13 +13,18 @@ Needs:
 
 - [uv](https://docs.astral.sh/uv/) (Python 3.12 or 3.13 comes from it);
 - Node 22.13 or later (PDF.js 6 requires it; the tests of `packages/contracts` need 22.18 or later for type stripping);
+- [Bun](https://bun.com/), the version in `packages/gateway/.bun-version`: it compiles the model gateway;
 - the latest Rust through [rustup](https://rustup.rs);
 - on macOS, the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 npm install      # once, at the root
 uv sync          # the core's Python environment (CI uses uv sync --frozen)
+npm run build --workspace @twinlex/gateway   # the model gateway; again after every change in packages/gateway
 ```
+
+Every model call of the core goes through that executable (`packages/gateway/dist/twinlex-gateway`), also in the core's tests, so they
+fail without it.
 
 ### Turborepo telemetry
 
@@ -33,6 +38,7 @@ npx turbo run lint typecheck test                            # every package: Bi
 npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
 npx turbo run typecheck test --filter=@twinlex/desktop       # app only (builds the UI before cargo test)
 npx turbo run test --filter=@twinlex/core                    # the core's quick tests only
+npx turbo run typecheck test --filter=@twinlex/gateway       # the model gateway: builds it, then tests the executable (needs openssl)
 ```
 
 Test tasks are never cached.
@@ -72,7 +78,7 @@ Markers (root `pyproject.toml`):
 `samples/` holds, for example, `samples/bert/bert.pdf` (the `bert` variants) and `samples/scan/`.
 
 A test that only looks at a message or an exit code should call the function behind the command (`check_connection`,
-`catalog.build`) and leave one case to the real command: every start of the CLI that reaches LiteLLM takes over a second.
+`catalog.build`) and leave one case to the real command: every start of the CLI is a new Python process.
 
 ### Shards
 
@@ -99,11 +105,15 @@ seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
 |---|---|
 | `test_parmap.py` | Paragraph map, translation memory, proxy lookups |
 | `test_rebuild.py` | Rebuild, paragraph edits, glossary edits, cancel and failure midway |
-| `test_redact.py` | Key redaction, configuration only from `--env-file`, the format of the app's managed key file |
+| `test_redact.py` | Key redaction (also of every variable the catalog marks as secret), configuration only from `--env-file`, the format of the app's managed key file |
 | `test_runs_ledger.py` | Run ledger, cost in events, review log per run, resume after cancel |
 | `test_append.py` | Appending pages |
 | `test_check_command.py` | The `check` command |
-| `test_catalog.py`, `test_catalog_live.py` | The `catalog` command: provider table, models from the price table and live lists (fake servers) |
+| `test_catalog.py`, `test_catalog_live.py` | The `catalog` command: provider table, models from the gateway's bundled list and live lists (fake servers) |
+| `test_gateway.py` | Starting, sharing and ending the model gateway; which variables it gets |
+| `test_stop_rules.py`, `test_stop_and_continue.py` | Stopping when the quota, the money or the key is refused; going on with another model |
+| `test_secrets_stay_inside.py` | A run with an account: its token and the keys are in no command line, event, log or output file |
+| `test_saved_configuration.py` | Configurations saved by the versions before the model gateway |
 | `test_custom_endpoint_key.py` | Which key a self-chosen endpoint receives |
 | `test_assist.py` | The reading assistant |
 | `test_annotate.py` | Annotation export |
@@ -266,8 +276,8 @@ apps/desktop/scripts/install-local.sh --no-build   # only copy the bundle alread
 build`, deletes the old version in /Applications, then copies the new one. After installing, the `.app` in the build
 directory is deleted so Launchpad does not show several icons; to reinstall, build again.
 
-The app carries that core in `Contents/Resources/core` (about 670 MB, about 290 MB compressed: portable Python,
-libraries, OCR models, BabelDOC fonts and models) and uses it before the repository's `uv run twinlex` and an
+The app carries that core in `Contents/Resources/core` (about 620 MB, about 290 MB compressed: portable Python,
+libraries, the model gateway, OCR models, BabelDOC fonts and models) and uses it before the repository's `uv run twinlex` and an
 install on PATH, so the repository can be moved or deleted after installing. To make the app run the repository's code,
 set the core path in Settings. The core must have `--progress-json` and the `assist` and `annotate` commands; older
 ones are skipped.
@@ -280,15 +290,21 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
 ```
 
 - `build-core.py` builds the core for Apple-silicon macOS or Windows x64 from uv's portable Python, the libraries in
-  `uv.lock`, the RapidOCR models, the BabelDOC fonts and models, and the launcher `launch.py` copied from
+  `uv.lock`, the model gateway (compiled here, so it needs Bun and `npm install`), the RapidOCR models, the BabelDOC fonts and
+  models, and the launcher `launch.py` copied from
   `tools/build-core/core-launch.py`. It needs the network while building and prints the size of each part. Its only
   argument is the output directory, so do not pass `--help`. A core runs only on the platform that built it.
 - The bundled core carries no Python bytecode: the first translation is about 3 seconds slower while it compiles into
   `~/Library/Caches/twinlex/pycache` (Windows: `%LOCALAPPDATA%\twinlex\pycache`; about 60 MB); later runs
   are normal.
-- The fonts are trimmed (see [architecture.md](architecture.md#pipeline)), and the core has no `boto3` (Bedrock models
-  do not work in the app).
-- After every upgrade of pdf2zh_next, BabelDOC or litellm-core, run `bundled-core-check.py --trace`: it runs every
+- The fonts are trimmed (see [architecture.md](architecture.md#pipeline)).
+- The gateway goes to `gateway/`, with `THIRD-PARTY-LICENSES.txt`: Bun's own notice, the full LGPL texts for the libraries Bun links
+  (JavaScriptCore, tinycc) and the license of every npm package inside. `packages/gateway/scripts/licenses.ts` writes it and
+  fails when a package has no text; the copies in `packages/gateway/THIRD-PARTY-LICENSES/` have to be checked whenever `.bun-version`
+  or pi-ai changes.
+- Never run `strip` or `patchelf` on the gateway: an executable compiled by Bun no longer starts after it. `linuxdeploy` does that when
+  Tauri packages an AppImage, so set `PATCHELF` to `tools/build-core/linuxdeploy-patchelf.sh` when you build one outside CI.
+- After every upgrade of pdf2zh_next or BabelDOC, run `bundled-core-check.py --trace`: it runs every
   command of the bundled core in a clean environment with the network blocked, and lists the packages no path loads, so
   the trim list in `build-core.py` does not cut something needed.
 
@@ -299,7 +315,8 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
 workflow is clicked in the Actions tab. Linux is built on the oldest system the release supports (glibc 2.35, WebKitGTK
 4.1), because a Tauri app only runs on systems at least that new; `glibc-baseline.py` fails the job if the core needs a
 newer glibc. On each platform it builds the core with `tools/build-core/build-core.py`, runs `bundled-core-check.py --trace`,
-installs only the desktop package (`npm ci --workspace @twinlex/desktop`, without turbo), runs `npm run build` and
+installs only the packages of the app and the gateway (`npm ci --workspace @twinlex/desktop --workspace @twinlex/gateway`, without turbo),
+runs `npm run build` and
 `npm test` (vitest and `cargo test`). Each installer must be built on its own platform, because the core runs only where it
 was built. `fail-fast` is off: a red Linux job does not stop the macOS and Windows builds.
 

@@ -3,6 +3,7 @@
 import { count, parseSpec } from "../pdf/page-set";
 import type { QueueJob } from "../state/queue";
 import type { Stage } from "../translate/client";
+import { accountNameOf, planOf } from "../translate/plans";
 
 export const STEPS: readonly { stage: Stage; label: string }[] = [
   { stage: "ocr", label: "Đọc chữ (OCR)" },
@@ -106,7 +107,8 @@ export function pagesDone(job: QueueJob): { done: number; total: number } | null
   return { done, total };
 }
 
-export type ErrorFix = "settings" | "retry" | "core";
+/** `limit`: the quota or the money is used up; waiting, paying or another model helps. */
+export type ErrorFix = "settings" | "retry" | "core" | "limit";
 
 export interface ErrorExplanation {
   /** Cause in plain language. */
@@ -114,44 +116,123 @@ export interface ErrorExplanation {
   /** How to fix it. */
   hint: string;
   fix: ErrorFix;
+  /** Failed model calls ended the run and the core kept what it had translated: the button says "Dịch tiếp" instead of "Thử lại". */
+  resume?: boolean;
+}
+
+const RATE_LIMIT: ErrorExplanation = {
+  title: "Nhà cung cấp đang giới hạn số lần gọi",
+  hint: "Đợi vài phút rồi bấm Thử lại. Phần đã dịch được giữ lại.",
+  fix: "retry",
+};
+const NETWORK: ErrorExplanation = {
+  title: "Mất kết nối tới nhà cung cấp",
+  hint: "Kiểm tra mạng rồi bấm Thử lại. Phần đã dịch được giữ lại.",
+  fix: "retry",
+};
+
+/** Explanation of an error code of the core (packages/gateway/README.md, plus `gateway`); null for a code without its own wording. */
+function explainCode(code: string, model: string | null): ErrorExplanation | null {
+  const plan = planOf(model);
+  const account = accountNameOf(model);
+  switch (code) {
+    case "auth":
+      return {
+        ...(account
+          ? { title: `Đã mất đăng nhập ${account}`, hint: "Đăng nhập lại trong Cài đặt rồi bấm Dịch tiếp. Phần đã dịch được giữ lại." }
+          : { title: "Key bị từ chối", hint: "Key sai hoặc đã bị thu hồi. Sửa key trong Cài đặt rồi bấm Dịch tiếp." }),
+        fix: "settings",
+        resume: true,
+      };
+    case "plan_limit":
+      return {
+        title: plan ? `Gói ${plan.name} đã hết lượt` : "Gói đang dùng đã hết lượt",
+        hint: "Phần đã dịch được giữ lại. Đợi gói có lượt mới rồi bấm Dịch tiếp, hoặc đổi model để dịch phần còn lại.",
+        fix: "limit",
+        resume: true,
+      };
+    case "billing":
+      return {
+        ...(plan
+          ? {
+              title: `Gói ${plan.name} đòi trả thêm tiền`,
+              hint: "Phần đã dịch được giữ lại. Xem lại mức dùng của gói rồi bấm Dịch tiếp, hoặc đổi model để dịch phần còn lại.",
+            }
+          : {
+              title: "Tài khoản hết tiền",
+              hint: "Phần đã dịch được giữ lại. Nạp thêm tiền ở nhà cung cấp rồi bấm Dịch tiếp, hoặc đổi model để dịch phần còn lại.",
+            }),
+        fix: "limit",
+        resume: true,
+      };
+    case "gateway":
+      return {
+        title: "Cổng model không chạy được",
+        hint: "Kiểm tra lõi twinlex trong Cài đặt hoặc cài lại ứng dụng, rồi bấm Dịch tiếp.",
+        fix: "core",
+        resume: true,
+      };
+    case "rate_limit":
+      return {
+        title: RATE_LIMIT.title,
+        hint: "Còn đoạn chưa dịch được. Phần đã dịch được giữ lại: đợi vài phút rồi bấm Dịch tiếp để dịch phần còn thiếu.",
+        fix: "retry",
+        resume: true,
+      };
+    case "network":
+      return {
+        title: "Không gọi được nhà cung cấp",
+        hint: "Mất mạng hoặc nhà cung cấp đang gặp sự cố, nên còn đoạn chưa dịch được. Phần đã dịch được giữ lại: kiểm tra mạng rồi bấm Dịch tiếp để dịch phần còn thiếu.",
+        fix: "retry",
+        resume: true,
+      };
+    case "internal":
+      return {
+        title: "Lượt gọi model bị lỗi",
+        hint: "Còn đoạn chưa dịch được. Phần đã dịch được giữ lại: bấm Dịch tiếp để dịch phần còn thiếu, hoặc xem nhật ký để biết chi tiết.",
+        fix: "retry",
+        resume: true,
+      };
+    case "bad_request":
+      return {
+        title: "Model từ chối yêu cầu",
+        hint: "Tên model có thể sai, hoặc model không dịch được văn bản. Đổi model trong Cài đặt rồi dịch lại tài liệu.",
+        fix: "settings",
+      };
+    default:
+      return null;
+  }
 }
 
 /**
- * Table mapping core messages (and Rust's, when the core cannot run) to sentences for the reader. The core reports LiteLLM errors
- * verbatim (error class name, HTTP code) or its own Vietnamese sentences; the first matching row wins.
+ * Sentences for errors without a code: a run that could not start (the app's own check, the core's configuration check, no core at all) and
+ * messages that quote an HTTP status. The first matching row wins.
  */
 const ERROR_TABLE: readonly { test: RegExp; explain: ErrorExplanation }[] = [
   {
-    test: /thiếu key|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i,
-    explain: { title: "Thiếu key của nhà cung cấp", hint: "Thêm key vào file cấu hình rồi bấm Thử lại.", fix: "settings" },
+    test: /chưa đăng nhập|phiên đăng nhập .*hết hạn/i,
+    explain: { title: "Chưa đăng nhập tài khoản", hint: "Đăng nhập trong Cài đặt rồi bấm Thử lại.", fix: "settings" },
   },
   {
-    test: /\b401\b|AuthenticationError|invalid.*api.?key|unauthori[sz]ed/i,
-    explain: {
-      title: "Key bị từ chối",
-      hint: "Key sai hoặc đã bị thu hồi. Kiểm tra key trong file cấu hình rồi bấm Thử lại.",
-      fix: "settings",
-    },
+    test: /thiếu key|chưa lưu key|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i,
+    explain: { title: "Thiếu key của nhà cung cấp", hint: "Nhập key trong Cài đặt rồi bấm Thử lại.", fix: "settings" },
   },
   {
-    test: /\b402\b|BudgetExceeded|insufficient.*(credit|quota|fund)|payment required/i,
+    test: /\b401\b|invalid.*api.?key|unauthori[sz]ed/i,
+    explain: { title: "Key bị từ chối", hint: "Key sai hoặc đã bị thu hồi. Sửa key trong Cài đặt rồi bấm Thử lại.", fix: "settings" },
+  },
+  {
+    test: /\b402\b|insufficient.*(credit|quota|fund)|payment required/i,
     explain: {
       title: "Tài khoản hết hạn mức",
       hint: "Nạp thêm tiền hoặc đổi key ở nhà cung cấp rồi bấm Thử lại. Phần đã dịch được giữ lại.",
       fix: "settings",
     },
   },
+  { test: /\b429\b|rate.?limit|too many requests/i, explain: RATE_LIMIT },
   {
-    test: /\b429\b|RateLimit|rate.?limit|too many requests/i,
-    explain: {
-      title: "Nhà cung cấp đang giới hạn số lần gọi",
-      hint: "Đợi vài phút rồi bấm Thử lại. Phần đã dịch được giữ lại.",
-      fix: "retry",
-    },
-  },
-  {
-    test: /APIConnectionError|ConnectionError|connection (refused|reset|error)|timed? ?out|Timeout|network|getaddrinfo|name resolution|ENOTFOUND|ECONNREFUSED/i,
-    explain: { title: "Mất kết nối tới nhà cung cấp", hint: "Kiểm tra mạng rồi bấm Thử lại. Phần đã dịch được giữ lại.", fix: "retry" },
+    test: /connection (refused|reset|error)|timed? ?out|network|getaddrinfo|name resolution|ENOTFOUND|ECONNREFUSED/i,
+    explain: NETWORK,
   },
   {
     test: /không tìm thấy lõi|lõi dịch đã thoát bất ngờ|không chạy được lõi|No such file or directory|failed to spawn/i,
@@ -166,8 +247,22 @@ const CANCELLED: ErrorExplanation = {
 };
 const UNKNOWN: ErrorExplanation = { title: "Lỗi khi dịch", hint: "Xem nhật ký để biết chi tiết, rồi bấm Thử lại.", fix: "retry" };
 
-export function explainError(job: Pick<QueueJob, "phase" | "error">): ErrorExplanation {
+export function explainError(job: Pick<QueueJob, "phase" | "error"> & Partial<Pick<QueueJob, "options">>): ErrorExplanation {
   if (job.phase === "cancelled") return CANCELLED;
+  const known = job.error?.code ? explainCode(job.error.code, job.options?.model ?? null) : null;
+  if (known) return known;
   const message = job.error?.message ?? "";
   return ERROR_TABLE.find((row) => row.test.test(message))?.explain ?? UNKNOWN;
 }
+
+/** The model chosen in Settings, when a job that failed model calls ended can go on with it: another one than the job's. */
+export function nextModel(job: QueueJob, settingsModel: string): string | null {
+  const model = settingsModel.trim();
+  const why = explainError(job);
+  // Without the gateway (`core`) no model can be called
+  return job.phase === "error" && why.resume && why.fix !== "core" && model && model !== job.options.model ? model : null;
+}
+
+/** Every model that worked on the job, once it has gone on with another one; empty for the usual single model. */
+export const modelsUsed = (job: Pick<QueueJob, "earlierModels" | "options">): string[] =>
+  job.earlierModels?.length ? [...job.earlierModels, ...(job.options.model ? [job.options.model] : [])] : [];

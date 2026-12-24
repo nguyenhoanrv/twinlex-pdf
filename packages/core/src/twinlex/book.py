@@ -57,6 +57,7 @@ FIRST_RUN_KEYS = (
     "glossary_usage",
     "usage",
     "cost_usd",
+    "billing",
     "elapsed_s",
     "finished_at",
     "proxy_stats",
@@ -255,9 +256,10 @@ def _merge_cache(old: Path, work: Path) -> None:
 
 
 def fail_on_request_errors(result: RunResult, work: Path, action: str) -> None:
-    """BabelDOC swallows per-request errors and leaves the English text in place: if a child run (`action`: "dịch thêm", "dựng lại")
-    had failed requests, its pages do not count as translated, and a good translation must not be replaced by one with missing
-    paragraphs. Write the error result.json into `work` (the caller copies it to last-run.json), then raise."""
+    """Stricter than the check inside every run (`ProxyState.failure`, which ends the run when a paragraph has no answer): the pages of a
+    child run (`action`: "dịch thêm", "dựng lại") do not replace those of a good translation if any request failed at all, also one that
+    was repeated with success or that the provider refused. Write the error result.json into `work` (the caller copies it to
+    last-run.json), then raise."""
     assert result.proxy_stats is not None  # set once `_run` returns (the translate step writes it in `finally`)
     errors = result.proxy_stats["errors"]
     if errors:

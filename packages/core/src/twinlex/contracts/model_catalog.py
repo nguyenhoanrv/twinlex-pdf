@@ -14,6 +14,48 @@ from pydantic import (
 from typing import Annotated, Literal
 
 
+class ProviderField(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    name: StrictStr
+    """
+    Environment variable that carries the value (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).
+    """
+    label: StrictStr
+    secret: StrictBool
+    """
+    True for a key: never shown, logged or written to `settings.json`.
+    """
+
+
+class ModelInfo(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: StrictStr
+    """
+    Model name to use, `<prefix>/<name>`.
+    """
+    name: StrictStr
+    """
+    Name to show.
+    """
+    price_in: Annotated[StrictFloat | None, Field(ge=0.0)]
+    """
+    USD per million input tokens; null when unknown, and for plans.
+    """
+    price_out: Annotated[StrictFloat | None, Field(ge=0.0)]
+    """
+    USD per million output tokens; null when unknown, and for plans.
+    """
+    max_input_tokens: Annotated[StrictInt | None, Field(ge=0)]
+    chat: StrictBool | None
+    """
+    True when the model can translate text, false when its name says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).
+    """
+
+
 class ProviderInfo(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -25,54 +67,38 @@ class ProviderInfo(BaseModel):
     label: StrictStr
     prefix: StrictStr
     """
-    LiteLLM model prefix: models of this provider are written `<prefix>/<name>`.
+    Model prefix: models of this provider are written `<prefix>/<name>`. The prefix alone decides who pays (`anthropic`: the API key, `claude`: the signed-in account).
     """
-    key_var: StrictStr
+    auth: Literal["api_key", "account", "none"]
     """
-    Environment variable holding the key (`TWINLEX_CUSTOM_API_KEY` for `other`, never `OPENAI_API_KEY`).
+    `api_key`: the variables in `fields`; `account`: a sign-in (`twinlex-gateway login <id>`), no variables; `none`: no key needed, though one can be given in `fields`.
     """
-    requires_key: StrictBool
+    billing: Literal["api", "plan"]
+    """
+    `plan`: calls use up a subscription and have no price of their own.
+    """
+    fields: list[ProviderField]
+    """
+    What the user fills in, in display order.
+    """
+    required_sets: list[list[StrictStr]]
+    """
+    Sets of variables: the provider is configured when every variable of any one set has a value. Empty when nothing is required.
+    """
     needs_base_url: StrictBool
     default_model: StrictStr | None
     """
-    Model suggested first; null when the user must type one.
+    Model suggested first; null when the user must choose one.
     """
-    models_base: StrictStr | None
+    live: StrictBool
     """
-    Base URL used to list models live over the OpenAI-compatible route; null when LiteLLM has its own listing for the provider or the URL is the user's.
-    """
-    live_only: StrictBool
-    """
-    True when the price table lacks most of this provider's models: the app should offer the live list.
-    """
-
-
-class ModelInfo(BaseModel):
-    model_config = ConfigDict(
-        extra="allow",
-    )
-    id: StrictStr
-    """
-    Model in LiteLLM syntax, `<prefix>/<name>`.
-    """
-    price_in: Annotated[StrictFloat | None, Field(ge=0.0)]
-    """
-    USD per million input tokens; null when the price table does not know the model.
-    """
-    price_out: Annotated[StrictFloat | None, Field(ge=0.0)]
-    """
-    USD per million output tokens; null when unknown.
-    """
-    max_input_tokens: Annotated[StrictInt | None, Field(ge=0)]
-    chat: StrictBool | None
-    """
-    True when the model can translate text, false when its name or price-table mode says it cannot (speech, image, embedding, guard...), null when unknown (live lists keep such models, the UI labels them).
+    Whether `--live` works for this provider.
     """
 
 
 class ModelCatalog(BaseModel):
     """
-    The one stdout line of `twinlex catalog`: the provider table, plus the models of one provider when `--provider` is given (from LiteLLM's price table, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.
+    The one stdout line of `twinlex catalog`, which is the answer of `twinlex-gateway catalog` unchanged: the provider table, plus the models of one provider when `--provider` is given (from the gateway's bundled list, or from the provider itself with `--live`). Rust forwards it unchanged to the web UI.
     """
 
     model_config = ConfigDict(
@@ -80,7 +106,7 @@ class ModelCatalog(BaseModel):
     )
     providers: list[ProviderInfo]
     """
-    Every provider the app offers, in display order.
+    Every provider and account the app offers, in display order.
     """
     provider: StrictStr | None
     """
@@ -92,5 +118,5 @@ class ModelCatalog(BaseModel):
     """
     source: Literal["registry", "live"] | None
     """
-    `registry`: LiteLLM's bundled price table (a suggestion list, fixed by the installed version); `live`: what the provider reports now. Null when no `--provider` was given.
+    `registry`: the gateway's bundled list (suggestions, fixed by its version); `live`: what the provider reports now. Null when no `--provider` was given.
     """

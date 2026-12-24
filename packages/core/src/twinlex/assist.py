@@ -8,9 +8,9 @@ JSONL contract (one JSON per line):
           {"type": "error", "message"}   (an error not tied to a question: broken line, no id)
           {"id", "event": <AG-UI event>}   one event of the question `id`, built with `ag-ui-protocol` (camelCase keys)
 A question is one AG-UI run: RUN_STARTED (threadId = hash of out_dir, runId = id), TEXT_MESSAGE_START, TEXT_MESSAGE_CONTENT
-(`delta`)..., TEXT_MESSAGE_END, then RUN_FINISHED (`result.usage`: prompt_tokens, completion_tokens, cost_usd) or RUN_ERROR (`message`,
-`code`). Only RUN_FINISHED and RUN_ERROR end a question. RUN_ERROR codes: `cancelled` (stopped after `cancel`), `bad_request`, `busy`,
-`timeout`, `llm`, `book_index`, `internal`; the app adds `interrupted` when the process stops under a question.
+(`delta`)..., TEXT_MESSAGE_END, then RUN_FINISHED (`result.usage`: prompt_tokens, completion_tokens, cost_usd, billing) or RUN_ERROR
+(`message`, `code`). Only RUN_FINISHED and RUN_ERROR end a question. RUN_ERROR codes: `cancelled` (stopped after `cancel`), `bad_request`,
+`busy`, `timeout`, `llm`, `book_index`, `internal`; the app adds `interrupted` when the process stops under a question.
 
 A chat question with `scope: "book"` (and `pdf`, the original PDF the app filled in) is answered from the whole book. After RUN_STARTED
 comes TOOL_CALL_START of the core-side tool `search_book`; when the book's index has to be built or extended, STEP_STARTED "index",
@@ -60,11 +60,11 @@ from ag_ui.core import (
 from . import __version__, parmap, resource_path
 from .book_index import Attached, BookIndex, BookIndexError, BookIndexes, attach_paragraphs, book_state
 from .cjk import strip_cjk_spaces
-from .config import DEFAULT_MODEL, ensure_provider_key, load_env_file, redact
+from .config import DEFAULT_MODEL, current_model, ensure_provider_key, load_env_file, redact
 from .contracts.assist_request import AskRequest, ChatMessage
 from .contracts_io import field_valid, valid
 from .embed_model import Cancelled as IndexCancelled, EmbedModelError
-from .llm import LLM, LLMError
+from .llm import LLM, LLMError, stops_run
 from .source_lang import DEFAULT as DEFAULT_SOURCE, NAMES as SOURCE_NAMES
 
 MAX_LINE = 4 * 1024 * 1024
@@ -442,6 +442,7 @@ def add_usage(a: dict | None, b: dict | None) -> dict | None:
         "prompt_tokens": a.get("prompt_tokens", 0) + b.get("prompt_tokens", 0),
         "completion_tokens": a.get("completion_tokens", 0) + b.get("completion_tokens", 0),
         "cost_usd": cost,
+        "billing": "plan" if "plan" in (a.get("billing"), b.get("billing")) else "api",
     }
 
 
@@ -465,8 +466,8 @@ class Assistant:
 
     def llm_for(self, model: str) -> LLM:
         api_base = self.api_base or os.environ.get("TWINLEX_API_BASE") or None
-        if not api_base:
-            ensure_provider_key(model)  # a missing key is reported per request, the process stays alive
+        model = current_model(model, api_base)
+        ensure_provider_key(model, api_base)  # a missing key or sign-in is reported per request, the process stays alive
         if model not in self.llms:
             self.llms[model] = LLM(model, qps=float(os.environ.get("TWINLEX_QPS", "8")), api_base=api_base)
         return self.llms[model]
@@ -528,6 +529,8 @@ class Assistant:
                     else:
                         usage = part["usage"]
         except (LLMError, RuntimeError, TimeoutError) as e:
+            if stops_run(e):  # the answer call would fail the same way
+                raise
             print(f"assist: viết lại câu hỏi lỗi, tìm bằng câu hỏi gốc: {redact(str(e))}", file=sys.stderr)
         await self.emit(run_line(rid, StepFinishedEvent(step_name="rewrite")))
         parsed = parse_rewrite(text)
@@ -595,7 +598,7 @@ class Assistant:
         try:
             await self.emit(run_line(rid, RunStartedEvent(thread_id=thread_id, run_id=rid)))
             ask = await asyncio.to_thread(parse_ask, req)
-            llm = self.llm_for(model_of(req))
+            llm = await asyncio.to_thread(self.llm_for, model_of(req))  # asks the gateway for its providers and sign-ins
             if ask.scope == BOOK:
                 usage = await self.answer_book(rid, ask, llm, open_text, message_id)
             else:
@@ -730,7 +733,6 @@ async def serve(args) -> int:
     lines: asyncio.Queue = asyncio.Queue()
     threading.Thread(target=read_stdin_lines, args=(loop, lines), daemon=True).start()
     assistant = Assistant(emit, args.env_file, args.api_base)
-    await asyncio.to_thread(__import__, "litellm")  # preload (about 2 seconds) so the first question does not wait
     await emit({"type": "ready", "version": __version__})
     try:
         while not stop.is_set():

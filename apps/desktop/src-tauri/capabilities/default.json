@@ -40,6 +40,15 @@
         },
         {
           "path": "$APPLOCALDATA/secrets/**"
+        },
+        {
+          "path": "$HOME/.config/twinlex/accounts.json*"
+        },
+        {
+          "path": "$CONFIG/twinlex/accounts.json*"
+        },
+        {
+          "path": "$LOCALDATA/twinlex/accounts.json*"
         }
       ]
     },

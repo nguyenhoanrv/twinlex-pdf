@@ -4,8 +4,8 @@
 {"id": "q1", "event": {"type": "TEXT_MESSAGE_CONTENT", "messageId": "q1.answer", "delta": "Định tuyến "}}
 {"id": "q1", "event": {"type": "TEXT_MESSAGE_CONTENT", "messageId": "q1.answer", "delta": "thưa là…"}}
 {"id": "q1", "event": {"type": "TEXT_MESSAGE_END", "messageId": "q1.answer"}}
-{"id": "q1", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q1", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031}}}}
-{"id": "q2", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q2", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": null}}}}
+{"id": "q1", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q1", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031, "billing": "api"}}}}
+{"id": "q2", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q2", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": null, "billing": "api"}}}}
 {"id": "q3", "event": {"type": "RUN_ERROR", "message": "Explain cần selection", "code": "bad_request"}}
 {"type": "error", "message": "Dòng request không phải JSON"}
 {"id": "q4", "event": {"type": "RUN_ERROR", "message": "Đã dừng theo yêu cầu", "code": "cancelled"}}

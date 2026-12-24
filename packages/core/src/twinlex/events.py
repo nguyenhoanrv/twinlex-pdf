@@ -8,15 +8,18 @@ Event contract (read by the app; schema in packages/contracts/schema/progress-ev
   {"type": "stage", "stage": "ocr|glossary|translate", "message": str, "cost_usd": float|null}
   {"type": "progress", "stage": str, "percent": float 0-100, "current": int|null, "total": int|null, "message": str, "cost_usd": float|null}
   {"type": "done", "result": <content of result.json>}
-  {"type": "error", "message": str, "log_path": str|null, "cancelled": bool}
+  {"type": "error", "message": str, "log_path": str|null, "cancelled": bool, "code"?: str}
 New fields may only be added; the meaning of old fields never changes. Shape: packages/contracts/schema/progress-event.schema.json.
 Events are built by hand, not through `contracts_io.dump`: `cost_usd` can be the integer `0` (no LLM call yet), which the model would
 write as `0.0`. `done.result` is `result.json` (`contracts_io.result_data` of the `RunResult`, same key order and same values as the
 file).
 
 `cost_usd` is the money (USD) this run has spent up to the moment the event is emitted: it never decreases across events, and the
-last event before `done` equals `result.cost_usd`; null when some call has no price from the provider (and LiteLLM has no price
-table for the model).
+last event before `done` equals `result.cost_usd`; null when some call has no known price (neither the provider nor the catalog has one) or
+was paid by a plan (`result.billing`).
+
+`code` of `error` is present when failed model calls ended the run: `auth`, `plan_limit`, `billing` or `gateway` at once (see
+`llm.STOP_CODES`), `network`, `rate_limit`... at the end, because paragraphs were left untranslated (see `ProxyState.failure`).
 """
 
 import _thread
@@ -145,8 +148,9 @@ class Progress:
         """`result` is the run's `RunResult`; a dict is passed through unchanged (tests build events from sample files)."""
         self._emit({"type": "done", "result": result_data(result) if isinstance(result, RunResult) else result})
 
-    def error(self, message: str, log_path: object = None, cancelled: bool = False) -> None:
-        self._emit({"type": "error", "message": message, "log_path": str(log_path) if log_path else None, "cancelled": cancelled})
+    def error(self, message: str, log_path: object = None, cancelled: bool = False, code: str | None = None) -> None:
+        event = {"type": "error", "message": message, "log_path": str(log_path) if log_path else None, "cancelled": cancelled}
+        self._emit({**event, "code": code} if code else event)
 
     def callback(self, stage: str) -> Callable[[int, int], None]:
         """A `(current, total)` function to hand to a step that only knows how many units are done, e.g. glossary extraction by chunk."""

@@ -10,6 +10,7 @@ import { type Controller, jobOptionsOf } from "../state/controller";
 import { isActivePhase, newJobId, pendingFor } from "../state/queue";
 import { baseName, defaultOutDir, STAGE_LABELS } from "../translate/client";
 import { estimate as estimateRun } from "../translate/estimate";
+import { planOf } from "../translate/plans";
 import { errorText, type OnboardingServices } from "./onboarding-services";
 
 /** The trial translation page. */
@@ -111,8 +112,13 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
     onOpened();
   }, [job, openPdf, onOpened]);
 
-  const cost =
-    priceKnown === false ? "không biết giá model này" : guess ? `${estimateCost(guess.usd)}${guess.rough ? " (ước tính thô)" : ""}` : "…";
+  const cost = guess?.plan
+    ? `dùng gói ${guess.plan}`
+    : priceKnown === false
+      ? "không biết giá model này"
+      : guess
+        ? `${estimateCost(guess.usd)}${guess.rough ? " (ước tính thô)" : ""}`
+        : "…";
   const failed = job && (job.phase === "error" || job.phase === "cancelled") ? explainError(job) : null;
 
   return (
@@ -185,7 +191,9 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
             <ProgressValue />
           </Progress>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">
-            <span className="flex-1">{job.costUsd !== null ? `Đã tốn ${formatUsd(job.costUsd)}` : job.message}</span>
+            <span className="flex-1">
+              {!planOf(job.options.model) && job.costUsd !== null ? `Đã tốn ${formatUsd(job.costUsd)}` : job.message}
+            </span>
             <Button type="button" variant="outline" size="sm" disabled={job.phase === "cancelling"} onClick={() => void cancelJob(job.id)}>
               Dừng
             </Button>

@@ -117,29 +117,60 @@ PROVIDER_INFO = {
     "id": "anthropic",
     "label": "Anthropic",
     "prefix": "anthropic",
-    "key_var": "ANTHROPIC_API_KEY",
-    "requires_key": True,
+    "auth": "api_key",
+    "billing": "api",
+    "fields": [{"name": "ANTHROPIC_API_KEY", "label": "API key", "secret": True}],
+    "required_sets": [["ANTHROPIC_API_KEY"]],
     "needs_base_url": False,
     "default_model": "anthropic/claude-haiku-4-5",
-    "models_base": None,
-    "live_only": False,
+    "live": True,
+}
+PROVIDER_CLOUD = {
+    "id": "google-vertex",
+    "label": "Google Vertex AI",
+    "prefix": "google-vertex",
+    "auth": "api_key",
+    "billing": "api",
+    "fields": [
+        {"name": "GOOGLE_CLOUD_API_KEY", "label": "API key", "secret": True},
+        {"name": "GOOGLE_CLOUD_PROJECT", "label": "Project ID", "secret": False},
+        {"name": "GOOGLE_CLOUD_LOCATION", "label": "Location", "secret": False},
+    ],
+    "required_sets": [["GOOGLE_CLOUD_API_KEY"], ["GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"]],
+    "needs_base_url": False,
+    "default_model": None,
+    "live": False,
+}
+ACCOUNT_CLAUDE = {
+    "id": "claude",
+    "label": "Claude",
+    "prefix": "claude",
+    "auth": "account",
+    "billing": "plan",
+    "fields": [],
+    "required_sets": [],
+    "needs_base_url": False,
+    "default_model": None,
+    "live": True,
 }
 PROVIDER_OTHER = {
     "id": "other",
     "label": "Khác (tương thích OpenAI)",
-    "prefix": "openai",
-    "key_var": "TWINLEX_CUSTOM_API_KEY",
-    "requires_key": False,
+    "prefix": "other",
+    "auth": "none",
+    "billing": "api",
+    "fields": [{"name": "TWINLEX_CUSTOM_API_KEY", "label": "API key", "secret": True}],
+    "required_sets": [],
     "needs_base_url": True,
     "default_model": None,
-    "models_base": None,
-    "live_only": True,
+    "live": True,
 }
-MODEL_INFO = {"id": "anthropic/claude-haiku-4-5", "price_in": 1.0, "price_out": 5.0, "max_input_tokens": 200000, "chat": True}
-MODEL_UNPRICED = {"id": "openai/llama3.2", "price_in": None, "price_out": None, "max_input_tokens": None, "chat": None}
-CATALOG_PROVIDERS = {"providers": [PROVIDER_INFO, PROVIDER_OTHER], "provider": None, "models": None, "source": None}
-CATALOG_REGISTRY = {"providers": [PROVIDER_INFO, PROVIDER_OTHER], "provider": "anthropic", "models": [MODEL_INFO], "source": "registry"}
-CATALOG_LIVE = {"providers": [PROVIDER_INFO, PROVIDER_OTHER], "provider": "other", "models": [MODEL_UNPRICED], "source": "live"}
+PROVIDERS = [PROVIDER_INFO, PROVIDER_CLOUD, ACCOUNT_CLAUDE, PROVIDER_OTHER]
+MODEL_INFO = {"id": "anthropic/claude-haiku-4-5", "name": "Claude Haiku 4.5", "price_in": 1.0, "price_out": 5.0, "max_input_tokens": 200000, "chat": True}
+MODEL_UNPRICED = {"id": "other/llama3.2", "name": "llama3.2", "price_in": None, "price_out": None, "max_input_tokens": None, "chat": None}
+CATALOG_PROVIDERS = {"providers": PROVIDERS, "provider": None, "models": None, "source": None}
+CATALOG_REGISTRY = {"providers": PROVIDERS, "provider": "anthropic", "models": [MODEL_INFO], "source": "registry"}
+CATALOG_LIVE = {"providers": PROVIDERS, "provider": "other", "models": [MODEL_UNPRICED], "source": "live"}
 
 # ---------- recents.json ----------
 
@@ -165,11 +196,11 @@ RECENTS_OLDER = [
 
 # ---------- result.json ----------
 
-ZERO = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0}
+ZERO = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0, "billing": "api"}
 USAGE = {
-    "glossary": {"prompt_tokens": 3032, "completion_tokens": 117, "calls": 4, "cost_usd": 0.000899},
-    "draft": {"prompt_tokens": 6343, "completion_tokens": 735, "calls": 7, "cost_usd": 0.002087},
-    "review": {"prompt_tokens": 9226, "completion_tokens": 767, "calls": 5, "cost_usd": 0.002906},
+    "glossary": {"prompt_tokens": 3032, "completion_tokens": 117, "calls": 4, "cost_usd": 0.000899, "billing": "api"},
+    "draft": {"prompt_tokens": 6343, "completion_tokens": 735, "calls": 7, "cost_usd": 0.002087, "billing": "api"},
+    "review": {"prompt_tokens": 9226, "completion_tokens": 767, "calls": 5, "cost_usd": 0.002906, "billing": "api"},
 }
 PROXY_STATS = {"requests": 10, "reviewed": 5, "changed": 1, "rejected": 0, "passthrough": 2, "errors": 0, "override": 1, "memory": 0, "resume": 0, "llm_items": 15,
                "reviewed_items": 15, "changed_items": 1}
@@ -185,21 +216,22 @@ RESULT_OK = {
     "proxy_stats": PROXY_STATS, "toc": {"pages": [], "skipped": [], "scanned": False}, "figures": {"found": 0, "drawn": []},
     "outputs": [f"{OUT}/sparse-routing.vi.dual.pdf", f"{OUT}/sparse-routing.vi.mono.pdf"], "paragraph_map_llm_items": 0,
     "paragraph_map": f"{OUT}/paragraphs.json", "paragraph_count": 15, "title": "Sparse Routing for Efficient Document Translation",
-    "title_vi": "Định tuyến thưa cho dịch tài liệu hiệu quả", "usage": USAGE, "cost_usd": 0.005892, "elapsed_s": 120, "segments": [SEGMENT],
+    "title_vi": "Định tuyến thưa cho dịch tài liệu hiệu quả", "usage": USAGE, "cost_usd": 0.005892, "billing": "api", "elapsed_s": 120, "segments": [SEGMENT],
     "finished_at": "2026-11-20T09:02:10+07:00",
 }
-FIRST_RUN = {k: RESULT_OK[k] for k in ("model", "review_model", "glossary_report", "glossary_usage", "usage", "cost_usd", "elapsed_s", "finished_at", "proxy_stats", "timing")}
+FIRST_RUN = {k: RESULT_OK[k] for k in ("model", "review_model", "glossary_report", "glossary_usage", "usage", "cost_usd", "billing", "elapsed_s", "finished_at", "proxy_stats",
+                                          "timing")}
 RESULT_REBUILD = {
     **RESULT_OK, "run_id": "20261121T100000-d4e5f6", "run_ids": [RUN, "20261121T100000-d4e5f6"],
     "glossary_terms_changed": ["routing"], "glossary_effective": f"{OUT}/sparse-routing.glossary.effective.csv",
     "override_rejected": [{"id": "p2-01-77ab02", "reason": "thiếu placeholder {v1}"}],
-    "usage": {"glossary": ZERO, "draft": {"prompt_tokens": 410, "completion_tokens": 52, "calls": 1, "cost_usd": 0.00012}, "review": ZERO}, "cost_usd": 0.00012,
+    "usage": {"glossary": ZERO, "draft": {"prompt_tokens": 410, "completion_tokens": 52, "calls": 1, "cost_usd": 0.00012, "billing": "api"}, "review": ZERO}, "cost_usd": 0.00012,
     "elapsed_s": 30, "finished_at": "2026-11-21T10:00:30+07:00", "book_rev": 1, "rebuild": True, "rebuilt_pages": "2-4", "source_sha256": SHA, "first_run": FIRST_RUN,
 }
 RESULT_APPEND = {
     **RESULT_OK, "pages": "1-8", "run_id": "20261122T110000-0a0b0c", "run_ids": [RUN, "20261122T110000-0a0b0c"],
-    "usage": {**USAGE, "review": {**USAGE["review"], "cost_usd": None}}, "cost_usd": None,
-    "cost_note": "có lượt không biết giá (nhà cung cấp không trả tiền và LiteLLM không có bảng giá của model)",
+    "usage": {**USAGE, "review": {**USAGE["review"], "cost_usd": None}}, "cost_usd": None, "models": ["claude/claude-sonnet-4-5", "openai/gpt-5-mini"],
+    "cost_note": "có lượt không biết giá (nhà cung cấp không báo giá và danh mục không có giá của model)",
     "segments": [{**SEGMENT, "pages": "1-4"}, {**SEGMENT, "pages": "5-8", "finished_at": "2026-11-22T11:03:00+07:00", "glossary_usd": None, "translate_usd": None}],
     "finished_at": "2026-11-22T11:03:00+07:00", "appended": "5-8", "source_sha256": SHA, "book_rev": 1, "first_run": FIRST_RUN,
 }
@@ -236,14 +268,16 @@ RESULT_STEP_ERRORS = {
 RESULT_ERROR = {
     "version": "0.1.0", "status": "error", "input": PDF, "out_dir": OUT, "pages": "1-3", "model": "openai/gpt-5-mini", "review_model": None, "qps": 8.0, "workers": 16,
     "source_lang": "ja", "run_id": "20261120T080000-ffffff", "run_ids": ["20261120T080000-ffffff"], "total_pages": 12, "image_mode": "auto",
-    "timing": {"glossary_s": 2.0}, "glossary_report": f"{OUT}/sparse-routing.glossary.report.json", "error": "lỗi LLM: 401 Unauthorized",
-    "usage": {"glossary": {"prompt_tokens": 100, "completion_tokens": 0, "calls": 1, "cost_usd": 0.0}, "draft": ZERO, "review": ZERO}, "cost_usd": 0.0,
+    "timing": {"glossary_s": 2.0}, "glossary_report": f"{OUT}/sparse-routing.glossary.report.json", "error": "401 Unauthorized (auth, HTTP 401)", "error_code": "auth",
+    "usage": {"glossary": {"prompt_tokens": 100, "completion_tokens": 0, "calls": 1, "cost_usd": 0.0, "billing": "api"}, "draft": ZERO, "review": ZERO}, "cost_usd": 0.0,
+    "billing": "api",
     "elapsed_s": 3, "finished_at": "2026-11-20T08:00:03+07:00",
 }
-RESULT_CANCELLED = {**without(RESULT_ERROR, "error"), "status": "cancelled", "source_lang": "en", "finished_at": "2026-11-20T08:10:00+07:00"}
-# Before `segments` (2026-11-23), `run_id`, `run_ids` and the titles (2026-11-24), and `source_lang` (2026-11-27).
+RESULT_CANCELLED = {**without(RESULT_ERROR, "error", "error_code"), "status": "cancelled", "source_lang": "en", "finished_at": "2026-11-20T08:10:00+07:00"}
+# Before `segments` (2026-11-23), `run_id`, `run_ids` and the titles (2026-11-24), `source_lang` (2026-11-27) and `billing` (2026-12-24).
 RESULT_OLDER = {
-    **without(RESULT_OK, "source_lang", "run_id", "run_ids", "toc", "figures", "paragraph_map_llm_items", "title", "title_vi", "segments"),
+    **without(RESULT_OK, "source_lang", "run_id", "run_ids", "toc", "figures", "paragraph_map_llm_items", "title", "title_vi", "segments", "billing"),
+    "usage": {name: without(u, "billing") for name, u in USAGE.items()}, "glossary_usage": without(USAGE["glossary"], "billing"),
     "timing": {"glossary_s": 12.5, "translate_s": 80.2, "map_s": 4.0},
     "proxy_stats": {"requests": 10, "reviewed": 5, "changed": 1, "rejected": 0, "passthrough": 2, "errors": 0}, "finished_at": "2026-11-19T09:02:10+07:00",
 }
@@ -282,12 +316,14 @@ def first_record(change):
 RUN_LINE = {
     "run_id": RUN, "kind": "translate", "status": "ok", "source_lang": "en", "started_at": "2026-11-20T09:00:10+07:00", "finished_at": "2026-11-20T09:02:10+07:00",
     "model": "openai/gpt-5-mini", "review_model": "openai/gpt-5-mini", "pages": "1-12", "page_count": 12, "chars": 48213, "usage": USAGE, "cost_usd": 0.005892,
+    "billing": "api",
     "timing": {"glossary_s": 12.5, "translate_s": 80.2, "toc_s": 0.4, "figures_s": 1.3, "map_s": 4.0, "ocr_s": None}, "reviewed_items": 15, "changed_items": 1,
 }
 RUN_APPEND_ERROR = {
-    **RUN_LINE, "run_id": "20261122T110000-0a0b0c", "kind": "append", "status": "error", "source_lang": "ja", "review_model": None, "pages": "5-8",
-    "page_count": 4, "chars": 0, "usage": {"glossary": ZERO, "draft": {"prompt_tokens": 900, "completion_tokens": 0, "calls": 2, "cost_usd": None}, "review": ZERO},
-    "cost_usd": None, "timing": {"translate_s": 3.2, "ocr_s": None, "glossary_s": None, "map_s": None}, "reviewed_items": 0, "changed_items": 0,
+    **RUN_LINE, "run_id": "20261122T110000-0a0b0c", "kind": "append", "status": "error", "source_lang": "ja", "model": "claude/claude-sonnet-4-5", "review_model": None, "pages": "5-8",
+    "page_count": 4, "chars": 0, "usage": {"glossary": ZERO, "draft": {"prompt_tokens": 900, "completion_tokens": 0, "calls": 2, "cost_usd": None, "billing": "plan"},
+                                                 "review": ZERO},
+    "cost_usd": None, "billing": "plan", "timing": {"translate_s": 3.2, "ocr_s": None, "glossary_s": None, "map_s": None}, "reviewed_items": 0, "changed_items": 0,
 }
 RUN_REBUILD_CANCELLED = {**RUN_LINE, "run_id": "20261121T100000-d4e5f6", "kind": "rebuild", "status": "cancelled", "reviewed_items": 0, "changed_items": 0}
 
@@ -319,7 +355,7 @@ EVENTS = [
     {"type": "progress", "stage": "translate", "percent": 100.0, "current": None, "total": None, "message": "Dựng bản đồ đoạn", "cost_usd": None},
     {"type": "done", "result": RESULT_OK},
 ]
-EVENT_ERROR = {"type": "error", "message": "lỗi LLM: 401 Unauthorized", "log_path": f"{OUT}/run.log", "cancelled": False}
+EVENT_ERROR = {"type": "error", "message": "401 Unauthorized (auth, HTTP 401)", "log_path": f"{OUT}/run.log", "cancelled": False, "code": "auth"}
 EVENT_CANCELLED = {"type": "error", "message": "đã hủy", "log_path": None, "cancelled": True}
 
 # ---------- assist --stdio (stdin lines written by Rust serde_json, stdout lines by the core) ----------
@@ -331,7 +367,7 @@ ASK_CHAT = {"id": "q2", "type": "ask", "mode": "chat", "out_dir": OUT, "selectio
 ASK_BOOK = {"id": "q3", "type": "ask", "mode": "chat", "out_dir": OUT, "selection": "", "messages": [
     {"role": "user", "content": "Chương nào bàn về rate limiter?"}], "scope": "book", "pdf": PDF}
 THREAD = hashlib.sha256(OUT.encode()).hexdigest()[:16]  # AG-UI threadId: the core hashes out_dir
-USAGE = {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031}
+USAGE = {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031, "billing": "api"}
 
 
 def run_line(rid: str, event: dict) -> dict:
@@ -441,7 +477,8 @@ def corpus_files() -> dict[str, str]:
     f["corpus/model-catalog/live.json"] = core(CATALOG_LIVE)
     f["corpus-invalid/model-catalog/unknown-source.json"] = core({**CATALOG_REGISTRY, "source": "cache"})
     f["corpus-invalid/model-catalog/negative-price.json"] = core({**CATALOG_REGISTRY, "models": [{**MODEL_INFO, "price_in": -1}]})
-    f["corpus-invalid/model-catalog/missing-live-only.json"] = core({**CATALOG_PROVIDERS, "providers": [without(PROVIDER_INFO, "live_only")]})
+    f["corpus-invalid/model-catalog/missing-fields.json"] = core({**CATALOG_PROVIDERS, "providers": [without(PROVIDER_INFO, "fields")]})
+    f["corpus-invalid/model-catalog/unknown-auth.json"] = core({**CATALOG_PROVIDERS, "providers": [{**PROVIDER_INFO, "auth": "cli"}]})
     # recents.json
     f["corpus/recents/current.json"] = library(RECENTS)
     f["corpus/recents/older.json"] = library(RECENTS_OLDER)
@@ -477,7 +514,7 @@ def corpus_files() -> dict[str, str]:
     f["corpus-invalid/paragraphs/unknown-kind.json"] = core(first_record(lambda r: r.update(kind="figure")), 1)
     # runs.jsonl
     f["corpus/runs/current.jsonl"] = core_lines(RUN_LINE, RUN_APPEND_ERROR, RUN_REBUILD_CANCELLED)
-    f["corpus/runs/older-no-source-lang.jsonl"] = core_lines(without(RUN_LINE, "source_lang"))
+    f["corpus/runs/older-no-source-lang.jsonl"] = core_lines({**without(RUN_LINE, "source_lang", "billing"), "usage": RESULT_OLDER["usage"]})
     f["corpus/runs/readable/one-broken-line.jsonl"] = core_lines(RUN_LINE, '{"run_id": "20261120T', {**RUN_LINE, "kind": "export"}, RUN_REBUILD_CANCELLED)
     f["corpus-invalid/runs/negative-page-count.jsonl"] = core_lines({**RUN_LINE, "page_count": -1})
     f["corpus-invalid/runs/missing-usage.jsonl"] = core_lines(without(RUN_LINE, "usage"))
@@ -503,7 +540,7 @@ def corpus_files() -> dict[str, str]:
     f["corpus-invalid/glossary-user-applied/item-string.json"] = core({"routing": "định tuyến"}, 1)
     # --progress-json
     f["corpus/progress-event/current.jsonl"] = core_lines(*EVENTS, EVENT_ERROR, EVENT_CANCELLED)
-    f["corpus/progress-event/older.jsonl"] = core_lines(without(EVENTS[0], "cost_usd"), without(EVENT_ERROR, "cancelled"), {"type": "done", "result": RESULT_OLDER})
+    f["corpus/progress-event/older.jsonl"] = core_lines(without(EVENTS[0], "cost_usd"), without(EVENT_ERROR, "cancelled", "code"), {"type": "done", "result": RESULT_OLDER})
     f["corpus-invalid/progress-event/unknown-type.jsonl"] = core_lines({"type": "log", "message": "x"})
     f["corpus-invalid/progress-event/missing-percent.jsonl"] = core_lines(without(EVENTS[1], "percent"))
     f["corpus-invalid/progress-event/unknown-stage.jsonl"] = core_lines({**EVENTS[0], "stage": "render"})

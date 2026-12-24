@@ -5,12 +5,12 @@ platform's builds).
 
   uv run python tools/build-core/build-core.py [output dir]      (default apps/desktop/src-tauri/resources/core)
 
-Needs uv and network access at build time (downloading libraries and models); rerunning rebuilds from scratch, downloads are kept
+Needs uv, Bun and the packages of `npm ci` (for the model gateway) and network access at build time (downloading libraries and models); rerunning rebuilds from scratch, downloads are kept
 in apps/desktop/.build-cache.
 Check the freshly built core: `uv run python tools/build-core/checks/bundled-core-check.py` (every command path in a clean
 environment, prints sizes).
 
-Output (macOS about 670 MB, about 290 MB gzipped):
+Output (macOS about 620 MB, about 290 MB gzipped):
   launch.py              launcher (tools/build-core/core-launch.py): `python -B -s launch.py <command>` sets PYTHONPATH, the paths to
                          models and the bytecode directory relative to its own location, then runs `python -m twinlex.cli`
   bin/twinlex      (macOS) or bin/twinlex.cmd (Windows): calls launch.py, for command-line users; the app does not use it
@@ -19,6 +19,8 @@ Output (macOS about 670 MB, about 290 MB gzipped):
   site-packages/         the libraries of uv.lock (no dev) and twinlex, unused packages pruned, plus core-shims/ (a trimmed
                          skimage); no bytecode (compiled into the user's cache on first run); on macOS the binary libraries
                          are stripped and ad-hoc signed
+  gateway/               twinlex-gateway, the executable that calls the model providers (packages/gateway, compiled by Bun), and
+                         THIRD-PARTY-LICENSES.txt, the licenses of the software inside it
   models/rapidocr/       RapidOCR's two onnx files
   models/babeldoc/       English font families and one symbol font, the layout model, cmaps, BabelDOC's tiktoken
 """
@@ -40,20 +42,20 @@ PYVER = "3.12"
 WINDOWS = sys.platform == "win32"
 
 # Unused packages: no core path loads them (`tools/build-core/checks/bundled-core-check.py --trace` records the modules of every
-# process across every command; rerun that check after every upgrade of pdf2zh_next, BabelDOC or litellm-core). By group:
+# process across every command; rerun that check after every upgrade of pdf2zh_next or BabelDOC). By group:
 # - pdf2zh_next's gradio web UI and the dependencies it and pandas, sklearn pull in: gradio gradio_client gradio_pdf
 #   gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn rapidfuzz Levenshtein rtree typer pydub
-# - pdf2zh_next's other translators (the core always calls OpenAI-compatible through the review proxy): deepl ollama
+#   fastapi starlette sse_starlette uvicorn python_multipart multipart opentelemetry
+# - websockets: comes with gradio_client; the openai package only loads it for its realtime connections
+# - pdf2zh_next's other translators (the core always calls OpenAI-compatible through the review proxy): azure deepl ollama
 #   xinference_client tencentcloud
-# - Hugging Face Hub: only loaded by litellm when counting tokens for a Bedrock model; BabelDOC and tokenizers declare the dependency, but
-#   BabelDOC never imports it and whole-book search only calls Tokenizer.from_file, which runs without it (bundled-core-paths.py checks)
+# - Hugging Face Hub: BabelDOC and tokenizers declare the dependency, but BabelDOC never imports it and whole-book search only calls
+#   Tokenizer.from_file, which runs without it (bundled-core-paths.py checks)
 # - joblib: pdf2zh_next only loads it on Windows, inside try/except, to stop a PowerShell window popping up under pythonw.exe (the core runs
 #   python.exe); PyObjCTest: PyObjC's test data; bin: the packages' commands, which the core never calls
-# Keep azure, fastapi, starlette, websockets, opentelemetry: litellm loads them depending on the user's config (azure/ models,
-# guardrail errors).
 PRUNE_PACKAGES = """gradio gradio_client gradio_pdf gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn
-rapidfuzz Levenshtein rtree typer pydub deepl ollama xinference_client tencentcloud huggingface_hub hf_xet fsspec joblib PyObjCTest
-bin""".split()
+rapidfuzz Levenshtein rtree typer pydub fastapi starlette sse_starlette uvicorn python_multipart multipart opentelemetry websockets
+azure deepl ollama xinference_client tencentcloud huggingface_hub hf_xet fsspec joblib PyObjCTest bin""".split()
 # BabelDOC only uses skimage.metrics.structural_similarity (rust_scan_service.py); scikit-image pulls in scipy, networkx, imageio,
 # tifffile. Replaced by a trimmed copy in core-shims (tools/build-core/checks/test_ssim_shim.py compares it with the real one).
 SKIMAGE_STACK = "skimage scipy scipy.libs networkx imageio tifffile lazy_loader".split()
@@ -142,8 +144,8 @@ def prune(layout: Layout, sp: Path) -> None:
     # The rapidocr wheel ships its models, identical to models/rapidocr below; rapid_engine always points Global.model_root_dir there.
     rm(*sp.glob("rapidocr/models/*.onnx"))
     rm(*layout.extras())
-    # onnxruntime dev tools (model conversion, quantization), the litellm proxy's admin web UI, C sources only needed at compile time.
-    rm(*(sp / "onnxruntime" / d for d in ("transformers", "tools", "quantization")), sp / "litellm" / "proxy" / "_experimental" / "out")
+    # onnxruntime dev tools (model conversion, quantization), C sources only needed at compile time.
+    rm(*(sp / "onnxruntime" / d for d in ("transformers", "tools", "quantization")))
     rm(*(f for f in sp.rglob("*") if f.suffix in (".c", ".h", ".pyx", ".pxd") and f.is_file()))
     rm(*(sp / d for d in SKIMAGE_STACK))
     shutil.copytree(HERE / "core-shims", sp, dirs_exist_ok=True)
@@ -176,6 +178,14 @@ def fetch_models(layout: Layout, out: Path, sp: Path) -> None:
         die(f"models/babeldoc/fonts không khớp KEEP_FONTS: thiếu {sorted(set(keep) - set(have))}.")
 
 
+def build_gateway(out: Path) -> None:
+    """The model gateway at the place twinlex/gateway.py looks for it. Its build script picks the target of this machine (`baseline` on x64,
+    for CPUs without AVX2) and writes the license texts beside it."""
+    step("Cổng model")
+    name = "twinlex-gateway.exe" if WINDOWS else "twinlex-gateway"
+    run(["bun", ROOT / "packages" / "gateway" / "scripts" / "build.ts", "--outfile", out / "gateway" / name], cwd=ROOT)
+
+
 def write_launchers(out: Path) -> None:
     shutil.copy2(HERE / "core-launch.py", out / "launch.py")
     (out / "bin").mkdir()
@@ -197,8 +207,8 @@ def strip_and_sign(out: Path, layout: Layout) -> None:
     away when it loads a library with a broken signature (tried: import cv2 dies), so re-sign each file ad hoc, then verify; a file
     that cannot be signed fails the build."""
     step("Strip và ký lại thư viện nhị phân")
-    exe = layout.root / "bin" / f"python{PYVER}"
-    libs = [f for f in out.rglob("*") if f.is_file() and not f.is_symlink() and (f.suffix in (".so", ".dylib") or f == exe)]
+    exes = (layout.root / "bin" / f"python{PYVER}", out / "gateway" / "twinlex-gateway")
+    libs = [f for f in out.rglob("*") if f.is_file() and not f.is_symlink() and (f.suffix in (".so", ".dylib") or f in exes)]
     for lib in libs:
         subprocess.run(["strip", "-x", lib], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # some files have nothing to strip
         if subprocess.run(["codesign", "--force", "--sign", "-", lib], capture_output=True).returncode:
@@ -209,7 +219,7 @@ def strip_and_sign(out: Path, layout: Layout) -> None:
 
 def strip_linux(out: Path) -> None:
     """Linux: drop local symbols of the binary libraries (`strip --strip-unneeded`); the python executable and libpython are left alone, and a file
-    strip cannot handle is kept as it is."""
+    strip cannot handle is kept as it is. Never strip the gateway: an executable compiled by Bun loses its program."""
     step("Strip thư viện nhị phân")
     before = tree_mb(out)
     for lib in (f for f in (out / "site-packages").rglob("*.so*") if f.is_file() and not f.is_symlink()):
@@ -241,6 +251,8 @@ def tree_mb(path: Path) -> int:
 def main() -> None:
     if not shutil.which("uv"):
         die("không thấy uv. Cài từ https://docs.astral.sh/uv/.")
+    if not shutil.which("bun"):
+        die("không thấy Bun (phiên bản trong packages/gateway/.bun-version). Cài từ https://bun.com/.")
     out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "apps" / "desktop" / "src-tauri" / "resources" / "core"
     if out == Path(out.anchor) or out in (ROOT, CORE, HERE):
         die(f"thư mục ra không hợp lệ: {out}")
@@ -263,6 +275,7 @@ def main() -> None:
     # run (about 3 seconds slower, once). The model download step above wrote __pycache__ into this tree, so delete it after that step.
     step("Bỏ bytecode")
     rm(*(d for d in out.rglob("__pycache__") if d.is_dir()))
+    build_gateway(out)
     write_launchers(out)
     if sys.platform == "darwin":
         strip_and_sign(out, layout)
@@ -272,7 +285,7 @@ def main() -> None:
         bundle_vc_runtime(layout)
 
     step("Kích thước")
-    for part in (out / "python", sp, out / "models" / "rapidocr", out / "models" / "babeldoc"):
+    for part in (out / "python", sp, out / "gateway", out / "models" / "rapidocr", out / "models" / "babeldoc"):
         print(f"  {tree_mb(part):6d} MB  {part}")
     print(f"  {tree_mb(out):6d} MB  tổng")
 

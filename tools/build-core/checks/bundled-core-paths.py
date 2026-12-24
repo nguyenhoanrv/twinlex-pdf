@@ -252,10 +252,33 @@ def main() -> None:
         line = {}
     report(rc == 0 and line.get("ok") is True, "check", t, f"rc={rc} {out.strip()[-200:]}")
 
+    t = time.monotonic()
+    ok, detail = gateway_catalog(cli, env, core, work)
+    report(ok, "catalog: cổng model của lõi, kèm giấy phép", t, detail)
+
     if FAILURES:
         print(f"== {len(FAILURES)} đường lỗi: {', '.join(FAILURES)}; xem log trong {work}")
         sys.exit(1)
     print("== mọi đường đạt")
+
+
+def gateway_catalog(cli: list[str], env: dict, core: Path, work: Path) -> tuple[bool, str]:
+    """The provider table comes from the gateway shipped in the core (the clean environment names no other one), and the licenses of the
+    software inside it are shipped too."""
+    folder = core / "gateway"
+    if not (folder / ("twinlex-gateway.exe" if WINDOWS else "twinlex-gateway")).is_file():
+        return False, f"không có twinlex-gateway trong {folder}"
+    licenses = folder / "THIRD-PARTY-LICENSES.txt"
+    text = licenses.read_text(encoding="utf-8") if licenses.is_file() else ""
+    needed = ("@earendil-works/pi-ai", "GNU LIBRARY GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE")  # Bun links LGPL code
+    if missing := [name for name in needed if name not in text]:
+        return False, f"{licenses} thiếu {', '.join(missing)}"
+    rc, raw = run_bounded([*cli, "catalog"], env, 120, work, work / "catalog.log", capture=True)
+    try:
+        providers = json.loads(raw)["providers"]
+    except (KeyError, TypeError, ValueError):
+        providers = []
+    return rc == 0 and bool(providers), f"rc={rc} {len(providers)} nhà cung cấp"
 
 
 def cancel_by_closing_stdin(cli: list[str], env: dict, work: Path, pdf: Path, llm: list[str]) -> tuple[bool, str]:

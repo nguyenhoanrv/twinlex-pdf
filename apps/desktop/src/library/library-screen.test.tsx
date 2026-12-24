@@ -28,6 +28,9 @@ class SeenAtOnce {
   disconnect() {}
 }
 beforeEach(() => vi.stubGlobal("IntersectionObserver", SeenAtOnce));
+const openUrl = vi.hoisted(() => vi.fn(async (_url: string) => undefined));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -337,7 +340,7 @@ describe("hàng đợi trong Thư viện", () => {
     ]);
 
   it("thẻ lỗi: nguyên nhân dễ hiểu, đã dịch X/Y trang, Mở Cài đặt, Xem nhật ký, Thử lại, ✕ có Hoàn tác", async () => {
-    const queue = failedQueue("litellm.AuthenticationError: 401 invalid api key");
+    const queue = failedQueue("401 invalid api key");
     const { controller, props, shown } = setup({ queue });
     const card = within(screen.getByRole("list", { name: "Hàng đợi dịch" })).getByRole("listitem");
     expect(card.textContent).toContain("Key bị từ chối.");
@@ -358,7 +361,7 @@ describe("hàng đợi trong Thư viện", () => {
   });
 
   it("Thử lại giữ lựa chọn đã chụp lúc xếp hàng dù Cài đặt đã đổi, không bỏ bộ nhớ đệm", () => {
-    const queue = failedQueue("litellm.RateLimitError: 429");
+    const queue = failedQueue("429 Too Many Requests");
     setup({ queue, settings: { ...initialState.settings, model: "openai/moi", noReview: false } });
     expect(screen.queryByRole("button", { name: "Mở Cài đặt" })).toBeNull();
     const again = queueReducer(queue, { type: "retry", id: "e2", job: queue.jobs[0] });
@@ -370,6 +373,75 @@ describe("hàng đợi trong Thư viện", () => {
       options: { model: "openai/cu", noReview: true, ignoreCache: false },
       estimate,
     });
+  });
+});
+
+describe("việc dừng vì hết lượt hoặc hết tiền", () => {
+  const stopped = (code: string, model = "claude/a") =>
+    queueOf([
+      { type: "add", id: "e", pdf: "/a/bert.pdf", outDir: "/a/bert-vi", options: { ...options, model }, estimate },
+      { type: "starting", id: "e" },
+      { type: "started", id: "e" },
+      { type: "event", id: "e", event: { type: "stage", stage: "translate", message: "", cost_usd: null } },
+      { type: "event", id: "e", event: { type: "error", message: "bị từ chối", log_path: null, code } },
+      { type: "exit", id: "e", code: 1, cancelled: false },
+    ]);
+  const card = () => within(screen.getByRole("list", { name: "Hàng đợi dịch" })).getByRole("listitem");
+  const at = (model: string) => ({ settings: { ...initialState.settings, model } });
+
+  it("gói Claude hết lượt: Quản lý mức dùng mở trang của Claude, Dịch tiếp giữ model cũ; không nhắc tới tiền hay key", () => {
+    const { controller, props } = setup({ queue: stopped("plan_limit"), ...at("claude/a") });
+    expect(card().textContent).toContain("Gói Claude đã hết lượt.");
+    expect(card().textContent).toContain("dùng gói Claude");
+    expect(card().textContent).not.toMatch(/USD|chưa biết giá|key/);
+    fireEvent.click(within(card()).getByRole("button", { name: "Quản lý mức dùng" }));
+    expect(openUrl).toHaveBeenCalledWith("https://claude.ai/new#settings/usage");
+    fireEvent.click(within(card()).getByRole("button", { name: "Dịch tiếp" }));
+    expect(controller.retryJob).toHaveBeenLastCalledWith("e");
+    expect(within(card()).queryByRole("button", { name: /Dịch tiếp bằng/ })).toBeNull(); // Settings still names the same model
+    fireEvent.click(within(card()).getByRole("button", { name: "Đổi model…" }));
+    expect(props.onSettings).toHaveBeenCalled();
+  });
+
+  it("gói ChatGPT hết lượt: Quản lý mức dùng mở trang của ChatGPT, vẫn dịch tiếp hay đổi model được", () => {
+    setup({ queue: stopped("plan_limit", "chatgpt/a"), ...at("chatgpt/a") });
+    expect(card().textContent).toContain("Gói ChatGPT đã hết lượt.");
+    expect(card().textContent).not.toMatch(/USD|key/);
+    fireEvent.click(within(card()).getByRole("button", { name: "Quản lý mức dùng" }));
+    expect(openUrl).toHaveBeenLastCalledWith("https://chatgpt.com/settings/usage");
+    expect(within(card()).getByRole("button", { name: "Dịch tiếp" })).toBeTruthy();
+    expect(within(card()).getByRole("button", { name: "Đổi model…" })).toBeTruthy();
+  });
+
+  it("đã đổi model trong Cài đặt: dịch tiếp bằng model mới, thẻ ghi các model đã dùng", () => {
+    const queue = stopped("plan_limit");
+    const { controller } = setup({ queue, ...at("openrouter/b") });
+    fireEvent.click(within(card()).getByRole("button", { name: "Dịch tiếp bằng openrouter/b" }));
+    expect(controller.retryJob).toHaveBeenLastCalledWith("e", "openrouter/b");
+    cleanup();
+    const again = queueReducer(queue, { type: "retry", id: "e2", job: queue.jobs[0], model: "openrouter/b" });
+    const failed = [
+      { type: "starting", id: "e2" },
+      { type: "event", id: "e2", event: { type: "error", message: "hết tiền", log_path: null, code: "billing" } },
+      { type: "exit", id: "e2", code: 1, cancelled: false },
+    ].reduce((q, a) => queueReducer(q, a as Parameters<typeof queueReducer>[1]), again);
+    setup({ queue: failed, ...at("openrouter/b") });
+    expect(card().textContent).toContain("Tài khoản hết tiền.");
+    expect(card().textContent).toContain("Model đã dùng: claude/a, openrouter/b");
+    expect(within(card()).queryByRole("button", { name: "Quản lý mức dùng" })).toBeNull();
+  });
+
+  it.each(["auth", "network", "rate_limit"])("%s: Dịch tiếp, hoặc dịch tiếp bằng model vừa chọn trong Cài đặt", (code) => {
+    setup({ queue: stopped(code, "openai/a"), ...at("openrouter/b") });
+    expect(within(card()).getByRole("button", { name: "Dịch tiếp" })).toBeTruthy();
+    expect(within(card()).getByRole("button", { name: "Dịch tiếp bằng openrouter/b" })).toBeTruthy();
+    expect(within(card()).queryByRole("button", { name: "Quản lý mức dùng" })).toBeNull();
+  });
+
+  it("cổng model không chạy được: đổi model không giúp gì nên không mời", () => {
+    setup({ queue: stopped("gateway", "openai/a"), ...at("openrouter/b") });
+    expect(within(card()).getByRole("button", { name: "Dịch tiếp" })).toBeTruthy();
+    expect(within(card()).queryByRole("button", { name: /Dịch tiếp bằng/ })).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@
 uv run pytest -q packages/core/tests/test_check_command.py
 
 - valid config: stdout is exactly one JSON line {ok, model, latency_s, price_known, error}, exit code 0; --model overrides the file's model;
-- provider that reports no price (and LiteLLM has no price table for it): price_known false;
+- provider that reports no price (a self-chosen server has none in the catalog): price_known false;
 - authentication error containing the key: ok false, error has the key redacted, the key appears in neither stdout nor stderr, exit code 1;
 - missing config file, missing key, cannot connect: ok false with a reason.
 
@@ -32,7 +32,7 @@ def env_file(tmp: Path, name: str, lines: list[str]) -> Path:
 
 
 def run_check(env: Path, *extra: str) -> tuple[int, list[str], str]:
-    clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith(("TWINLEX_", "LITELLM_"))}
+    clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith("TWINLEX_")}
     proc = subprocess.run(
         [sys.executable, "-m", "twinlex.cli", "check", "--env-file", str(env), *extra],
         capture_output=True,

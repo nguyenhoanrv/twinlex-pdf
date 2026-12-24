@@ -1,4 +1,5 @@
 import type { PassName, PassUsage, TranslateResult } from "../translate/client";
+import { planText } from "../translate/plans";
 
 const PASS_LABELS: Record<PassName, string> = { glossary: "Thuật ngữ", draft: "Nháp", review: "Soát" };
 const PASS_ORDER: PassName[] = ["glossary", "draft", "review"];
@@ -37,19 +38,26 @@ const passes = (result: TranslateResult): [PassName, PassUsage][] =>
 /** Cost of the whole translation, or `null` when unknown (not recorded, or some pass has an unknown price). */
 const totalCost = (result: TranslateResult): number | null => (typeof result.cost_usd === "number" ? result.cost_usd : null);
 
+const tokens = (result: TranslateResult, key: "prompt_tokens" | "completion_tokens"): number =>
+  passes(result).reduce((n, [, u]) => n + u[key], 0);
+
+/** What a finished run cost: "≈ 0,042 USD", "chưa rõ giá", or for a plan its name and the tokens used. */
+export function costText(result: TranslateResult): string {
+  if (result.billing === "plan")
+    return `dùng ${planText(result.model)} · ${number.format(tokens(result, "prompt_tokens") + tokens(result, "completion_tokens"))} token`;
+  const cost = totalCost(result);
+  return cost === null ? UNKNOWN_PRICE : `≈ ${formatUsd(cost)}`;
+}
+
 /**
  * One-line summary for the info bar, e.g. "≈ 0,042 USD · 182.345 token vào / 61.020 ra · 6 phút 12 giây".
  * Empty string when result.json has no `usage`.
  */
 export function summarizeCost(result: TranslateResult): string {
-  const used = passes(result);
-  if (used.length === 0) return "";
-  const tokensIn = used.reduce((n, [, u]) => n + u.prompt_tokens, 0);
-  const tokensOut = used.reduce((n, [, u]) => n + u.completion_tokens, 0);
-  const cost = totalCost(result);
+  if (passes(result).length === 0) return "";
   const parts = [
-    cost === null ? UNKNOWN_PRICE : `≈ ${formatUsd(cost)}`,
-    `${number.format(tokensIn)} token vào / ${number.format(tokensOut)} ra`,
+    result.billing === "plan" ? `dùng ${planText(result.model)}` : costText(result),
+    `${number.format(tokens(result, "prompt_tokens"))} token vào / ${number.format(tokens(result, "completion_tokens"))} ra`,
   ];
   if (typeof result.elapsed_s === "number") parts.push(formatDuration(result.elapsed_s));
   return parts.join(" · ");
@@ -75,12 +83,13 @@ export function costRows(result: TranslateResult): CostRow[] {
         `${number.format(u.prompt_tokens)} vào`,
         `${number.format(u.completion_tokens)} ra`,
         `${number.format(u.calls)} lần gọi`,
-        typeof u.cost_usd === "number" ? formatUsd(u.cost_usd) : UNKNOWN_PRICE,
+        u.billing === "plan" ? "theo gói" : typeof u.cost_usd === "number" ? formatUsd(u.cost_usd) : UNKNOWN_PRICE,
       ].join(" · "),
     }));
   const sources = paragraphSources(result);
   if (sources) rows.push({ label: "Nguồn của đoạn", value: sources });
   if (rows.length === 0) return [];
+  if (result.models && result.models.length > 1) rows.push({ label: "Model đã dùng", value: result.models.join(", ") });
   const timing = result.timing ?? {};
   const timed: [string, number | null | undefined][] = [
     ["Thời gian OCR", timing.ocr_s],

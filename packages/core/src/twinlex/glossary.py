@@ -15,7 +15,7 @@ import hashlib
 import json
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -421,14 +421,18 @@ def fingerprint(  # noqa: PLR0913 - positional interface used by the pipeline an
     }
 
 
-def reusable_glossary(out_csv: Path, expected: dict) -> bool:
-    """A glossary already exists at `out_csv`, and the report next to it records the same fingerprint."""
+def reusable_glossary(out_csv: Path, expected: dict, other_models: Sequence[str] = ()) -> bool:
+    """A glossary already exists at `out_csv`, and the report next to it records the same fingerprint. The glossary may also come from one
+    of `other_models`: those whose unfinished translation this run goes on with."""
     report = out_csv.with_suffix(".report.json")
     if not out_csv.is_file() or not report.is_file():
         return False
     try:
         saved = json.loads(report.read_text(encoding="utf-8"))
-        return saved.get("fingerprint") == expected and saved.get("failed_calls", 1) == 0  # a glossary with failed calls is not reused
+        made = saved.get("fingerprint")
+        if isinstance(made, dict) and made.get("model") in other_models:
+            made = {**made, "model": expected["model"]}
+        return made == expected and saved.get("failed_calls", 1) == 0  # a glossary with failed calls is not reused
     except (OSError, ValueError):
         return False
 

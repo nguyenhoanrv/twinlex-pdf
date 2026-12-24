@@ -218,13 +218,25 @@ def normalise_events(stdout: str, paths: Paths) -> list[Any]:
     return kept
 
 
+# How the model gateway asks for the answer, not what it asks: it always streams from the provider
+TRANSPORT_FIELDS = ("stream", "stream_options")
+
+
+def request_body(body: dict[str, Any]) -> dict[str, Any]:
+    """The request without its transport fields. JSON written by JavaScript has no `0.0`: the temperature is compared as a number."""
+    kept = {k: v for k, v in body.items() if k not in TRANSPORT_FIELDS}
+    if isinstance(kept.get("temperature"), int):
+        kept["temperature"] = float(kept["temperature"])
+    return kept
+
+
 def normalise_requests(lines: list[str], paths: Paths) -> list[Any]:
     """Bodies of the requests the stub received during one run, sorted by content (requests run in parallel)."""
     bodies = []
     for line in lines:
         rec = json.loads(line)
         if rec.get("event") == "request":
-            bodies.append(normalise(rec["body"], paths))
+            bodies.append(normalise(request_body(rec["body"]), paths))
         elif rec.get("event") is not None:
             bodies.append(normalise(rec, paths))
     return sorted(bodies, key=canonical)
@@ -245,7 +257,7 @@ def port_open(port: int) -> bool:
 
 
 def child_env() -> dict[str, str]:
-    """Only what the CLI needs: no TWINLEX_* from the shell, no provider keys, no LiteLLM settings. Batches are not merged: which ones
+    """Only what the CLI needs: no TWINLEX_* from the shell, no provider keys. Batches are not merged: which ones
     share a call depends on timing, so the requests would differ from run to run."""
     return {"PATH": os.environ.get("PATH", ""), "HOME": str(Path.home()), "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir(),
             "OPENAI_API_KEY": "stub", "TWINLEX_MERGE_BATCHES": "1"}

@@ -6,6 +6,7 @@ import { answerReducer, initialAnswer, isActive, pump } from "../../state/answer
 import { MAX_SELECTION } from "../../state/chat";
 import { formatUsd } from "../../state/run-cost";
 import { type AskHandle, type AskRequest, ask as realAsk, type Side } from "../../translate/assist";
+import { planOf, planText } from "../../translate/plans";
 import type { ParagraphRecord } from "../../translate/sidecar";
 import { SafeMarkdown } from "../safe-markdown";
 import type { AnchorRect } from "./anchor";
@@ -117,7 +118,7 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
   const meta = isActive(answer.status)
     ? `Đang hỏi ${modelLabel(model)}…`
     : answer.status === "done"
-      ? `${modelLabel(model)} · ${usage?.cost_usd != null ? formatUsd(usage.cost_usd) : "chưa rõ giá"}`
+      ? `${modelLabel(model)} · ${usage?.cost_usd != null ? formatUsd(usage.cost_usd) : planOf(model) ? `dùng ${planText(model)}` : "chưa rõ giá"}`
       : modelLabel(model);
 
   return (

@@ -16,7 +16,7 @@ from ..contracts_io import RunResult, dump_result
 from ..events import Progress, cancel_deferred
 from ..memory import TranslationMemory, atomic_write_text
 from ..pages import covered
-from ..runs import Run
+from ..runs import NO_USAGE, Run
 from .context import REBUILD_KEEP, REBUILD_SEED, REVIEW_FILE, TranslateOptions
 from .orchestrator import _run, previous_ok
 
@@ -175,7 +175,6 @@ def _rebuild_nothing(pdf: Path, out_dir: Path, old: dict, progress: Progress, me
     run.started = True
     progress.log("== Không có thay đổi nào cần dựng lại: các trang giữ nguyên")
     edits.save_applied(out_dir, edits.load_user_glossary(out_dir))
-    zero = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0}
     result = RunResult.from_data(
         {
             **old,
@@ -185,6 +184,7 @@ def _rebuild_nothing(pdf: Path, out_dir: Path, old: dict, progress: Progress, me
             "elapsed_s": round(time.monotonic() - start),
             "finished_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "cost_usd": 0.0,
+            "billing": "api",
             "proxy_stats": {
                 "requests": 0,
                 "reviewed": 0,
@@ -201,12 +201,13 @@ def _rebuild_nothing(pdf: Path, out_dir: Path, old: dict, progress: Progress, me
             },
             "run_id": run.run_id,
             "run_ids": [*(old.get("run_ids") or []), run.run_id],
-            "usage": {"glossary": dict(zero), "draft": dict(zero), "review": dict(zero)},
+            "usage": {"glossary": dict(NO_USAGE), "draft": dict(NO_USAGE), "review": dict(NO_USAGE)},
             "paragraph_map_llm_items": 0,
             "segments": _book.segments_of(old, old.get("total_pages") or splice.page_count(pdf)),
         }
     )
     result.first_run = _book.first_run_of(old)
+    result.discard("cost_note")  # like the cost, about this no-op run
     result.discard("glossary_terms_changed")  # belongs to the previous run, not to this no-op run
     _, rejected = edits.load_overrides(out_dir, memory.sources())  # guard-rejected edits are still reported even though no page reran
     if rejected:

@@ -150,7 +150,7 @@ export interface CoreInfo {
   skipped: string[];
 }
 
-export type EnvStatus = "ok" | "no_file" | "not_found" | "unreadable" | "missing_key" | "invalid_model";
+export type EnvStatus = "ok" | "no_file" | "not_found" | "unreadable" | "missing_key" | "signed_out" | "invalid_model";
 
 /** Result of Rust's env file check: only whether a key is present, the variable name and the model name; never the key value. */
 export interface EnvCheck {
@@ -162,13 +162,19 @@ export interface EnvCheck {
   reviewModel: string | null;
   glossaryModel: string | null;
   customApiBase: boolean;
+  /** `keyVar`: what to set, "A" or "A, hoặc B + C". */
   missing: { model: string; keyVar: string }[];
-  /** Names (never values) of the `*_API_KEY` variables in the file that hold a real value. */
+  /** Models whose account is not signed in, or whose sign-in has ended (`expired`). */
+  signedOut: { model: string; account: string; label: string; expired: boolean }[];
+  /** Names (never values) of the providers' variables in the file that hold a real value. */
   keyVarsPresent: string[];
+  /** Models Rust could not check: a provider the catalog does not list, or a core that gives no catalog. */
   unverified: string[];
 }
 
-export const checkEnvFile = (envFile: string | null, model: string | null) => invoke<EnvCheck>("check_env_file", { envFile, model });
+/** `corePath`: the core that is asked for the provider table when none has been loaded yet. */
+export const checkEnvFile = (envFile: string | null, model: string | null, corePath: string | null) =>
+  invoke<EnvCheck>("check_env_file", { envFile, model, corePath });
 
 /** The env file the app manages itself (`secrets/model.env`, keys only) and whether it exists yet; its content never reaches the web UI. */
 export interface ModelConfigPath {
@@ -178,12 +184,11 @@ export interface ModelConfigPath {
 
 /**
  * The whole intended state of the managed file (Rust `SaveRequest`). `apiBase` present: a self-chosen endpoint ("Khác"); absent: no endpoint.
- * `keyVar` with `key` stores that key; the keys already in the file are kept.
+ * `values`: variables of a provider (names from the catalog) and what to store in them; whatever else the file holds is kept.
  */
 export interface ModelSaveRequest {
   apiBase?: string;
-  keyVar?: string;
-  key?: string;
+  values?: Record<string, string>;
 }
 
 /** Rust `CatalogRequest`: without `provider` the provider table only; `live` asks the provider itself with the keys of the managed file. */

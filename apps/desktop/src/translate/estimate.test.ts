@@ -151,6 +151,19 @@ describe("estimate: trang ảnh", () => {
   });
 });
 
+describe("ước tính cho model của gói", () => {
+  it("ghi tên gói thay cho tiền, có hay không có lịch sử; vẫn ước tính thời gian", () => {
+    const model = "claude/claude-x";
+    const input = { pages, chars: flat(1000), review: true, model };
+    const fresh = estimate({ ...input, history: [] });
+    expect(fresh).toMatchObject({ usd: null, plan: "Claude" });
+    const known = estimate({ ...input, history: [run({ model, review_model: model, cost_usd: null })] });
+    expect(known).toMatchObject({ usd: null, plan: "Claude" });
+    expect(formatEstimate(known!)).toMatch(/^10 trang · dùng gói Claude · khoảng \d+ phút/);
+    expect(estimate({ ...input, model: M, history: [] })?.plan).toBeNull();
+  });
+});
+
 describe("formatEstimate", () => {
   it('dạng "34 trang · khoảng 0,45 USD · khoảng 6 phút"', () => {
     expect(formatEstimate({ pages: 34, usd: 0.449, seconds: 360, rough: false, imagePages: 0 })).toBe(

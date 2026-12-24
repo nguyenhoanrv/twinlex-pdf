@@ -69,7 +69,7 @@ def test_thread_cancel_outside_block(check):
 
 
 # Runs in a fresh single-threaded interpreter, like the old script: `cancel_deferred` blocks SIGTERM with
-# pthread_sigmask, which only covers the calling thread. Once another test has left a thread behind (litellm, the stub
+# pthread_sigmask, which only covers the calling thread. Once another test has left a thread behind (an HTTP client, the stub
 # client), the kernel may deliver SIGTERM to that thread and Python runs the handler in the main thread inside the
 # block. That limit of `cancel_deferred` in a multi-threaded process is reported separately, not fixed here.
 SIGTERM_SCENARIO = """

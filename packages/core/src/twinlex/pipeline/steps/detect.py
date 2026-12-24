@@ -52,6 +52,9 @@ def count_pages(ctx: RunContext) -> list[int]:
     run.resume = resume
     if reused:
         ctx.progress.log(f"== Dùng lại {reused} đoạn đã dịch của lần chạy trước bị lỗi hoặc hủy ({resume.path.name})")
+    if resume.earlier_models:
+        result.models = resume.all_models()
+        ctx.progress.log(f"   phần đó dịch bằng {', '.join(resume.earlier_models)}; phần còn thiếu dịch bằng {ctx.settings.model}")
     return counts
 
 

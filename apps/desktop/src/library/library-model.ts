@@ -5,6 +5,7 @@ import { foldText } from "../state/library";
 import { isActivePhase, type QueueJob, type QueueState } from "../state/queue";
 import { monthOf, type RunSummary, summarizeRuns } from "../state/run-stats";
 import { baseName, type RecentView } from "../translate/client";
+import { planOf, planText } from "../translate/plans";
 import type { RunRecord } from "../translate/sidecar";
 
 export type LibraryFilter = "all" | "reading" | "done" | "new" | "issue";
@@ -199,3 +200,7 @@ export function formatUsd(usd: number | null): string {
   const digits = usd !== 0 && Math.abs(usd) < 0.01 ? 4 : 2;
   return `${usd.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: digits })} USD`;
 }
+
+/** What a job has cost so far, for a line of its card: "đã tốn 0,27 USD", or the plan that pays for it. */
+export const jobCost = (job: Pick<QueueJob, "options" | "costUsd">): string =>
+  planOf(job.options.model) ? `dùng ${planText(job.options.model)}` : `đã tốn ${formatUsd(job.costUsd)}`;

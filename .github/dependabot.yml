@@ -1,0 +1,12 @@
+# Chỉ theo dõi pi-ai: thư viện được đóng gói vào twinlex-gateway nên chỉ tới người dùng qua một bản phát hành.
+# Bản mới thêm nhà cung cấp hay kiểu đăng nhập thì test của cổng báo đỏ, để quyết định mở hay tắt.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-name: "@earendil-works/pi-ai"
+    commit-message:
+      prefix: build

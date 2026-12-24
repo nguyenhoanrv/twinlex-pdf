@@ -2,13 +2,20 @@
 
 The file `.resume.json` lives in the real output folder (not the temporary folder of an append or rebuild, which is deleted on failure):
   {"version", "fingerprint", "items": {source_key: {"src", "out", "reviews"?}}, "summary": pass 0's summary answer text | null,
-   "chunks": {sha1 of the text chunk: [[term, translation], ...]}}
+   "chunks": {sha1 of the text chunk: [[term, translation], ...]},
+   "stopped": error code of the model calls (`llm.LLMError.code`) that ended the run | null,
+   "models": [models of earlier runs whose work is in the file]}
 Finished paragraphs (after review and the guards) and finished glossary chunks are written incrementally during the run. `reviews`
 (present when the review pass changed the paragraph or a guard rejected it) are the changed/rejected lines of review.jsonl, without a
 run_id: a rerun that uses this paragraph writes them again under the new run_id, so the translation's Report (Báo cáo) still has every
 review of the part finished before the interruption. A later run with the same fingerprint (PDF, pages, glossary, term edits, model,
 review pass, version) reuses them before calling the LLM; a different fingerprint or "Retranslate from scratch" (Dịch lại từ đầu)
 drops the file. A finished run deletes it.
+
+One exception: when failed model calls ended the run (`stopped`: no quota or money left, a refused key or sign-in, an outage...), the
+user's way out can be another model, so the next run may use different models and still takes over everything; only the missing part is
+translated by the new model. Work that several models have done already (`models`) can change model again, however the last run ended:
+going back to the first one must not lose it. Otherwise, after a cancel or another error, it is taken over only with the same models.
 """
 
 import hashlib
@@ -21,6 +28,7 @@ from .memory import atomic_write_text
 
 FILE_NAME = ".resume.json"
 VERSION = 1
+MODEL_KEYS = ("glossary_model", "review_model", "model")  # of the fingerprint; the translation model last, see `all_models`
 SAVE_EVERY_S = 1.0  # rewriting the file on every add is O(n²) for a long book; failure or cancel always writes last (`save(force=True)`)
 
 
@@ -39,6 +47,14 @@ def chunk_key(text: str) -> str:
     return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
+def _without_models(fingerprint: object) -> object:
+    return {k: v for k, v in fingerprint.items() if k not in MODEL_KEYS} if isinstance(fingerprint, dict) else fingerprint
+
+
+def _models_of(fingerprint: dict) -> list[str]:
+    return [m for k in MODEL_KEYS if isinstance(m := fingerprint.get(k), str)]
+
+
 class ResumeStore:
     """Safe to call from many threads (the proxy and pass 0 run in parallel)."""
 
@@ -48,21 +64,23 @@ class ResumeStore:
         self._items: dict[str, dict] = {}
         self._chunks: dict[str, list[list[str]]] = {}
         self._summary: str | None = None
+        self.stopped: str | None = None  # error code when failed model calls end this run
+        self.earlier_models: list[str] = []  # models of earlier runs whose work this run took over, when they differ from this run's
         self._lock = threading.Lock()
         self._io_lock = threading.Lock()
         self._dirty = False
         self._saved_at = 0.0
 
     def open(self, fresh: bool = False) -> int:
-        """Loads partial work with the same fingerprint; a different fingerprint, a broken file, or `fresh` deletes the file. Returns
-        the number of paragraphs loaded."""
+        """Loads partial work with the same fingerprint (apart from the models where they may change, see `_takes_over`); a different
+        fingerprint, a broken file, or `fresh` deletes the file. Returns the number of paragraphs loaded."""
         data = None
         if not fresh:
             try:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 data = None
-        if not isinstance(data, dict) or data.get("version") != VERSION or data.get("fingerprint") != self.fingerprint:
+        if not isinstance(data, dict) or data.get("version") != VERSION or not self._takes_over(data):
             self.discard()
             return 0
         items = data.get("items")
@@ -81,7 +99,30 @@ class ResumeStore:
                 if isinstance(v, list)
             }
             self._summary = data["summary"] if isinstance(data.get("summary"), str) else None
+            models = data.get("models")
+            earlier = [m for m in models if isinstance(m, str)] if isinstance(models, list) else []
+            if data["fingerprint"] != self.fingerprint:
+                earlier += _models_of(data["fingerprint"])
+            self.earlier_models = list(dict.fromkeys(earlier))
         return len(self._items)
+
+    def _takes_over(self, data: dict) -> bool:
+        saved = data.get("fingerprint")
+        if saved == self.fingerprint:
+            return True
+        may_change = bool(data.get("stopped")) or bool(data.get("models"))
+        return may_change and isinstance(saved, dict) and _without_models(saved) == _without_models(self.fingerprint)
+
+    def all_models(self) -> list[str]:
+        """Every model that has worked on this translation: those of the runs taken over, then this run's, its translation model last."""
+        mine = _models_of(self.fingerprint)
+        return [*(m for m in self.earlier_models if m not in mine), *dict.fromkeys(m for m in mine if m != mine[-1]), mine[-1]]
+
+    def stop(self, code: str) -> None:
+        """Records why the run ends, so that `save` lets the next run go on with another model."""
+        with self._lock:
+            self.stopped = code
+            self._dirty = True
 
     def __len__(self) -> int:
         return len(self._items)
@@ -140,6 +181,8 @@ class ResumeStore:
                         "items": self._items,
                         "summary": self._summary,
                         "chunks": self._chunks,
+                        "stopped": self.stopped,
+                        "models": self.earlier_models,
                     },
                     ensure_ascii=False,
                 )
@@ -155,4 +198,5 @@ class ResumeStore:
     def discard(self) -> None:
         with self._lock:
             self._items, self._chunks, self._summary, self._dirty = {}, {}, None, False
+            self.stopped, self.earlier_models = None, []
         self.path.unlink(missing_ok=True)

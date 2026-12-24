@@ -14,8 +14,10 @@
 //! The same text format is read by `packages/core/tests/test_redact.py` (`MANAGED_ENV_FILE`).
 
 use crate::assist::AssistHost;
+use crate::contracts::model_catalog::ProviderInfo;
 use crate::core_locator::{self, CoreInfo};
 use crate::env_check::parse_env;
+use crate::provider_table::{is_provider_var, ProviderTable};
 use crate::sidecar_files::write_atomic;
 use crate::translate::{prepare_core_child, NO_ENV_FILE};
 use serde::{Deserialize, Serialize};
@@ -54,12 +56,9 @@ pub struct SaveRequest {
     /// Base URL of a self-chosen OpenAI-compatible endpoint ("Khác"); absent means the file carries no endpoint at all.
     #[serde(default)]
     pub api_base: Option<String>,
-    /// Variable the key belongs to (`*_API_KEY`).
+    /// Variables of a provider and their new values; the ones not named here keep what they have.
     #[serde(default)]
-    pub key_var: Option<String>,
-    /// The key itself; absent means keep the key `key_var` already has.
-    #[serde(default)]
-    pub key: Option<String>,
+    pub values: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Serialize, PartialEq, Eq)]
@@ -75,28 +74,19 @@ pub struct ConfigPath {
 
 // ---------- Validation ----------
 
-/// `OPENROUTER_API_KEY`, `TWINLEX_CUSTOM_API_KEY`...
-pub fn valid_key_var(name: &str) -> bool {
-    let mut chars = name.chars();
-    name.len() <= 100
-        && name.ends_with("_API_KEY")
-        && chars.next().is_some_and(|c| c.is_ascii_uppercase())
-        && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
-}
-
-fn validate_key(key: &str) -> Result<(), String> {
-    if key.is_empty() || key.chars().count() > MAX_KEY_LEN {
-        return Err(format!("Key phải dài từ 1 đến {MAX_KEY_LEN} ký tự."));
+fn validate_value(value: &str) -> Result<(), String> {
+    if value.is_empty() || value.chars().count() > MAX_KEY_LEN {
+        return Err(format!("Giá trị phải dài từ 1 đến {MAX_KEY_LEN} ký tự."));
     }
-    if key.chars().any(char::is_control) {
-        return Err("Key có ký tự điều khiển (xuống dòng, tab...): hãy dán lại chỉ phần key.".into());
+    if value.chars().any(char::is_control) {
+        return Err("Giá trị có ký tự điều khiển (xuống dòng, tab...): hãy dán lại.".into());
     }
-    if key.trim() != key {
-        return Err("Key có khoảng trắng ở đầu hoặc cuối: hãy dán lại chỉ phần key.".into());
+    if value.trim() != value {
+        return Err("Giá trị có khoảng trắng ở đầu hoặc cuối: hãy dán lại.".into());
     }
-    let bytes = key.as_bytes();
+    let bytes = value.as_bytes();
     if bytes.len() >= 2 && bytes[0] == bytes[bytes.len() - 1] && (bytes[0] == b'"' || bytes[0] == b'\'') {
-        return Err("Key đang nằm trong dấu nháy: hãy bỏ dấu nháy hai đầu.".into());
+        return Err("Giá trị đang nằm trong dấu nháy: hãy bỏ dấu nháy hai đầu.".into());
     }
     Ok(())
 }
@@ -127,9 +117,11 @@ pub fn validate_api_base(raw: &str) -> Result<String, String> {
 
 type Vars = BTreeMap<String, String>;
 
-/// The variables worth keeping from what the file holds now: every key and nothing else (the file is derived state).
-fn kept(text: &str) -> Vars {
-    parse_env(text).into_iter().filter(|(name, value)| valid_key_var(name) && !value.is_empty() || name == CUSTOM_KEY_VAR || name == API_BASE_VAR).collect()
+/// The variables worth keeping from what the file holds now: those of the providers and nothing else (the file is derived state). A saved
+/// `*_API_KEY` stays even when the catalog does not list it, so that changing to another core never deletes a key.
+fn kept(text: &str, providers: &[ProviderInfo]) -> Vars {
+    let known = |name: &str| is_provider_var(providers, name) || name.ends_with("_API_KEY");
+    parse_env(text).into_iter().filter(|(name, value)| known(name) && !value.is_empty() || name == CUSTOM_KEY_VAR || name == API_BASE_VAR).collect()
 }
 
 /// The file's text from its variables: sorted by name, `NAME=value` per line, a value may contain `=`.
@@ -138,7 +130,7 @@ pub fn render(vars: &Vars) -> String {
 }
 
 /// The variables after applying `request` to the current ones (all validation happens here).
-pub fn apply(mut vars: Vars, request: &SaveRequest) -> Result<Vars, String> {
+pub fn apply(mut vars: Vars, request: &SaveRequest, providers: &[ProviderInfo]) -> Result<Vars, String> {
     match request.api_base.as_deref() {
         Some(raw) => {
             vars.insert(API_BASE_VAR.into(), validate_api_base(raw)?);
@@ -149,27 +141,23 @@ pub fn apply(mut vars: Vars, request: &SaveRequest) -> Result<Vars, String> {
             vars.remove(CUSTOM_KEY_VAR);
         }
     }
-    if let Some(var) = request.key_var.as_deref() {
-        if !valid_key_var(var) {
-            return Err(format!("Tên biến key \"{var}\" không hợp lệ: chỉ chữ in hoa, số, gạch dưới và kết thúc bằng _API_KEY."));
+    for (var, value) in &request.values {
+        if !is_provider_var(providers, var) {
+            return Err(format!("Biến \"{var}\" không thuộc nhà cung cấp nào trong danh mục của lõi."));
         }
         if var == CUSTOM_KEY_VAR && request.api_base.is_none() {
             return Err("Key của endpoint tự chọn cần kèm base URL.".into());
         }
-        if let Some(key) = request.key.as_deref() {
-            validate_key(key)?;
-            vars.insert(var.to_string(), key.to_string());
-        }
-    } else if request.key.is_some() {
-        return Err("Có key mà không nói key của biến nào.".into());
+        validate_value(value)?;
+        vars.insert(var.clone(), value.clone());
     }
     Ok(vars)
 }
 
-/// The variables after removing one key. The custom key stays present but empty while a base URL is set.
+/// The variables after removing one. The custom key stays present but empty while a base URL is set.
 pub fn without_key(mut vars: Vars, var: &str) -> Result<Vars, String> {
-    if !valid_key_var(var) {
-        return Err(format!("Tên biến key \"{var}\" không hợp lệ."));
+    if var == API_BASE_VAR || !vars.contains_key(var) {
+        return Err(format!("Chưa lưu giá trị nào cho \"{var}\"."));
     }
     if var == CUSTOM_KEY_VAR && vars.contains_key(API_BASE_VAR) {
         vars.insert(CUSTOM_KEY_VAR.into(), String::new());
@@ -180,14 +168,14 @@ pub fn without_key(mut vars: Vars, var: &str) -> Result<Vars, String> {
 }
 
 /// Where the managed file lives: the config directory on macOS and Linux, the local (not roaming) data directory on Windows.
-fn secrets_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn secrets_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let base = if cfg!(windows) { app.path().app_local_data_dir() } else { app.path().app_config_dir() };
     base.map(|dir| dir.join(SECRETS_DIR)).map_err(|e| format!("Không tìm thấy thư mục cấu hình của app: {e}"))
 }
 
 /// Creates the directory if needed and sets it to `0700` explicitly: on macOS its parent already exists with the default permission, and
 /// creating with a mode only affects the directories it creates.
-fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+pub(crate) fn ensure_private_dir(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| format!("Không tạo được thư mục {}: {e}", dir.display()))?;
     #[cfg(unix)]
     {
@@ -197,9 +185,9 @@ fn ensure_private_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn read_current(dir: &Path) -> Result<Vars, String> {
+fn read_current(dir: &Path, providers: &[ProviderInfo]) -> Result<Vars, String> {
     match crate::sidecar_files::read_limited(&dir.join(MODEL_FILE), MAX_MANAGED_BYTES)? {
-        Some(bytes) => Ok(kept(&String::from_utf8_lossy(&bytes))),
+        Some(bytes) => Ok(kept(&String::from_utf8_lossy(&bytes), providers)),
         None => Ok(Vars::new()),
     }
 }
@@ -217,22 +205,22 @@ fn sweep_temp_files(dir: &Path) {
 }
 
 /// Rewrites the file in `dir` from `change(current variables)`. Returns the path.
-fn rewrite(dir: &Path, change: impl FnOnce(Vars) -> Result<Vars, String>) -> Result<PathBuf, String> {
+fn rewrite(dir: &Path, providers: &[ProviderInfo], change: impl FnOnce(Vars) -> Result<Vars, String>) -> Result<PathBuf, String> {
     let _guard = WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     ensure_private_dir(dir)?;
     sweep_temp_files(dir);
-    let vars = change(read_current(dir)?)?;
+    let vars = change(read_current(dir, providers)?)?;
     write_atomic(dir, MODEL_FILE, render(&vars).as_bytes(), FILE_MODE, |_| false)?;
     Ok(dir.join(MODEL_FILE))
 }
 
-pub fn save_in(dir: &Path, request: &SaveRequest) -> Result<SavedConfig, String> {
-    let path = rewrite(dir, |vars| apply(vars, request))?;
+pub fn save_in(dir: &Path, request: &SaveRequest, providers: &[ProviderInfo]) -> Result<SavedConfig, String> {
+    let path = rewrite(dir, providers, |vars| apply(vars, request, providers))?;
     Ok(SavedConfig { path: path.to_string_lossy().into_owned() })
 }
 
-pub fn clear_in(dir: &Path, var: &str) -> Result<SavedConfig, String> {
-    let path = rewrite(dir, |vars| without_key(vars, var))?;
+pub fn clear_in(dir: &Path, var: &str, providers: &[ProviderInfo]) -> Result<SavedConfig, String> {
+    let path = rewrite(dir, providers, |vars| without_key(vars, var))?;
     Ok(SavedConfig { path: path.to_string_lossy().into_owned() })
 }
 
@@ -248,17 +236,19 @@ pub fn model_config_path(app: AppHandle) -> Result<ConfigPath, String> {
 /// The save changes what the assistant must read, and the core loads its env file once at startup: stop it so the next question
 /// starts it again with the new file.
 #[tauri::command]
-pub async fn save_model_config(app: AppHandle, host: State<'_, AssistHost>, request: SaveRequest) -> Result<SavedConfig, String> {
+pub async fn save_model_config(app: AppHandle, host: State<'_, AssistHost>, table: State<'_, ProviderTable>, request: SaveRequest) -> Result<SavedConfig, String> {
     let dir = secrets_dir(&app)?;
-    let saved = tauri::async_runtime::spawn_blocking(move || save_in(&dir, &request)).await.map_err(|e| e.to_string())??;
+    let providers = table.get(None).await?; // the settings screen has fetched it by now, from the core the user chose
+    let saved = tauri::async_runtime::spawn_blocking(move || save_in(&dir, &request, &providers)).await.map_err(|e| e.to_string())??;
     host.reload_keys().await;
     Ok(saved)
 }
 
 #[tauri::command]
-pub async fn clear_model_key(app: AppHandle, host: State<'_, AssistHost>, key_var: String) -> Result<SavedConfig, String> {
+pub async fn clear_model_key(app: AppHandle, host: State<'_, AssistHost>, table: State<'_, ProviderTable>, key_var: String) -> Result<SavedConfig, String> {
     let dir = secrets_dir(&app)?;
-    let saved = tauri::async_runtime::spawn_blocking(move || clear_in(&dir, &key_var)).await.map_err(|e| e.to_string())??;
+    let providers = table.get(None).await?;
+    let saved = tauri::async_runtime::spawn_blocking(move || clear_in(&dir, &key_var, &providers)).await.map_err(|e| e.to_string())??;
     host.reload_keys().await;
     Ok(saved)
 }
@@ -278,7 +268,7 @@ pub struct CatalogRequest {
     pub core_path: Option<String>,
 }
 
-fn valid_provider_id(id: &str) -> bool {
+pub(crate) fn valid_provider_id(id: &str) -> bool {
     !id.starts_with('-') && !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
 }
 
@@ -337,23 +327,23 @@ pub async fn run_catalog(core: &CoreInfo, request: &CatalogRequest, env_file: Op
 }
 
 /// Providers, or one provider's models, from the core (`twinlex catalog`), JSON forwarded as is. `live` asks the provider itself
-/// with the keys of the managed file.
+/// with the keys of the managed file or the account's sign-in; the core says which of them is missing.
 #[tauri::command]
-pub async fn fetch_catalog(app: AppHandle, request: CatalogRequest) -> Result<serde_json::Value, String> {
+pub async fn fetch_catalog(app: AppHandle, table: State<'_, ProviderTable>, request: CatalogRequest) -> Result<serde_json::Value, String> {
     let env_file = secrets_dir(&app)?.join(MODEL_FILE);
     let env_file = env_file.is_file().then_some(env_file);
-    if request.live && env_file.is_none() && request.provider.as_deref() != Some("other") {
-        return Err("Chưa có key nào được lưu: hãy nhập key rồi bấm \"Lưu và lấy danh sách\".".into());
-    }
     let core_path = request.core_path.clone();
     let core = tauri::async_runtime::spawn_blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await.map_err(|e| e.to_string())??;
-    run_catalog(&core, &request, env_file.as_deref()).await
+    let catalog = run_catalog(&core, &request, env_file.as_deref()).await?;
+    table.remember(&catalog).await;
+    Ok(catalog)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::core_locator::{CoreCommand, CoreSource};
+    use crate::provider_table::{sample_table, test_provider};
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
@@ -367,7 +357,15 @@ mod tests {
     }
 
     fn key(var: &str, key: &str) -> SaveRequest {
-        SaveRequest { key_var: Some(var.into()), key: Some(key.into()), ..Default::default() }
+        SaveRequest { values: [(var.to_string(), key.to_string())].into(), ..Default::default() }
+    }
+
+    fn save_in(dir: &Path, request: &SaveRequest) -> Result<SavedConfig, String> {
+        super::save_in(dir, request, &sample_table())
+    }
+
+    fn clear_in(dir: &Path, var: &str) -> Result<SavedConfig, String> {
+        super::clear_in(dir, var, &sample_table())
     }
 
     fn text(dir: &Path) -> String {
@@ -447,16 +445,19 @@ mod tests {
     #[test]
     fn two_saves_at_once_do_not_lose_each_other() {
         let dir = scratch("race").join(SECRETS_DIR);
+        let vars: Vec<String> = (0..8).map(|i| format!("PROVIDER{i}_API_KEY")).collect();
+        let vars: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let table = [test_provider("p", "api_key", &vars, &[], &[])];
         let handles: Vec<_> = (0..8)
             .map(|i| {
-                let dir = dir.clone();
-                std::thread::spawn(move || save_in(&dir, &key(&format!("PROVIDER{i}_API_KEY"), &format!("key-value-{i}-0123456789"))).unwrap())
+                let (dir, table) = (dir.clone(), table.clone());
+                std::thread::spawn(move || super::save_in(&dir, &key(&format!("PROVIDER{i}_API_KEY"), &format!("key-value-{i}-0123456789")), &table).unwrap())
             })
             .collect();
         for h in handles {
             h.join().unwrap();
         }
-        let vars = read_current(&dir).unwrap();
+        let vars = read_current(&dir, &sample_table()).unwrap();
         assert_eq!(vars.len(), 8, "{vars:?}");
         assert!((0..8).all(|i| vars[&format!("PROVIDER{i}_API_KEY")] == format!("key-value-{i}-0123456789")));
     }
@@ -464,7 +465,7 @@ mod tests {
     #[test]
     fn what_commands_return_never_holds_a_key_or_a_base_url() {
         let dir = scratch("returned").join(SECRETS_DIR);
-        let saved = save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), key_var: Some(CUSTOM_KEY_VAR.into()), key: Some(CANARY.into()) }).unwrap();
+        let saved = save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), values: [(CUSTOM_KEY_VAR.to_string(), CANARY.to_string())].into() }).unwrap();
         let json = serde_json::to_string(&saved).unwrap();
         assert!(!json.contains(CANARY) && !json.contains("11434"), "{json}");
         let cleared = serde_json::to_string(&clear_in(&dir, CUSTOM_KEY_VAR).unwrap()).unwrap();
@@ -494,18 +495,17 @@ mod tests {
         ] {
             assert!(save_in(&dir, &base(bad)).is_err(), "đáng ra phải từ chối {bad:?}");
         }
-        for bad in ["openrouter_api_key", "OPENROUTER_KEY", "1_API_KEY", "OPEN-ROUTER_API_KEY", "PATH", "_API_KEY"] {
+        for bad in ["openrouter_api_key", "OPENROUTER_KEY", "1_API_KEY", "OPEN-ROUTER_API_KEY", "PATH", "_API_KEY", "TWINLEX_MODEL", "TWINLEX_API_BASE", "UNKNOWN_API_KEY"] {
             assert!(save_in(&dir, &key(bad, CANARY)).is_err(), "đáng ra phải từ chối biến {bad:?}");
         }
         for bad in ["", "a\nb", "a\rb", "a\tb", " a", "a ", "\"quoted\"", "'quoted'", &"x".repeat(MAX_KEY_LEN + 1)] {
             assert!(save_in(&dir, &key("OPENROUTER_API_KEY", bad)).is_err(), "đáng ra phải từ chối key {bad:?}");
         }
-        assert!(save_in(&dir, &SaveRequest { key: Some(CANARY.into()), ..Default::default() }).is_err(), "key không nói của biến nào");
         assert!(save_in(&dir, &key(CUSTOM_KEY_VAR, CANARY)).is_err(), "key của endpoint tự chọn cần base URL");
         assert!(!dir.join(MODEL_FILE).exists(), "không file nào được ghi");
         // A legitimate key may contain `=`, `#`, `$`, spaces inside.
         save_in(&dir, &key("OPENROUTER_API_KEY", "a=b#c$d e")).unwrap();
-        assert_eq!(read_current(&dir).unwrap()["OPENROUTER_API_KEY"], "a=b#c$d e");
+        assert_eq!(read_current(&dir, &sample_table()).unwrap()["OPENROUTER_API_KEY"], "a=b#c$d e");
     }
 
     #[test]
@@ -519,10 +519,10 @@ mod tests {
     fn leaving_the_custom_endpoint_removes_the_base_url_and_the_custom_key_but_keeps_provider_keys() {
         let dir = scratch("switch").join(SECRETS_DIR);
         save_in(&dir, &key("OPENROUTER_API_KEY", CANARY)).unwrap();
-        save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), key_var: Some(CUSTOM_KEY_VAR.into()), key: Some("custom-key-0123456789".into()) }).unwrap();
+        save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), values: [(CUSTOM_KEY_VAR.to_string(), "custom-key-0123456789".to_string())].into() }).unwrap();
         assert!(text(&dir).contains("TWINLEX_CUSTOM_API_KEY=custom-key-0123456789"));
         // Back to a normal provider: no base URL in the request.
-        save_in(&dir, &SaveRequest { key_var: Some("OPENROUTER_API_KEY".into()), ..Default::default() }).unwrap();
+        save_in(&dir, &SaveRequest::default()).unwrap();
         let t = text(&dir);
         assert!(!t.contains(API_BASE_VAR) && !t.contains(CUSTOM_KEY_VAR), "{t}");
         assert!(t.contains(&format!("OPENROUTER_API_KEY={CANARY}")), "key của provider thường được giữ để đổi qua lại");
@@ -533,7 +533,7 @@ mod tests {
         let dir = scratch("keep").join(SECRETS_DIR);
         save_in(&dir, &key("OPENROUTER_API_KEY", CANARY)).unwrap();
         save_in(&dir, &key("OPENAI_API_KEY", "sk-openai-0123456789")).unwrap();
-        save_in(&dir, &SaveRequest { key_var: Some("OPENROUTER_API_KEY".into()), ..Default::default() }).unwrap();
+        save_in(&dir, &SaveRequest::default()).unwrap();
         assert!(text(&dir).contains(CANARY), "không gửi key mới nghĩa là giữ key cũ");
         clear_in(&dir, "OPENROUTER_API_KEY").unwrap();
         let t = text(&dir);
@@ -544,15 +544,35 @@ mod tests {
     #[test]
     fn clearing_the_custom_key_keeps_the_variable_present_while_a_base_url_is_set() {
         let dir = scratch("clear-custom").join(SECRETS_DIR);
-        save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), key_var: Some(CUSTOM_KEY_VAR.into()), key: Some("custom-key-0123456789".into()) }).unwrap();
+        save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), values: [(CUSTOM_KEY_VAR.to_string(), "custom-key-0123456789".to_string())].into() }).unwrap();
         clear_in(&dir, CUSTOM_KEY_VAR).unwrap();
         assert!(text(&dir).contains("TWINLEX_CUSTOM_API_KEY=\n"), "{}", text(&dir));
     }
 
     #[test]
     fn a_hand_edited_file_keeps_only_keys_and_the_endpoint() {
-        let kept = kept("# ghi chú\nOPENROUTER_API_KEY=abc-0123456789\nTWINLEX_MODEL=openai/x\nHOME=/x\nANTHROPIC_API_KEY=\n");
-        assert_eq!(kept.keys().collect::<Vec<_>>(), ["OPENROUTER_API_KEY"], "{kept:?}");
+        let text = "# ghi chú\nOPENROUTER_API_KEY=abc-0123456789\nTWINLEX_MODEL=openai/x\nHOME=/x\nANTHROPIC_API_KEY=\nAWS_REGION=eu-west-1\nGONE_API_KEY=old-0123\n";
+        let kept = kept(text, &sample_table());
+        assert_eq!(kept.keys().collect::<Vec<_>>(), ["AWS_REGION", "GONE_API_KEY", "OPENROUTER_API_KEY"], "{kept:?}");
+    }
+
+    #[test]
+    fn a_provider_with_several_variables_is_saved_together_and_one_can_be_cleared() {
+        let dir = scratch("several").join(SECRETS_DIR);
+        let request = |values: &[(&str, &str)]| SaveRequest { values: values.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(), ..Default::default() };
+        save_in(&dir, &request(&[("AWS_ACCESS_KEY_ID", "AKIA0123"), ("AWS_SECRET_ACCESS_KEY", "s3cret/=="), ("AWS_REGION", "eu-west-1")])).unwrap();
+        assert_eq!(text(&dir), "AWS_ACCESS_KEY_ID=AKIA0123\nAWS_REGION=eu-west-1\nAWS_SECRET_ACCESS_KEY=s3cret/==\n");
+        clear_in(&dir, "AWS_REGION").unwrap();
+        assert_eq!(text(&dir), "AWS_ACCESS_KEY_ID=AKIA0123\nAWS_SECRET_ACCESS_KEY=s3cret/==\n");
+        assert!(save_in(&dir, &request(&[("HF_TOKEN", "hf_123456"), ("PATH", "/x")])).is_err());
+        assert!(!text(&dir).contains("HF_TOKEN"), "một biến sai thì không ghi biến nào");
+    }
+
+    #[test]
+    fn the_base_url_cannot_be_cleared_as_if_it_were_a_key() {
+        let dir = scratch("clear-base").join(SECRETS_DIR);
+        save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), ..Default::default() }).unwrap();
+        assert!(clear_in(&dir, API_BASE_VAR).is_err());
     }
 
     fn fake_core() -> CoreInfo {
@@ -625,6 +645,13 @@ mod tests {
         let scope = capability["permissions"].as_array().unwrap().iter().find(|p| p["identifier"] == "fs:scope").expect("fs:scope");
         let denied: Vec<&str> = scope["deny"].as_array().expect("deny").iter().filter_map(|d| d["path"].as_str()).collect();
         assert!(denied.contains(&"$APPCONFIG/secrets/**") && denied.contains(&"$APPLOCALDATA/secrets/**"), "{denied:?}");
+        // The account tokens of the command line, at the gateway's default places (`accountsPath` in packages/gateway/src/accounts-store.ts):
+        // `~/.config`, `$XDG_CONFIG_HOME` on Linux, `%LOCALAPPDATA%` on Windows. The `*` covers its temporary and lock files. The app's own
+        // token file is in `secrets` (lib.rs).
+        for base in ["$HOME/.config", "$CONFIG", "$LOCALDATA"] {
+            let path = format!("{base}/twinlex/{}*", crate::accounts::ACCOUNTS_FILE);
+            assert!(denied.contains(&path.as_str()), "thiếu {path}: {denied:?}");
+        }
         let allowed: Vec<&str> = scope["allow"].as_array().unwrap().iter().filter_map(|d| d["path"].as_str()).collect();
         assert!(allowed.contains(&"$HOME/**"), "deny phải thắng allow này");
         // External disks: macOS /Volumes, Linux /media/<user>, /run/media/<user>, /mnt. Narrow patterns only, never a bare /media/** or /**.
@@ -634,12 +661,49 @@ mod tests {
         assert!(allowed.iter().all(|p| !["/**", "/media/**", "/run/**", "/etc/**", "/usr/**", "/var/**", "/proc/**"].contains(p)), "{allowed:?}");
     }
 
+    /// A file as the versions before the model gateway wrote it: the seven providers they offered, plus "Khác" with its base URL and key.
+    #[test]
+    fn a_file_saved_by_an_older_version_works_without_entering_anything_again() {
+        use crate::env_check::{check_text, EnvStatus};
+        let old = [
+            ("openrouter", "OPENROUTER_API_KEY", "openrouter/deepseek/deepseek-chat"),
+            ("openai", "OPENAI_API_KEY", "openai/gpt-4o-mini"),
+            ("anthropic", "ANTHROPIC_API_KEY", "anthropic/claude-haiku-4-5"),
+            ("gemini", "GEMINI_API_KEY", "gemini/gemini-2.5-flash"),
+            ("deepseek", "DEEPSEEK_API_KEY", "deepseek/deepseek-chat"),
+            ("groq", "GROQ_API_KEY", "groq/openai/gpt-oss-20b"),
+            ("mistral", "MISTRAL_API_KEY", "mistral/mistral-small-latest"),
+        ];
+        let mut table: Vec<_> = old.iter().map(|(prefix, var, _)| test_provider(prefix, "api_key", &[var], &[], &[&[var]])).collect();
+        table.push(test_provider("other", "none", &[CUSTOM_KEY_VAR], &[], &[]));
+        let keys: Vars = old.iter().map(|(prefix, var, _)| (var.to_string(), format!("key-{prefix}-0123456789"))).collect();
+        let base = "http://localhost:11434/v1";
+        let endpoint: Vars = [(API_BASE_VAR.to_string(), base.to_string()), (CUSTOM_KEY_VAR.to_string(), "custom-key-0123456789".to_string())].into();
+        let everything: Vars = keys.clone().into_iter().chain(endpoint).collect();
+
+        for (_, _, model) in old {
+            let check = check_text(&render(&keys), Some(model), &table);
+            assert_eq!((check.status, check.unverified.len()), (EnvStatus::Ok, 0), "{model}");
+        }
+        for model in ["openai/llama3.2", "other/llama3.2"] {
+            assert_eq!(check_text(&render(&everything), Some(model), &table).status, EnvStatus::Ok, "{model}");
+        }
+        // The first save of the new version keeps everything the old one wrote.
+        let dir = scratch("upgrade").join(SECRETS_DIR);
+        ensure_private_dir(&dir).unwrap();
+        fs::write(dir.join(MODEL_FILE), render(&everything)).unwrap();
+        super::save_in(&dir, &SaveRequest { api_base: Some(base.into()), ..Default::default() }, &table).unwrap();
+        assert_eq!(text(&dir), render(&everything));
+        super::save_in(&dir, &SaveRequest::default(), &table).unwrap();
+        assert_eq!(text(&dir), render(&keys), "đổi sang nhà cung cấp thường: chỉ bỏ endpoint và key riêng của nó");
+    }
+
     #[test]
     fn a_managed_file_passes_the_env_file_checks() {
         let dir = scratch("validate").join(SECRETS_DIR);
         let saved = save_in(&dir, &key("OPENROUTER_API_KEY", CANARY)).unwrap();
         assert!(crate::translate::validate_env_file(Some(&saved.path)).is_ok());
-        let check = crate::env_check::check(Some(&saved.path), Some("openrouter/deepseek/deepseek-chat"));
+        let check = crate::env_check::check_text(&text(&dir), Some("openrouter/deepseek/deepseek-chat"), &sample_table());
         assert_eq!(check.status, crate::env_check::EnvStatus::Ok);
         assert_eq!(check.key_vars_present, ["OPENROUTER_API_KEY"]);
         assert!(!serde_json::to_string(&check).unwrap().contains(CANARY));

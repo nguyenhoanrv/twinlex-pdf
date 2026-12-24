@@ -50,7 +50,7 @@ describe("translatedPaneViewOf", () => {
       job: waiting,
       position: 2,
     });
-    const failed = job({ phase: "error", error: { message: "RateLimitError 429", logPath: null, tail: [] } });
+    const failed = job({ phase: "error", error: { message: "429", logPath: null, tail: [] } });
     expect(translatedPaneViewOf(doc([failed]))).toEqual({ kind: "error", job: failed });
   });
 
@@ -64,7 +64,7 @@ describe("translatedPaneViewOf", () => {
 
 function show(view: TranslatedPaneView) {
   const handlers = { onTranslate: vi.fn(), onRetry: vi.fn(), onOpenSettings: vi.fn(), onShowLog: vi.fn() };
-  render(<TranslatedPaneState view={view} {...handlers} />);
+  render(<TranslatedPaneState view={view} settingsModel="openrouter/b" {...handlers} />);
   return handlers;
 }
 
@@ -93,7 +93,7 @@ describe("TranslatedPaneState", () => {
   it("lỗi: nguyên nhân dễ hiểu, Thử lại đúng job, Mở Cài đặt, Xem nhật ký khi có nhật ký", () => {
     const failed = job({
       phase: "error",
-      error: { message: "litellm.RateLimitError: 429 Too Many Requests", logPath: "/d/a-vi/run.log", tail: ["dòng cuối"] },
+      error: { message: "429 Too Many Requests", logPath: "/d/a-vi/run.log", tail: ["dòng cuối"] },
     });
     const h = show({ kind: "error", job: failed });
     expect(screen.getByRole("alert").textContent).toContain("Nhà cung cấp đang giới hạn số lần gọi");
@@ -103,5 +103,21 @@ describe("TranslatedPaneState", () => {
     expect(h.onOpenSettings).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Xem nhật ký" }));
     expect(h.onShowLog).toHaveBeenCalledWith(failed);
+  });
+
+  it("gói hết lượt: Dịch tiếp, hoặc dịch tiếp bằng model vừa chọn trong Cài đặt", () => {
+    const failed = job({
+      phase: "error",
+      options: { model: "claude/a", noReview: true, ignoreCache: false },
+      error: { message: "hết lượt", logPath: null, tail: [], code: "plan_limit" },
+    });
+    const h = show({ kind: "error", job: failed });
+    expect(screen.getByRole("alert").textContent).toContain("Gói Claude đã hết lượt");
+    fireEvent.click(screen.getByRole("button", { name: "Dịch tiếp" }));
+    expect(h.onRetry).toHaveBeenLastCalledWith("j1");
+    fireEvent.click(screen.getByRole("button", { name: "Dịch tiếp bằng openrouter/b" }));
+    expect(h.onRetry).toHaveBeenLastCalledWith("j1", "openrouter/b");
+    fireEvent.click(screen.getByRole("button", { name: "Đổi model…" }));
+    expect(h.onOpenSettings).toHaveBeenCalled();
   });
 });

@@ -55,7 +55,7 @@ const MAX_PARAGRAPH_ID_CHARS: usize = 200;
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024 - 1024;
 /// Number of questions running at once, matching the core's `assist.MAX_CONCURRENT`.
 pub const MAX_PENDING: usize = 8;
-/// Loading `litellm` takes about 2 seconds; the first `uv run` may have to sync the environment.
+/// The core starts in about a second; the first `uv run` may have to sync the environment.
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
 const CRASH_WINDOW: Duration = Duration::from_secs(60);
 const RESTART_DELAYS: [Duration; 3] = [Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2)];
@@ -856,7 +856,7 @@ pub fn shutdown(app: &AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::core_locator::{CoreCommand, CoreSource};
     use std::ffi::OsString;
@@ -1106,7 +1106,7 @@ mod tests {
 
     /// Recording sink, for tests with a fake process.
     #[derive(Default)]
-    struct Recorder(StdMutex<Vec<Value>>, StdMutex<Vec<StateMsg>>);
+    pub(crate) struct Recorder(StdMutex<Vec<Value>>, StdMutex<Vec<StateMsg>>);
     impl Sink for Recorder {
         fn event(&self, payload: Value) {
             self.0.lock().unwrap().push(payload);
@@ -1169,7 +1169,7 @@ mod tests {
 
     /// Slow-starting fake core: sleeps `delay` seconds before reporting `ready`, then reads stdin until it closes.
     #[cfg(unix)]
-    fn slow_core(name: &str, delay: &str) -> CoreInfo {
+    pub(crate) fn slow_core(name: &str, delay: &str) -> CoreInfo {
         script_core(&format!("slow-{name}"), &format!("sleep {delay}\necho '{{\"type\":\"ready\",\"version\":\"gia\"}}'\nexec cat >/dev/null\n"))
     }
 
@@ -1258,7 +1258,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    async fn host_with_core(core: CoreInfo) -> (AssistHost, Arc<Recorder>) {
+    pub(crate) async fn host_with_core(core: CoreInfo) -> (AssistHost, Arc<Recorder>) {
         let rec = Arc::new(Recorder::default());
         let host = AssistHost::new(rec.clone());
         host.0.inner.lock().await.core = Some((None, core));

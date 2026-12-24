@@ -27,6 +27,22 @@
   },
   "overrides": [
     {
+      // pi-ai changes its API between releases, so only the gateway may depend on it.
+      "includes": ["**", "!packages/gateway/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [{ "group": ["@earendil-works/*", "@earendil-works/**"], "message": "Only packages/gateway may import pi-ai." }]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/*.test.tsx"],
       "linter": { "rules": { "a11y": "off", "correctness": { "noComponentHookFactories": "off" } } }
     },

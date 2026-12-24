@@ -5,6 +5,8 @@
   "envMode": "loose",
   "tasks": {
     "build": { "outputs": ["dist/**"] },
+    // Not cached: the 68 MB executable builds in a second.
+    "@twinlex/gateway#build": { "cache": false },
     "typecheck": {},
     "lint": {},
     // Biome over the TS packages and tools/ (biome.jsonc). Never cached: hashing the whole root takes longer than the 4 s it runs.

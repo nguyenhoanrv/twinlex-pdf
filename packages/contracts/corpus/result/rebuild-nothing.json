@@ -28,7 +28,8 @@
     "prompt_tokens": 3032,
     "completion_tokens": 117,
     "calls": 4,
-    "cost_usd": 0.000899
+    "cost_usd": 0.000899,
+    "billing": "api"
   },
   "glossary": "/data/papers/sparse-routing-vi/sparse-routing.glossary.csv",
   "proxy_stats": {
@@ -68,22 +69,26 @@
       "prompt_tokens": 0,
       "completion_tokens": 0,
       "calls": 0,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     },
     "draft": {
       "prompt_tokens": 0,
       "completion_tokens": 0,
       "calls": 0,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     },
     "review": {
       "prompt_tokens": 0,
       "completion_tokens": 0,
       "calls": 0,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     }
   },
   "cost_usd": 0.0,
+  "billing": "api",
   "elapsed_s": 0,
   "segments": [
     {
@@ -107,29 +112,34 @@
       "prompt_tokens": 3032,
       "completion_tokens": 117,
       "calls": 4,
-      "cost_usd": 0.000899
+      "cost_usd": 0.000899,
+      "billing": "api"
     },
     "usage": {
       "glossary": {
         "prompt_tokens": 3032,
         "completion_tokens": 117,
         "calls": 4,
-        "cost_usd": 0.000899
+        "cost_usd": 0.000899,
+        "billing": "api"
       },
       "draft": {
         "prompt_tokens": 6343,
         "completion_tokens": 735,
         "calls": 7,
-        "cost_usd": 0.002087
+        "cost_usd": 0.002087,
+        "billing": "api"
       },
       "review": {
         "prompt_tokens": 9226,
         "completion_tokens": 767,
         "calls": 5,
-        "cost_usd": 0.002906
+        "cost_usd": 0.002906,
+        "billing": "api"
       }
     },
     "cost_usd": 0.005892,
+    "billing": "api",
     "elapsed_s": 120,
     "finished_at": "2026-11-20T09:02:10+07:00",
     "proxy_stats": {

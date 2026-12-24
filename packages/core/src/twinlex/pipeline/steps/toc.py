@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 from ... import source_lang as _lang
+from ...llm import stops_run
 from ..context import RunContext
 
 
@@ -26,6 +27,8 @@ def run(ctx: RunContext, pdf: Path, outputs: list[Path], page_indexes: list[int]
             if report["pages"]:
                 log(f"== Mục lục: đã dựng lại trang {', '.join(map(str, report['pages']))}")
         except Exception as e:  # noqa: BLE001 - a failure in this step must not lose the BabelDOC translation already made
+            if stops_run(e):
+                raise
             result.toc = {"error": str(e)}
             log(f"   bỏ qua bước dựng lại mục lục: {e}")
     ctx.timing["toc_s"] = round(time.monotonic() - toc_start, 1)

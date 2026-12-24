@@ -56,9 +56,11 @@ pub struct FiguresReport {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub warnings: ::std::vec::Vec<LayoutWarning>,
 }
-#[doc = "The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had."]
+#[doc = "The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `billing`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default, PartialEq)]
 pub struct FirstRun {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub billing: ::std::option::Option<FirstRunBilling>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cost_usd: ::std::option::Option<f64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -80,6 +82,57 @@ pub struct FirstRun {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub usage: ::std::option::Option<Usage>,
 }
+#[doc = "`FirstRunBilling`"]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum FirstRunBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for FirstRunBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for FirstRunBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for FirstRunBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FirstRunBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "`LayoutWarning`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct LayoutWarning {
@@ -99,12 +152,66 @@ pub struct PageText {
 #[doc = "Usage of one LLM pass (`LLM.usage_report`)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct PassUsage {
+    #[doc = "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub billing: ::std::option::Option<PassUsageBilling>,
     pub calls: u64,
     pub completion_tokens: u64,
-    #[doc = "Always written; null when the provider reported no price and LiteLLM has none."]
+    #[doc = "Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cost_usd: ::std::option::Option<f64>,
     pub prompt_tokens: u64,
+}
+#[doc = "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PassUsageBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for PassUsageBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for PassUsageBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PassUsageBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PassUsageBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "Counters of the review proxy. `reviewed`, `rejected` count requests (batches); `changed`, `reviewed_items`, `changed_items` count paragraphs; `override`, `memory`, `resume`, `llm_items` count paragraphs by source. Counters that appear only when used (e.g. `placeholder_retries`) may be added."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
@@ -262,7 +369,7 @@ pub enum TranslateEvent {
     #[doc = "StageEvent\n\nA stage starts."]
     #[serde(rename = "stage")]
     Stage {
-        #[doc = "Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown."]
+        #[doc = "Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown or a plan pays."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         cost_usd: ::std::option::Option<f64>,
         message: ::std::string::String,
@@ -294,6 +401,9 @@ pub enum TranslateEvent {
         #[doc = "Always written by the current core: the run was cancelled, not failed."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         cancelled: ::std::option::Option<bool>,
+        #[doc = "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`...)."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        code: ::std::option::Option<::std::string::String>,
         #[doc = "Always written; null when there is no log yet."]
         #[serde(deserialize_with = "::std::option::Option::deserialize")]
         log_path: ::std::option::Option<::std::string::String>,
@@ -306,6 +416,9 @@ pub struct TranslateResult {
     #[doc = "May be absent: pages of the last append."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub appended: ::std::option::Option<::std::string::String>,
+    #[doc = "Always written together with `usage` since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription. A null `cost_usd` then means that there is no price, not that it is unknown."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub billing: ::std::option::Option<TranslateResultBilling>,
     #[doc = "May be absent (then 0): commit count of the book, as in `paragraphs.json`."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub book_rev: ::std::option::Option<u64>,
@@ -320,6 +433,9 @@ pub struct TranslateResult {
     #[doc = "May be absent: error message of a failed run."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
+    #[doc = "May be absent: the failure of model calls that ended the run. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` when nothing was translated at all. In every case the next run translates only what is missing. Other values may be added."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub error_code: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub figures: ::std::option::Option<FiguresReport>,
     #[doc = "Always written: ISO 8601 with offset."]
@@ -362,6 +478,9 @@ pub struct TranslateResult {
     pub layout_warnings: ::std::vec::Vec<LayoutWarning>,
     #[doc = "Always written."]
     pub model: ::std::string::String,
+    #[doc = "May be absent: every model that worked on this translation, in order. Written when the run went on with the paragraphs another model had translated before its calls failed; `model` is the last one."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub models: ::std::vec::Vec<::std::string::String>,
     #[doc = "May be absent: path of the OCRed PDF of a scan."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ocr: ::std::option::Option<::std::string::String>,
@@ -448,6 +567,57 @@ pub struct TranslateResult {
     #[doc = "Always written since 2026-11-20."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub workers: ::std::option::Option<u64>,
+}
+#[doc = "Always written together with `usage` since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription. A null `cost_usd` then means that there is no price, not that it is unknown."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum TranslateResultBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for TranslateResultBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for TranslateResultBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for TranslateResultBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for TranslateResultBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "May be absent (failed early)."]
 #[derive(

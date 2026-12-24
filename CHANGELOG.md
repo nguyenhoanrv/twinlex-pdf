@@ -5,6 +5,11 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+- **Dùng gói đang có thay cho API key**: đăng nhập tài khoản Claude, ChatGPT, Kimi Code, Meta Muse, SuperGrok hoặc OpenRouter ngay trong app (Cài đặt, nhóm **Tài khoản**, hoặc ở Màn chào), không cần cài thêm gì. Các gói có key riêng (GLM, Qwen, Xiaomi, OpenCode Go, Kimi For Coding) cũng chọn được. **Chưa kiểm chứng:** chưa có lần dịch nào bằng tài khoản thật, và đăng nhập ChatGPT chưa được thử với tài khoản thật. Đăng nhập Claude làm theo cách của Pi Roam. Chi tiết ở mục "Use your own plan" trong `docs/reader-app.md`.
+- Danh sách nhà cung cấp tăng từ 7 lên khoảng 40, có ô tìm kiếm. Amazon Bedrock, Azure OpenAI, Google Vertex AI và Cloudflare có đủ các ô cần điền. Nhà cung cấp không có trong danh sách thì dùng mục **Khác** với base URL.
+- Hết lượt của gói, hết tiền, key sai hoặc mất đăng nhập thì lần dịch dừng ngay và nói rõ lý do, thay vì để phần còn lại bằng tiếng Anh. Phần đã dịch được giữ: bấm **Dịch tiếp** để dịch phần còn thiếu. Có thể đổi sang model khác rồi dịch tiếp.
+- Mất mạng, nhà cung cấp gặp sự cố hoặc giới hạn số lần gọi quá lâu mà còn đoạn chưa dịch được thì lần dịch báo lỗi, thay vì báo xong với vài đoạn còn tiếng Anh. Bấm **Dịch tiếp** thì app chỉ dịch các đoạn còn thiếu. Nếu đang dịch lại một tài liệu đã có bản dịch, bản cũ được giữ nguyên.
+- Key, model và mục "Khác" đã lưu vẫn dùng được, không phải nhập lại. DeepSeek đã ngừng model `deepseek-chat`, nên app tự dùng `deepseek-flash` với cùng key.
 - Dịch nhanh và nhẹ máy hơn nhiều: app chỉ dựng PDF một lần thay vì hai, nên phần xử lý trên máy còn khoảng một phần ba thời gian và RAM còn khoảng một phần tư đến một nửa. Bản dịch giữ nguyên. Thời gian chờ model trả lời không đổi, vì tùy nhà cung cấp. Trên macOS, lần dịch đầu sau khi cập nhật lưu thêm khoảng 180 MB để các lần sau khởi động nhanh hơn.
 - Gọi model ít hơn hẳn: các đoạn đang chờ được gộp vào chung một lượt gọi, và tài liệu tham khảo giữ nguyên văn mà không cần gửi đi. Nhờ vậy ít bị nhà cung cấp giới hạn, dịch nhanh và rẻ hơn.
 - **Soát lại bản dịch** giờ mặc định tắt, vì tốn gần gấp đôi thời gian và tiền mà thường chỉ sửa vài chỗ. Bật lại trong Cài đặt hoặc ngay ở hộp thoại Dịch. Bảng thuật ngữ vẫn luôn được soát.

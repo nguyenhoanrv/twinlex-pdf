@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 // No Tauri in vitest: the store plugin is only called when loading or saving, and the pure functions here never touch it.
 vi.mock("@tauri-apps/plugin-store", () => ({ load: vi.fn() }));
 
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { shortcutFor } from "../shell/shortcuts";
+import { anthropicProvider, claudeAccount, fakeProvider, otherProvider } from "../test/fake-providers";
 import type { EnvCheck } from "../translate/client";
 import {
   isAppMode,
   isLegacyEnvFile,
   managedEnvFile,
+  missingVars,
   modelArg,
   modelError,
   normalizePath,
@@ -28,6 +29,7 @@ const okCheck: EnvCheck = {
   glossaryModel: null,
   customApiBase: false,
   missing: [],
+  signedOut: [],
   keyVarsPresent: [],
   unverified: [],
 };
@@ -42,7 +44,7 @@ describe("model", () => {
     expect(modelArg("  anthropic/claude-sonnet-4-5 ")).toBe("anthropic/claude-sonnet-4-5");
   });
 
-  it("accepts LiteLLM names and rejects spaces, flags and overlong text", () => {
+  it("accepts <provider>/<name> and rejects spaces, flags and overlong text", () => {
     for (const m of ["", "openrouter/deepseek/deepseek-chat", "openai/gpt-4o", "ollama/llama3:8b", "bedrock/anthropic.claude-v2"])
       expect(modelError(m)).toBeNull();
     for (const m of ["open router/x", "--api-base", "-x", "a;b", "a".repeat(201)]) expect(modelError(m)).toContain("không hợp lệ");
@@ -137,27 +139,8 @@ describe("shortcut", () => {
 
 describe("the app's own model configuration", () => {
   const managedPath = "/Users/a/Library/Application Support/vn.twinlex/secrets/model.env";
-  const anthropic: ProviderInfo = {
-    id: "anthropic",
-    label: "Anthropic",
-    prefix: "anthropic",
-    key_var: "ANTHROPIC_API_KEY",
-    requires_key: true,
-    needs_base_url: false,
-    default_model: "anthropic/claude-haiku-4-5",
-    models_base: null,
-    live_only: false,
-  };
-  const other: ProviderInfo = {
-    ...anthropic,
-    id: "other",
-    label: "Khác",
-    prefix: "openai",
-    key_var: "TWINLEX_CUSTOM_API_KEY",
-    requires_key: false,
-    needs_base_url: true,
-    default_model: null,
-  };
+  const anthropic = anthropicProvider;
+  const other = { ...otherProvider, label: "Khác" };
   const context = { managedPath, providers: [anthropic, other] };
   const app = { envFile: managedPath, model: "anthropic/claude-haiku-4-5", provider: "anthropic", apiBase: null };
   const withKey: EnvCheck = { ...okCheck, keyVarsPresent: ["ANTHROPIC_API_KEY"] };
@@ -198,9 +181,61 @@ describe("the app's own model configuration", () => {
   });
 
   it("needs a base URL for a self-chosen endpoint, but no key", () => {
-    const custom = { ...app, provider: "other", model: "openai/llama3.2", apiBase: null };
+    const custom = { ...app, provider: "other", model: "other/llama3.2", apiBase: null };
     expect(translateBlocker(custom, okCheck, context)).toContain("Chưa nhập base URL cho Khác");
     expect(translateBlocker({ ...custom, apiBase: "http://localhost:11434/v1" }, okCheck, context)).toBeNull();
+  });
+
+  it("asks to sign in to an account that is signed out, and never for a key", () => {
+    const claude = { ...app, provider: "claude", model: "claude/claude-x" };
+    const signedOut = (expired: boolean): EnvCheck => ({
+      ...okCheck,
+      status: "signed_out",
+      signedOut: [{ model: claude.model, account: "claude", label: "Claude", expired }],
+    });
+    const accounts = { managedPath, providers: [claudeAccount] };
+    expect(settingsNotices(claude, signedOut(false), accounts)).toEqual([{ level: "error", text: "Chưa đăng nhập Claude." }]);
+    expect(translateBlocker(claude, signedOut(true), accounts)).toContain("Phiên đăng nhập Claude đã hết hạn");
+    expect(translateBlocker(claude, okCheck, accounts)).toBeNull();
+    expect(translateBlocker(claude, { ...okCheck, status: "no_file" }, accounts)).not.toMatch(/key/i);
+  });
+
+  it("knows a provider with a choice of variables is ready once one set is complete", () => {
+    const either = { ...anthropicProvider, required_sets: [["A"], ["B", "C"]] };
+    expect(missingVars(either, ["B"])).toBe("A, hoặc B + C");
+    expect(missingVars(either, ["A"])).toBeNull();
+    expect(missingVars(either, ["C", "B"])).toBeNull();
+    expect(missingVars(otherProvider, [])).toBeNull();
+  });
+
+  it("moves models of the self-chosen server saved with the old prefix to its own", () => {
+    expect(sanitizeSettings({ provider: "other", model: "openai/openai/gpt-oss-20b" }).model).toBe("other/openai/gpt-oss-20b");
+    expect(sanitizeSettings({ provider: "other", model: "other/openai/x" }).model).toBe("other/openai/x");
+    expect(sanitizeSettings({ provider: "openai", model: "openai/gpt-x" }).model).toBe("openai/gpt-x");
+  });
+
+  it("settings saved before the model gateway still translate, without entering anything again", () => {
+    const keyed: [string, string][] = [
+      ["openrouter", "openrouter/deepseek/deepseek-chat"],
+      ["openai", "openai/gpt-4o-mini"],
+      ["anthropic", "anthropic/claude-haiku-4-5"],
+      ["gemini", "gemini/gemini-2.5-flash"],
+      ["deepseek", "deepseek/deepseek-chat"],
+      ["groq", "groq/openai/gpt-oss-20b"],
+      ["mistral", "mistral/mistral-small-latest"],
+    ];
+    const providers = [...keyed.map(([id]) => fakeProvider({ id, label: id })), otherProvider];
+    const saved = { envFile: managedPath, corePath: null, theme: "system", pages: "", noReview: true, ignoreCache: false, apiBase: null };
+    for (const [provider, model] of keyed) {
+      const loaded = sanitizeSettings({ ...saved, provider, model }) as typeof app;
+      expect(loaded).toMatchObject({ envFile: managedPath, provider, model });
+      const check = { ...okCheck, keyVarsPresent: [`${provider.toUpperCase()}_API_KEY`] };
+      expect(settingsNotices(loaded, check, { managedPath, providers })).toEqual([]);
+    }
+    const apiBase = "http://localhost:11434/v1";
+    const custom = sanitizeSettings({ ...saved, provider: "other", model: "openai/llama3.2", apiBase }) as typeof app;
+    expect(custom).toMatchObject({ provider: "other", model: "other/llama3.2", apiBase });
+    expect(settingsNotices(custom, okCheck, { managedPath, providers })).toEqual([]);
   });
 
   it("says the managed file is missing in its own words, not the env file's", () => {

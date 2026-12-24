@@ -27,7 +27,8 @@
     "prompt_tokens": 3032,
     "completion_tokens": 117,
     "calls": 4,
-    "cost_usd": 0.000899
+    "cost_usd": 0.000899,
+    "billing": "api"
   },
   "glossary": "/data/papers/scan-vi/scan.glossary.csv",
   "proxy_stats": {
@@ -92,22 +93,26 @@
       "prompt_tokens": 3032,
       "completion_tokens": 117,
       "calls": 4,
-      "cost_usd": 0.000899
+      "cost_usd": 0.000899,
+      "billing": "api"
     },
     "draft": {
       "prompt_tokens": 6343,
       "completion_tokens": 735,
       "calls": 7,
-      "cost_usd": 0.002087
+      "cost_usd": 0.002087,
+      "billing": "api"
     },
     "review": {
       "prompt_tokens": 9226,
       "completion_tokens": 767,
       "calls": 5,
-      "cost_usd": 0.002906
+      "cost_usd": 0.002906,
+      "billing": "api"
     }
   },
   "cost_usd": 0.005892,
+  "billing": "api",
   "elapsed_s": 120,
   "segments": [
     {

@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { AlertCircle, Check, ChevronDown, RefreshCw, SkipForward, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, SkipForward, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -7,12 +7,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Progress } from "@/components/ui/progress";
 import type { LogSnapshot } from "../shell/log-dialog";
 import type { QueueJob } from "../state/queue";
+import { planOf, planText } from "../translate/plans";
 import {
   elapsedSeconds,
   explainError,
   formatDuration,
   isFinishing,
   jobPages,
+  modelsUsed,
   overallPercent,
   pagesDone,
   remainingSeconds,
@@ -20,7 +22,8 @@ import {
   type StepView,
   stepViews,
 } from "./job-view";
-import { formatUsd } from "./library-model";
+import { formatUsd, jobCost } from "./library-model";
+import { ResumeActions } from "./resume-actions";
 
 /** The first Stop click only changes the label; a second click within this time actually stops. */
 export const STOP_ARM_MS = 3000;
@@ -29,7 +32,7 @@ export interface QueueItemActions {
   onOpen(pdf: string): void;
   onStop(id: string): void;
   onUnqueue(id: string): void;
-  onRetry(id: string): void;
+  onRetry(id: string, model?: string): void;
   onDismiss(id: string): void;
   onSettings(): void;
   onShowLog(snapshot: LogSnapshot): void;
@@ -41,6 +44,8 @@ interface Props extends QueueItemActions {
   /** Position among queued jobs (from 1). */
   position: number;
   now: number;
+  /** Model chosen in Settings now (a job stopped at a limit can go on with it). */
+  settingsModel: string;
 }
 
 const KIND: Record<QueueJob["kind"], string> = { translate: "", rebuild: "Dựng lại · ", append: "Dịch thêm · " };
@@ -90,17 +95,18 @@ function runningLine(job: QueueJob): { text: string; left: number | null } {
   return { text: `Bước ${i + 1}/3: ${STEPS[i].label}`, left: remainingSeconds(job) };
 }
 
-function ErrorCard({ job, title, onRetry, onDismiss, onSettings, onShowLog }: Props) {
+function ErrorCard({ job, title, settingsModel, onRetry, onDismiss, onSettings, onShowLog }: Props) {
   const why = explainError(job);
   const pages = pagesDone(job);
   const step = job.stage ? STEPS.findIndex((s) => s.stage === job.stage) + 1 : null;
   const sub = [
     step ? `Dừng ở bước ${step}/3` : "Dừng trước khi lõi chạy",
     pages ? `đã dịch ${pages.done}/${pages.total} trang` : null,
-    `đã tốn ${formatUsd(job.costUsd)}`,
+    jobCost(job),
   ]
     .filter(Boolean)
     .join(" · ");
+  const models = modelsUsed(job);
   const hasLog = !!job.error && (job.error.tail.length > 0 || job.error.logPath !== null);
   return (
     <li data-phase={job.phase} className="grid gap-2 rounded-[10px] bg-background px-4 py-3 shadow-sm ring-1 ring-destructive/35">
@@ -111,11 +117,12 @@ function ErrorCard({ job, title, onRetry, onDismiss, onSettings, onShowLog }: Pr
             {title}
           </p>
           <p className="mt-px text-sm text-muted-foreground">{sub}</p>
+          {models.length > 0 && <p className="mt-px text-xs break-words text-muted-foreground">Model đã dùng: {models.join(", ")}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {why.fix !== "retry" && (
             <Button variant="ghost" size="sm" onClick={onSettings}>
-              Mở Cài đặt
+              {why.fix === "limit" ? "Đổi model…" : "Mở Cài đặt"}
             </Button>
           )}
           {hasLog && (
@@ -123,10 +130,7 @@ function ErrorCard({ job, title, onRetry, onDismiss, onSettings, onShowLog }: Pr
               Xem nhật ký
             </Button>
           )}
-          <Button size="sm" onClick={() => onRetry(job.id)}>
-            <RefreshCw data-icon="inline-start" />
-            Thử lại
-          </Button>
+          <ResumeActions job={job} settingsModel={settingsModel} onRetry={onRetry} />
           <Button variant="ghost" size="icon-sm" onClick={() => onDismiss(job.id)} aria-label={`Bỏ thẻ lỗi của ${title}`}>
             <X />
           </Button>
@@ -186,6 +190,7 @@ export function QueueItem(props: Props) {
   const line = runningLine(job);
   const ran = elapsedSeconds(job, now);
   const percent = overallPercent(job, now);
+  const models = modelsUsed(job);
   const stopping = job.phase === "cancelling";
   return (
     <li data-phase="running" className="rounded-[10px] bg-background px-4 py-3 shadow-sm">
@@ -251,10 +256,15 @@ export function QueueItem(props: Props) {
                 "Chưa đủ số liệu để tính thời gian còn lại"
               )}
             </span>
-            <span>
-              Đã tốn <b className="font-mono font-semibold text-foreground tabular-nums">{formatUsd(job.costUsd)}</b>
-              {job.estimate && job.estimate.usd !== null ? ` trên khoảng ${formatUsd(job.estimate.usd)}` : ""}
-            </span>
+            {planOf(job.options.model) ? (
+              <span>Đang dùng {planText(job.options.model)}</span>
+            ) : (
+              <span>
+                Đã tốn <b className="font-mono font-semibold text-foreground tabular-nums">{formatUsd(job.costUsd)}</b>
+                {job.estimate && job.estimate.usd !== null ? ` trên khoảng ${formatUsd(job.estimate.usd)}` : ""}
+              </span>
+            )}
+            {models.length > 0 && <span className="break-words">Model đã dùng: {models.join(", ")}</span>}
           </div>
         </CollapsibleContent>
       </Collapsible>

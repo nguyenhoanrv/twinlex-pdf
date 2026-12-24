@@ -50,9 +50,13 @@ export interface RunRecord {
     [k: string]: PassUsage | undefined;
   };
   /**
-   * Always written; null when a pass has an unknown price.
+   * Always written; null when a pass has an unknown price or was paid by a plan.
    */
   cost_usd?: number | null;
+  /**
+   * Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription.
+   */
+  billing?: "api" | "plan";
   /**
    * Seconds per step: `ocr_s`, `glossary_s`, `translate_s`, `map_s` always present (null when the step did not run), plus any other measured step.
    */
@@ -73,9 +77,13 @@ export interface PassUsage {
   completion_tokens: number;
   calls: number;
   /**
-   * Always written; null when the provider reported no price and LiteLLM has none.
+   * Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.
    */
   cost_usd?: number | null;
+  /**
+   * Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).
+   */
+  billing?: "api" | "plan";
 }
 
 /** runs.schema.json, with references to other schema files inlined. */
@@ -172,10 +180,18 @@ export const RunRecordJsonSchema: z.core.JSONSchema.JSONSchema = {
       }
     },
     "cost_usd": {
-      "description": "Always written; null when a pass has an unknown price.",
+      "description": "Always written; null when a pass has an unknown price or was paid by a plan.",
       "type": [
         "number",
         "null"
+      ]
+    },
+    "billing": {
+      "description": "Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription.",
+      "type": "string",
+      "enum": [
+        "api",
+        "plan"
       ]
     },
     "timing": {
@@ -220,10 +236,18 @@ export const RunRecordJsonSchema: z.core.JSONSchema.JSONSchema = {
           "minimum": 0
         },
         "cost_usd": {
-          "description": "Always written; null when the provider reported no price and LiteLLM has none.",
+          "description": "Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.",
           "type": [
             "number",
             "null"
+          ]
+        },
+        "billing": {
+          "description": "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).",
+          "type": "string",
+          "enum": [
+            "api",
+            "plan"
           ]
         }
       }

@@ -28,7 +28,8 @@
   "prompt_tokens": 1533,
   "completion_tokens": 73,
   "calls": 3,
-  "cost_usd": 0.000461
+  "cost_usd": 0.000461,
+  "billing": "api"
  },
  "glossary": "toc.glossary.csv",
  "proxy_stats": {
@@ -69,22 +70,26 @@
    "prompt_tokens": 1533,
    "completion_tokens": 73,
    "calls": 3,
-   "cost_usd": 0.000461
+   "cost_usd": 0.000461,
+   "billing": "api"
   },
   "draft": {
    "prompt_tokens": 2370,
    "completion_tokens": 251,
    "calls": 4,
-   "cost_usd": 0.000771
+   "cost_usd": 0.000771,
+   "billing": "api"
   },
   "review": {
    "prompt_tokens": 3418,
    "completion_tokens": 287,
    "calls": 2,
-   "cost_usd": 0.001078
+   "cost_usd": 0.001078,
+   "billing": "api"
   }
  },
  "cost_usd": 0.00231,
+ "billing": "api",
  "elapsed_s": "<int>",
  "segments": [
   {

@@ -1,6 +1,7 @@
 """Translation step: pdf2zh_next (BabelDOC) through the review proxy for text pages, redraw for image pages."""
 
 import asyncio
+import contextlib
 import logging
 import multiprocessing
 import os
@@ -8,14 +9,17 @@ import secrets
 import shutil
 import sys
 import time
+from collections.abc import Coroutine
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 from ... import edits, merge, source_lang as _lang, splice
 from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
 from ...events import Progress, cancel_requested
 from ...glossary import glossary_terms, reference_region
+from ...llm import LLMError
 from ...pages import parse_pages
 from ...review import Proxy, ProxyState
 from ..context import REVIEW_FILE, RunContext, TranslateOptions
@@ -94,6 +98,41 @@ async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: floa
     if cancel_requested.is_set():  # pdf2zh_next's event stream swallows KeyboardInterrupt and ends quietly
         raise KeyboardInterrupt
     raise RuntimeError("pdf2zh_next kết thúc mà không trả kết quả")
+
+
+def run_until_stopped(state: ProxyState, translation: Coroutine[Any, Any, dict]) -> None:
+    """Runs pdf2zh_next, and cancels it when the proxy meets an error after which no paragraph can be translated any more
+    (`ProxyState.stop_error`), which is then raised. pdf2zh_next would otherwise go on, leave the remaining paragraphs in English and
+    report a finished translation."""
+
+    async def run() -> None:
+        loop, task = asyncio.get_running_loop(), asyncio.current_task()
+        assert task is not None
+
+        def stop() -> None:
+            with contextlib.suppress(RuntimeError):  # the loop is closed: the translation just ended, and the check below sees the error
+                loop.call_soon_threadsafe(task.cancel)
+
+        state.on_stop = stop
+        await translation
+
+    try:
+        asyncio.run(run())
+    except (asyncio.CancelledError, Exception):
+        if state.stop_error is None:
+            raise
+    finally:
+        state.on_stop = None
+    if state.stop_error is not None:
+        raise state.stop_error
+
+
+def fail_on_untranslated(ctx: RunContext) -> None:
+    """Ends the run when failed requests left paragraphs untranslated (`ProxyState.failure`): a translation with gaps is not a finished one,
+    and the next run fills them from `.resume.json`. `run` checks its own requests; the steps that translate after it need another check."""
+    assert ctx.state is not None
+    if failure := ctx.state.failure():
+        raise failure
 
 
 @dataclass
@@ -177,7 +216,7 @@ def babeldoc_run(
         handler = _LineHandler(log)  # pdf2zh_next's log goes to the same place as the pipeline's log (stdout or stderr)
         logging.getLogger().addHandler(handler)
         try:
-            asyncio.run(run_pdf2zh(pdf2zh_settings, source, progress, log, job.base, job.span))
+            run_until_stopped(state, run_pdf2zh(pdf2zh_settings, source, progress, log, job.base, job.span))
         finally:
             logging.getLogger().removeHandler(handler)
 
@@ -319,6 +358,15 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
                 state,
                 ctx.progress,
             )
+        fail_on_untranslated(ctx)
+    except LLMError:
+        raise
+    except Exception as e:
+        # an image page or BabelDOC itself gave up because of the provider: keep the code, the app explains the error by it
+        cause = state.failure() or state.last_error
+        if cause is None:
+            raise
+        raise LLMError(str(e), cause.code or "internal") from e
     finally:
         result.proxy_stats = dict(state.stats)
         if state.rejected:  # the proxy's guard rejected an edit: record it with the reason, that paragraph uses the machine translation
