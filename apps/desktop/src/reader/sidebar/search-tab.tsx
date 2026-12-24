@@ -8,7 +8,7 @@ import type { Reader } from "../../pdf/reader";
 import type { SearchPane, SearchResult } from "../../pdf/search";
 import { useAppState } from "../../state/store";
 import { useSearchSnapshot } from "../use-reader";
-import { PanelBody, PanelHead, PanelNote } from "./panel";
+import { PanelBody, PanelHead, PanelNote, SWITCH_ITEM } from "./panel";
 import { keyHint } from "@/lib/platform";
 
 /** Maximum number of results drawn in the list (a very common word can match thousands of places); previous/next still visit every match. */
@@ -103,10 +103,10 @@ export function SearchTab({ reader }: { reader: Reader | null }) {
             value={[pane]}
             onValueChange={(v: string[]) => v[0] && switchPane(v[0] as SearchPane)}
           >
-            <ToggleGroupItem value="right" className="flex-1">
+            <ToggleGroupItem value="right" className={SWITCH_ITEM}>
               Bản dịch
             </ToggleGroupItem>
-            <ToggleGroupItem value="left" className="flex-1">
+            <ToggleGroupItem value="left" className={SWITCH_ITEM}>
               Bản gốc
             </ToggleGroupItem>
           </ToggleGroup>

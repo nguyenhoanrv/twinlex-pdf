@@ -20,3 +20,7 @@ export function PanelBody({ className, children }: { className?: string; childre
 export function PanelNote({ className, children }: { className?: string; children: ReactNode }) {
   return <p className={cn("px-1 pt-1 text-sm text-muted-foreground", className)}>{children}</p>;
 }
+
+/** An item of a two-way switch in the sidebar. The toggle's own "on" color (muted) is the sidebar background, so the chosen side looked the same
+    as the other one; it takes the look of the active tab in the rail instead. */
+export const SWITCH_ITEM = "flex-1 hover:bg-sidebar-accent aria-pressed:bg-background aria-pressed:text-primary aria-pressed:shadow-sm";

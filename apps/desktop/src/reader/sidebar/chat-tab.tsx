@@ -17,7 +17,7 @@ import { SafeMarkdown, type Citations } from "../safe-markdown";
 import { BookSearchCard, INDEX_ACTIVITY_PART, IndexProgressCard } from "./book-search-tool";
 import type { ChatThread } from "./chat-runtime";
 import { CitationActionsContext, CitationButton, UntranslatedCitations } from "./citation";
-import { PanelHead, PanelNote } from "./panel";
+import { PanelHead, PanelNote, SWITCH_ITEM } from "./panel";
 
 /** Suggestions before anything is asked: generic questions, not tied to a specific document. */
 export const SUGGESTIONS = ["Tóm tắt ý chính của tài liệu này", "Giải thích các thuật ngữ quan trọng", "Tài liệu đưa ra kết luận gì?"];
@@ -197,10 +197,10 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
           value={[scope]}
           onValueChange={(v: string[]) => (v[0] === "passage" || v[0] === "book") && setScope(v[0])}
         >
-          <ToggleGroupItem value="passage" className="flex-1">
+          <ToggleGroupItem value="passage" className={SWITCH_ITEM}>
             Đoạn này
           </ToggleGroupItem>
-          <ToggleGroupItem value="book" className="flex-1">
+          <ToggleGroupItem value="book" className={SWITCH_ITEM}>
             Cả sách
           </ToggleGroupItem>
         </ToggleGroup>

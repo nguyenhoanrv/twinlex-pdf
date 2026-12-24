@@ -5,6 +5,9 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+- Vệt bôi chọn và highlight nằm đúng trên chữ. Trước đây càng xuống cuối trang càng lệch, có chỗ lệch gần một dòng. Highlight tự bôi từ trước vẫn giữ vị trí cũ; muốn khớp thì xóa và bôi lại.
+- Nút **Đoạn này | Cả sách** ở Hỏi AI và **Bản dịch | Bản gốc** ở ô Tìm hiện rõ bên đang chọn, ở cả nền sáng và nền tối.
+
 ## [0.3.1] - 2026-12-20
 
 - Mở một highlight đã có ghi chú giờ hiện ghi chú đã định dạng (chữ đậm, nghiêng, danh sách) thay vì lộ dấu `**` và `*`. Bấm **Sửa ghi chú** mới hiện ô nhập với nguyên văn. Highlight chưa có ghi chú vẫn mở thẳng ô nhập.

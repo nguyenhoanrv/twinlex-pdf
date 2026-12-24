@@ -1,6 +1,12 @@
 /* Layers drawn on the PDF page (highlights, selected paragraph, hand-edit markers, "not translated" banner).
    Variables are declared only within the scope of this layer (prefix --pt-), without touching shadcn tokens. */
 
+/* PDF.js sets the width of `.page` without its 9px border and sizes the text layer to that width. Tailwind's preflight makes every element
+   border-box, which shrinks only the canvas by the border: text selection and highlights then drift away from the glyphs down the page. */
+.pdfViewer .page {
+  box-sizing: content-box;
+}
+
 /* Highlight layer above the PDF.js text layer: ignores the mouse so it does not block text selection or link clicks. */
 .pdfViewer .page .pt-layer {
   --pt-cross: rgba(47, 111, 237, 0.16);
