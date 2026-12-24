@@ -38,8 +38,10 @@ CostSource = Callable[[], float | None]
 
 STAGES = ("ocr", "glossary", "translate")
 
-# Set when the app asks to cancel (SIGTERM on Unix, stdin closed on Windows). pdf2zh_next swallows KeyboardInterrupt in its event
-# stream, so the pipeline needs this flag to know the stream ended because of a cancel.
+# Set when the app asks to cancel (SIGTERM on Unix, stdin closed on Windows). The KeyboardInterrupt that goes with it is raised once, at
+# whatever instruction the main thread has reached, and can be lost there: pdf2zh_next's event stream swallows it, and Python discards an
+# exception raised in a weakref callback or in a call made by a native module while it loads (importing pdf2zh_next runs both). The flag
+# stays set, so `raise_if_cancelled` still stops the run.
 cancel_requested = threading.Event()
 
 # Windows: the cancel request comes from a thread (`cancel_on_stdin_eof`) and interrupts the main thread with KeyboardInterrupt; inside
@@ -47,6 +49,12 @@ cancel_requested = threading.Event()
 _defer_lock = threading.Lock()
 _deferring = False
 _pending = False
+
+
+def raise_if_cancelled() -> None:
+    """Raises KeyboardInterrupt if a cancel was requested. The pipeline calls it between its steps, in the main thread."""
+    if cancel_requested.is_set():
+        raise KeyboardInterrupt
 
 
 def request_cancel() -> None:

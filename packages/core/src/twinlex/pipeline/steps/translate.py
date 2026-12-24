@@ -17,7 +17,7 @@ from typing import Any
 from ... import babeldoc_child, edits, merge, source_lang as _lang, splice
 from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
-from ...events import Progress, cancel_requested
+from ...events import Progress, raise_if_cancelled
 from ...glossary import glossary_terms, reference_region
 from ...llm import LLMError
 from ...pages import parse_pages
@@ -79,6 +79,7 @@ async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: floa
     high = 0.0
     last: tuple | None = None
     async for event in do_translate_async_stream(settings, source):
+        raise_if_cancelled()
         kind = event.get("type")
         if kind == "progress_update":
             # BabelDOC's overall_progress sometimes goes back when moving to a new stage (94.9 then 90.2): report only non-decreasing values
@@ -96,8 +97,7 @@ async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: floa
             return event
         elif kind == "error":
             raise RuntimeError(f"pdf2zh_next báo lỗi: {event.get('error', 'không rõ')}")
-    if cancel_requested.is_set():  # pdf2zh_next's event stream swallows KeyboardInterrupt and ends quietly
-        raise KeyboardInterrupt
+    raise_if_cancelled()  # pdf2zh_next's event stream swallows KeyboardInterrupt and ends quietly
     raise RuntimeError("pdf2zh_next kết thúc mà không trả kết quả")
 
 
@@ -214,6 +214,7 @@ def babeldoc_run(
             args.append("--ignore-cache")
         args += [*opts.extra_args, str(source)]
         pdf2zh_settings = build_pdf2zh_settings(args)
+        raise_if_cancelled()  # importing pdf2zh_next is slow and can lose the KeyboardInterrupt
         handler = _LineHandler(log)  # pdf2zh_next's log goes to the same place as the pipeline's log (stdout or stderr)
         logging.getLogger().addHandler(handler)
         try:
