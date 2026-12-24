@@ -486,7 +486,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     expect(catalog).not.toHaveBeenCalledWith({ provider: "claude", corePath: undefined });
     expect(screen.queryByLabelText(/^Key/)).toBeNull();
     expect(await suggestionsFor("")).toEqual(["claude/claude-sonnet-5", "claude/claude-haiku-5"]);
-    expect(screen.getAllByRole("option")[0].textContent).toContain("dùng gói, không tính tiền từng lượt");
+    expect(screen.getAllByRole("option")[0].textContent).toBe("claude/claude-sonnet-5");
     press(screen.getAllByRole("option")[0]);
     await waitFor(() => expect(modelInput().value).toBe("claude/claude-sonnet-5"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
@@ -679,8 +679,8 @@ describe("danh sách nhà cung cấp", () => {
 });
 
 describe("kiểm tra đầu vào", () => {
-  it("giá: gói không có giá riêng, còn lại thiếu giá là chưa biết", () => {
-    expect(priceText(model("x/y"), "plan")).toBe("dùng gói, không tính tiền từng lượt");
+  it("giá: model của gói không ghi gì, còn lại thiếu giá là chưa biết", () => {
+    expect(priceText(model("x/y"), "plan")).toBe("");
     expect(priceText(model("x/y"))).toBe("chưa biết giá");
     expect(priceText(model("x/y", 1, null))).toBe("1 / ? USD mỗi triệu token");
   });

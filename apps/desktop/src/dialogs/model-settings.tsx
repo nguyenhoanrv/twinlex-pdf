@@ -84,15 +84,15 @@ export function qualifyModel(prefix: string, model: string): string {
 
 const usd = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 4 });
 
-/** Price line of a suggestion: USD per million tokens in and out, or why there is none. */
+/** Price line of a suggestion: USD per million tokens in and out, or why there is none. Empty for a plan's model, which has no price. */
 export function priceText(m: ModelInfo, billing: ProviderInfo["billing"] = "api"): string {
   const price =
     m.price_in === null && m.price_out === null
       ? billing === "plan"
-        ? "dùng gói, không tính tiền từng lượt"
+        ? ""
         : "chưa biết giá"
       : `${m.price_in === null ? "?" : usd(m.price_in)} / ${m.price_out === null ? "?" : usd(m.price_out)} USD mỗi triệu token`;
-  return m.chat === false ? `${price} · không phải model trò chuyện` : price;
+  return [price, m.chat === false ? "không phải model trò chuyện" : ""].filter(Boolean).join(" · ");
 }
 
 type Busy = "save" | "check" | "list" | "clear" | null;
@@ -644,7 +644,7 @@ function ModelPicker({ form, provider, suggestions, emptyText, disabled }: Picke
             <AutocompleteItem key={m.id} value={m}>
               <span className="grid min-w-0">
                 <span className="truncate font-mono text-xs">{m.id}</span>
-                <span className="text-xs text-muted-foreground">{priceText(m, provider.billing)}</span>
+                <span className="text-xs text-muted-foreground empty:hidden">{priceText(m, provider.billing)}</span>
               </span>
             </AutocompleteItem>
           )}
