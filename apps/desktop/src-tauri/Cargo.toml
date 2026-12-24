@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.3.1"
+version = "0.4.0"
 description = "Trình đọc song song PDF gốc và bản dịch tiếng Việt của twinlex"
 license = "AGPL-3.0-or-later"
 authors = ["twinlex contributors"]
