@@ -1,5 +1,7 @@
 """`babeldoc_layout`: the layout model gives the same answers, is released after the last page, and a broken cache never stops a run."""
 
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -88,3 +90,15 @@ def test_same_layout_as_babeldoc_on_cpu(monkeypatch):
     image = np.random.default_rng(0).random((1, 3, 1024, 800), dtype=np.float32)
     plain = onnxruntime.InferenceSession(str(get_doclayout_onnx_model_path()), providers=["CPUExecutionProvider"])
     assert np.array_equal(model.model.run(None, {"images": image})[0], plain.run(None, {"images": image})[0])
+
+
+def test_import_needs_no_home_directory():
+    """The app and its tests run the core with an empty environment: on Windows no home directory can be found then."""
+    code = (
+        "import pathlib\n"
+        "def no_home(self): raise RuntimeError('Could not determine home directory.')\n"
+        "pathlib.Path.expanduser = no_home\n"
+        "import twinlex\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
