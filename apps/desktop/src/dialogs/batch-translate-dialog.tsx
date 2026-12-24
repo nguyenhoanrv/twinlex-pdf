@@ -140,13 +140,14 @@ export function BatchTranslateDialog({
     ready.length && !counting
       ? ready.reduce<EstimateView>(
           (t, { est }) => ({
+            plan: t.plan,
             pages: t.pages + est!.pages,
             seconds: t.seconds + est!.seconds,
             usd: t.usd === null || est!.usd === null ? null : t.usd + est!.usd,
             rough: t.rough || est!.rough,
             imagePages: t.imagePages + est!.imagePages,
           }),
-          { pages: 0, seconds: 0, usd: 0, rough: false, imagePages: 0 },
+          { pages: 0, seconds: 0, usd: 0, plan: ready[0].est!.plan, rough: false, imagePages: 0 },
         )
       : null;
 
@@ -188,7 +189,7 @@ export function BatchTranslateDialog({
                   </span>
                   {est && (
                     <span className="flex-none text-right font-mono text-xs whitespace-nowrap tabular-nums">
-                      {est.pages} trang · {estimateTime(est.seconds)} · {estimateCost(est.usd)}
+                      {est.pages} trang · {estimateTime(est.seconds)} · {est.plan ? `dùng gói ${est.plan}` : estimateCost(est.usd)}
                     </span>
                   )}
                   {busy && <span className="flex-none text-xs text-muted-foreground">đang ước tính…</span>}

@@ -19,28 +19,33 @@
     "glossary_s": 2.0
   },
   "glossary_report": "/data/papers/sparse-routing-vi/sparse-routing.glossary.report.json",
-  "error": "lỗi LLM: 401 Unauthorized",
+  "error": "401 Unauthorized (auth, HTTP 401)",
+  "error_code": "auth",
   "usage": {
     "glossary": {
       "prompt_tokens": 100,
       "completion_tokens": 0,
       "calls": 1,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     },
     "draft": {
       "prompt_tokens": 0,
       "completion_tokens": 0,
       "calls": 0,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     },
     "review": {
       "prompt_tokens": 0,
       "completion_tokens": 0,
       "calls": 0,
-      "cost_usd": 0.0
+      "cost_usd": 0.0,
+      "billing": "api"
     }
   },
   "cost_usd": 0.0,
+  "billing": "api",
   "elapsed_s": 3,
   "finished_at": "2026-11-20T08:00:03+07:00"
 }

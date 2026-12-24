@@ -7,20 +7,77 @@
 #[doc = "Usage of one LLM pass (`LLM.usage_report`)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct PassUsage {
+    #[doc = "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub billing: ::std::option::Option<PassUsageBilling>,
     pub calls: u64,
     pub completion_tokens: u64,
-    #[doc = "Always written; null when the provider reported no price and LiteLLM has none."]
+    #[doc = "Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cost_usd: ::std::option::Option<f64>,
     pub prompt_tokens: u64,
 }
+#[doc = "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own)."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum PassUsageBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for PassUsageBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for PassUsageBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for PassUsageBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PassUsageBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 #[doc = "One line of `<out>/runs.jsonl`, the run ledger (`runs.py`): one line per translate, append or rebuild run, including failed and cancelled ones; only appended to. Read by Rust (`parse_runs`, line by line: a broken line is skipped) for the Statistics screen and the estimates. Keys in the order `Run.record` writes them. Fields Rust reads as optional are not required even when always written."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct RunRecord {
+    #[doc = "Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub billing: ::std::option::Option<RunRecordBilling>,
     pub changed_items: u64,
     #[doc = "Characters of the text layer of those pages (the counter of `ocr.py`)."]
     pub chars: u64,
-    #[doc = "Always written; null when a pass has an unknown price."]
+    #[doc = "Always written; null when a pass has an unknown price or was paid by a plan."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cost_usd: ::std::option::Option<f64>,
     #[doc = "ISO 8601 with offset."]
@@ -48,6 +105,57 @@ pub struct RunRecord {
     pub timing: ::std::collections::BTreeMap<::std::string::String, ::std::option::Option<f64>>,
     #[doc = "Always the three passes `glossary`, `draft`, `review` (all zero when a pass made no call)."]
     pub usage: ::std::collections::BTreeMap<::std::string::String, PassUsage>,
+}
+#[doc = "Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription."]
+#[derive(
+    :: serde :: Deserialize,
+    :: serde :: Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd,
+)]
+pub enum RunRecordBilling {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "plan")]
+    Plan,
+}
+impl ::std::fmt::Display for RunRecordBilling {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Api => f.write_str("api"),
+            Self::Plan => f.write_str("plan"),
+        }
+    }
+}
+impl ::std::str::FromStr for RunRecordBilling {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "api" => Ok(Self::Api),
+            "plan" => Ok(Self::Plan),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RunRecordBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RunRecordBilling {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 #[doc = "`RunRecordKind`"]
 #[derive(

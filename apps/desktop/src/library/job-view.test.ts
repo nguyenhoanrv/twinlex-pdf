@@ -121,14 +121,40 @@ describe("lời giải thích lỗi", () => {
   const err = (message: string) => explainError({ phase: "error", error: { message, logPath: null, tail: [] } });
   it("theo bảng chuyển thông báo của lõi", () => {
     expect(err("thiếu key cho model openai/gpt: đặt OPENAI_API_KEY trong .env").title).toBe("Thiếu key của nhà cung cấp");
-    expect(err("litellm.AuthenticationError: Incorrect API key (401)").title).toBe("Key bị từ chối");
+    expect(err("Incorrect API key (401)").title).toBe("Key bị từ chối");
     expect(err("OpenrouterException - 402 Payment Required").title).toBe("Tài khoản hết hạn mức");
-    expect(err("litellm.RateLimitError: 429 Too Many Requests").fix).toBe("retry");
-    expect(err("litellm.APIConnectionError: Connection refused").title).toBe("Mất kết nối tới nhà cung cấp");
+    expect(err("429 Too Many Requests").fix).toBe("retry");
+    expect(err("Connection refused").title).toBe("Mất kết nối tới nhà cung cấp");
+    expect(err("chưa đăng nhập Claude (model claude/x)")).toMatchObject({ title: "Chưa đăng nhập tài khoản", fix: "settings" });
+    expect(err("Phiên đăng nhập Claude đã hết hạn, hãy đăng nhập lại.").title).toBe("Chưa đăng nhập tài khoản");
+    expect(err("Chưa lưu key OPENAI_API_KEY cho OpenAI.").title).toBe("Thiếu key của nhà cung cấp");
     expect(err("Lõi dịch đã thoát bất ngờ (mã 1).").fix).toBe("core");
     expect(err("điều gì đó lạ").title).toBe("Lỗi khi dịch");
     expect(explainError({ phase: "cancelled", error: null }).title).toBe("Đã dừng");
     expect(err("thiếu key cho model x").fix).toBe("settings");
+  });
+
+  it("theo mã lỗi trước, không đọc câu chữ; lời khác nhau cho tài khoản, gói và key", () => {
+    const by = (code: string, model: string | null) =>
+      explainError({ phase: "error", error: { message: "429 lạ", logPath: null, tail: [], code }, options: { ...options, model } });
+    expect(by("auth", "claude/x")).toMatchObject({ title: "Đã mất đăng nhập Claude", fix: "settings", resume: true });
+    expect(by("auth", "openrouter-account/a/b").title).toBe("Đã mất đăng nhập OpenRouter");
+    expect(by("auth", "anthropic/x")).toMatchObject({ title: "Key bị từ chối", fix: "settings" });
+    expect(by("auth", "zai/x").title).toBe("Key bị từ chối");
+    expect(by("plan_limit", "claude/x")).toMatchObject({ title: "Gói Claude đã hết lượt", fix: "limit", resume: true });
+    expect(by("billing", "claude/x").title).toBe("Gói Claude đòi trả thêm tiền");
+    expect(by("billing", "openrouter/x")).toMatchObject({ title: "Tài khoản hết tiền", fix: "limit" });
+    expect(by("gateway", null)).toMatchObject({ title: "Cổng model không chạy được", fix: "core" });
+    // requests that kept failing left paragraphs untranslated
+    expect(by("network", null)).toMatchObject({ title: "Không gọi được nhà cung cấp", fix: "retry", resume: true });
+    expect(by("rate_limit", null)).toMatchObject({ title: "Nhà cung cấp đang giới hạn số lần gọi", fix: "retry", resume: true });
+    expect(by("internal", null)).toMatchObject({ title: "Lượt gọi model bị lỗi", resume: true });
+    for (const code of ["network", "rate_limit", "internal"]) expect(by(code, null).hint).toMatch(/Phần đã dịch được giữ lại.*Dịch tiếp/);
+    expect(by("bad_request", "openai/x").fix).toBe("settings");
+    // no advice to fall back to a paid key
+    for (const code of ["auth", "plan_limit", "billing"]) expect(by(code, "claude/x").hint).not.toMatch(/key/i);
+    // a code this app does not know yet falls back to the message
+    expect(by("ma_moi", null).title).toBe("Nhà cung cấp đang giới hạn số lần gọi");
   });
 
   it("thời lượng gọn", () => {

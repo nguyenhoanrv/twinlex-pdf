@@ -11,6 +11,7 @@ import { costRows, formatDuration, formatUsd, summarizeCost } from "../../state/
 import { summarizeRuns } from "../../state/run-stats";
 import { type AppState, docJob, docWaiting, useAppState } from "../../state/store";
 import type { PassName, TranslateResult } from "../../translate/client";
+import { planText } from "../../translate/plans";
 import { loadReview, type ReviewEntry, type RunRecord } from "../../translate/sidecar";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
 
@@ -63,6 +64,8 @@ export interface PassCost {
   label: string;
   /** null when the price is unknown. */
   usd: number | null;
+  /** Paid by a plan: there is no price. */
+  plan: boolean;
   calls: number;
 }
 
@@ -77,6 +80,8 @@ export interface TranslationReport {
   totalUsd: number | null;
   runs: number;
   unpricedRuns: number;
+  /** Runs paid by a plan. */
+  planRuns: number;
   /** Paragraphs the review pass reviewed and fixed (across runs that still contribute to the translation); null when there are no figures. */
   reviewed: number | null;
   changed: number | null;
@@ -99,6 +104,7 @@ export function reportOf(result: TranslateResult, runs: readonly RunRecord[] | n
       pass: p.pass,
       label: PASS_LABELS[p.pass],
       usd: p.unpricedRuns ? null : p.usd,
+      plan: p.planRuns > 0,
       calls: p.calls,
     }));
   } else {
@@ -107,21 +113,24 @@ export function reportOf(result: TranslateResult, runs: readonly RunRecord[] | n
       pass,
       label: PASS_LABELS[pass],
       usd: usage[pass]?.cost_usd ?? (usage[pass] ? null : 0),
+      plan: usage[pass]?.billing === "plan",
       calls: usage[pass]?.calls ?? 0,
     }));
   }
   const total = docRuns.length ? summarizeRuns(docRuns).total : null;
   const used = current.length ? summarizeRuns(current).total : null;
   const stats = result.proxy_stats;
+  const priced = typeof result.cost_usd === "number";
   return {
     model: first?.model ?? result.first_run?.model ?? result.model ?? null,
     elapsed: first
       ? Math.max(0, (Date.parse(first.finished_at) - Date.parse(first.started_at)) / 1000) || null
       : (result.first_run?.elapsed_s ?? result.elapsed_s ?? null),
     passes,
-    totalUsd: total ? (total.unpricedRuns === total.runs ? null : total.usd) : typeof result.cost_usd === "number" ? result.cost_usd : null,
+    totalUsd: total ? (total.unpricedRuns + total.planRuns === total.runs ? null : total.usd) : priced ? (result.cost_usd as number) : null,
     runs: total?.runs ?? 1,
-    unpricedRuns: total?.unpricedRuns ?? (typeof result.cost_usd === "number" ? 0 : 1),
+    unpricedRuns: total?.unpricedRuns ?? (priced || result.billing === "plan" ? 0 : 1),
+    planRuns: total?.planRuns ?? (!priced && result.billing === "plan" ? 1 : 0),
     reviewed: used ? used.reviewedItems : (stats?.reviewed_items ?? null),
     changed: used ? used.changedItems : (stats?.changed_items ?? null),
     reviewRejected,
@@ -309,7 +318,9 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
               <dl className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm" aria-label="Chi phí và thời gian">
                 <dt className="text-muted-foreground">Tổng tiền mọi lần chạy</dt>
                 <dd className="text-right font-mono font-medium tabular-nums">
-                  {usdOrUnknown(report.totalUsd)}
+                  {report.totalUsd === null && report.planRuns > 0 && !report.unpricedRuns
+                    ? `dùng ${planText(report.model)}`
+                    : usdOrUnknown(report.totalUsd)}
                   {report.runs > 1 ? ` · ${report.runs} lần` : ""}
                 </dd>
                 {report.unpricedRuns > 0 && report.totalUsd !== null && (
@@ -317,9 +328,12 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
                     {report.unpricedRuns} lần chạy không biết giá, chưa cộng vào.
                   </dd>
                 )}
+                {report.planRuns > 0 && report.totalUsd !== null && (
+                  <dd className="col-span-2 text-xs text-muted-foreground">{report.planRuns} lần chạy dùng gói, không tính tiền.</dd>
+                )}
                 <dt className="col-span-2 mt-1 text-xs font-semibold text-muted-foreground">Lần dịch đầu</dt>
                 {report.passes.map((p) => (
-                  <Kv key={p.pass} label={`· ${p.label}`} value={p.calls > 0 ? usdOrUnknown(p.usd) : "bỏ qua"} />
+                  <Kv key={p.pass} label={`· ${p.label}`} value={p.calls > 0 ? (p.plan ? "theo gói" : usdOrUnknown(p.usd)) : "bỏ qua"} />
                 ))}
                 {report.model && <Kv label="Model" value={report.model} />}
                 <Kv label="Ngày dịch" value={formatDate(translation.date)} />

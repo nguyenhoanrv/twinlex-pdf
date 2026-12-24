@@ -8,8 +8,6 @@ license = "AGPL-3.0-or-later"
 dependencies = [
     # pipeline.py builds settings through ConfigManager and calls do_translate_async_stream: this API is not stable across releases, so an upgrade must rerun packages/core/tests/test_progress_json.py
     "pdf2zh-next>=2.10.2,<2.11",
-    # litellm-core: same SDK and `litellm` namespace, without the admin UI and the required dependencies boto3, tokenizers, huggingface-hub; never install it together with `litellm`
-    "litellm-core>=1.110,<1.111",
     "pypdfium2>=4.30",
     "pikepdf>=9",
     # ocr_rapid.py replaces check_options of OCRmyPDF 17's Tesseract plugin (an internal detail, not a public API): upgrading to 18 must rerun packages/core/tests/test_ocr_rapid.py

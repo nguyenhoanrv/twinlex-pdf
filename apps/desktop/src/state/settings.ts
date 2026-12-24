@@ -29,6 +29,8 @@ export function sanitizeSettings(raw: Record<string, unknown>): Partial<Settings
     const parsed = settingsSchema.shape[key].safeParse(value);
     if (parsed.success) out[key] = parsed.data;
   }
+  // Models of the self-chosen server were saved as `openai/<name>` before the catalog gave that server its own prefix.
+  if (out.provider === "other" && typeof out.model === "string") out.model = out.model.replace(/^openai\//, "other/");
   return out as Partial<Settings>;
 }
 
@@ -53,7 +55,7 @@ export async function saveSettings(settings: Partial<Settings>): Promise<void> {
   }
 }
 
-/** Same rules as Rust's `normalize_model`: LiteLLM syntax, no whitespace, not starting with `-`. */
+/** Same rules as Rust's `normalize_model`: `<prefix>/<name>`, no whitespace, not starting with `-`. */
 const MODEL_RE = /^[A-Za-z0-9._:/@+][A-Za-z0-9._:/@+-]*$/;
 const MAX_MODEL_LEN = 200;
 
@@ -67,7 +69,7 @@ export function modelArg(model: string): string | null {
 export function modelError(model: string): string | null {
   const m = model.trim();
   if (!m || (m.length <= MAX_MODEL_LEN && MODEL_RE.test(m))) return null;
-  return `Tên model "${m}" không hợp lệ. Viết theo cú pháp LiteLLM, ví dụ openrouter/deepseek/deepseek-chat.`;
+  return `Tên model "${m}" không hợp lệ. Viết theo dạng nhà-cung-cấp/tên-model, ví dụ openrouter/deepseek/deepseek-chat.`;
 }
 
 export interface SettingsNotice {
@@ -80,7 +82,7 @@ export type NoticeSettings = Pick<Settings, "envFile" | "model"> & Partial<Pick<
 
 /**
  * `managedPath` is the managed model file (`model_config_path`), the only env file the app uses; `providers` is the core's provider table
- * when it has been loaded (it gives each provider's key variable).
+ * when it has been loaded (it names what each provider needs).
  */
 export interface ModelContext {
   managedPath: string | null;
@@ -118,6 +120,13 @@ export function isLegacyEnvFile(envFile: string | null, managedPath: string | nu
 export const LEGACY_ENV_NOTICE =
   "Ứng dụng giờ tự giữ key và không dùng file .env bạn chọn trước đây nữa (file đó không bị đọc hay thay đổi). Hãy nhập key một lần.";
 
+/** What the provider still needs, or null when one of its sets of variables is among `present` (`config.missing_key` in the core). */
+export function missingVars(provider: ProviderInfo, present: readonly string[]): string | null {
+  const sets = provider.required_sets;
+  if (!sets.length || sets.some((set) => set.every((name) => present.includes(name)))) return null;
+  return sets.map((set) => set.join(" + ")).join(", hoặc ");
+}
+
 /** Messages shown in Settings: errors block translation, warnings do not. */
 export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null, context: ModelContext): SettingsNotice[] {
   if (!context.managedPath) return [{ level: "error", text: "Ứng dụng chưa tìm được chỗ lưu cấu hình model trên máy này." }];
@@ -132,22 +141,27 @@ export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null
   if (provider?.needs_base_url && !settings.apiBase?.trim()) return [{ level: "error", text: `Chưa nhập base URL cho ${provider.label}.` }];
   if (!check) return [];
   if (check.status === "no_file" || check.status === "not_found") {
+    if (provider?.auth === "account") return [{ level: "error", text: "Cấu hình model của ứng dụng chưa được lưu. Bấm Lưu để lưu lại." }];
     return [
       { level: "error", text: "Cấu hình model của ứng dụng chưa được lưu (file key chưa có hoặc đã bị xóa). Nhập lại key rồi bấm Lưu." },
     ];
   }
   if (check.status === "unreadable" || check.status === "invalid_model")
     return [{ level: "error", text: check.message ?? "Cấu hình model của ứng dụng chưa dùng được." }];
-  const present = check.keyVarsPresent ?? [];
-  if (provider?.requires_key && !present.includes(provider.key_var))
-    return [{ level: "error", text: `Chưa lưu key ${provider.key_var} cho ${provider.label}.` }];
+  const needed = provider && missingVars(provider, check.keyVarsPresent);
+  if (needed) return [{ level: "error", text: `Chưa lưu key ${needed} cho ${provider.label}.` }];
   if (check.status === "missing_key") {
     const parts = check.missing.map((m) => `${m.keyVar} cho model ${m.model}`);
     return [{ level: "error", text: `Chưa lưu key ${parts.join("; ")}.` }];
   }
+  if (check.status === "signed_out")
+    return check.signedOut.map(({ label, expired }) => ({
+      level: "error" as const,
+      text: expired ? `Phiên đăng nhập ${label} đã hết hạn, hãy đăng nhập lại.` : `Chưa đăng nhập ${label}.`,
+    }));
   return check.unverified.map((model) => ({
     level: "warning" as const,
-    text: `Không biết biến key của nhà cung cấp trong model ${model}; LiteLLM sẽ tự kiểm khi dịch.`,
+    text: `Chưa kiểm được key hay tài khoản cho model ${model}; lõi sẽ kiểm khi dịch.`,
   }));
 }
 

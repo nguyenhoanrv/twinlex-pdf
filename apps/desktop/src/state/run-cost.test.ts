@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProxyStats, TranslateResult } from "../translate/client";
-import { costRows, formatDuration, formatUsd, paragraphSources, summarizeCost } from "./run-cost";
+import { costRows, costText, formatDuration, formatUsd, paragraphSources, summarizeCost } from "./run-cost";
 
 const base: TranslateResult = {
   status: "ok",
@@ -54,6 +54,25 @@ describe("summarizeCost", () => {
   it("treats a result with usage but no cost_usd as unknown price", () => {
     const { cost_usd: _drop, ...older } = full;
     expect(summarizeCost(older)).toMatch(/^chưa rõ giá · 182\.345 token/);
+  });
+
+  it("names the plan and the tokens instead of a price when a plan paid", () => {
+    const usage = Object.fromEntries(Object.entries(full.usage!).map(([k, u]) => [k, { ...u, cost_usd: null, billing: "plan" as const }]));
+    const plan: TranslateResult = {
+      ...full,
+      usage,
+      cost_usd: null,
+      billing: "plan",
+      model: "claude/claude-x",
+      models: ["claude/claude-x", "zai/glm"],
+    };
+    expect(summarizeCost(plan)).toBe("dùng gói Claude · 182.345 token vào / 61.020 ra · 6 phút 12 giây");
+    expect(costText(plan)).toBe("dùng gói Claude · 243.365 token");
+    expect(costText({ ...plan, model: undefined })).toContain("dùng gói đang có");
+    const rows = JSON.stringify(costRows(plan));
+    expect(rows).toContain("theo gói");
+    expect(rows).toContain("claude/claude-x, zai/glm");
+    expect(rows).not.toMatch(/USD|chưa rõ giá/);
   });
 
   it("is empty when there is no usage", () => {

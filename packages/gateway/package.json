@@ -1,0 +1,23 @@
+{
+  "name": "@twinlex/gateway",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "description": "twinlex-gateway: one local executable that calls every model provider (built on @earendil-works/pi-ai, compiled with Bun)",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "bun scripts/build.ts && bun test"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.11.0",
+    "openid-client": "6.9.1",
+    "proper-lockfile": "4.1.2"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "@types/proper-lockfile": "4.1.4",
+    "typescript": "^7.0.2"
+  }
+}

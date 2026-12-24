@@ -8,7 +8,7 @@ export interface OnboardingServices {
   /** Single-file open dialog; null when the user closes it. */
   pickFile(title: string): Promise<string | null>;
   pickPdf(): Promise<string | null>;
-  checkEnv(envFile: string | null, model: string | null): Promise<EnvCheck>;
+  checkEnv(envFile: string | null, model: string | null, corePath: string | null): Promise<EnvCheck>;
   checkCore(corePath: string | null): Promise<CoreInfo>;
   probe(pdf: string): Promise<Probe | null>;
   countPdf: CountPdf;

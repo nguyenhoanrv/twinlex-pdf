@@ -1,6 +1,6 @@
-// The app's own model configuration, shared by Settings and the Welcome screen: provider (from the core's catalog), model (a suggestion
-// or any LiteLLM name), key, and a base URL for a self-chosen OpenAI-compatible endpoint. Model, provider and base URL go to settings.json
-// through the caller; the key goes only to Rust (`save_model_config`), lives in React state until then and is cleared right after.
+// The app's own model configuration, shared by Settings and the Welcome screen: provider or account (from the core's catalog), model (a suggestion
+// or any name the provider knows), its key or sign-in, and a base URL for a self-chosen OpenAI-compatible endpoint. Model, provider and base URL go to
+// settings.json through the caller; keys go only to Rust (`save_model_config`), live in React state until then and are cleared right after.
 // The web UI never gets a key back: `keyVarsPresent` of the managed file's check only names the variables that hold one.
 import type { ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -13,16 +13,20 @@ import {
   AutocompleteItem,
   AutocompleteList,
 } from "@/components/ui/autocomplete";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { LEGACY_ENV_NOTICE, modelArg, modelError, type SettingsNotice, settingsNotices } from "../state/settings";
+import { LEGACY_ENV_NOTICE, missingVars, modelArg, modelError, type SettingsNotice, settingsNotices } from "../state/settings";
 import type { Settings } from "../state/store";
 import type { ConnectionCheck, EnvCheck, ModelConfigPath, ModelSaveRequest } from "../translate/client";
+import { planOf } from "../translate/plans";
+import { AccountList } from "./account-list";
+import { ExternalLink } from "./external-link";
+import { ProviderFields } from "./provider-fields";
+import { ProviderPicker } from "./provider-picker";
+import type { Accounts } from "./use-accounts";
 import {
   CATALOG_TIMEOUT_MS,
   errorMessage,
@@ -80,13 +84,15 @@ export function qualifyModel(prefix: string, model: string): string {
 
 const usd = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 4 });
 
-/** Price line of a suggestion: USD per million tokens in and out, or why it is unknown. */
-export function priceText(m: ModelInfo): string {
+/** Price line of a suggestion: USD per million tokens in and out, or why there is none. Empty for a plan's model, which has no price. */
+export function priceText(m: ModelInfo, billing: ProviderInfo["billing"] = "api"): string {
   const price =
     m.price_in === null && m.price_out === null
-      ? "chưa biết giá"
+      ? billing === "plan"
+        ? ""
+        : "chưa biết giá"
       : `${m.price_in === null ? "?" : usd(m.price_in)} / ${m.price_out === null ? "?" : usd(m.price_out)} USD mỗi triệu token`;
-  return m.chat === false ? `${price} · không phải model trò chuyện` : price;
+  return [price, m.chat === false ? "không phải model trò chuyện" : ""].filter(Boolean).join(" · ");
 }
 
 type Busy = "save" | "check" | "list" | "clear" | null;
@@ -95,6 +101,7 @@ interface FormOptions {
   /** The form is shown (the app's own configuration is chosen): only then does it load the catalog and check the managed file. */
   active: boolean;
   services: ModelServices;
+  accounts: Accounts;
   managed: ModelConfigPath | null;
   corePath: string | null;
   timeoutMs?: number;
@@ -108,13 +115,19 @@ interface FormOptions {
 
 export interface ModelForm {
   values: { provider: string | null; model: string; apiBase: string };
-  key: string;
+  /** What is typed in the provider's boxes and not saved yet, by variable. */
+  typed: Readonly<Record<string, string>>;
+  /** Something is typed and not saved yet. */
+  dirty: boolean;
   catalog: ModelCatalogView;
   /** The chosen provider's catalog entry, once the catalog is loaded. */
   provider: ProviderInfo | null;
-  /** The model as it will be saved (`openai/` added for a self-chosen endpoint). */
+  /** The chosen provider is an account that is signed in. */
+  signedIn: boolean;
+  /** The model as it will be saved (`other/` added for a self-chosen endpoint). */
   model: string;
-  keySaved: boolean;
+  /** Variables of the provider that the managed file has a value for. */
+  saved: readonly string[];
   modelError: string | null;
   apiBaseError: string | null;
   notices: SettingsNotice[];
@@ -127,21 +140,23 @@ export interface ModelForm {
   setProvider(id: string): void;
   setModel(model: string): void;
   setApiBase(apiBase: string): void;
-  setKey(key: string): void;
-  /** Back to `initial` (the dialog opens again): the typed key is dropped. */
+  setField(name: string, value: string): void;
+  /** Back to `initial` (the dialog opens again): what was typed is dropped. */
   reset(initial: ModelValues): void;
   save(): Promise<ModelWrite | null>;
   saveAndCheck(): Promise<void>;
   saveAndList(): Promise<void>;
-  clearKey(): Promise<void>;
+  /** Asks the account for its models again (nothing to save first). */
+  relist(): Promise<void>;
+  clearField(name: string): Promise<void>;
 }
 
 const valuesOf = (v: ModelValues) => ({ provider: v.provider, model: v.model, apiBase: v.apiBase ?? "" });
 
 export function useModelForm(initial: ModelValues, options: FormOptions): ModelForm {
-  const { active, services, managed, corePath, timeoutMs = CATALOG_TIMEOUT_MS } = options;
+  const { active, services, accounts, managed, corePath, timeoutMs = CATALOG_TIMEOUT_MS } = options;
   const [values, setValues] = useState(() => valuesOf(initial));
-  const [key, setKey] = useState("");
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const [check, setCheck] = useState<Load<EnvCheck>>({ status: "idle" });
   const [busy, setBusy] = useState<Busy>(null);
   const [writeError, setWriteError] = useState<string | null>(null);
@@ -149,12 +164,24 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
   const callbacks = useRef(options);
   callbacks.current = options;
 
-  const catalog = useModelCatalog(services, { active, provider: values.provider, corePath, timeoutMs });
+  // an account is a provider of the same id
+  const signedIn = accounts.list.status === "ready" && accounts.list.value.some((a) => a.id === values.provider && a.signed_in);
+  const catalog = useModelCatalog(services, { active, provider: values.provider, signedIn, corePath, timeoutMs });
   const providers = catalog.providers.status === "ready" ? catalog.providers.value : null;
   const provider = providers?.find((p) => p.id === values.provider) ?? null;
   const model = provider?.needs_base_url ? qualifyModel(provider.prefix, values.model) : values.model.trim();
 
-  // Which keys the managed file holds (names only), checked again when the form opens, the model changes or the form is reset.
+  // OpenAI names no default, but lists the account's models in the order it wants them shown: the first one that can chat is the suggestion. It only
+  // fills an empty field, once per list, so clearing the field afterwards works.
+  const listedModels = catalog.models.status === "ready" ? catalog.models.value.models : null;
+  useEffect(() => {
+    // `listedModels` may still be the previous provider's for one render: only ChatGPT's own ids count
+    const first = listedModels?.find((m) => m.id.startsWith("chatgpt/") && m.chat !== false);
+    if (first) setValues((v) => (v.provider === "chatgpt" && !v.model.trim() ? { ...v, model: first.id } : v));
+  }, [listedModels]);
+
+  // Which keys the managed file holds (names only), checked again when the form opens, the model changes, the account signs in or out, or the form is
+  // reset.
   const managedPath = managed?.path ?? null;
   const checkModel = modelError(model) ? null : modelArg(model);
   const [checkRun, setCheckRun] = useState(0);
@@ -162,7 +189,7 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
     if (!active || !managedPath) return;
     let stale = false;
     const timer = setTimeout(() => {
-      services.checkEnv(managedPath, checkModel).then(
+      services.checkEnv(managedPath, checkModel, corePath).then(
         (fresh) => stale || setCheck({ status: "ready", value: fresh }),
         (error: unknown) => stale || setCheck({ status: "failed", error: errorMessage(error) }),
       );
@@ -171,11 +198,11 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
       stale = true;
       clearTimeout(timer);
     };
-  }, [active, managedPath, checkModel, services, checkRun]);
-  /** The check right after a write or a key removal, with the committed model. */
+  }, [active, managedPath, checkModel, services, corePath, signedIn, checkRun]);
+  /** The check right after a write or a removal, with the committed model. */
   const runCheck = async (path: string, forModel: string): Promise<EnvCheck | null> => {
     try {
-      const fresh = await services.checkEnv(path, modelError(forModel) ? null : modelArg(forModel));
+      const fresh = await services.checkEnv(path, modelError(forModel) ? null : modelArg(forModel), corePath);
       setCheck({ status: "ready", value: fresh });
       return fresh;
     } catch (error) {
@@ -186,16 +213,15 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
 
   const current = check.status === "ready" ? check.value : null;
   const present = current?.keyVarsPresent ?? [];
-  const keySaved = !!provider && present.includes(provider.key_var);
-  const typedKey = key.trim() !== "";
-  // A key typed but not saved yet counts as present: the notices describe what the file will hold once saved.
+  const fields = provider?.fields ?? [];
+  const filled = Object.fromEntries(fields.flatMap((f) => (typed[f.name]?.trim() ? [[f.name, typed[f.name].trim()]] : [])));
+  const dirty = Object.keys(filled).length > 0;
+  // What is typed but not saved yet counts as present: the notices describe what the file will hold once saved.
+  const withTyped = [...present, ...Object.keys(filled)];
+  const complete = current?.status === "missing_key" && provider && !missingVars(provider, withTyped);
   const effective: EnvCheck | null =
-    current && typedKey && provider
-      ? {
-          ...current,
-          keyVarsPresent: [...present, provider.key_var],
-          ...(current.status === "missing_key" ? { status: "ok" as const, message: null, missing: [] } : {}),
-        }
+    current && dirty
+      ? { ...current, keyVarsPresent: withTyped, ...(complete ? { status: "ok" as const, message: null, missing: [] } : {}) }
       : current;
   const syntax = values.model.trim() ? modelError(model) : null;
   const baseError = provider?.needs_base_url && values.apiBase.trim() ? apiBaseError(values.apiBase) : null;
@@ -230,11 +256,7 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
     }
     const request: ModelSaveRequest = {};
     if (provider.needs_base_url) request.apiBase = values.apiBase.trim();
-    const typed = key.trim();
-    if (typed) {
-      request.keyVar = provider.key_var;
-      request.key = typed;
-    }
+    if (dirty) request.values = filled;
     setBusy(kind);
     setWriteError(null);
     setConnection({ status: "idle" });
@@ -246,7 +268,7 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
       setBusy(null);
       return null;
     }
-    setKey("");
+    setTyped({});
     setValues((v) => ({ ...v, model }));
     const patch: ModelCommit = {
       envFile: path,
@@ -262,11 +284,13 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
 
   return {
     values,
-    key,
+    typed,
+    dirty,
     catalog,
     provider,
+    signedIn,
     model,
-    keySaved,
+    saved: fields.map((f) => f.name).filter((name) => present.includes(name)),
     modelError: syntax,
     apiBaseError: baseError,
     notices,
@@ -277,19 +301,19 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
     managed,
     setProvider: (id) => {
       if (id === values.provider) return;
-      // a new provider starts from its suggested model; a key typed for the previous one is dropped
+      // a new provider starts from its suggested model; what was typed for the previous one is dropped
       const next = providers?.find((p) => p.id === id);
       setValues((v) => ({ ...v, provider: id, model: next?.default_model ?? "" }));
-      setKey("");
+      setTyped({});
       setWriteError(null);
       setConnection({ status: "idle" });
     },
     setModel: (m) => setValues((v) => ({ ...v, model: m })),
     setApiBase: (apiBase) => setValues((v) => ({ ...v, apiBase })),
-    setKey,
+    setField: (name, value) => setTyped((t) => ({ ...t, [name]: value })),
     reset: (next) => {
       setValues(valuesOf(next));
-      setKey("");
+      setTyped({});
       setWriteError(null);
       setConnection({ status: "idle" });
       setCheckRun((n) => n + 1);
@@ -323,16 +347,21 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
       await catalog.loadLive(provider?.needs_base_url ? values.apiBase.trim() : undefined);
       setBusy(null);
     },
-    clearKey: async () => {
-      if (!provider || !managed) return;
+    relist: async () => {
+      setBusy("list");
+      await catalog.loadLive();
+      setBusy(null);
+    },
+    clearField: async (name) => {
+      if (!managed) return;
       setBusy("clear");
       setWriteError(null);
       try {
-        await services.clearKey(provider.key_var);
+        await services.clearKey(name);
         await runCheck(managed.path, model);
         callbacks.current.onKeyCleared?.();
       } catch (error) {
-        setWriteError(`Không xóa được key: ${errorMessage(error)}`);
+        setWriteError(`Không xóa được giá trị đã lưu: ${errorMessage(error)}`);
       } finally {
         setBusy(null);
       }
@@ -365,6 +394,10 @@ function ConnectionLine({ connection }: { connection: Load<ConnectionCheck> }) {
 
 interface Props {
   form: ModelForm;
+  /** For the sign-in of an account; the caller shows `AccountSignInDialog`. */
+  accounts: Accounts;
+  /** Offers only some of the providers (the Welcome screen's two ways in); the chosen one always stays in the list. */
+  offer?(provider: ProviderInfo): boolean;
   /** The settings still name a user's own env file from an older version: say once that the key must be entered here. */
   legacyEnvFile?: boolean;
   /** How a catalog failure is shown (the Welcome screen uses the wording of its core check); defaults to a short alert with "Thử lại". */
@@ -372,7 +405,7 @@ interface Props {
 }
 
 /** Provider, model, base URL, key and the two write-first buttons. The caller owns the plain Save (or the Welcome screen's next step). */
-export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Props) {
+export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, catalogError }: Props) {
   const { catalog, provider, values } = form;
   const busy = form.busy !== null;
 
@@ -401,17 +434,31 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
   }
 
   const providers = catalog.providers.value;
-  const items = providers.map((p) => ({ value: p.id, label: p.label }));
+  const account = provider?.auth === "account";
+  const plan = account && form.signedIn && provider ? planOf(`${provider.prefix}/x`) : null;
   const models = catalog.models;
   const suggestions = models.status === "ready" ? models.value.models : [];
   // Shown inside the opened list when nothing can be listed, so the popup always says why it is empty.
-  const emptyText = suggestions.length
-    ? "Không có gợi ý khớp: vẫn dùng được đúng tên bạn gõ."
-    : models.status === "loading"
-      ? "Đang tải gợi ý model…"
-      : models.status === "failed"
-        ? `Không tải được gợi ý model (${models.error}). Bạn vẫn gõ được tên model.`
-        : "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách.";
+  const why =
+    account && !form.signedIn
+      ? `Đăng nhập ${provider.label} để xem các model dùng được.`
+      : models.status === "loading"
+        ? "Đang tải gợi ý model…"
+        : models.status === "failed"
+          ? `Không tải được gợi ý model (${models.error}). Bạn vẫn gõ được tên model.`
+          : !suggestions.length
+            ? provider?.live && !account
+              ? "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách."
+              : "Chưa có gợi ý cho nhà cung cấp này: gõ tên model."
+            : null;
+  const listed =
+    models.status !== "ready"
+      ? null
+      : account
+        ? `Các model tài khoản này dùng được (${suggestions.length} model).`
+        : models.value.source === "live"
+          ? `Danh sách lấy trực tiếp từ nhà cung cấp (${suggestions.length} model).`
+          : `Gợi ý từ danh mục đi kèm ứng dụng; gõ được cả model không có trong danh sách.${provider?.live ? " Bấm Lưu và lấy danh sách để xem danh sách mới nhất." : ""}`;
 
   return (
     <div className="grid gap-4">
@@ -422,18 +469,13 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
       )}
       <Field>
         <FieldLabel htmlFor="model-provider">Nhà cung cấp</FieldLabel>
-        <Select items={items} value={values.provider} onValueChange={(v) => typeof v === "string" && form.setProvider(v)}>
-          <SelectTrigger id="model-provider" className="w-full" disabled={busy}>
-            <SelectValue placeholder="Chọn nhà cung cấp" />
-          </SelectTrigger>
-          <SelectContent>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ProviderPicker
+          id="model-provider"
+          providers={offer ? providers.filter((p) => p.id === values.provider || offer(p)) : providers}
+          value={values.provider}
+          disabled={busy}
+          onChange={form.setProvider}
+        />
       </Field>
 
       {provider?.needs_base_url && (
@@ -460,26 +502,34 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
         </Field>
       )}
 
+      {account && (
+        <div className="grid gap-2" role="group" aria-label={`Tài khoản ${provider.label}`}>
+          <AccountList accounts={accounts} only={provider.id} />
+        </div>
+      )}
+
       {provider && (
         <Field data-invalid={!!form.modelError || undefined}>
           <FieldLabel htmlFor="model-name">Model dịch</FieldLabel>
-          <ModelPicker form={form} provider={provider} suggestions={suggestions} emptyText={emptyText} disabled={busy} />
+          <ModelPicker
+            form={form}
+            provider={provider}
+            suggestions={suggestions}
+            emptyText={why ?? "Không có gợi ý khớp: vẫn dùng được đúng tên bạn gõ."}
+            disabled={busy}
+          />
           {form.modelError ? (
             <FieldError>{form.modelError}</FieldError>
           ) : (
             <FieldDescription>
-              {models.status === "loading"
-                ? "Đang tải gợi ý model…"
-                : models.status === "failed"
-                  ? `Không tải được gợi ý model (${models.error}). Bạn vẫn gõ được tên model.`
-                  : models.status === "ready" && models.value.source === "live"
-                    ? `Danh sách lấy trực tiếp từ nhà cung cấp (${suggestions.length} model).`
-                    : suggestions.length === 0
-                      ? "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách."
-                      : provider.live_only
-                        ? "Bảng giá của LiteLLM thiếu nhiều model của nhà cung cấp này: bấm Lưu và lấy danh sách để xem đủ."
-                        : "Gợi ý từ bảng giá của LiteLLM; gõ được cả model không có trong danh sách."}
-              {provider.needs_base_url && " Ghi tên model trên máy chủ; ứng dụng tự thêm openai/ phía trước."}
+              {why ?? listed}
+              {provider.needs_base_url && " Ghi tên model trên máy chủ; ứng dụng tự thêm other/ phía trước."}
+            </FieldDescription>
+          )}
+          {plan && (
+            <FieldDescription>
+              {`Đang dùng gói ${plan.name}. `}
+              {plan.usageUrl && <ExternalLink url={plan.usageUrl}>Quản lý mức dùng</ExternalLink>}
             </FieldDescription>
           )}
           {catalog.liveError && (
@@ -488,42 +538,7 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
         </Field>
       )}
 
-      {provider && (
-        <Field>
-          <div className="flex flex-wrap items-center gap-2">
-            <FieldLabel htmlFor="model-key">{provider.requires_key ? "Key" : "Key (không bắt buộc)"}</FieldLabel>
-            {form.keySaved && <Badge variant="secondary">Đã lưu key</Badge>}
-            <span className="flex-1" />
-            {form.keySaved && (
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void form.clearKey()}>
-                Xóa key
-              </Button>
-            )}
-          </div>
-          <Input
-            id="model-key"
-            type="password"
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            autoComplete="new-password"
-            placeholder={
-              form.keySaved
-                ? "Để trống để giữ key đã lưu"
-                : provider.requires_key
-                  ? "Dán key của nhà cung cấp"
-                  : "Để trống nếu máy chủ không cần key"
-            }
-            value={form.key}
-            disabled={busy}
-            onChange={(e) => form.setKey(e.target.value)}
-          />
-          <FieldDescription>
-            {provider.requires_key ? "" : "Ollama, LM Studio thường không cần key. "}
-            Key được lưu vào file riêng của ứng dụng trên máy này (chỉ tài khoản của bạn đọc được) và không bao giờ hiện lại ở đây.
-          </FieldDescription>
-        </Field>
-      )}
+      {provider && provider.fields.length > 0 && <ProviderFields form={form} provider={provider} />}
 
       {form.notices.length > 0 && (
         <div className="grid gap-1" role="status">
@@ -543,17 +558,34 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
       {provider && (
         <div className="grid gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={busy || !!form.problem} onClick={() => void form.saveAndCheck()}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy || !!form.problem || (account && !form.signedIn)}
+              onClick={() => void form.saveAndCheck()}
+            >
               {form.busy === "check" && <Spinner />}
               Lưu và kiểm tra
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy || !!form.problem} onClick={() => void form.saveAndList()}>
-              {form.busy === "list" && <Spinner />}
-              Lưu và lấy danh sách
-            </Button>
+            {account ? (
+              <Button type="button" variant="outline" size="sm" disabled={busy || !form.signedIn} onClick={() => void form.relist()}>
+                {form.busy === "list" && <Spinner />}
+                Lấy lại danh sách
+              </Button>
+            ) : (
+              provider.live && (
+                <Button type="button" variant="outline" size="sm" disabled={busy || !!form.problem} onClick={() => void form.saveAndList()}>
+                  {form.busy === "list" && <Spinner />}
+                  Lưu và lấy danh sách
+                </Button>
+              )
+            )}
           </div>
           <span className="text-xs text-muted-foreground">
-            Hai nút này ghi ngay key, model và base URL vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu.
+            {account
+              ? "Lưu và kiểm tra ghi ngay model vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu."
+              : `${provider.live ? "Hai nút này" : "Nút này"} ghi ngay key, model và base URL vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu.`}
           </span>
           <ConnectionLine connection={form.connection} />
         </div>
@@ -572,7 +604,7 @@ interface PickerProps {
 
 /**
  * The model field, used like a select: the chevron opens the whole list (id and price), picking fills the field, typing filters it, and any typed
- * name is kept as the value (OpenRouter and "Khác" have no list until "Lưu và lấy danh sách").
+ * name is kept as the value ("Khác" has no list until "Lưu và lấy danh sách").
  */
 function ModelPicker({ form, provider, suggestions, emptyText, disabled }: PickerProps) {
   // The text typed since the list was opened filters it; opening from the chevron or picking an item shows everything again.
@@ -612,7 +644,7 @@ function ModelPicker({ form, provider, suggestions, emptyText, disabled }: Picke
             <AutocompleteItem key={m.id} value={m}>
               <span className="grid min-w-0">
                 <span className="truncate font-mono text-xs">{m.id}</span>
-                <span className="text-xs text-muted-foreground">{priceText(m)}</span>
+                <span className="text-xs text-muted-foreground empty:hidden">{priceText(m, provider.billing)}</span>
               </span>
             </AutocompleteItem>
           )}

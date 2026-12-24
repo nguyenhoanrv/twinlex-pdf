@@ -1,10 +1,11 @@
-import { CircleAlert, FileText, Hourglass, Languages, Loader2, RefreshCw } from "lucide-react";
+import { CircleAlert, FileText, Hourglass, Languages, Loader2 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { explainError, type StepState, stepViews } from "../library/job-view";
+import { ResumeActions } from "../library/resume-actions";
 import type { QueueJob } from "../state/queue";
 import { type AppState, docJob } from "../state/store";
 
@@ -31,8 +32,10 @@ export function translatedPaneViewOf(state: Pick<AppState, "doc" | "translation"
 
 interface Props {
   view: TranslatedPaneView;
+  /** Model chosen in Settings now (a job stopped at a limit can go on with it). */
+  settingsModel: string;
   onTranslate(): void;
-  onRetry(id: string): void;
+  onRetry(id: string, model?: string): void;
   onOpenSettings(): void;
   onShowLog(job: QueueJob): void;
 }
@@ -72,7 +75,7 @@ function Steps({ job }: { job: QueueJob }) {
 }
 
 /** Translation pane content when there is no translation yet. Sync scroll is already disabled in the page bar. */
-export function TranslatedPaneState({ view, onTranslate, onRetry, onOpenSettings, onShowLog }: Props) {
+export function TranslatedPaneState({ view, settingsModel, onTranslate, onRetry, onOpenSettings, onShowLog }: Props) {
   if (view.kind === "error") {
     const why = explainError(view.job);
     return (
@@ -84,12 +87,9 @@ export function TranslatedPaneState({ view, onTranslate, onRetry, onOpenSettings
             <p>{why.hint}</p>
             {view.job.error?.message && <p className="text-xs break-words text-muted-foreground">{view.job.error.message}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => onRetry(view.job.id)}>
-                <RefreshCw />
-                Thử lại
-              </Button>
+              <ResumeActions job={view.job} settingsModel={settingsModel} onRetry={onRetry} />
               <Button size="sm" variant="outline" onClick={onOpenSettings}>
-                Mở Cài đặt
+                {why.fix === "limit" ? "Đổi model…" : "Mở Cài đặt"}
               </Button>
               {!!view.job.error?.tail.length && (
                 <Button size="sm" variant="ghost" onClick={() => onShowLog(view.job)}>

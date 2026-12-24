@@ -8,7 +8,7 @@ from typing import cast
 from ... import book as _book, edits, parmap
 from ...contracts_io import result_data
 from ...pages import canonical, covered
-from ...runs import usage_of
+from ...runs import billing_of, usage_of
 from ..context import MEMORY_FILE, RunContext
 
 
@@ -54,9 +54,9 @@ def run(ctx: RunContext, records: list[dict]) -> None:
     # After the paragraph map (that pass may call the LLM for missing paragraphs): the cost of every call of the run. A skipped pass made no
     # calls, so it does not count.
     usage, cost = usage_of(ctx.run.llms)
-    result.usage, result.cost_usd = usage, cost
-    if result.cost_usd is None:
-        result.cost_note = "có lượt không biết giá (nhà cung cấp không trả tiền và LiteLLM không có bảng giá của model)"
+    result.usage, result.cost_usd, result.billing = usage, cost, billing_of(usage)
+    if result.cost_usd is None and result.billing == "api":
+        result.cost_note = "có lượt không biết giá (nhà cung cấp không báo giá và danh mục không có giá của model)"
     ctx.progress.set_cost_source(
         lambda cost=result.cost_usd: cost
     )  # pin it: later events (the append's page splicing) carry exactly the result's total

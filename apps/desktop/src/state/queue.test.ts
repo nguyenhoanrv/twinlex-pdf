@@ -471,6 +471,38 @@ describe("hàng đợi: lựa chọn, chi phí, mốc từng bước", () => {
     expect(run([{ type: "retry", id: "d2", job: done.jobs[0] }], done)).toBe(done);
   });
 
+  it("retry với model khác: đổi model, nhớ các model đã dùng, bỏ ước tính tiền của model cũ; cùng model thì giữ nguyên", () => {
+    const start = run([
+      {
+        type: "add",
+        id: "a",
+        pdf: "/d/a.pdf",
+        outDir: "/d/a-vi",
+        options: { ...options, model: "cu/x" },
+        estimate: { pages: 1, usd: 0.5, seconds: 60, rough: true } as Estimate,
+      },
+      { type: "starting", id: "a" },
+      { type: "event", id: "a", event: { type: "error", message: "hết lượt", log_path: null, code: "plan_limit" } },
+      { type: "exit", id: "a", code: 1, cancelled: false },
+    ]);
+    expect(start.jobs[0].error).toMatchObject({ message: "hết lượt", code: "plan_limit" });
+    const first = start.jobs[0].options.model!;
+    const second = run([{ type: "retry", id: "b", job: start.jobs[0], model: "moi/x" }], start).jobs[0];
+    expect(second).toMatchObject({ options: { model: "moi/x" }, earlierModels: [first], estimate: { usd: null } });
+    const failed = { ...second, phase: "error" as const };
+    expect(run([{ type: "retry", id: "c", job: failed }], { jobs: [failed] }).jobs[0]).toMatchObject({
+      options: { model: "moi/x" },
+      earlierModels: [first],
+    });
+    expect(run([{ type: "retry", id: "d", job: failed, model: first }], { jobs: [failed] }).jobs[0]).toMatchObject({
+      options: { model: first },
+      earlierModels: [first, "moi/x"],
+    });
+    const same = run([{ type: "retry", id: "e", job: start.jobs[0], model: first }], start).jobs[0];
+    expect(same.estimate?.usd).toBe(0.5);
+    expect(same).not.toHaveProperty("earlierModels");
+  });
+
   it("retry giữ ngôn ngữ nguồn người dùng đã chọn", () => {
     const ja: JobOptions = { ...options, sourceLang: "ja" };
     const failed = run([

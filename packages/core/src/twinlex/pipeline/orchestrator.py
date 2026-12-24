@@ -14,9 +14,9 @@ from ..babeldoc_tap import TAP_DIR
 from ..config import Settings, redact
 from ..contracts_io import RunResult, dump_result
 from ..events import Progress
-from ..llm import LLM
+from ..llm import LLM, LLMError
 from ..memory import atomic_write_text
-from ..runs import Run, usage_of
+from ..runs import Run, billing_of, usage_of
 from .context import MEMORY_TMP, REVIEW_FILE, RunContext, TranslateOptions
 from .run_log import close_run_log, open_run_log
 from .steps import detect, figures, finalize, glossary, memory, paragraph_map, toc, translate
@@ -88,6 +88,7 @@ def translate_steps(ctx: RunContext) -> None:
         ctx.opts.figure_labels and not ctx.image_pages and ctx.source == ctx.pdf
     ):  # scanned PDF: each page is an image with an OCR text layer, there are no separate figures to read
         figures.run(ctx, ctx.translated_pdfs(ctx.name), ctx.selected)
+    translate.fail_on_untranslated(ctx)
     finalize.collect_outputs(ctx)
     records = paragraph_map.run(ctx)
     finalize.run(ctx, records)
@@ -121,6 +122,16 @@ def _write_result(result: RunResult, out_dir: Path, start: float) -> None:
     target.write_text(dump_result(result, indent=2), encoding="utf-8")
 
 
+def _keep_previous(ctx: RunContext) -> Path | None:
+    """A copy of the good translation's PDF: a plain translation writes over it long before it is known to succeed."""
+    if ctx.run.kind != "translate" or not previous_ok(ctx.out_dir / "result.json"):
+        return None
+    current = ctx.out_dir / f"{ctx.name}.vi.mono.pdf"
+    if not current.is_file():
+        return None
+    return Path(shutil.copyfile(current, ctx.out_dir / f".{ctx.name}.previous.pdf"))
+
+
 def _finish(ctx: RunContext, file_handler: logging.FileHandler, saved_level: int) -> None:
     """The `finally` part of `_run`: money spent, partial work, close the log, write result.json, prune the old review log."""
     log, out_dir, run, result = ctx.progress.log, ctx.out_dir, ctx.run, ctx.result
@@ -128,6 +139,7 @@ def _finish(ctx: RunContext, file_handler: logging.FileHandler, saved_level: int
     (out_dir / MEMORY_TMP).unlink(missing_ok=True)  # the memory's working copy; partial work for a rerun lives in run.resume
     if "usage" not in result and run.llms:  # a failed or cancelled run still records the money spent
         result.usage, result.cost_usd = usage_of(run.llms)
+        result.billing = billing_of(result.usage)
     if run.resume is not None:
         try:
             run.resume.save(force=True)
@@ -164,6 +176,7 @@ def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progre
     run.started = True
     result = _new_result(pdf, out_dir, settings, opts, run)
     run.result = result
+    previous: Path | None = None
     file_handler, saved_level = open_run_log(run_log)
     (out_dir / MEMORY_TMP).unlink(missing_ok=True)
     ctx = RunContext(
@@ -179,6 +192,7 @@ def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progre
         start=start,
     )
     try:
+        previous = _keep_previous(ctx)
         translate_steps(ctx)
         result.status = "ok"
     except KeyboardInterrupt:
@@ -186,7 +200,16 @@ def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progre
         raise
     except BaseException as e:
         result.error = redact(str(e))
+        if isinstance(e, LLMError) and e.code:
+            result.error_code = e.code
+            if run.resume is not None:
+                run.resume.stop(e.code)
         raise
     finally:
+        if previous is not None:
+            if result.status == "ok":
+                previous.unlink(missing_ok=True)
+            else:
+                previous.replace(out_dir / f"{name}.vi.mono.pdf")
         _finish(ctx, file_handler, saved_level)
     return result

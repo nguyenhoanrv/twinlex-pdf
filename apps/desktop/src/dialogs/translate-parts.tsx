@@ -15,7 +15,7 @@ import { type Estimate, ROUGH_NOTE } from "../translate/estimate";
 import { type Detection, isSourceChoice, SOURCE_NAMES, type SourceChoice, type SourceLang } from "../translate/source-lang";
 
 /** The part of the estimate the three tiles need (the batch dialog adds several estimates into one). */
-export type EstimateView = Pick<Estimate, "pages" | "usd" | "seconds" | "rough" | "imagePages">;
+export type EstimateView = Pick<Estimate, "pages" | "usd" | "plan" | "seconds" | "rough" | "imagePages">;
 
 /** Estimated time, rounded to the minute. */
 export const estimateTime = (seconds: number): string =>
@@ -51,7 +51,11 @@ export function EstimateStats({ pages, estimate }: { pages: number | null; estim
       <div className="grid grid-cols-3 gap-2 max-[900px]:grid-cols-2" role="group" aria-label="Ước tính">
         <Stat value={pages === null ? "—" : String(pages)} label="trang sẽ dịch" />
         <Stat value={time} label="thời gian ước tính" />
-        <Stat value={cost} label="chi phí ước tính" />
+        {estimate?.plan && pages ? (
+          <Stat value="theo gói" label={`dùng gói ${estimate.plan}`} />
+        ) : (
+          <Stat value={cost} label="chi phí ước tính" />
+        )}
       </div>
       {notes.length > 0 && (
         <p className="text-xs text-muted-foreground" data-testid="estimate-note">

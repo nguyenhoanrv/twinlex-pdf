@@ -21,8 +21,9 @@ def run(ctx: RunContext) -> None:
         core_csv = opts.core or core_table(opts.source_lang)
         model = cast(str, settings.glossary_model)  # Settings.from_env sets review_model and glossary_model (falls back to model)
         expected = fingerprint(ctx.pdf, opts.pages, core_csv, model, True, source_lang=opts.source_lang)
+        earlier = ctx.run.resume.earlier_models if ctx.run.resume is not None else []
         result.glossary_report = str(glossary.with_suffix(".report.json"))
-        if not opts.ignore_cache and not opts.appending and reusable_glossary(glossary, expected):
+        if not opts.ignore_cache and not opts.appending and reusable_glossary(glossary, expected, earlier):
             log(f"== Lượt 0: dùng lại bảng thuật ngữ {glossary} (cùng PDF, trang, bảng ngành, model và phiên bản)")
             result.glossary_reused = True
         else:

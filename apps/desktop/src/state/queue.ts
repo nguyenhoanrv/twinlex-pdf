@@ -27,6 +27,8 @@ export interface JobError {
   logPath: string | null;
   /** The last log lines. */
   tail: string[];
+  /** Which failure of model calls ended the run (`auth`, `plan_limit`, `billing`, `gateway`, `network`...), as the core reports it; missing for other errors. */
+  code?: string | null;
 }
 
 /** User choices captured at enqueue time. */
@@ -51,6 +53,8 @@ export interface QueueJob {
   /** Page range captured at enqueue time; null is the whole document (rebuild is always null: the core reuses the pages of the previous run). */
   pages: string | null;
   options: JobOptions;
+  /** Models that translated part of this document before it went on with `options.model`, oldest first; missing: none. */
+  earlierModels?: string[];
   /** Estimate at enqueue time; null when there is none (e.g. characters not counted yet). */
   estimate: Estimate | null;
   /** Page count of the document at enqueue time (to merge the page ranges of append jobs); null when unknown. */
@@ -66,7 +70,10 @@ export interface QueueJob {
   costUsd: number | null;
   stderr: string[];
   /** Terminal event reported by the core (done/error), settled once the process has fully exited. */
-  outcome: { kind: "done"; result: TranslateResult } | { kind: "error"; message: string; logPath: string | null } | null;
+  outcome:
+    | { kind: "done"; result: TranslateResult }
+    | { kind: "error"; message: string; logPath: string | null; code: string | null }
+    | null;
   result: TranslateResult | null;
   error: JobError | null;
 }
@@ -83,6 +90,7 @@ interface Enqueue {
   pdf: string;
   outDir: string;
   options: JobOptions;
+  earlierModels?: string[];
   estimate?: Estimate | null;
 }
 
@@ -92,8 +100,9 @@ export type QueueAction =
   | ({ type: "append"; pages: string; numPages: number } & Enqueue)
   /** Undo "Bỏ khỏi hàng đợi" (remove from queue): put the removed pending job back in exactly its old position. */
   | { type: "restore"; job: QueueJob; index: number }
-  /** Requeue a failed or cancelled job: same kind, same document and choices, no cache bypass. */
-  | { type: "retry"; id: string; job: QueueJob }
+  /** Requeue a failed or cancelled job: same kind, same document and choices, no cache bypass. `model`: go on with this model instead (the core
+   * keeps what the first model translated when that one ran into a limit). */
+  | { type: "retry"; id: string; job: QueueJob; model?: string }
   | { type: "remove"; id: string }
   | { type: "cancel"; id: string }
   | { type: "starting"; id: string; now?: number }
@@ -156,6 +165,7 @@ const newJob = (a: Enqueue, kind: JobKind, pages: string | null = null, numPages
   pages,
   numPages,
   options: a.options,
+  ...(a.earlierModels?.length ? { earlierModels: a.earlierModels } : {}),
   estimate: a.estimate ?? null,
   phase: "waiting",
   stage: null,
@@ -225,7 +235,7 @@ function finish(j: QueueJob, code: number | null, cancelled: boolean): QueueJob 
   if (j.outcome?.kind === "done" && code === 0) return { ...base, phase: "done", percent: 100, result: j.outcome.result };
   if (cancelled) return { ...base, phase: "cancelled" };
   if (j.outcome?.kind === "error")
-    return { ...base, phase: "error", error: { message: j.outcome.message, logPath: j.outcome.logPath, tail } };
+    return { ...base, phase: "error", error: { message: j.outcome.message, logPath: j.outcome.logPath, tail, code: j.outcome.code } };
   const how = code === null ? "bị tín hiệu hệ thống dừng" : `mã ${code}`;
   return { ...base, phase: "error", error: { message: `Lõi dịch đã thoát bất ngờ (${how}).`, logPath: null, tail } };
 }
@@ -257,7 +267,7 @@ function applyEvent(j: QueueJob, e: TranslateEvent, now: number): QueueJob {
         costUsd: typeof e.result.cost_usd === "number" ? e.result.cost_usd : null,
       };
     case "error":
-      return e.cancelled ? j : { ...j, outcome: { kind: "error", message: e.message, logPath: e.log_path } };
+      return e.cancelled ? j : { ...j, outcome: { kind: "error", message: e.message, logPath: e.log_path, code: e.code ?? null } };
     default:
       return j;
   }
@@ -310,12 +320,16 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
     case "retry": {
       const j = a.job;
       if (!isFinishedPhase(j.phase) || j.phase === "done") return q;
+      const other = a.model && a.model !== j.options.model ? a.model : null;
+      const earlier = j.earlierModels ?? [];
       const again: Enqueue = {
         id: a.id,
         pdf: j.pdf,
         outDir: j.outDir,
-        options: { ...j.options, ignoreCache: false },
-        estimate: j.estimate,
+        options: { ...j.options, ignoreCache: false, ...(other ? { model: other } : {}) },
+        earlierModels: other && j.options.model ? [...earlier.filter((m) => m !== j.options.model), j.options.model] : earlier,
+        // the price was the other model's
+        estimate: other && j.estimate ? { ...j.estimate, usd: null } : j.estimate,
       };
       if (j.kind === "translate") return queueReducer(q, { type: "add", ...again, pages: j.pages });
       if (j.kind === "rebuild") return queueReducer(q, { type: "rebuild", ...again });

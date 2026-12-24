@@ -83,6 +83,30 @@ fn bundled_core(resource_dir: Option<&Path>) -> Option<CoreCommand> {
     })
 }
 
+const GATEWAY_FILE: &str = if cfg!(windows) { "twinlex-gateway.exe" } else { "twinlex-gateway" };
+
+/// The model gateway built in the source repo (`npm run build --workspace @twinlex/gateway`).
+pub fn repo_gateway(root: &Path) -> PathBuf {
+    root.join("packages/gateway/dist").join(GATEWAY_FILE)
+}
+
+/// The model gateway's executable, looked for like the core does (`packages/core/src/twinlex/gateway.py`): the one `TWINLEX_GATEWAY` names,
+/// the one bundled with the core (`Resources/core/gateway`), then, debug builds only, the repo's build.
+pub fn locate_gateway() -> Result<PathBuf, String> {
+    let chosen = std::env::var_os("TWINLEX_GATEWAY").filter(|v| !v.is_empty()).map(PathBuf::from);
+    gateway_from(chosen, resource_dir().as_deref(), repo_root().as_deref())
+}
+
+fn gateway_from(chosen: Option<PathBuf>, resource_dir: Option<&Path>, repo: Option<&Path>) -> Result<PathBuf, String> {
+    if let Some(chosen) = chosen {
+        return if chosen.is_file() { Ok(chosen) } else { Err(format!("Không có file {} (biến TWINLEX_GATEWAY).", chosen.display())) };
+    }
+    let bundled = resource_dir.map(|dir| dir.join("core/gateway").join(GATEWAY_FILE));
+    [bundled, repo.map(repo_gateway)].into_iter().flatten().find(|p| p.is_file()).ok_or_else(|| {
+        "Không tìm thấy cổng model twinlex-gateway: hãy cài lại ứng dụng (bản chạy từ mã nguồn: npm run build --workspace @twinlex/gateway).".into()
+    })
+}
+
 /// Directories that usually hold command-line tools a GUI app does not inherit from the shell: `~/.local/bin` (uv and `uv tool install`, also
 /// on Windows), `~/.cargo/bin`, and Homebrew on macOS.
 pub fn extra_path_dirs() -> Vec<PathBuf> {
@@ -453,6 +477,27 @@ mod tests {
         };
         let out = cmd.output().unwrap();
         assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("--progress-json"));
+    }
+
+    #[test]
+    fn gateway_is_the_chosen_one_then_the_bundled_one_then_the_repo_build() {
+        let dir = scratch("gateway");
+        let touch = |path: PathBuf| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "").unwrap();
+            path
+        };
+        let (resources, repo) = (dir.join("Resources"), dir.join("repo"));
+        assert!(gateway_from(None, Some(&resources), Some(&repo)).unwrap_err().contains("Không tìm thấy"));
+        let built = touch(repo_gateway(&repo));
+        assert_eq!(gateway_from(None, Some(&resources), Some(&repo)).unwrap(), built);
+        let bundled = touch(resources.join("core/gateway").join(GATEWAY_FILE));
+        assert_eq!(gateway_from(None, Some(&resources), Some(&repo)).unwrap(), bundled);
+        let chosen = touch(dir.join("cổng riêng"));
+        assert_eq!(gateway_from(Some(chosen.clone()), Some(&resources), Some(&repo)).unwrap(), chosen);
+        // A wrong path is an error: it must not quietly run another gateway.
+        assert!(gateway_from(Some(dir.join("không-có")), Some(&resources), Some(&repo)).unwrap_err().contains("TWINLEX_GATEWAY"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

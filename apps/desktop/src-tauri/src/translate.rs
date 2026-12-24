@@ -13,6 +13,7 @@
 //! is cleaned (`scrub_core_env`) and `--env-file` is always passed (`/dev/null` when none is picked), so a `.env` file in the working
 //! directory or next to the PDF, or a key/base URL variable in the app's environment, cannot change where the key goes or which model is used.
 
+use crate::accounts;
 use crate::core_locator::{self, CoreInfo};
 use crate::proc_tree;
 use crate::sidecar_files::{self, KnownDirs};
@@ -140,7 +141,7 @@ pub fn validate_job_id(job_id: &str) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 pub struct TranslateOptions {
     pub env_file: Option<String>,
-    /// LiteLLM model used for both translation and review; empty means the core takes `TWINLEX_MODEL` from the env file.
+    /// Model (`<prefix>/<name>`) used for both translation and review; empty means the core takes `TWINLEX_MODEL` from the env file.
     #[serde(default)]
     pub model: Option<String>,
     pub pages: Option<String>,
@@ -179,9 +180,11 @@ pub const NO_ENV_FILE: &str = "/dev/null";
 #[cfg(windows)]
 pub const NO_ENV_FILE: &str = "NUL";
 
-/// Environment variables that must not pass from the app to the core: keys, provider base URLs, twinlex's own config
-/// and LiteLLM's. `*_BASE_URL` (OpenAI, Anthropic SDK) and `UV_ENV_FILE` (makes `uv run` load another env file) can also change
-/// where requests go, so they are removed for the same reason.
+/// Environment variables that must not pass from the app to the core: keys, provider base URLs and twinlex's own config
+/// (and `LITELLM_*`, which a core from before the model gateway still reads: the user can point the app at one). `*_BASE_URL` (OpenAI,
+/// Anthropic SDK) and `UV_ENV_FILE` (makes `uv run` load another env file) can also change where requests go, so they are removed too. The cloud providers' own variables (AWS, Google, Cloudflare, Hugging Face,
+/// Azure OpenAI) are removed because the core would use whatever this machine happens to have set and bill that account. A key saved in
+/// the app is not affected: it reaches the core only through `--env-file`.
 pub fn is_scrubbed_var(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
@@ -192,6 +195,8 @@ pub fn is_scrubbed_var(name: &OsStr) -> bool {
         || upper.ends_with("_BASE_URL")
         || upper.starts_with("TWINLEX_")
         || upper.starts_with("LITELLM_")
+        || ["AWS_", "GOOGLE_", "CLOUDFLARE_", "AZURE_OPENAI_"].iter().any(|p| upper.starts_with(p))
+        || upper == "HF_TOKEN"
         || upper == "UV_ENV_FILE"
 }
 
@@ -237,7 +242,7 @@ pub fn scrub_core_env(cmd: &mut Command) {
 
 const MAX_MODEL_LEN: usize = 200;
 
-/// A model valid under LiteLLM syntax (`provider/name`), without whitespace, not starting with `-` so argparse cannot
+/// A valid model name (`<prefix>/<name>`), without whitespace, not starting with `-` so argparse cannot
 /// mistake it for a flag. Returns the trimmed model, or `None` if left empty.
 pub fn normalize_model(model: Option<&str>) -> Result<Option<String>, String> {
     let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) else {
@@ -249,7 +254,7 @@ pub fn normalize_model(model: Option<&str>) -> Result<Option<String>, String> {
     if ok {
         Ok(Some(model.to_string()))
     } else {
-        Err(format!("Tên model \"{model}\" không hợp lệ. Viết theo cú pháp LiteLLM, ví dụ openrouter/deepseek/deepseek-chat."))
+        Err(format!("Tên model \"{model}\" không hợp lệ. Viết theo dạng nhà-cung-cấp/tên-model, ví dụ openrouter/deepseek/deepseek-chat."))
     }
 }
 
@@ -315,10 +320,13 @@ pub fn validate_pages(pages: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Common part of every core spawn (translate, assistant): cleaned environment, extended PATH, unbuffered UTF-8 Python,
-/// stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
+/// Common part of every core spawn (translate, assistant): cleaned environment, the app's token file, extended PATH, unbuffered
+/// UTF-8 Python, stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
 pub fn prepare_core_child(cmd: &mut Command) {
     scrub_core_env(cmd);
+    if let Some(file) = accounts::accounts_file() {
+        cmd.env(accounts::ACCOUNTS_FILE_VAR, file); // after the scrub, which removes every `TWINLEX_*` of the app's own environment
+    }
     cmd.env("PATH", core_locator::extended_path())
         .env("PYTHONUNBUFFERED", "1")
         .env("PYTHONIOENCODING", "utf-8")
@@ -646,10 +654,12 @@ mod tests {
 
     #[test]
     fn scrubbed_var_patterns() {
-        for name in ["OPENROUTER_API_KEY", "openai_api_key", "PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "OPENAI_API_BASE", "OPENROUTER_API_BASE", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "TWINLEX_MODEL", "TWINLEX_API_BASE", "LITELLM_MODE", "LITELLM_LOG", "UV_ENV_FILE"] {
+        for name in ["OPENROUTER_API_KEY", "openai_api_key", "PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "OPENAI_API_BASE", "OPENROUTER_API_BASE", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "TWINLEX_MODEL", "TWINLEX_API_BASE", "LITELLM_MODE", "LITELLM_LOG", "UV_ENV_FILE",
+                     "AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT",
+                     "HF_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "AZURE_OPENAI_RESOURCE_NAME"] {
             assert!(is_scrubbed_var(OsStr::new(name)), "{name} phải bị xóa");
         }
-        for name in ["PATH", "HOME", "LANG", "TMPDIR", "UV_CACHE_DIR", "PYTHONPATH", "API_KEY_HINT", "MY_TWINLEX"] {
+        for name in ["PATH", "HOME", "LANG", "TMPDIR", "UV_CACHE_DIR", "PYTHONPATH", "API_KEY_HINT", "MY_TWINLEX", "HF_HOME", "HF_ENDPOINT", "HTTPS_PROXY"] {
             assert!(!is_scrubbed_var(OsStr::new(name)), "{name} phải được giữ");
         }
     }
@@ -676,6 +686,17 @@ mod tests {
         }
         // PATH is still set (extended), not removed.
         assert!(cmd.as_std().get_envs().any(|(k, v)| k == "PATH" && v.is_some()));
+    }
+
+    #[test]
+    fn every_core_spawn_gets_the_token_file_of_the_app() {
+        accounts::set_accounts_file(std::env::temp_dir().join("twinlex-test").join(accounts::ACCOUNTS_FILE));
+        let file = accounts::accounts_file().unwrap().as_os_str();
+        let translate = build_command(&fake_core(), "/x.pdf", &TranslateOptions::default());
+        let assist = crate::assist::build_assist_command(&fake_core(), None);
+        for cmd in [translate, assist] {
+            assert!(cmd.as_std().get_envs().any(|(k, v)| k == accounts::ACCOUNTS_FILE_VAR && v == Some(file)));
+        }
     }
 
     #[test]

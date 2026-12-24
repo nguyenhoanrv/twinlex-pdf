@@ -12,4 +12,4 @@
 {"id": "q6", "event": {"type": "TEXT_MESSAGE_START", "messageId": "q6.answer", "role": "assistant"}}
 {"id": "q6", "event": {"type": "TEXT_MESSAGE_CONTENT", "messageId": "q6.answer", "delta": "Chương 4 bàn về rate limiter [1], [2]."}}
 {"id": "q6", "event": {"type": "TEXT_MESSAGE_END", "messageId": "q6.answer"}}
-{"id": "q6", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q6", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031}}}}
+{"id": "q6", "event": {"type": "RUN_FINISHED", "threadId": "80330c75b6e995cd", "runId": "q6", "result": {"usage": {"prompt_tokens": 812, "completion_tokens": 96, "cost_usd": 0.00031, "billing": "api"}}}}

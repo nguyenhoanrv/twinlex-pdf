@@ -1,3 +1,4 @@
+mod accounts;
 #[cfg(target_os = "macos")]
 mod app_menu;
 mod assist;
@@ -16,6 +17,7 @@ mod export_notes;
 mod model_config;
 mod onboarding;
 mod proc_tree;
+mod provider_table;
 mod recents;
 mod sidecar_files;
 mod translate;
@@ -90,11 +92,16 @@ pub fn run() {
         .manage(sidecar_files::RunStatsCache::default())
         .manage(export_notes::ExportedFiles::default())
         .manage(ExitGate::default())
+        .manage(accounts::SignIns::default())
+        .manage(provider_table::ProviderTable::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app_menu::install(app.handle())?;
             if let Ok(dir) = app.path().resource_dir() {
                 core_locator::set_resource_dir(dir);
+            }
+            if let Ok(dir) = model_config::secrets_dir(app.handle()) {
+                accounts::set_accounts_file(dir.join(accounts::ACCOUNTS_FILE));
             }
             app.manage(assist::host_for(app.handle()));
             Ok(())
@@ -113,6 +120,11 @@ pub fn run() {
             model_config::save_model_config,
             model_config::clear_model_key,
             model_config::fetch_catalog,
+            accounts::list_accounts,
+            accounts::account_sign_in,
+            accounts::account_paste_address,
+            accounts::account_cancel_sign_in,
+            accounts::account_sign_out,
             assist::assist_configure,
             assist::assist_ask,
             assist::assist_cancel,

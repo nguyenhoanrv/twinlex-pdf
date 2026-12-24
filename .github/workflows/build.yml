@@ -1,7 +1,7 @@
 # Builds the app installers for Apple-silicon macOS (.dmg), Windows x64 (NSIS .exe installer) and Linux x64 (.AppImage, .deb), unsigned.
 # Linux is built and checked on every run but not yet put into the Release or latest.json: it is packaged without update packages and uploaded
 # as an artifact (also on tags) until the in-app update of an AppImage has been verified end to end (plans/261130-0740-ban-linux).
-# Per platform: build the self-contained Python core, check that the core runs every command in a clean environment, run the Rust tests (macOS and Windows only: the UI
+# Per platform: build the self-contained Python core with the model gateway inside (compiled by Bun), check that the core runs every command in a clean environment, run the Rust tests (macOS and Windows only: the UI
 # tests and the Linux Rust tests are ci.yml's, and a tag is only built when ci is green for its commit), then package the installer.
 # Pushing a v* tag also creates a DRAFT GitHub Release with the installers, the signed update packages and latest.json (read by the app's updater);
 # publishing the draft by hand is what makes the version reach users. By hand (Actions > build > Run workflow) it only uploads the installer as an artifact.
@@ -109,6 +109,11 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      # Compiles the model gateway; its version is part of the executable, so it is pinned.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: packages/gateway/.bun-version
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
@@ -122,6 +127,10 @@ jobs:
           key: core-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
           restore-keys: core-models-${{ runner.os }}-${{ runner.arch }}-
 
+      # The packages of the UI and those compiled into the model gateway: no root devDependencies (turbo) or other packages' (code generators).
+      - name: Install npm packages
+        run: npm ci --workspace @twinlex/desktop --workspace @twinlex/gateway
+
       - name: Build the self-contained Python core
         run: uv run python tools/build-core/build-core.py
 
@@ -133,10 +142,6 @@ jobs:
         run: |
           python3 tools/build-core/checks/glibc-baseline.py apps/desktop/src-tauri/resources/core --max 2.35
           python3 tools/build-core/checks/shared-libs-check.py apps/desktop/src-tauri/resources/core || echo "::warning::the core needs system libraries this runner lacks (see the list above)"
-
-      # Desktop packages only: no root devDependencies (turbo) or other packages' (code generators).
-      - name: Install UI packages
-        run: npm ci --workspace @twinlex/desktop
 
       # cargo test compiles the app, and the app embeds the built UI (frontendDist), so build before testing.
       - name: Build the UI
@@ -152,11 +157,13 @@ jobs:
 
       # Both packaging steps below (the manual one and the tag one, which runs tauri-action) need these on Linux: the AppImage tools
       # need FUSE, which the runner lacks, and linuxdeploy scans every ELF in the bundle but does not follow the $ORIGIN rpath of the
-      # libraries wheels vendor (pi_heif.libs, opencv_python_headless.libs...), so it is told where they are.
+      # libraries wheels vendor (pi_heif.libs, opencv_python_headless.libs...), so it is told where they are. PATCHELF: linuxdeploy rewrites
+      # the rpath of every ELF file, which breaks the gateway; the wrapper leaves that one file alone.
       - name: Prepare linuxdeploy
         if: runner.os == 'Linux'
         run: |
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$(find "$GITHUB_WORKSPACE/apps/desktop/src-tauri/resources/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
 
       - name: Package the installer
@@ -179,6 +186,19 @@ jobs:
           releaseName: Twinlex PDF ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.release_notes }}
           releaseDraft: true
+
+      # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
+      - name: Check the model gateway still runs inside the AppImage
+        if: runner.os == 'Linux'
+        run: |
+          images=("$GITHUB_WORKSPACE"/apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage)
+          unpacked=$(mktemp -d)
+          cd "$unpacked"
+          "${images[0]}" --appimage-extract > /dev/null
+          gateway=$(find squashfs-root -path '*/core/gateway/twinlex-gateway' -type f)
+          [[ -n "$gateway" ]] || { echo "::error::no twinlex-gateway in the AppImage"; exit 1; }
+          "$gateway" catalog | jq -e '.providers | length > 0'
+          rm -rf "$unpacked"
 
       - uses: actions/upload-artifact@v7
         if: ${{ !startsWith(github.ref, 'refs/tags/v') || matrix.release == 'no' }}

@@ -160,6 +160,14 @@ export interface TranslateResult {
    */
   cost_usd?: number | null;
   /**
+   * Always written together with `usage` since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription. A null `cost_usd` then means that there is no price, not that it is unknown.
+   */
+  billing?: "api" | "plan";
+  /**
+   * May be absent: every model that worked on this translation, in order. Written when the run went on with the paragraphs another model had translated before its calls failed; `model` is the last one.
+   */
+  models?: string[];
+  /**
    * May be absent: written when `cost_usd` is null.
    */
   cost_note?: string;
@@ -167,6 +175,10 @@ export interface TranslateResult {
    * May be absent: error message of a failed run.
    */
   error?: string;
+  /**
+   * May be absent: the failure of model calls that ended the run. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` when nothing was translated at all. In every case the next run translates only what is missing. Other values may be added.
+   */
+  error_code?: string;
   /**
    * Always written: whole seconds.
    */
@@ -229,9 +241,13 @@ export interface PassUsage {
   completion_tokens: number;
   calls: number;
   /**
-   * Always written; null when the provider reported no price and LiteLLM has none.
+   * Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.
    */
   cost_usd?: number | null;
+  /**
+   * Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).
+   */
+  billing?: "api" | "plan";
 }
 /**
  * This interface was referenced by `TranslateResult`'s JSON-Schema
@@ -378,7 +394,7 @@ export interface Segment {
   translate_usd: number | null;
 }
 /**
- * The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.
+ * The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `billing`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.
  *
  * This interface was referenced by `TranslateResult`'s JSON-Schema
  * via the `definition` "FirstRun".
@@ -390,6 +406,7 @@ export interface FirstRun {
   glossary_usage?: PassUsage;
   usage?: Usage;
   cost_usd?: number | null;
+  billing?: "api" | "plan";
   elapsed_s?: number;
   finished_at?: string;
   proxy_stats?: ProxyStats;
@@ -627,12 +644,31 @@ export const TranslateResultJsonSchema: z.core.JSONSchema.JSONSchema = {
         "null"
       ]
     },
+    "billing": {
+      "description": "Always written together with `usage` since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription. A null `cost_usd` then means that there is no price, not that it is unknown.",
+      "type": "string",
+      "enum": [
+        "api",
+        "plan"
+      ]
+    },
+    "models": {
+      "description": "May be absent: every model that worked on this translation, in order. Written when the run went on with the paragraphs another model had translated before its calls failed; `model` is the last one.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "cost_note": {
       "description": "May be absent: written when `cost_usd` is null.",
       "type": "string"
     },
     "error": {
       "description": "May be absent: error message of a failed run.",
+      "type": "string"
+    },
+    "error_code": {
+      "description": "May be absent: the failure of model calls that ended the run. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` when nothing was translated at all. In every case the next run translates only what is missing. Other values may be added.",
       "type": "string"
     },
     "elapsed_s": {
@@ -710,10 +746,18 @@ export const TranslateResultJsonSchema: z.core.JSONSchema.JSONSchema = {
           "minimum": 0
         },
         "cost_usd": {
-          "description": "Always written; null when the provider reported no price and LiteLLM has none.",
+          "description": "Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.",
           "type": [
             "number",
             "null"
+          ]
+        },
+        "billing": {
+          "description": "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).",
+          "type": "string",
+          "enum": [
+            "api",
+            "plan"
           ]
         }
       }
@@ -1006,7 +1050,7 @@ export const TranslateResultJsonSchema: z.core.JSONSchema.JSONSchema = {
       }
     },
     "FirstRun": {
-      "description": "The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.",
+      "description": "The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `billing`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.",
       "type": "object",
       "properties": {
         "model": {
@@ -1031,6 +1075,13 @@ export const TranslateResultJsonSchema: z.core.JSONSchema.JSONSchema = {
           "type": [
             "number",
             "null"
+          ]
+        },
+        "billing": {
+          "type": "string",
+          "enum": [
+            "api",
+            "plan"
           ]
         },
         "elapsed_s": {

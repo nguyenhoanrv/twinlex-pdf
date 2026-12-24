@@ -114,6 +114,7 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
       span,
       total.failedRuns ? `gồm ${total.failedRuns} lần lỗi hoặc bị hủy` : null,
       total.unpricedRuns ? `${total.unpricedRuns} lần không biết giá` : null,
+      total.planRuns ? `${total.planRuns} lần dùng gói, không tính tiền` : null,
     ]
       .filter(Boolean)
       .join(" · ");

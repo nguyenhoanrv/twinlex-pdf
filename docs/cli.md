@@ -25,20 +25,50 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 
 | Variable | Meaning |
 |---|---|
-| `*_API_KEY` | The provider's key (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ...) |
-| `TWINLEX_MODEL` | Translation model, LiteLLM syntax (default `openrouter/deepseek/deepseek-chat`; for example `anthropic/claude-sonnet-4-5`, `gemini/gemini-2.5-pro`) |
+| `*_API_KEY` and others | The provider's key (`OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ...). Some providers have other names (`HF_TOKEN`) or need several variables (Amazon Bedrock, Azure OpenAI, Google Vertex AI, Cloudflare): `twinlex catalog` lists them as `fields` and `required_sets` |
+| `TWINLEX_MODEL` | Translation model, `<prefix>/<model>` (default `openrouter/deepseek/deepseek-chat`; for example `anthropic/claude-sonnet-4-5`, `gemini/gemini-2.5-pro`). The prefix alone decides who is paid: a provider's prefix uses its key, an [account's prefix](#accounts) uses the sign-in |
 | `TWINLEX_REVIEW_MODEL`, `TWINLEX_GLOSSARY_MODEL` | The review pass and pass 0 can use a model other than the translation model. Pass 0 costs as many tokens as the translation pass, so a cheap model suits it |
-| `TWINLEX_API_BASE` | Your own OpenAI-compatible server (Ollama, LM Studio), used with `openai/<model name>` |
-| `TWINLEX_CUSTOM_API_KEY` | The key of that own server. Once `TWINLEX_API_BASE` (or `--api-base`) is set **and this variable is present, even empty**, the core sends exactly this value (a placeholder when empty) and never `OPENAI_API_KEY` or another provider's key, so a real key cannot reach an arbitrary URL. A `.env` without this variable behaves as before: the server receives `OPENAI_API_KEY`. The reader app always writes it for its "Other" provider |
+| `TWINLEX_API_BASE` | Your own OpenAI-compatible server (Ollama, LM Studio), used with `openai/<model name>` or `other/<model name>` |
+| `TWINLEX_CUSTOM_API_KEY` | The key of that own server. Once `TWINLEX_API_BASE` (or `--api-base`) is set **and this variable is present, even empty**, the core sends exactly this value (a placeholder when empty) and never `OPENAI_API_KEY` or another provider's key, so a real key cannot reach an arbitrary URL. A `.env` without this variable behaves as before: the server receives the key of the provider the model name starts with (`OPENAI_API_KEY` for `openai/...`). The reader app always writes it for its "Other" provider |
 | `TWINLEX_QPS` | Default 8. Both limits the requests per second and decides how many translation calls run in parallel. On 429 errors from the provider, lower it to 4 |
 | `TWINLEX_MERGE_BATCHES` | Default 3: how many of BabelDOC's small batches may share one LLM call. Set 1 to send each batch on its own, for a model that skips paragraphs in longer requests |
 | `TWINLEX_WORKERS` | Default 16. Number of threads of pass 0 and number of contents pages translated at once |
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
+| `TWINLEX_GATEWAY` | Path of the `twinlex-gateway` executable. Without it the core takes the one bundled with it, then the repository's build |
+| `TWINLEX_ACCOUNTS_FILE` | File with the tokens of signed-in [accounts](#accounts) (default `~/.config/twinlex/accounts.json`, or below `$XDG_CONFIG_HOME`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json`) |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
 | `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` |
 
-Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); litellm does
-not load any other `.env`. Every `*_API_KEY` value is redacted from `run.log`, stderr and the JSONL events.
+Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
+loaded. The value of every variable that holds a secret is redacted from `run.log`, stderr and the JSONL events.
+
+DeepSeek has switched off `deepseek/deepseek-chat`: the core calls `deepseek/deepseek-flash` instead, with the same key, and says so on
+stderr. `openrouter/deepseek/deepseek-chat` is another service and is not affected.
+
+### Accounts
+
+A model can also be paid by an account you signed in to: `claude/`, `chatgpt/`, `kimi-code/`, `meta-muse/`, `supergrok/` and
+`openrouter-account/`. What they are, and what has not been tried with a real account, is in
+[Use your own plan](reader-app.md#use-your-own-plan).
+
+`twinlex` has no sign-in command of its own. The gateway has one, and the core uses the tokens it saved:
+
+```bash
+packages/gateway/dist/twinlex-gateway login claude      # prints the address of the page to open; closing stdin cancels
+packages/gateway/dist/twinlex-gateway accounts          # which accounts are signed in
+packages/gateway/dist/twinlex-gateway logout claude     # deletes the tokens from this machine
+twinlex translate paper.pdf --model claude/claude-haiku-4-5
+```
+
+The reader app keeps its tokens in a file of its own, so signing in there does not sign in the command line, or the other way round.
+A model of an account that is not signed in is refused before the run starts; the core never falls back to an API key. An account
+cannot be combined with `TWINLEX_API_BASE`.
+
+### When the provider refuses to go on
+
+A refused key or sign-in, a used-up quota or an empty balance ends the run at once with status `error`, instead of leaving the rest of the
+document in English. The finished paragraphs are kept, and the next run translates only the rest, also with another model; see
+[resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel). A 429 that only means "too many calls at once" is retried.
 
 ## `translate` options
 
@@ -143,7 +173,9 @@ stdout carries only JSON, one event per line (`stage`, `progress`, `done`, `erro
 stderr. Meant for other programs that call `twinlex`; cancel with SIGTERM (exit code 130).
 
 - `stage` and `progress` carry `cost_usd`: the money the run has spent so far. It never decreases, the last event before
-  `done` equals `result.cost_usd`, and it is `null` when the provider does not report prices.
+  `done` equals `result.cost_usd`, and it is `null` when a call's price is unknown or a plan pays for it.
+- `error` may carry `code`, the failure of model calls that ended the run: `auth`, `plan_limit`, `billing`, `gateway`, `network`,
+  `rate_limit`... (the same as `error_code` in `result.json`).
 - `done` carries the content of `result.json`.
 - The shape is `packages/contracts/schema/progress-event.schema.json`; the emitter is
   `packages/core/src/twinlex/events.py`. New fields are only added; old fields never change meaning.
@@ -155,9 +187,9 @@ The reader app refuses a core too old to have `--progress-json`.
 `twinlex check --env-file <file> [--model <m>]` checks the configuration and the connection:
 
 - reads the configuration file (as the translate command does);
-- sends the cheapest request (one output token, no retry) to the model through LiteLLM;
+- sends the cheapest request (one output token, no retry) to the model through the [model gateway](../packages/gateway/README.md);
 - prints exactly one JSON line `{"ok", "model", "latency_s", "price_known", "error"}`. `price_known` means the provider
-  or LiteLLM's price table knows the model's price; `error` has the key redacted; the key is never printed.
+  or the gateway's catalog knows the model's price (`false` for a model paid by a plan); `error` has the key redacted; the key is never printed.
 
 Exit code 0 when `ok`, 1 otherwise. A missing file, a missing key, a wrong model or a network error all give
 `ok: false` with the reason. Without `--model`, it checks `TWINLEX_MODEL` of the file, then the default model.
@@ -166,14 +198,15 @@ Exit code 0 when `ok`, 1 otherwise. A missing file, a missing key, a wrong model
 
 `twinlex catalog` prints exactly one JSON line (schema `packages/contracts/schema/model-catalog.schema.json`).
 
-- Without options: the provider table (`id`, label, LiteLLM `prefix`, key variable, whether a key or a base URL is needed,
-  default model). The table is `PROVIDERS` in `config.py`; adding a provider to the reader app is adding a row there.
-- `--provider ID`: that provider's chat models with their price per million tokens, from LiteLLM's bundled price table
-  (the command sets `LITELLM_LOCAL_MODEL_COST_MAP`, so it works offline and is fixed by the installed LiteLLM version).
-  The table is a suggestion list, not what the provider serves now: OpenRouter and `other` have no entries in it.
+- Without options: the provider table: `id`, label, model `prefix`, `auth` (`api_key`, `account` or `none`), `billing` (`api` or
+  `plan`), the variables (`fields`) and which of them are enough (`required_sets`), whether a base URL is needed, default model, and
+  whether `--live` works. The table is in `packages/gateway/src/providers.ts`; the core and the reader app have no list of their own.
+- `--provider ID`: that provider's chat models with their price per million tokens, from the list bundled with the gateway, so it
+  works offline and is fixed by the gateway's version. It is a suggestion list, not what the provider serves now, and `other`
+  has no entries in it. Models paid by a plan have no price.
 - `--provider ID --live --env-file FILE`: asks the provider itself (10 s timeout) with that provider's key from the
-  file; `other` needs `--base-url` and uses only `TWINLEX_CUSTOM_API_KEY`. Models that are not for text (embedding,
-  speech, image) are kept and marked `chat: false`.
+  file, or with the account's sign-in; `other` needs `--base-url` and uses only `TWINLEX_CUSTOM_API_KEY`. Models that are not for text
+  (embedding, speech, image) are kept and marked `chat: false`. A provider with `live: false` has no such list.
 
 Errors go to stderr with exit code 1; keys are redacted.
 

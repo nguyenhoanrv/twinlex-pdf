@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import type { AppState, Settings } from "../state/store";
+import { fakeAccountServices } from "../test/fake-accounts";
+import { anthropicProvider } from "../test/fake-providers";
 import type { CatalogRequest, CoreInfo, EnvCheck, ModelConfigPath } from "../translate/client";
 import { SettingsDialog, type SettingsServices } from "./settings-dialog";
 import type { ModelServices } from "./use-model-catalog";
@@ -13,17 +14,7 @@ afterEach(cleanup);
 
 const MANAGED = "/Users/a/Library/Application Support/vn.twinlex/secrets/model.env";
 const config: ModelConfigPath = { path: MANAGED, exists: true };
-const anthropic: ProviderInfo = {
-  id: "anthropic",
-  label: "Anthropic",
-  prefix: "anthropic",
-  key_var: "ANTHROPIC_API_KEY",
-  requires_key: true,
-  needs_base_url: false,
-  default_model: "anthropic/claude-haiku-4-5",
-  models_base: null,
-  live_only: false,
-};
+const anthropic = anthropicProvider;
 /** Configured in the app: the env file is the managed file. */
 const settings: Settings = {
   envFile: MANAGED,
@@ -45,6 +36,7 @@ const ok: EnvCheck = {
   glossaryModel: null,
   customApiBase: false,
   missing: [],
+  signedOut: [],
   keyVarsPresent: ["ANTHROPIC_API_KEY"],
   unverified: [],
 };
@@ -77,6 +69,7 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
   const props = { onSave: vi.fn(), onPreviewTheme: vi.fn(), onClose: vi.fn(), onOnboarding: over.onboarding ? vi.fn() : undefined };
   const services = over.services ?? fakeServices();
   const modelServices = fakeModelServices();
+  const accountServices = fakeAccountServices([{ id: "claude", label: "Claude", billing: "plan", signed_in: false, expired: false }]);
   const all = { ...settings, ...over.settings };
   const ui = (open: boolean) => (
     <SettingsDialog
@@ -86,6 +79,7 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
       services={services}
       modelConfig={config}
       modelServices={modelServices}
+      accountServices={accountServices}
       {...props}
     />
   );
@@ -96,6 +90,16 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
 const save = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as HTMLButtonElement;
 
 describe("Cài đặt", () => {
+  it("đăng nhập Claude được từ nhóm Tài khoản; Hủy chỉ đóng hộp đăng nhập, Cài đặt vẫn mở", async () => {
+    const { onClose } = setup();
+    fireEvent.click(await within(screen.getByRole("region", { name: "Tài khoản" })).findByRole("button", { name: "Đăng nhập" }));
+    const signIn = await screen.findByRole("dialog", { name: "Đăng nhập Claude" });
+    fireEvent.click(within(signIn).getByRole("button", { name: "Hủy" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Đăng nhập Claude" })).toBeNull());
+    expect(await screen.findByRole("dialog", { name: "Cài đặt" })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("là hộp thoại mang pt-ui; nhóm Kết nối, Model, Giao diện; chỉ có cấu hình model trong ứng dụng, không có file .env", async () => {
     const { modelServices } = setup();
     const dialog = await screen.findByRole("dialog", { name: "Cài đặt" });
@@ -108,7 +112,7 @@ describe("Cài đặt", () => {
     expect(screen.getByText("Sẵn sàng")).toBeTruthy();
     expect(screen.getByText(/bản cài trên máy · 0\.9\.0/)).toBeTruthy();
     // the managed file is checked when the dialog opens
-    await waitFor(() => expect(modelServices.checkEnv).toHaveBeenCalledWith(MANAGED, "anthropic/claude-haiku-4-5"));
+    await waitFor(() => expect(modelServices.checkEnv).toHaveBeenCalledWith(MANAGED, "anthropic/claude-haiku-4-5", null));
   });
 
   it("chỉ áp khi bấm Lưu cài đặt: đổi lượt soát và chủ đề rồi Lưu; cấu hình model không đổi thì không ghi lại", async () => {

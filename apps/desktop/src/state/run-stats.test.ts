@@ -119,6 +119,22 @@ describe("summarizeRuns", () => {
     expect(s.total.unpricedRuns).toBe(1);
   });
 
+  it("lần dùng gói đếm riêng: không phải chưa biết giá, không kéo giá mỗi trang xuống", () => {
+    const plan = { ...pass(null), billing: "plan" as const };
+    const s = summarizeRuns([
+      run({}),
+      run({ model: "claude/x", usage: { glossary: plan, draft: plan, review: zero }, cost_usd: null, billing: "plan", page_count: 34 }),
+    ]);
+    expect(s.total).toMatchObject({ runs: 2, unpricedRuns: 0, planRuns: 1, pages: 50 });
+    expect(s.total.usdPerPage).toBeCloseTo(0.27 / 16, 9);
+    expect(s.passes.map((p) => [p.pass, p.unpricedRuns, p.planRuns])).toEqual([
+      ["glossary", 0, 1],
+      ["draft", 0, 1],
+      ["review", 0, 0],
+    ]);
+    expect(s.models.find((m) => m.model === "claude/x")?.usdPerPage).toBeNull();
+  });
+
   it("tỉ lệ đoạn phải sửa là changed_items / reviewed_items; chưa soát thì null", () => {
     const s = summarizeRuns([run({ reviewed_items: 300, changed_items: 45 }), run({ reviewed_items: 100, changed_items: 5 })]);
     expect(s.total.changedRate).toBeCloseTo(50 / 400, 9);

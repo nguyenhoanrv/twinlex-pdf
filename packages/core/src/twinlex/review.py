@@ -1,7 +1,7 @@
 """OpenAI-compatible proxy sitting between BabelDOC and the LLM provider: drafts a translation, then reviews it before returning.
 
-BabelDOC only talks to an OpenAI-compatible endpoint, so this proxy is both the adapter to every provider LiteLLM
-supports and the place for the Vietnamese layer's review pass. For each translation request the proxy gets a draft from
+BabelDOC only talks to an OpenAI-compatible endpoint, so this proxy is both the adapter to every provider the model
+gateway reaches and the place for the Vietnamese layer's review pass. For each translation request the proxy gets a draft from
 the translation model, then has an "editor" check it for meaning, number, terminology and missing/extra sentence errors.
 A guard compares the reviewed text with the SOURCE PARAGRAPH (placeholders, numbers, length ratio); on failure the draft
 is returned. Reference entries are returned verbatim without calling the LLM.
@@ -13,6 +13,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass, fields
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,7 +23,7 @@ from typing import TYPE_CHECKING
 import regex
 
 from .cjk import strip_cjk_spaces
-from .llm import LLM, LLMError
+from .llm import LLM, LLMError, stops_run
 from .memory import TranslationMemory, source_key
 from .polish import repair_ja_output
 
@@ -387,7 +388,11 @@ class ProxyState:
     changed/rejected lines. For a paragraph taken from the partial output, its saved review lines are written again to `review.jsonl`
     under this run's `run_id` (once per paragraph), so the Report ("Báo cáo") does not lose the review of the interrupted run; the counters
     (reviewed_items, changed_items, `items` lines) count only what this run actually reviewed. `run_id` is written to every line of
-    `review.jsonl`."""
+    `review.jsonl`.
+
+    `stop_error` is the first error after which no call can succeed any more (`llm.stops_run`). From then on every request is refused
+    without calling the model, and `on_stop` has told the translate step to end BabelDOC, which would otherwise leave the remaining
+    paragraphs in English and finish as if nothing had happened."""
 
     def __init__(  # noqa: PLR0913 - keeps the keyword interface that the tests and the pipeline call; new code uses from_config
         self,
@@ -422,6 +427,11 @@ class ProxyState:
         self.resume = resume
         self.run_id = run_id
         self.merger: BatchMerger | None = None  # set by the translate step: puts batches that wait together into one LLM call
+        self.stop_error: LLMError | None = None
+        self.on_stop: Callable[[], None] | None = None  # called once, from the thread of the failed call
+        self.unanswered: dict[str, tuple[str, LLMError]] = {}  # source_key -> (source, last error) of a failed request, see `failure`
+        self.last_error: LLMError | None = None  # of the newest call; None once a call succeeds
+        self.answered = False  # some call succeeded
         self.rejected: dict[str, str] = {}  # source_key -> reason the guard rejected the edit
         self._pending_reviews: dict[str, list[dict]] = {}  # source_key -> review lines not yet in the partial output (awaiting remember)
         self._replayed: set[str] = set()  # source_keys whose review lines from the partial output were rewritten in this run
@@ -445,6 +455,48 @@ class ProxyState:
     def from_config(cls, config: "ProxyConfig") -> "ProxyState":
         """Build from a `ProxyConfig` (the same parameters as `__init__`, as fields)."""
         return cls(**{f.name: getattr(config, f.name) for f in fields(config)})
+
+    def complete(self, llm: LLM, messages: list[dict], **params) -> tuple[str, dict]:
+        """`llm.complete`, unless the run is stopped. Every model call of the translate steps goes through here."""
+        if self.stop_error is not None:
+            raise self.stop_error
+        try:
+            answer = llm.complete(messages, **params)
+        except LLMError as e:
+            self.last_error = e
+            if stops_run(e):
+                with self.lock:
+                    first = self.stop_error is None
+                    self.stop_error = self.stop_error or e
+                if first and self.on_stop is not None:
+                    self.on_stop()
+            raise
+        self.last_error, self.answered = None, True
+        return answer
+
+    def fail(self, sources: Iterable[str], error: LLMError) -> None:
+        """Records paragraphs whose request failed: BabelDOC leaves them in the source language."""
+        with self.lock:
+            for source in sources:
+                self.unanswered.pop(source_key(source), None)  # the newest error goes last
+                self.unanswered[source_key(source)] = source, error
+
+    def failure(self) -> LLMError | None:
+        """The error of a run whose paragraphs are partly untranslated because requests failed; None when there are none.
+
+        A paragraph that a later request translated does not count (BabelDOC asks again), nor one the provider refused for its content
+        (`bad_request`): asking again would be refused again, so the document could never be finished. But when nothing at all was
+        translated, now or by an earlier run, the refusal is about the model, not about the content."""
+        with self.lock:
+            failed = list(self.unanswered.items())
+        left = [e for key, (source, e) in failed if self.memory.get(key) is None and self._known(source) is None]
+        nothing = not self.answered and not (self.resume is not None and len(self.resume))
+        counted = left if nothing else [e for e in left if e.code != "bad_request"]
+        if not counted:
+            return None
+        return LLMError(
+            f"{len(counted)} đoạn chưa dịch được vì request tới nhà cung cấp bị lỗi: {counted[-1]}", counted[-1].code or "internal"
+        )
 
     def lookup(self, key: str, source_text: str | None = None) -> tuple[str, str] | None:
         """(translation, origin) if there is an edit, (with `replay`) a translation-memory hit, or partial output; origin is "override",
@@ -530,7 +582,7 @@ class ProxyState:
         prompt = REVIEW_PROMPTS[self.source_lang][1].format(
             request=llm_request or request_text, draft=json.dumps(draft_items, ensure_ascii=False, indent=1)
         )
-        edited_items = parse_json_array(self.review_llm.complete([{"role": "user", "content": prompt}])[0])
+        edited_items = parse_json_array(self.complete(self.review_llm, [{"role": "user", "content": prompt}])[0])
         if not edited_items:
             return draft, "rejected"
         edited_by_id = {str(it.get("id")): str(it.get("output", "")) for it in edited_items if isinstance(it, dict)}
@@ -606,8 +658,9 @@ class ProxyState:
                 }
             )
             return src, "changed"
-        edited = self.review_llm.complete(
-            [{"role": "user", "content": REVIEW_PROMPTS[self.source_lang][0].format(request=llm_request or request_text, draft=draft)}]
+        edited = self.complete(
+            self.review_llm,
+            [{"role": "user", "content": REVIEW_PROMPTS[self.source_lang][0].format(request=llm_request or request_text, draft=draft)}],
         )[0].strip()
         self.bump("reviewed_items")
         if not edited or edited == draft.strip():
@@ -630,8 +683,8 @@ class ProxyState:
         if self.source_lang == "ja" and kind:  # only the text sent to the LLM is normalized; keys and guards below still use `request_text`
             llm_messages = [{**m, "content": cjk_message(str(m.get("content", "")), self.glossary_terms)} for m in messages]
             llm_request = "\n\n".join(str(m.get("content", "")) for m in llm_messages)
-        draft, usage = self.llm.complete(
-            llm_messages, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
+        draft, usage = self.complete(
+            self.llm, llm_messages, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
         )
         if kind and draft.strip():
             draft, usage = self._restore_placeholders(llm_messages, req, kind, llm_request or request_text, draft, usage)
@@ -644,6 +697,8 @@ class ProxyState:
                     else self.review_single(request_text, draft, llm_request)
                 )
             except Exception as e:  # noqa: BLE001 - a review-pass failure must not break the translation
+                if stops_run(e):
+                    raise
                 final, status = draft, f"review_error: {e}"
             self.bump("reviewed")
             if status.startswith("changed"):
@@ -685,8 +740,8 @@ class ProxyState:
                 + ". Giữ nguyên MỌI placeholder dạng {vN} và thẻ <style> của nguồn, đúng chỗ tương ứng trong câu dịch."
             )
             msgs = [*msgs[:-1], {**msgs[-1], "content": str(msgs[-1].get("content", "")) + note}]
-            return self.llm.complete(
-                msgs, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
+            return self.complete(
+                self.llm, msgs, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
             )
 
         def total(a: dict, b: dict) -> dict:
@@ -728,7 +783,9 @@ class ProxyState:
                 for it in items
             ]
             return json.dumps(merged, ensure_ascii=False), total(usage, u2)
-        except LLMError:
+        except LLMError as e:
+            if stops_run(e):  # the paragraph is translated again by the next run, not kept without its placeholders
+                raise
             return draft, usage  # if the reminder call fails, keep the first draft
 
     def _polish(self, request_text: str, final: str, kind: str) -> str:
@@ -847,6 +904,11 @@ class ProxyState:
                 code, payload = self._answer(final, status, usage)
         except LLMError as e:
             self.bump("errors")
+            if stops_run(e):  # 402 is no error the OpenAI client in BabelDOC retries
+                return 402, {"error": {"message": str(e), "type": str(e.code)}}
+            if kind:  # not BabelDOC's probe of the model
+                sources = [source_of_single(request_text)] if kind == "single" else sources_of_batch(request_text).values()
+                self.fail(sources or [request_text], e)
             return 502, {"error": {"message": str(e), "type": "upstream_error"}}
         self.memory.save()
         if self.resume is not None:

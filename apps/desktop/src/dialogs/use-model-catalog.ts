@@ -20,7 +20,7 @@ export interface ModelServices {
   fetchCatalog(request: CatalogRequest): Promise<ModelCatalog>;
   save(request: ModelSaveRequest): Promise<{ path: string }>;
   clearKey(keyVar: string): Promise<{ path: string }>;
-  checkEnv(envFile: string | null, model: string | null): Promise<EnvCheck>;
+  checkEnv(envFile: string | null, model: string | null, corePath: string | null): Promise<EnvCheck>;
   checkConnection(envFile: string | null, model: string | null, corePath: string | null): Promise<ConnectionCheck>;
 }
 
@@ -75,13 +75,15 @@ interface Options {
   /** Load only while the app's own configuration is shown. */
   active: boolean;
   provider: string | null;
+  /** `provider` is an account that is signed in. */
+  signedIn: boolean;
   corePath: string | null;
   timeoutMs?: number;
 }
 
 export interface ModelCatalogView {
   providers: Load<ProviderInfo[]>;
-  /** Suggestions for `provider`: LiteLLM's price table, or the live list once fetched. */
+  /** Suggestions for `provider`: the gateway's bundled list, or the live list once fetched. An account has only the live list: what it may use. */
   models: Load<ModelList>;
   /** Why the last live list failed (the previous suggestions stay). */
   liveError: string | null;
@@ -93,7 +95,7 @@ export interface ModelCatalogView {
 
 export function useModelCatalog(
   services: ModelServices,
-  { active, provider, corePath, timeoutMs = CATALOG_TIMEOUT_MS }: Options,
+  { active, provider, signedIn, corePath, timeoutMs = CATALOG_TIMEOUT_MS }: Options,
 ): ModelCatalogView {
   const [providers, setProviders] = useState<Load<ProviderInfo[]>>({ status: "idle" });
   const [models, setModels] = useState<Load<ModelList>>({ status: "idle" });
@@ -126,25 +128,28 @@ export function useModelCatalog(
     };
   }, [active, services, core, coreKey, timeoutMs, nonce]);
 
+  const auth = (providers.status === "ready" && providers.value.find((p) => p.id === provider)?.auth) || null;
+
   // Runs after the providers effect of the same render, so a retry skips both caches before the flag is reset here.
   useEffect(() => {
     const force = forced.current;
     forced.current = false;
     setLiveError(null);
-    if (!active || !provider) {
+    const account = auth === "account";
+    if (!active || !provider || !auth || (account && !signedIn)) {
       setModels({ status: "idle" });
       return;
     }
     const cache = cacheOf(services);
     const key = `models|${coreKey}|${provider}`;
-    const hit = force ? undefined : cache.get(key);
+    const hit = force || account ? undefined : cache.get(key); // another account may have signed in since: always ask
     if (hit) {
       setModels({ status: "ready", value: hit as ModelList });
       return;
     }
     let stale = false;
     setModels({ status: "loading" });
-    withTimeout(services.fetchCatalog({ provider, corePath: core }), timeoutMs, TIMEOUT_TEXT).then(
+    withTimeout(services.fetchCatalog({ provider, corePath: core, ...(account ? { live: true } : {}) }), timeoutMs, TIMEOUT_TEXT).then(
       (catalog) => {
         const list: ModelList = { models: catalog.models ?? [], source: catalog.source === "live" ? "live" : "registry" };
         cache.set(key, list);
@@ -155,7 +160,7 @@ export function useModelCatalog(
     return () => {
       stale = true;
     };
-  }, [active, services, provider, core, coreKey, timeoutMs, nonce]);
+  }, [active, services, provider, auth, signedIn, core, coreKey, timeoutMs, nonce]);
 
   const retry = useCallback(() => {
     forced.current = true;

@@ -7,6 +7,7 @@ from ... import source_lang as _lang
 from ...config import Settings
 from ...contracts_io import RunResult, result_data
 from ...events import Progress
+from ...llm import stops_run
 from ...review import ProxyState
 from ...runs import Run
 from ..context import RunContext, TranslateOptions
@@ -54,6 +55,8 @@ def run(ctx: RunContext, outputs: list[Path], page_indexes: list[int] | None) ->
     except KeyboardInterrupt:
         raise
     except Exception as e:  # noqa: BLE001 - a failure in this step must not lose the BabelDOC translation already made
+        if stops_run(e):
+            raise
         result.figures = {"error": str(e)}
         log(f"   bỏ qua bước chữ trong hình: {e}")
     finally:

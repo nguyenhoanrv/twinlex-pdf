@@ -19,7 +19,11 @@ class PassUsage(BaseModel):
     calls: Annotated[StrictInt, Field(ge=0)]
     cost_usd: StrictFloat | None = None
     """
-    Always written; null when the provider reported no price and LiteLLM has none.
+    Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.
+    """
+    billing: Literal["api", "plan"] | None = None
+    """
+    Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).
     """
 
 
@@ -72,7 +76,11 @@ class RunRecord(BaseModel):
     """
     cost_usd: StrictFloat | None = None
     """
-    Always written; null when a pass has an unknown price.
+    Always written; null when a pass has an unknown price or was paid by a plan.
+    """
+    billing: Literal["api", "plan"] | None = None
+    """
+    Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription.
     """
     timing: dict[str, StrictFloat | None]
     """

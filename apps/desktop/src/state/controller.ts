@@ -169,8 +169,8 @@ export interface Controller {
   removeJob(id: string): RemovedJob | null;
   /** Undo removing a pending job: put it back in exactly its old place. False when it cannot be restored (the document already has another job). */
   restoreJob(removed: RemovedJob): boolean;
-  /** Retry a failed or cancelled job: same kind and choices, no cache bypass (not through the Translate dialog). */
-  retryJob(id: string): void;
+  /** Retry a failed or cancelled job: same kind and choices, no cache bypass (not through the Translate dialog); with `model`, go on with that model. */
+  retryJob(id: string, model?: string): void;
   /** Current reading page of the open document; written to the Library 1 second after the last change. */
   reportPage(page: number): void;
   /** Reload the Library's run log (Statistics, estimates). */
@@ -296,31 +296,30 @@ export function useController(): Controller {
 
   // Check that the managed file has a key for the selected model whenever either changes; stale results arriving late are dropped.
   // Only the managed file is ever checked or handed to the core: a user's old env file counts as no file.
-  const { model } = state.settings;
+  const { model, corePath } = state.settings;
   const envFile = managedEnvFile(state.settings.envFile, state.modelConfig?.path);
   const envKnown = state.settingsLoaded && state.modelConfigLoaded;
   const recheckEnv = useCallback(async () => {
     try {
-      dispatch({ type: "env_checked", check: await checkEnvFile(envFile, modelArg(model)) });
+      dispatch({ type: "env_checked", check: await checkEnvFile(envFile, modelArg(model), corePath) });
     } catch (error) {
       console.warn("Không kiểm được file cấu hình:", error);
     }
-  }, [envFile, model]);
+  }, [envFile, model, corePath]);
 
   useEffect(() => {
     if (!envKnown) return;
     let stale = false;
-    void checkEnvFile(envFile, modelArg(model))
+    void checkEnvFile(envFile, modelArg(model), corePath)
       .then((check) => stale || dispatch({ type: "env_checked", check }))
       .catch((error) => console.warn("Không kiểm được file cấu hình:", error));
     return () => {
       stale = true;
     };
-  }, [envKnown, envFile, model]);
+  }, [envKnown, envFile, model, corePath]);
 
   // Assistant (Explain, Chat): report the env file and core at startup and whenever either changes; Rust restarts the
   // process itself when needed. The model travels with each request, so it need not be reported.
-  const { corePath } = state.settings;
   useEffect(() => {
     if (!envKnown) return;
     assistConfigure({ envFile, corePath }).catch((error) => console.warn("Không cấu hình được trợ lý:", error));
@@ -543,16 +542,18 @@ export function useController(): Controller {
     }
   }, [state.queue, refreshRecents, refreshRunStats]);
 
-  /** Why it cannot run with the current Settings (env file, model) and page range `pages` (null: the job has no pages), or null. Re-checks the env file at call time. */
-  const blockerNow = useCallback(async (pages: string | null): Promise<string | null> => {
-    const { settings, modelConfig } = latest.current;
+  /** Why it cannot run with the current Settings (env file, model) and page range `pages` (null: the job has no pages), or null. `jobModel` is the
+   * model captured by a job, which Settings may have moved on from. Re-checks the env file at call time. */
+  const blockerNow = useCallback(async (pages: string | null, jobModel: string | null = null): Promise<string | null> => {
+    const { settings: saved, modelConfig } = latest.current;
+    const settings = jobModel ? { ...saved, model: jobModel } : saved;
     let check: EnvCheck;
     try {
-      check = await checkEnvFile(managedEnvFile(settings.envFile, modelConfig?.path), modelArg(settings.model));
+      check = await checkEnvFile(managedEnvFile(settings.envFile, modelConfig?.path), modelArg(settings.model), settings.corePath);
     } catch (error) {
       return `Không kiểm được file cấu hình: ${String(error)}`;
     }
-    dispatch({ type: "env_checked", check });
+    if (settings.model === saved.model) dispatch({ type: "env_checked", check });
     const blocker = translateBlocker(settings, check, { managedPath: modelConfig?.path ?? null });
     if (blocker) return blocker;
     if (pages?.trim() && !isValidPagesSpec(pages)) return pagesError(pages);
@@ -571,7 +572,7 @@ export function useController(): Controller {
     void (async () => {
       // page range and choices captured at enqueue time; Settings are only used for the env file and the core
       const jobPages = job.kind === "rebuild" ? null : job.pages;
-      const blocker = await blockerNow(jobPages);
+      const blocker = await blockerNow(jobPages, job.options.model);
       if (cancelled.current.has(job.id)) return queue({ type: "start_failed", id: job.id, message: "Đã hủy" });
       if (blocker) return queue({ type: "start_failed", id: job.id, message: blocker });
       // the core reads edits at start: wait for the queued writes of this translation to finish
@@ -908,9 +909,9 @@ export function useController(): Controller {
   );
 
   const retryJob = useCallback(
-    (id: string) => {
+    (id: string, model?: string) => {
       const job = latest.current.queue.jobs.find((j) => j.id === id);
-      if (job) queue({ type: "retry", id: newJobId(), job });
+      if (job) queue({ type: "retry", id: newJobId(), job, model });
     },
     [queue],
   );

@@ -13,8 +13,19 @@ glossary, `glossary-user.csv`, the three models, the review pass, the version.
 
 - A run that fails or is cancelled keeps this file. The next run with the same fingerprint (including with hand edits
   and when appending chapter by chapter) takes those paragraphs and blocks instead of calling the LLM.
+- Failed model calls end a run in two ways. When no call can succeed any more (the plan's quota or the money ran out, the key or
+  sign-in was refused, the model gateway cannot run), it stops at once. When requests failed after their retries (no network, an
+  outage, a rate limit) and paragraphs were left untranslated, it goes on, keeps what it can translate, and ends as an error. A failure that a
+  later request made up for does not count, nor does a paragraph the provider refuses for its content: that one keeps its original text.
+  `error_code` in `result.json` says which failure it was.
+- After such a run the next one may use other models: it keeps the finished paragraphs and glossary blocks, and the new models translate only the rest. `models` in
+  `result.json` then lists every model that worked on the translation. After a cancel or an error of another kind, other models count as a
+  different fingerprint, unless the unfinished work already comes from several models.
 - A different fingerprint, or `--ignore-cache` ("Translate again from scratch" in the app), drops the file.
 - A run that finishes deletes it.
+
+A failed or cancelled retranslation leaves the PDF and the `result.json` of the good translation as they were; its own result goes to
+`last-run.json`.
 
 ## Long books translated in parts
 
@@ -53,7 +64,7 @@ splicing is in `packages/core/src/twinlex/book.py` and `splice.py`.
   over from a hard kill are cleaned up at the start.
 - **`result.json` of a book**: `pages` is the normalised string of every translated page (`"21-62"`; `null` is the
   whole book), `segments` lists the parts `{pages, model, finished_at, translate_s, setup_s, glossary_usd,
-  translate_usd}` (USD is `null` when the provider reports no price; the app uses them for estimates), `source_sha256`,
+  translate_usd}` (USD is `null` when the price is unknown or a plan paid; the app uses them for estimates), `source_sha256`,
   `book_rev` (incremented on every commit, also stored in `paragraphs.json`) and `appended` (the pages of the append
   that just finished). An old translation without `segments` counts as a single part. `translations.json` records the
   model of the latest append.
@@ -154,5 +165,6 @@ Mac (whole run, `--ignore-cache`; peak memory of all processes together):
 The layout model is loaded once per run and released before the long wait for the LLM. On macOS its compiled form is kept
 between runs ([file-formats.md](file-formats.md)).
 
-Costs come from the price the provider returns with each call; for providers that report no price and models
-LiteLLM has no price table for, the cost is `null`.
+Costs come from the price OpenRouter, or a self-chosen server that reports one, returns with each call; for other providers they are
+worked out from the prices in the gateway's catalog. A model with no price there has the cost `null`, and so has every call paid by a
+plan (`billing` is then `plan`).

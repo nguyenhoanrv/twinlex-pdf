@@ -379,6 +379,7 @@ def test_events_and_ledger(check, tmp_path: Path) -> None:
         "chars",
         "usage",
         "cost_usd",
+        "billing",
         "timing",
         "reviewed_items",
         "changed_items",

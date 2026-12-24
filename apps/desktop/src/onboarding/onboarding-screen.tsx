@@ -13,6 +13,7 @@ import type { Controller } from "../state/controller";
 import { isAppMode, managedEnvFile, modelArg, settingsNotices } from "../state/settings";
 import type { AppState } from "../state/store";
 import { toasts } from "../state/toasts";
+import { type AccountServices, appAccountServices } from "../translate/accounts";
 import type { ConnectionCheck } from "../translate/client";
 import { appOnboardingServices, errorText, type OnboardingServices } from "./onboarding-services";
 import { StepModel } from "./step-model";
@@ -28,6 +29,7 @@ interface Props {
   controller: OnboardingController;
   services?: OnboardingServices;
   modelServices?: ModelServices;
+  accountServices?: AccountServices;
   /** Deadline of a catalog call (tests shorten it). */
   catalogTimeoutMs?: number;
   /** Leave the Welcome screen (Skip, done, or open the trial-translated document). */
@@ -73,6 +75,7 @@ export function OnboardingScreen({
   controller,
   services = appOnboardingServices,
   modelServices = appModelServices,
+  accountServices = appAccountServices,
   catalogTimeoutMs,
   onClose,
 }: Props) {
@@ -105,10 +108,10 @@ export function OnboardingScreen({
     dispatch({ type: "model_config_loaded", config: { path: patch.envFile, exists: true } });
     if (check) dispatch({ type: "env_checked", check });
   };
-  // A key was removed: the app's check must see it.
-  const onKeyCleared = () => {
+  // A key was removed, or an account signed in or out: the app's check must see it.
+  const recheck = () => {
     if (!envFile) return;
-    services.checkEnv(envFile, modelArg(state.settings.model)).then(
+    services.checkEnv(envFile, modelArg(state.settings.model), state.settings.corePath).then(
       (check) => dispatch({ type: "env_checked", check }),
       (error: unknown) => console.warn("Không kiểm được cấu hình model:", errorText(error)),
     );
@@ -126,8 +129,8 @@ export function OnboardingScreen({
           </span>
           <h1 className="text-2xl leading-tight font-bold tracking-tight">Chào mừng tới Twinlex PDF</h1>
           <p className="max-w-[60ch] text-base leading-relaxed text-muted-foreground">
-            Hai bước ngắn để dịch bài báo đầu tiên. Key của bạn chỉ nằm trên máy này, trong file cấu hình riêng của ứng dụng, và không được
-            gửi đi đâu khác ngoài nhà cung cấp model.
+            Hai bước ngắn để dịch bài báo đầu tiên. Key và tài khoản của bạn chỉ nằm trên máy này, trong file riêng của ứng dụng, và không
+            được gửi đi đâu khác ngoài nhà cung cấp model.
           </p>
         </div>
         <StepBar step={step} />
@@ -137,7 +140,9 @@ export function OnboardingScreen({
               state={state}
               services={modelServices}
               onWritten={onWritten}
-              onKeyCleared={onKeyCleared}
+              onKeyCleared={recheck}
+              onAccountsChanged={recheck}
+              accountServices={accountServices}
               onChecked={setConnection}
               onPickCore={() => void pickCore()}
               catalogTimeoutMs={catalogTimeoutMs}

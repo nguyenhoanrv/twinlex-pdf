@@ -68,8 +68,13 @@ when a good translation already exists. A failed run therefore leaves no cost he
   ([long books](translation-runs.md#long-books-translated-in-parts)), and `retranslated` and `retranslate_mode` after
   [translating pages again](translation-runs.md#translating-pages-again).
 
-Money comes from the price the provider returns with each call; for providers that report no price, and models
-LiteLLM has no price table for, it is `null`. The key order differs between run paths (the schema's description lists
+- `billing` (`api` or `plan`, also per pass): who paid. `models`: every model that worked on the translation, when another one
+  finished it after the calls of the first failed. `error_code`: which failure of model calls ended the run (`auth`, `plan_limit`,
+  `billing`, `gateway`, `network`, `rate_limit`, `internal`, `bad_request`); see
+  [resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel).
+
+Money is what OpenRouter, or a self-chosen server that reports a price, billed for each call, otherwise it is worked out from the prices in
+the model gateway's catalog. It is `null` for a model with no price there, and for a pass paid by a plan. The key order differs between run paths (the schema's description lists
 the exceptions).
 
 ### `runs.jsonl`
@@ -83,7 +88,8 @@ Each line: `run_id`, `source_lang` (`en` or `ja`; old lines without the key are 
 `rebuild`), `status` (`ok`, `error`, `cancelled`), `started_at`, `finished_at`, `model`, `review_model` (`null` when
 review is off), `pages` (the pages of the run, for example `"3-4"`), `page_count`, `chars` (characters of the text layer
 of those pages), `usage` per pass `glossary`, `draft`, `review` (`prompt_tokens`, `completion_tokens`, `calls`,
-`cost_usd`), `cost_usd` (`null` when a pass had an unknown price), `timing` (`ocr_s`, `glossary_s`, `translate_s`,
+`cost_usd`, `billing`), `cost_usd` (`null` when a pass had an unknown price or was paid by a plan), `billing` (`plan` when some pass was
+paid by a plan; old lines without the key are `api`), `timing` (`ocr_s`, `glossary_s`, `translate_s`,
 `map_s` always present, `null` when that step did not run, plus the other measured steps), `reviewed_items`,
 `changed_items`. The app's Statistics screen reads it.
 
@@ -188,6 +194,8 @@ Checklist when raising a version: add the `upgrade` step for the old version, ad
 | File or stream | Schema | Meaning |
 |---|---|---|
 | `recents.json` (the app's data directory) | [`recents.schema.json`](../packages/contracts/schema/recents.schema.json) | The library. Written and read only by Rust (`apps/desktop/src-tauri/src/recents.rs`); no limit on the number of items |
+| `secrets/model.env`, `secrets/accounts.json` (the app's config directory; local data on Windows) | | The app's keys and account tokens; see [reader-app.md](reader-app.md#where-the-key-is-kept) |
+| `~/.config/twinlex/accounts.json` | | Account tokens of the command line, written only by `twinlex-gateway`; see [cli.md](cli.md#accounts) |
 | `translate --progress-json` stdout | [`progress-event.schema.json`](../packages/contracts/schema/progress-event.schema.json) (one line) | Progress events; see [cli.md](cli.md#--progress-json) |
 | `assist --stdio` stdin | [`assist-request.schema.json`](../packages/contracts/schema/assist-request.schema.json) (one line) | Requests to the reading assistant (`scope` `passage` or `book`; `pdf` filled by Rust for `book`); see [cli.md](cli.md#assist) |
 | `assist --stdio` stdout | [`assist-event.schema.json`](../packages/contracts/schema/assist-event.schema.json) (one line) | Events of the reading assistant: AG-UI events in an `{id, event}` envelope; see [cli.md](cli.md#assist) |

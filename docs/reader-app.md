@@ -3,8 +3,8 @@
 The macOS, Windows and Linux app in `apps/desktop/` (Tauri 2 + PDF.js + React) opens an English or Japanese PDF, translates
 it with the `twinlex` core with a progress bar, then shows the original and translated pages side by side with
 synchronised scrolling, contents, search, the glossary, and reopening of earlier translations. The app has no backend
-and no account: the model is chosen in Settings and the key either goes into a file the app manages for you or stays
-in a configuration file you keep yourself (the same `.env` format as the [command line](cli.md#configuration)).
+and no Twinlex account: the model is chosen in Settings and paid with your own API key or
+[a plan you already have](#use-your-own-plan); keys and sign-ins stay in files the app keeps on this machine.
 
 Installing from an installer is in the [README](../README.md#install); running from source and building installers are
 in [development.md](development.md#desktop-app). The source layout and the app's contract with the core are in
@@ -17,18 +17,23 @@ The app's interface is in Vietnamese; this page names its buttons and screens in
 On first launch, the welcome screen walks through the steps below; afterwards they are changed in Settings (the button
 on the title bar, or Cmd+,), and changes apply only when you click Save:
 
-- **Connection**: pick a provider (OpenRouter, OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral) and a model, and
-  paste the key. The list of providers and the suggested models, with their price per million tokens, come from the
-  core's `catalog` command (LiteLLM's bundled price table); any model name can be typed instead, and "Save and list" asks
-  the provider itself for the models it offers now. The last choice, **Other (OpenAI-compatible endpoint)**, takes a base
+- **Connection**: pick a provider and a model, and paste the key or sign in. The provider list can be searched and has three groups:
+  plans you may already have, about 30 providers paid by API key (OpenRouter, OpenAI, Anthropic, Gemini, DeepSeek, Groq,
+  Mistral...), and Other. Amazon Bedrock, Azure OpenAI, Google Vertex AI and Cloudflare show several boxes and say which are needed.
+  The providers and the suggested models, with their price per million tokens, come from the
+  core's `catalog` command (the list bundled with the model gateway); any model name can be typed instead, and "Save and list" asks
+  the provider itself for the models it offers now, where it has such a list. **Other (OpenAI-compatible endpoint)** takes a base
   URL (usually ending in `/v1`), a model and an optional key, which fits Ollama or LM Studio. The app has no `.env`
   mode: a `.env` file is for developers on the [command line](cli.md#configuration). A user of an earlier version who had
   chosen a `.env` file is asked to enter the key once; nothing is read from or copied out of that file.
 
   The core's only source of configuration is the file passed as `--env-file` (the managed file below, or `/dev/null`,
   `NUL` on Windows, when none exists yet); the app removes from the core's environment every `*_API_KEY`, `*_API_BASE`,
-  `*_BASE_URL`, `TWINLEX_*`, `LITELLM_*` and `UV_ENV_FILE` variable, so a `.env` file next to the PDF or at the
-  repository root cannot change where the key or the model is sent.
+  `*_BASE_URL`, `TWINLEX_*` and `UV_ENV_FILE` variable and those of cloud accounts (`AWS_*`, `GOOGLE_*`, `CLOUDFLARE_*`,
+  `AZURE_OPENAI_*`, `HF_TOKEN`), so neither a `.env` file next to the PDF or at the repository root nor the machine's own settings can
+  change where the key or the model is sent, or who pays.
+- **Accounts**: sign in to and out of accounts (Claude, ChatGPT...); it takes effect at once, without Save. See
+  [Use your own plan](#use-your-own-plan).
 - **Model**: used for both the translation pass and the review pass, passed through `--model`. It is required and kept,
   with the provider and the base URL, in `settings.json` (never a key). The review and glossary models cannot be set
   in the app: use the command line.
@@ -55,17 +60,66 @@ read of that directory (`fs:scope` in `src-tauri/capabilities/default.json`), th
 on its command line, and its output is redacted as before. Saving or removing a key restarts the reading assistant so it
 picks up the new key at once.
 
-Know the limits of this choice: the key sits on disk in plain text protected only by file permissions (no OS keychain),
-so a backup of your user data (Time Machine, a profile backup) can contain it, and any program running as you can read
-it. If that is not acceptable, use the command line with your own `.env`.
+The tokens of signed-in accounts are in a second file in the same directory, `secrets/accounts.json`, also `0600`. Only the model gateway
+(`twinlex-gateway`) opens it: the app and the core pass on its path, never its content, and the interface learns only which accounts are
+signed in. The gateway renews the tokens there, one process at a time.
 
-With no model, or no key (or no base URL for "Other"), the Start translating
+Know the limits of this choice: keys and tokens sit on disk in plain text protected only by file permissions (no OS keychain),
+so a backup of your user data (Time Machine, a profile backup) can contain them, and any program running as you can read
+them. If that is not acceptable, use the command line with your own `.env`.
+
+With no model, no key or sign-in (or no base URL for "Other"), the Start translating
 button is disabled and Settings says what is missing. The Rust side checks only whether a real key is present (ignoring
-`#` lines and the placeholder value `DIEN-KEY`).
+`#` lines and the placeholder value `DIEN-KEY`) or the account is signed in.
 
-When the model, the key or the core is missing, the two-step welcome screen appears at start-up: choose a provider and
-model, enter the key and test the connection with Save and check (the same test as in Settings); then, optionally,
+When the model, the key or the core is missing, the two-step welcome screen appears at start-up: choose between a plan you already have
+and an API key, then a provider and model, sign in or enter the key, and test the connection with Save and check (the same test as in Settings); then, optionally,
 translate page 1 as a trial with an estimate, or go straight to the Library. It can be reopened from Settings.
+
+## Use your own plan
+
+A model can be paid in three ways: an API key (per use), the sign-in of an account, or a plan that gives its own key. The prefix of
+the model name says which one is used, and the app never changes from one to another by itself.
+
+**Not verified yet:** none of the sign-ins below has been used to translate with a real account. Everything was tested against a fake
+server on the machine. In particular, ChatGPT's sign-in has not been tried with a real account at all.
+
+Accounts you sign in to (Settings > Accounts, or while choosing the provider). The browser opens the provider's page; the tokens stay
+[on this machine](#where-the-key-is-kept):
+
+| Account | Models | Paid by | How it signs in |
+|---|---|---|---|
+| Claude | `claude/…` | The Claude plan | The way [Pi Roam](https://github.com/earendil-works/pi) does; see below |
+| ChatGPT | `chatgpt/…` | The ChatGPT plan | Sign in with ChatGPT. Not verified with a real account |
+| Kimi Code | `kimi-code/…` | The Kimi plan | With the client id of the Kimi CLI |
+| Meta Muse | `meta-muse/…` | The Meta plan | With the client id of the Muse Code CLI |
+| SuperGrok / X Premium | `supergrok/…` | The xAI plan | With the client id of the Grok CLI |
+| OpenRouter | `openrouter-account/…` | Per use, not a plan | Creates a lasting API key |
+
+Plans that give their own key, entered like an API key: Kimi For Coding, OpenCode Go, Qwen Token Plan, Xiaomi Token Plan and GLM Coding
+Plan. The provider's ordinary API key is not paid by the plan; the app links to the page about the right one.
+
+**Claude** signs in as Pi Roam does, through the same library (pi-ai): with the client id of Claude Code, and `claude/…` calls carry its
+request headers. Anthropic does not allow other apps to do this and may refuse the calls or block the account. It is also not known
+whether Anthropic counts these calls towards the plan or as paid extra usage. The app does not show this as a warning. A Claude API
+key (`anthropic/…`) has none of these limits.
+
+Meta, Kimi, GLM, Qwen, Xiaomi and OpenCode Go restrict their plans in their terms, mostly to coding tools or interactive use (read on
+2026-12-24), so they may limit a plan used for translating. An API key paid per use is not affected.
+
+Not offered: GitHub Copilot (needs GitHub's official SDK), the Codex sign-in (Sign in with ChatGPT takes its place) and Google AI Ultra
+(needs a client that Google approved).
+
+Twinlex does not use the Claude Code or Codex command-line programs: it neither runs nor installs them, and does not read their sign-ins.
+Nothing has to be installed to sign in.
+
+What is different with a plan:
+
+- The app shows "uses the Claude plan" instead of an amount, and the Statistics screen counts those runs separately.
+- When the quota is used up, or the sign-in has ended, the translation stops and says why. The finished part is kept: wait or sign in
+  again and click Continue. After a used-up quota you can also choose another model in Settings and continue with that one; only the
+  missing part is translated.
+- Signing out deletes the tokens from this machine. Access given to the app is taken back on the provider's own page.
 
 ## Command lines the app runs
 
@@ -122,7 +176,8 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   to be clicked twice; a waiting document can be removed (with Undo).
 - A failed or stopped document becomes an error card with the cause, the number of pages translated, Open Settings,
   View log and Retry. Retry runs the same choices again, and the core reuses what the previous run already translated,
-  so nothing is paid twice.
+  so nothing is paid twice. When the quota or the money ran out, or the key was refused, the button reads Continue; after a used-up quota or balance, a
+  model chosen in Settings since then can finish the document.
 - One core runs at a time; meanwhile other documents can still be opened and read. When done, a "Translation
   finished" notification shows the amount spent and an Open button. The queue is not kept after the app quits.
 
@@ -188,7 +243,8 @@ shortcuts behave while typing are in [apps/desktop/README.md](../apps/desktop/RE
 
 - The installers are not signed (see [README](../README.md#install) for the first-launch steps);
   `apps/desktop/scripts/install-local.sh` installs only on the machine that built it.
-- The key sits in a plain-text configuration file, as with the command line; the Keychain is not used yet.
+- Keys and account tokens sit in plain-text files, as with the command line; the Keychain is not used yet.
+- Translating with a signed-in account has not been verified with a real account yet ([Use your own plan](#use-your-own-plan)).
 - A translation written with `--out` to a directory that is not next to the source PDF can be reopened only through the
   library.
 - Searching Vietnamese text can be off by a few results compared with counting by hand, because BabelDOC breaks lines

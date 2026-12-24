@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from ..events import cancel_requested
+from ..llm import stops_run
 from ..memory import source_key
 from .layout import analyze
 from .render import Fonts, render_page
@@ -192,6 +193,8 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                         fig.page, total_pages, layout.blocks, hint=HINT.format(page=fig.page + 1, total=total_pages)
                     )
                 except RuntimeError as e:  # one failed figure does not lose the figures already translated (already paid for)
+                    if stops_run(e):
+                        raise
                     report["failed"].append({"page": fig.page + 1, "error": str(e)})
                     log(f"   bỏ qua một hình ở trang {fig.page + 1}: {e}")
                     continue

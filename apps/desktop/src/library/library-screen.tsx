@@ -162,6 +162,7 @@ export function LibraryScreen({
         <QueueList
           jobs={queue.jobs}
           titleOf={titleOf}
+          settingsModel={state.settings.model}
           onOpen={controller.openPdf}
           onStop={(id) => void controller.cancelJob(id)}
           onUnqueue={(id) => void unqueue(id)}

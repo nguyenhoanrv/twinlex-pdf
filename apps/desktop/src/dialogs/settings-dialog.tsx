@@ -11,9 +11,13 @@ import { ShortcutsDialog } from "../shell/shortcuts-dialog";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import { isAppMode, isLegacyEnvFile } from "../state/settings";
 import type { AppState, Settings } from "../state/store";
+import { type AccountServices, appAccountServices } from "../translate/accounts";
 import { type CoreInfo, type CoreSource, coreInfo, type ModelConfigPath } from "../translate/client";
 import { UpdateSettingsRow } from "../update/update-settings-row";
+import { AccountList } from "./account-list";
+import { AccountSignInDialog } from "./account-sign-in";
 import { ModelSettings, type ModelValues, type ModelWrite, useModelForm } from "./model-settings";
+import { useAccounts } from "./use-accounts";
 import { appModelServices, type ModelServices } from "./use-model-catalog";
 
 /**
@@ -53,10 +57,13 @@ interface Props {
   /** The managed model file (`model_config_path`); null when Rust could not give one (nothing can be saved then). */
   modelConfig?: ModelConfigPath | null;
   modelServices?: ModelServices;
+  accountServices?: AccountServices;
   /** A write of the model configuration succeeded (also from "Lưu và kiểm tra" and "Lưu và lấy danh sách", before any Save). */
   onModelSaved?(write: ModelWrite): void;
   /** A key was removed from the managed file. */
   onKeyCleared?(): void;
+  /** An account was signed in to or out of. */
+  onAccountsChanged?(): void;
   /** Deadline of a catalog call (tests shorten it). */
   catalogTimeoutMs?: number;
 }
@@ -105,9 +112,10 @@ function Row({ title, detail, children, className }: { title: string; detail?: R
 }
 
 /**
- * Settings: Connection (provider, model and key entered in the app; translation core), Model, Update, Appearance. Changes only apply when "Lưu cài đặt"
+ * Settings: Connection (provider, model and key entered in the app; translation core), Accounts, Model, Update, Appearance. Changes only apply when "Lưu cài đặt"
  * is pressed; closing without Save discards everything, including the theme (previewed as soon as it is picked), except the two explicit writes of the
- * model configuration ("Lưu và kiểm tra", "Lưu và lấy danh sách"). The app never reads a key value: Rust only reports which key variables hold one.
+ * model configuration ("Lưu và kiểm tra", "Lưu và lấy danh sách") and signing in to or out of an account. The app never reads a key value or a token:
+ * Rust only reports which key variables hold one and which accounts are signed in.
  */
 export function SettingsDialog({
   open,
@@ -120,8 +128,10 @@ export function SettingsDialog({
   onClose,
   modelConfig = null,
   modelServices = appModelServices,
+  accountServices = appAccountServices,
   onModelSaved,
   onKeyCleared,
+  onAccountsChanged,
   catalogTimeoutMs,
 }: Props) {
   // Draft captured when the dialog opens; `base` tells which theme to restore when closing without Save.
@@ -131,9 +141,11 @@ export function SettingsDialog({
   const [coreView, setCoreView] = useState<CoreView>(core);
   const [copied, setCopied] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const accounts = useAccounts(accountServices, open, onAccountsChanged);
   const form = useModelForm(modelValuesOf(settings, modelConfig), {
     active: open,
     services: modelServices,
+    accounts,
     managed: modelConfig,
     corePath: draft.corePath,
     timeoutMs: catalogTimeoutMs,
@@ -183,7 +195,7 @@ export function SettingsDialog({
     form.values.provider === settings.provider &&
     form.values.model.trim() === settings.model &&
     (form.values.apiBase.trim() || null) === settings.apiBase &&
-    !form.key.trim();
+    !form.dirty;
   const save = async () => {
     if (!modelUnchanged) {
       const written = await form.save();
@@ -199,14 +211,14 @@ export function SettingsDialog({
         <DialogHeader className="border-b p-4 pr-12">
           <DialogTitle>Cài đặt</DialogTitle>
           <DialogDescription>
-            Key được lưu trong file riêng của ứng dụng trên máy này; model và nhà cung cấp nằm trong cài đặt.
+            Key và tài khoản được lưu trong file riêng của ứng dụng trên máy này; model và nhà cung cấp nằm trong cài đặt.
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-4" data-testid="settings-body">
           <Section title="Kết nối">
             <div className="divide-y rounded-lg border">
               <div className="px-3 py-3" aria-label="Cấu hình model" role="group">
-                <ModelSettings form={form} legacyEnvFile={isLegacyEnvFile(settings.envFile, modelConfig?.path)} />
+                <ModelSettings form={form} accounts={accounts} legacyEnvFile={isLegacyEnvFile(settings.envFile, modelConfig?.path)} />
               </div>
               <Row
                 title="Lõi dịch"
@@ -277,6 +289,10 @@ export function SettingsDialog({
             </div>
           </Section>
 
+          <Section title="Tài khoản">
+            <AccountList accounts={accounts} />
+          </Section>
+
           <Section title="Model">
             <Field orientation="horizontal">
               <FieldContent>
@@ -342,6 +358,7 @@ export function SettingsDialog({
             Lưu cài đặt
           </Button>
         </DialogFooter>
+        <AccountSignInDialog signIn={accounts.signIn} />
         <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
       </DialogContent>
     </Dialog>

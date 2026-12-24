@@ -1,35 +1,57 @@
-"""LLM calls through LiteLLM: one class shared by pass 0, the review proxy and the evaluator.
+"""LLM calls through the model gateway (gateway.py): one class shared by pass 0, the review proxy and the evaluator.
 
-Rate limits by QPS (thread-safe), retries on network errors, counts tokens and money spent.
-The cost comes from the provider (OpenRouter returns `usage.cost` by default), otherwise from LiteLLM's price table.
+Rate limits by QPS (thread-safe), retries on network errors and rate limits, counts tokens and money spent. The gateway reports the cost of
+each call: what the provider billed, else the price in its catalog, else null for "unknown"; a call paid by a plan has no price of its own.
 """
 
 import asyncio
-import logging
+import contextlib
+import json
 import os
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any
 
-from .config import custom_endpoint_key, redact
+import httpx
+
+from . import gateway
+from .config import redact
+
+# The run cannot go on, whatever is asked next: the key or sign-in is refused, the plan's quota or the money is used up, or there is no
+# gateway to call. Every other error concerns one request.
+STOP_CODES = frozenset({"auth", "plan_limit", "billing", "gateway"})
+# Trying the same request again gives the same answer
+FINAL_CODES = STOP_CODES | {"bad_request", "gateway_token"}
 
 
 class LLMError(RuntimeError):
-    pass
+    """A failed model call. `code` is the gateway's error code (packages/gateway/README.md), or `gateway` when there is no gateway."""
+
+    def __init__(self, message: str, code: str | None = None, retry_after: float | None = None):
+        super().__init__(message)
+        self.code = code
+        self.retry_after = retry_after
+
+
+def stops_run(e: BaseException) -> bool:
+    """Whether the whole run has to end with this error instead of going on without the answer."""
+    return isinstance(e, LLMError) and e.code in STOP_CODES
 
 
 PROVIDER_SORT_VAR = "TWINLEX_PROVIDER_SORT"
 PROVIDER_SORTS = ("throughput", "latency", "price")
-DEFAULT_PROVIDER_SORT = "throughput"
 # A 429 error is retried longer than other errors (2, 4, 8, 16, 30 s): giving up early leaves that paragraph in English in BabelDOC's
 # translation
 RATE_LIMIT_RETRIES = 6
 RATE_LIMIT_MAX_WAIT_S = 30
+CONNECT_TIMEOUT_S = 10
+GATEWAY_TIMEOUT_S = 600.0  # the gateway's own default
 
 
-def provider_routing(model: str, api_base: str | None) -> dict:
-    """Extra request-body parameters: for OpenRouter models, pick the provider by `TWINLEX_PROVIDER_SORT` (default throughput).
+def check_provider_sort(model: str, api_base: str | None) -> None:
+    """Refuses a wrong `TWINLEX_PROVIDER_SORT` before the run starts; the gateway applies the value (default throughput).
 
     The same model on OpenRouter is served by several providers at very different speeds (measured 2026-11-24 with deepseek-chat: one
     at about 26 tokens/s, another at 70-135 tokens/s, with nearly the same price per call), while OpenRouter's default split picks among
@@ -37,27 +59,64 @@ def provider_routing(model: str, api_base: str | None) -> dict:
     the model. The value "default" (or empty) lets OpenRouter split as before; providers other than OpenRouter and self-chosen servers
     (`api_base`) are not affected."""
     if not model.startswith("openrouter/") or api_base:
-        return {}
-    sort = os.environ.get(PROVIDER_SORT_VAR, DEFAULT_PROVIDER_SORT).strip().lower()
-    if sort in ("", "default"):
-        return {}
-    if sort not in PROVIDER_SORTS:
+        return
+    sort = os.environ.get(PROVIDER_SORT_VAR, "").strip().lower()
+    if sort not in ("", "default", *PROVIDER_SORTS):
         raise LLMError(f"{PROVIDER_SORT_VAR}={sort!r} không hợp lệ: dùng {', '.join(PROVIDER_SORTS)} hoặc default")
-    return {"extra_body": {"provider": {"sort": sort}}}
+
+
+def _timeout() -> httpx.Timeout:
+    """The gateway gives a call up after TWINLEX_GATEWAY_TIMEOUT_S without a sign from the provider, but an answer that keeps coming may
+    take longer in total, and nothing of it is seen here before its end."""
+    try:
+        limit = float(os.environ.get(gateway.TIMEOUT_VAR, ""))
+    except ValueError:
+        limit = 0.0
+    return httpx.Timeout(CONNECT_TIMEOUT_S, read=3 * (limit if limit > 0 else GATEWAY_TIMEOUT_S))
+
+
+# trust_env=False: a proxy set for the system must not get the calls to 127.0.0.1. No connection limit: the callers limit themselves.
+# verify=False: the gateway speaks plain http on the loopback, and loading certificates that are never used takes 26 ms per client.
+_HTTP_OPTIONS: dict[str, Any] = {
+    "trust_env": False,
+    "verify": False,
+    "limits": httpx.Limits(max_connections=None, max_keepalive_connections=32),
+}
+_http = httpx.Client(**_HTTP_OPTIONS)
+
+
+def _error_of(error: object, status: int | None = None) -> LLMError:
+    """The gateway's error object as an exception. The text keeps the code and the HTTP status: the app explains errors by them."""
+    error = error if isinstance(error, dict) else {}
+    code = str(error.get("code") or "internal")
+    shown = f"{code}, HTTP {status}" if status else code
+    wait = error.get("retry_after")
+    return LLMError(
+        redact(f"{error.get('message') or 'cổng model trả lỗi không có nội dung'} ({shown})"),
+        code,
+        float(wait) if isinstance(wait, (int, float)) else None,
+    )
+
+
+def _lost(e: httpx.HTTPError) -> LLMError:
+    return LLMError(f"mất kết nối với cổng model: {redact(str(e)) or type(e).__name__} (network)", "network")
+
+
+def _json(text: str | bytes) -> dict[str, Any]:
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise LLMError("cổng model trả lời không phải JSON (internal)", "internal")
+    return data
 
 
 class LLM:
     def __init__(self, model: str, qps: float = 4.0, api_base: str | None = None, retries: int = 3):
-        import litellm
-
-        litellm.suppress_debug_info = True
-        litellm.drop_params = True  # drop parameters the provider does not support instead of failing
-        logging.getLogger("LiteLLM").setLevel(logging.ERROR)
-        self._litellm = litellm
+        check_provider_sort(model, api_base)
         self.model = model
         self.api_base = api_base
-        self.api_key = custom_endpoint_key(api_base)  # None unless the endpoint is self-chosen with its own key variable
-        self.routing = provider_routing(model, api_base)
         self.retries = retries
         self.min_interval = 1.0 / qps if qps > 0 else 0.0
         self._last = 0.0
@@ -66,10 +125,8 @@ class LLM:
         self._alast = 0.0
         self.usage = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0}
         self.failed_calls = 0  # number of `ask` calls skipped because of provider errors
-        self.cost_known = True  # false once at least one call has an unknown price
-
-    def _key_args(self) -> dict:
-        return {"api_key": self.api_key} if self.api_key is not None else {}
+        self.cost_known = True  # false once at least one call has an unknown price, or was paid by a plan
+        self.billing = "api"  # `plan` once a call was paid by a subscription
 
     def _throttle(self):
         with self._lock:
@@ -88,154 +145,142 @@ class LLM:
                 await asyncio.sleep(wait)
             self._alast = time.monotonic()
 
+    def _request(self, messages: list[dict], **params) -> dict[str, Any]:
+        """Arguments of the HTTP call; starts the gateway if it is not running."""
+        try:
+            running = gateway.connect(self.model, self.api_base)
+        except gateway.GatewayError as e:
+            raise LLMError(str(e), "gateway") from e
+        body = {"model": self.model, "messages": messages, **params}
+        if self.api_base:
+            body["base_url"] = self.api_base
+        return {
+            "url": f"{running.base_url}/v1/chat/completions",
+            "headers": {"Authorization": f"Bearer {running.token}"},
+            "json": body,
+            "timeout": _timeout(),
+        }
+
+    def _count(self, usage: object) -> dict[str, Any]:
+        """Adds one call's usage to the totals; returns it as {prompt_tokens, completion_tokens, cost_usd, billing}, cost None if
+        unknown."""
+        u = usage if isinstance(usage, dict) else {}
+        cost = u.get("cost")
+        cost = float(cost) if isinstance(cost, (int, float)) else None
+        call = {
+            "prompt_tokens": int(u.get("prompt_tokens") or 0),
+            "completion_tokens": int(u.get("completion_tokens") or 0),
+            "cost_usd": None if cost is None else round(cost, 6),
+            "billing": "plan" if u.get("billing") == "plan" else "api",
+        }
+        with self._lock:
+            self.usage["calls"] += 1
+            self.usage["prompt_tokens"] += call["prompt_tokens"]
+            self.usage["completion_tokens"] += call["completion_tokens"]
+            if call["billing"] == "plan":
+                self.billing = "plan"
+            if cost is None:
+                self.cost_known = False
+            else:
+                self.usage["cost_usd"] = round(self.usage["cost_usd"] + cost, 6)
+        return call
+
+    async def _stream(self, request: dict[str, Any]) -> AsyncGenerator[dict, None]:
+        """The chunks of one streamed answer. An answer that ends without `[DONE]` was cut off: that is an error, not a short answer."""
+        async with httpx.AsyncClient(**_HTTP_OPTIONS) as client, client.stream("POST", **request) as response:
+            if response.status_code != 200:
+                raise _error_of(_json(await response.aread()).get("error"), response.status_code)
+            async for line in response.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                chunk = _json(data)
+                if "error" in chunk:
+                    raise _error_of(chunk["error"])
+                yield chunk
+        raise LLMError("câu trả lời bị ngắt giữa chừng (network)", "network")
+
     async def astream(self, messages: list[dict], temperature: float = 0.2, max_tokens: int | None = None) -> AsyncIterator[dict]:
         """Streams the answer. Yields {"delta": text} for each text piece, then {"usage": {...}} at the end (cost is None if the price is
         unknown).
 
-        Retries only while no text has come out yet (a network error when opening the connection). Cancelling the task closes the stream,
-        so no extra tokens are billed."""
-        last_error: Exception | None = None
+        Retries only while no text has come out yet (a network error when opening the connection). Cancelling the task closes the
+        connection, which makes the gateway cancel the provider's call, so no extra tokens are billed."""
+        params = {"temperature": temperature, "stream": True, **({"max_tokens": max_tokens} if max_tokens else {})}
+        usage: object = None
         for attempt in range(self.retries):
             await self._athrottle()
             started = False
-            response = None
-            usage_chunk = None
             try:
-                response = await self._litellm.acompletion(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    api_base=self.api_base,
-                    **self._key_args(),
-                    stream=True,
-                    stream_options={"include_usage": True},
-                    **({"max_tokens": max_tokens} if max_tokens else {}),
-                    **self.routing,
-                )
-                async for chunk in response:  # pyright: ignore[reportGeneralTypeIssues] - litellm returns a stream wrapper when stream=True
-                    if getattr(chunk, "usage", None):
-                        usage_chunk = chunk
-                    for choice in getattr(chunk, "choices", None) or []:
-                        text = getattr(getattr(choice, "delta", None), "content", None)
-                        if text:
-                            started = True
-                            yield {"delta": text}
+                request = await asyncio.to_thread(lambda: self._request(messages, **params))  # may have to start the gateway
+                async with contextlib.aclosing(self._stream(request)) as chunks:  # cancelled midway: hang up at once
+                    async for chunk in chunks:
+                        usage = chunk.get("usage") or usage
+                        for choice in chunk.get("choices") or []:
+                            text = (choice.get("delta") or {}).get("content")
+                            if text:
+                                started = True
+                                yield {"delta": text}
                 break
-            except Exception as e:  # noqa: BLE001 - retry every provider error (if no text yet), except auth/billing errors
-                last_error = e
-                if started or _is_fatal(e) or attempt == self.retries - 1:
-                    raise LLMError(redact(str(e))) from e
+            except (LLMError, httpx.HTTPError) as e:
+                error = _lost(e) if isinstance(e, httpx.HTTPError) else e
+                if started or error.code in FINAL_CODES or attempt == self.retries - 1:
+                    raise error from e
                 await asyncio.sleep(2 * (attempt + 1))
-            finally:
-                closer = getattr(response, "aclose", None)
-                if closer is not None:  # close the HTTP connection even when cancelled midway
-                    try:
-                        await asyncio.shield(closer())
-                    except Exception:  # noqa: BLE001
-                        pass
-        else:
-            raise LLMError(redact(str(last_error)))
-        usage = {"prompt_tokens": 0, "completion_tokens": 0, "cost_usd": None}
-        if usage_chunk is not None:
-            u = usage_chunk.usage
-            usage["prompt_tokens"] = getattr(u, "prompt_tokens", 0) or 0
-            usage["completion_tokens"] = getattr(u, "completion_tokens", 0) or 0
-            cost = getattr(u, "cost", None)
-            if not isinstance(cost, (int, float)):
-                try:
-                    cost = sum(
-                        self._litellm.cost_per_token(
-                            model=self.model, prompt_tokens=usage["prompt_tokens"], completion_tokens=usage["completion_tokens"]
-                        )
-                    )
-                except Exception:  # noqa: BLE001 - the model is not in the price table
-                    cost = None
-            usage["cost_usd"] = None if cost is None else round(float(cost), 6)
-        with self._lock:
-            self.usage["calls"] += 1
-            self.usage["prompt_tokens"] += usage["prompt_tokens"]
-            self.usage["completion_tokens"] += usage["completion_tokens"]
-            if usage["cost_usd"] is None:
-                self.cost_known = False
-            else:
-                self.usage["cost_usd"] = round(self.usage["cost_usd"] + usage["cost_usd"], 6)
-        yield {"usage": usage}
+        yield {"usage": self._count(usage)}
+
+    def _post(self, request: dict[str, Any]) -> dict[str, Any]:
+        try:
+            response = _http.post(**request)
+        except httpx.HTTPError as e:
+            raise _lost(e) from e
+        answer = _json(response.content)
+        if response.status_code != 200:
+            raise _error_of(answer.get("error"), response.status_code)
+        return answer
 
     def complete(self, messages: list[dict], temperature: float = 0.0, **kwargs) -> tuple[str, dict]:
         """Returns (content, usage). Raises LLMError once the retries are used up."""
         params = {k: v for k, v in kwargs.items() if k in ("max_tokens", "top_p") and v is not None}
-        last_error: Exception | None = None
         attempt = 0
         while True:
             self._throttle()
             try:
-                resp = self._litellm.completion(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    api_base=self.api_base,
-                    **self._key_args(),
-                    **params,
-                    **self.routing,
-                )
-            except Exception as e:  # noqa: BLE001 - every provider error is retried, except authentication/billing errors
-                last_error = e
-                limited = self.retries > 1 and _is_rate_limited(e)
-                if _is_fatal(e) or attempt >= (RATE_LIMIT_RETRIES if limited else self.retries) - 1:
-                    break
-                time.sleep(min(RATE_LIMIT_MAX_WAIT_S, 2 ** (attempt + 1)) if limited else 2 * (attempt + 1))
+                answer = self._post(self._request(messages, temperature=temperature, **params))
+                break
+            except LLMError as e:
+                limited = self.retries > 1 and e.code == "rate_limit"
+                if e.code in FINAL_CODES or attempt >= (RATE_LIMIT_RETRIES if limited else self.retries) - 1:
+                    raise
+                wait = max(2 ** (attempt + 1), e.retry_after or 0) if limited else 2 * (attempt + 1)
+                time.sleep(min(RATE_LIMIT_MAX_WAIT_S, wait))
                 attempt += 1
-                continue
-            usage = {
-                "prompt_tokens": getattr(resp.usage, "prompt_tokens", 0) or 0,  # pyright: ignore[reportAttributeAccessIssue] - litellm's ModelResponse carries usage at runtime
-                "completion_tokens": getattr(resp.usage, "completion_tokens", 0) or 0,  # pyright: ignore[reportAttributeAccessIssue] - litellm's ModelResponse carries usage at runtime
-            }
-            cost = self._cost_of(resp)
-            with self._lock:
-                self.usage["calls"] += 1
-                self.usage["prompt_tokens"] += usage["prompt_tokens"]
-                self.usage["completion_tokens"] += usage["completion_tokens"]
-                if cost is None:
-                    self.cost_known = False
-                else:
-                    self.usage["cost_usd"] = round(self.usage["cost_usd"] + cost, 6)
-            return (resp.choices[0].message.content or ""), usage  # pyright: ignore[reportAttributeAccessIssue] - litellm returns a ModelResponse when stream is off
-        raise LLMError(str(last_error))
-
-    def _cost_of(self, resp) -> float | None:
-        """The cost of one call: the provider's `usage.cost`, then LiteLLM's price table; None if neither is available."""
-        cost = getattr(resp.usage, "cost", None)
-        if isinstance(cost, (int, float)):
-            return float(cost)
+        call = self._count(answer.get("usage"))
         try:
-            return float(self._litellm.completion_cost(completion_response=resp))
-        except Exception:  # noqa: BLE001 - the model is not in the price table
-            return None
+            text = answer["choices"][0]["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as e:
+            raise LLMError("cổng model trả lời thiếu nội dung (internal)", "internal") from e
+        return text, {"prompt_tokens": call["prompt_tokens"], "completion_tokens": call["completion_tokens"]}
 
     def usage_report(self) -> dict:
-        """A copy of `usage` to write to result.json; `cost_usd` is null when some call has an unknown price."""
-        report = dict(self.usage)
+        """A copy of `usage` to write to result.json, with who paid (`billing`); `cost_usd` is null when some call has an unknown price or
+        was paid by a plan."""
+        report = {**self.usage, "billing": self.billing}
         if not self.cost_known:
             report["cost_usd"] = None
         return report
 
     def ask(self, prompt: str, temperature: float = 0.0) -> str:
-        """One question, one answer; on error prints to stderr and returns an empty string (for steps that tolerate gaps)."""
+        """One question, one answer; on error prints to stderr and returns an empty string (for steps that tolerate gaps). An error that
+        stops the run is raised."""
         try:
             return self.complete([{"role": "user", "content": prompt}], temperature=temperature)[0]
         except LLMError as e:
+            if stops_run(e):
+                raise
             with self._lock:
                 self.failed_calls += 1
             print(f"  lỗi LLM, bỏ qua: {e}", file=sys.stderr)
             return ""
-
-
-def _is_rate_limited(e: Exception) -> bool:
-    """A 429 error: the provider (usually OpenRouter's shared pool) is temporarily out of quota; calls usually work again after a few tens
-    of seconds."""
-    return type(e).__name__ == "RateLimitError" or getattr(e, "status_code", None) == 429
-
-
-def _is_fatal(e: Exception) -> bool:
-    name = type(e).__name__
-    return name in ("AuthenticationError", "PermissionDeniedError", "BudgetExceededError") or "402" in str(e)

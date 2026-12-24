@@ -1,0 +1,1 @@
+{"providers": [{"id": "anthropic", "label": "Anthropic", "prefix": "anthropic", "auth": "cli", "billing": "api", "fields": [{"name": "ANTHROPIC_API_KEY", "label": "API key", "secret": true}], "required_sets": [["ANTHROPIC_API_KEY"]], "needs_base_url": false, "default_model": "anthropic/claude-haiku-4-5", "live": true}], "provider": null, "models": null, "source": null}

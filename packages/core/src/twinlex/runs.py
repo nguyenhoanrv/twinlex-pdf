@@ -6,9 +6,10 @@ this ledger. The file is only appended to, never deleted or rewritten. A run rej
 with no translation yet, or appending pages already translated) writes nothing. Each line:
   run_id, kind (translate|append|rebuild), status (ok|error|cancelled), started_at, finished_at, model, review_model (null with review
   off), pages (the run's page string, 1-based), page_count, chars (text-layer characters of those pages, the unit of the counter in
-  ocr.py), usage {glossary, draft, review} (per pass: prompt_tokens, completion_tokens, calls, cost_usd), cost_usd (null when some pass
-  has an unknown price), timing (ocr_s, glossary_s, translate_s, map_s always present, null when that step did not run; plus the other
-  measured steps), reviewed_items, changed_items.
+  ocr.py), usage {glossary, draft, review} (per pass: prompt_tokens, completion_tokens, calls, cost_usd, billing), cost_usd (null when
+  some pass has an unknown price or used a plan), billing (`plan` when some pass was paid by a subscription, else `api`), timing (ocr_s,
+  glossary_s, translate_s, map_s always present, null when that step did not run; plus the other measured steps), reviewed_items,
+  changed_items.
 
 Shape of a line: packages/contracts/schema/runs.schema.json (model `contracts.runs.RunRecord`). Lines are built by hand, not through
 `contracts_io.dump`: `cost_usd` is the integer `0` while no pass has called the LLM, which the model would write as `0.0`.
@@ -20,7 +21,7 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .contracts_io import RunResult, result_data
 
@@ -28,6 +29,9 @@ LEDGER_FILE = "runs.jsonl"
 KINDS = ("translate", "append", "rebuild")
 PASSES = ("glossary", "draft", "review")
 TIMING_KEYS = ("ocr_s", "glossary_s", "translate_s", "map_s")
+
+
+NO_USAGE = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0, "billing": "api"}  # of a pass that made no call
 
 
 def now_iso() -> str:
@@ -47,6 +51,11 @@ def usage_of(llms: dict[str, Any]) -> tuple[dict[str, dict], float | None]:
     usage = {name: llm.usage_report() for name, llm in llms.items()}
     costs = [u["cost_usd"] for u in usage.values() if u["calls"]]
     return usage, None if any(c is None for c in costs) else round(sum(costs), 6)
+
+
+def billing_of(usage: dict[str, dict]) -> Literal["api", "plan"]:
+    """`plan` when some pass was paid by a subscription: a null cost then means "no price of its own", not "unknown"."""
+    return "plan" if any(u["calls"] and u.get("billing") == "plan" for u in usage.values()) else "api"
 
 
 @dataclass
@@ -74,7 +83,6 @@ class Run:
 
     def record(self, status: str) -> dict:
         usage, cost = usage_of(self.llms)
-        zero = {"prompt_tokens": 0, "completion_tokens": 0, "calls": 0, "cost_usd": 0.0}
         result = result_data(self.result) if isinstance(self.result, RunResult) else self.result or {}
         timing: dict[str, float | None] = {k: v for k, v in (result.get("timing") or {}).items() if isinstance(v, (int, float))}
         for key in TIMING_KEYS:
@@ -92,8 +100,9 @@ class Run:
             "pages": self.pages,
             "page_count": self.page_count,
             "chars": self.chars,
-            "usage": {name: usage.get(name, dict(zero)) for name in PASSES},
+            "usage": {name: usage.get(name, dict(NO_USAGE)) for name in PASSES},
             "cost_usd": cost,
+            "billing": billing_of(usage),
             "timing": timing,
             "reviewed_items": int(stats.get("reviewed_items", 0)),
             "changed_items": int(stats.get("changed_items", 0)),

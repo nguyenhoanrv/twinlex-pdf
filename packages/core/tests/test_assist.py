@@ -556,7 +556,7 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     check(SECRET not in c.stderr and "testsecretkey" not in c.stderr, "stderr không chứa key")
     check(c.proc.returncode == 0, f"đóng stdin thì thoát mã 0 (được {c.proc.returncode})")
 
-    # the remaining processes start together: each takes a second or more to import LiteLLM
+    # the remaining processes start together: each takes a second or more to start
     nk, c2, c3, c4 = Client(None, clear_keys=True), Client(base, env), Client(base, env), Client(base, env)
     print("== thiếu key")
     check(nk.wait_for(lambda e: e.get("type") == "ready", 30) is not None, "khởi động được dù chưa có key")
@@ -594,7 +594,7 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     (cwd / ("." + "env")).write_text(
         "OPENROUTER_API_KEY=sk-or-tu-thu-muc-lam-viec-1234567890\nTWINLEX_API_BASE=http://127.0.0.1:9/v1\n", encoding="utf-8"
     )
-    env_clean = {k: v for k, v in os.environ.items() if not (k.endswith("_API_KEY") or k.startswith(("TWINLEX_", "LITELLM_")))}
+    env_clean = {k: v for k, v in os.environ.items() if not (k.endswith("_API_KEY") or k.startswith("TWINLEX_"))}
     iso = subprocess.Popen(
         [sys.executable, "-m", "twinlex.cli", "assist", "--stdio", "--env-file", os.devnull],
         stdin=subprocess.PIPE,
@@ -864,7 +864,7 @@ def test_book_prompt_holds_only_found_excerpts_over_two_turns(tmp_path: Path) ->
     args = json.loads(next(e for e in run1 if e["type"] == "TOOL_CALL_ARGS")["delta"])
     assert args == {"query": "rate limiter token bucket burst", "keywords": ["token bucket", "burst"]}
     usage = run1[-1]["result"]["usage"]
-    assert usage == {"prompt_tokens": 200, "completion_tokens": 20, "cost_usd": 0.002}, "rewrite and answer both counted"
+    assert usage == {"prompt_tokens": 200, "completion_tokens": 20, "cost_usd": 0.002, "billing": "api"}, "rewrite and answer both counted"
 
     found = tool_payload(run1)
     pages = [p["page"] for p in found["passages"]]

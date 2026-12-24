@@ -27,11 +27,12 @@ from typing import cast
 from . import __version__, source_lang
 from .config import DEFAULT_MODEL, Settings, install_redaction
 from .events import Progress, cancel_on_stdin_eof, cancel_requested
+from .llm import LLM, LLMError
 
 
 def add_llm_args(p: argparse.ArgumentParser):
     p.add_argument("--env-file", type=Path, default=Path(".env"), help="file biến môi trường (mặc định .env trong thư mục hiện tại)")
-    p.add_argument("--model", help="model LiteLLM, ví dụ openrouter/deepseek/deepseek-chat, anthropic/claude-sonnet-4-5")
+    p.add_argument("--model", help="model dạng nhà-cung-cấp/tên, ví dụ openrouter/deepseek/deepseek-chat, anthropic/claude-sonnet-4-5")
     p.add_argument("--review-model", help="model cho lượt soát (mặc định = --model)")
     p.add_argument("--glossary-model", help="model cho lượt 0 rút thuật ngữ, có thể chọn model rẻ (mặc định = --model)")
     p.add_argument("--api-base", help="base URL máy chủ OpenAI-compatible tự chọn (dùng với model openai/<tên>)")
@@ -160,14 +161,17 @@ def _cmd_translate(args):
         if not args.progress_json:
             raise
         run_log = (args.out or args.pdf.resolve().parent / f"{args.pdf.stem}-vi") / "run.log"
-        progress.error(str(e) or type(e).__name__, log_path=run_log if run_log.exists() else None)
+        progress.error(
+            str(e) or type(e).__name__,
+            log_path=run_log if run_log.exists() else None,
+            code=getattr(e, "code", None) if isinstance(e, LLMError) else None,
+        )
         progress.log(f"lỗi: {e}")
         sys.exit(1)
 
 
 def cmd_glossary(args):
     from .glossary import GlossaryJob, core_table, page_texts
-    from .llm import LLM
     from .pages import parse_pages
 
     s = settings_of(args)
@@ -196,7 +200,6 @@ def cmd_ocr(args):
 
 
 def cmd_proxy(args):
-    from .llm import LLM
     from .review import Proxy, ProxyConfig, ProxyState
 
     s = settings_of(args)
@@ -233,7 +236,6 @@ def check_connection(env_file: Path, model: str | None) -> dict:
     """Read the configuration, then send the cheapest request (one output token) to the model. Never raises: every error goes into
     `error`, with keys redacted."""
     from .config import redact
-    from .llm import LLM
 
     report: dict = {"ok": False, "model": model, "latency_s": None, "price_known": None, "error": None}
     try:
@@ -255,7 +257,7 @@ def check_connection(env_file: Path, model: str | None) -> dict:
 
 
 def cmd_check(args):
-    out = isolate_stdout()  # LiteLLM may print to stdout: stdout carries only the one JSON line
+    out = isolate_stdout()  # stdout carries only the one JSON line, whatever a library or child process prints
     report = check_connection(args.env_file, args.model)
     out.write(json.dumps(report, ensure_ascii=False) + "\n")
     out.flush()
@@ -266,7 +268,7 @@ def cmd_catalog(args):
     from . import catalog
     from .config import load_env_file
 
-    out = isolate_stdout()  # LiteLLM may print to stdout: stdout carries only the one JSON line
+    out = isolate_stdout()  # stdout carries only the one JSON line, whatever a library or child process prints
     if args.live and not args.provider:
         sys.exit("lỗi: --live cần --provider")
     if args.env_file is not None:
@@ -430,9 +432,11 @@ def _add_catalog(sub) -> None:
         help="danh sách provider (không tham số) hoặc model gợi ý của một provider; in một dòng JSON khớp model-catalog.schema.json",
     )
     c.add_argument(
-        "--provider", help="id provider cần liệt kê model (openrouter, openai, anthropic, gemini, deepseek, groq, mistral, other)"
+        "--provider", help="id provider cần liệt kê model, ví dụ openrouter, anthropic, claude, other (lệnh không tham số liệt kê mọi id)"
     )
-    c.add_argument("--live", action="store_true", help="hỏi thẳng provider (cần key trong --env-file) thay vì bảng giá của LiteLLM")
+    c.add_argument(
+        "--live", action="store_true", help="hỏi thẳng provider (cần key trong --env-file, hoặc đã đăng nhập) thay vì danh mục đi kèm"
+    )
     c.add_argument("--env-file", type=Path, help="file biến môi trường chứa key, chỉ để liệt kê trực tiếp")
     c.add_argument("--base-url", help="base URL của endpoint tương thích OpenAI (bắt buộc với provider other khi --live)")
     c.set_defaults(func=cmd_catalog)
@@ -457,9 +461,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None):
-    os.environ["LITELLM_MODE"] = (
-        "PRODUCTION"  # in DEV mode litellm loads the current directory's .env by itself: config must come only from --env-file
-    )
     install_redaction()
     args = build_parser().parse_args(argv)
     try:

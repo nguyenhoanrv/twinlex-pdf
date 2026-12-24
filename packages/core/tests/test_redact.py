@@ -2,7 +2,8 @@
 
   uv run pytest -q packages/core/tests/test_redact.py
 
-Unit part: `*_API_KEY` values in the environment, key-like strings and Bearer, placeholder and too-short values not treated as keys, the
+Unit part: `*_API_KEY` values in the environment, every variable the provider catalog marks as secret,
+key-like strings and Bearer, placeholder and too-short values not treated as keys, the
 wrapped stderr stream, JSONL events and the Progress log. Real-run part: `translate --progress-json` against a fake server that always
 returns 401 with the key; the key must not leak into stdout (events), stderr, run.log or result.json; and a config file in the working
 directory cannot change where the key or model is sent. The real-run part translates 2 pages of tools/golden/fixtures/text.pdf (no
@@ -19,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from support.paths import CORE, FIXTURES
-from twinlex import config
+from twinlex import config, gateway
 from twinlex.events import Progress
 
 SECRET = "sk-or-v1-redactcheck9876543210zyxwvu"
@@ -43,6 +44,12 @@ def test_redact_unit(check, monkeypatch, capsys):
     check("sk-or-DIEN-KEY-CUA-BAN" not in config.secret_values(), "giá trị giữ chỗ của file mẫu không được tính là key bí mật")
     check(config.redact("abc và plainvalue123") == "abc và plainvalue123", "giá trị quá ngắn hoặc biến không phải key không bị che")
     check(config.redact("") == "" and config.redact("không có gì") == "không có gì", "chuỗi rỗng và chuỗi sạch giữ nguyên")
+    jwt = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEyMyJ9.c2lnbmF0dXJlLXRlc3Q"
+    check(config.redact(f"token {jwt}, hết") == "token ***, hết", "token dạng JWT bị che dù không có trong môi trường")
+    check(config.redact("eyJ là đầu của mọi JWT") == "eyJ là đầu của mọi JWT", "chữ thường nhắc tới eyJ thì giữ nguyên")
+    monkeypatch.setattr(config, "_registered", set())
+    config.register_secret("0123abcd-token-cua-cong")
+    check(config.redact("gửi 0123abcd-token-cua-cong đi", patterns=False) == "gửi *** đi", "token của cổng bị che ở mọi chế độ")
     monkeypatch.setenv("ZZ_LONG_API_KEY", "abcdef123456789-extra-long")
     check(
         config.redact("a abcdef123456789-extra-long b abcdef123456789 c") == "a *** b *** c",
@@ -68,6 +75,21 @@ def test_redact_unit(check, monkeypatch, capsys):
     check("abcdef123456789" not in cap and "***" in cap, "Progress.log che key")
 
 
+def test_every_secret_of_the_catalog_is_redacted(check, monkeypatch):
+    fields = {f["name"]: f["secret"] for p in gateway.providers() for f in p["fields"]}
+    secrets = sorted(name for name, secret in fields.items() if secret)
+    known = {"AWS_BEARER_TOKEN_BEDROCK", "AWS_ACCESS_KEY_ID", "HF_TOKEN", config.CUSTOM_KEY_VAR}
+    check(known <= set(secrets), f"danh mục có {len(secrets)} biến bí mật")
+    for i, name in enumerate(secrets):
+        value = f"gia-tri-bi-mat-{i:03}"
+        monkeypatch.setenv(name, value)
+        check(config.redact(f"lỗi 403: {value} sai", patterns=False) == "lỗi 403: *** sai", f"{name} bị che")
+        check(name not in gateway._system_environment(), f"{name} không theo môi trường chung sang cổng")
+    # Hiding a region or a project name would only garble the messages
+    hidden = sorted(name for name, secret in fields.items() if not secret and config.SECRET_NAME_RE.search(name))
+    check(hidden == [], f"biến không bí mật thì không che ({hidden})")
+
+
 # The file the app writes (apps/desktop/src-tauri/src/model_config.rs locks the same literal): sorted names, one `NAME=value` per
 # line, a key may contain `=`, the custom key is present even when empty
 MANAGED_ENV_FILE = (
@@ -80,7 +102,8 @@ MANAGED_ENV_FILE = (
 
 def test_managed_env_file_format(check, monkeypatch, tmp_path):
     for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TWINLEX_API_BASE", "TWINLEX_CUSTOM_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
+        monkeypatch.setenv(name, "")  # makes monkeypatch remove at the end what load_env_file is going to set
+        monkeypatch.delenv(name)
     path = tmp_path / "model-config.txt"
     path.write_text(MANAGED_ENV_FILE, encoding="utf-8")
     config.load_env_file(path)
@@ -92,14 +115,13 @@ def test_managed_env_file_format(check, monkeypatch, tmp_path):
         "mọi key của file đều bị che, kể cả key chứa =",
     )
     check(
-        config.custom_endpoint_key(os.environ["TWINLEX_API_BASE"]) == config.NO_KEY_PLACEHOLDER,
-        "key riêng rỗng: dùng giá trị giữ chỗ",
+        config.custom_endpoint_key("openai/llama3.2") == config.NO_KEY_PLACEHOLDER,
+        "key riêng rỗng: dùng giá trị giữ chỗ, không phải key OpenAI",
     )
-    check(config.custom_endpoint_key(None) is None, "không có api_base: không áp quy tắc nghiêm ngặt")
 
 
 def run_translate(tmp: Path, cwd: Path, extra_env: dict, *args: str) -> subprocess.CompletedProcess:
-    env = {k: v for k, v in os.environ.items() if not (k.endswith("_API_KEY") or k.startswith(("TWINLEX_", "LITELLM_")))}
+    env = {k: v for k, v in os.environ.items() if not (k.endswith("_API_KEY") or k.startswith("TWINLEX_"))}
     env.update(extra_env)
     return subprocess.run(
         [
@@ -125,7 +147,7 @@ def run_translate(tmp: Path, cwd: Path, extra_env: dict, *args: str) -> subproce
 @pytest.mark.slow
 def test_key_never_leaks_from_real_runs(check, stub_llm, tmp_path):
     print("== key sai không lọt ra log hay sự kiện")
-    stub = stub_llm(fail401=True)
+    stub = stub_llm(fail401_after=4)  # the error comes in the translate step, after run.log is opened
     tmp = tmp_path
     proc = run_translate(tmp, CORE, {"OPENAI_API_KEY": SECRET}, "--model", "openai/stub", "--api-base", stub.url, "--env-file", os.devnull)
     check(proc.returncode != 0, f"dịch thất bại vì key sai (mã {proc.returncode})")

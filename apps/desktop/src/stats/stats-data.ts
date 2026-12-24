@@ -77,6 +77,7 @@ function emptyMonth(month: string): MonthRow {
     failedRuns: 0,
     usd: 0,
     unpricedRuns: 0,
+    planRuns: 0,
     pages: 0,
     usdPerPage: null,
     reviewedItems: 0,

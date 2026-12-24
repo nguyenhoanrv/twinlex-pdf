@@ -17,7 +17,7 @@ testpaths = ["packages/core/tests", "tools/build-core/checks"]
 # packages/core/tests/support (stub LLM, paths, synthetic PDFs, the shared pytest plugin) is imported as the top-level package `support`.
 pythonpath = ["packages/core/tests"]
 addopts = ["--import-mode=importlib", "-ra"]
-# Noise from dependencies (litellm's pydantic models, PyMuPDF's SWIG types), not from this project.
+# Noise from dependencies (pydantic models of libraries, PyMuPDF's SWIG types), not from this project.
 filterwarnings = [
     "ignore::UserWarning:pydantic.*",
     "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",

@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..glossary import load_core
-from ..llm import LLMError
+from ..llm import LLMError, stops_run
 from ..memory import source_key
 from ..review import ProxyState, parse_json_array
 from .detect import TocPage
@@ -86,18 +86,23 @@ def _lookup(state: ProxyState, name: str) -> str | None:
 
 def _translate_items(state: ProxyState, glossary: Path | None, system_prompt: str, names: list[str]) -> list[str] | None:
     """One batched request (draft, then review) for `names`; writes the translations to the translation memory. None if the LLM
-    fails or returns the wrong format."""
+    fails or returns the wrong format; an error that stops the run is raised."""
     request = build_request(system_prompt, glossary, [("", n) for n in names])
     state.bump("llm_items", len(names))
     try:
-        draft = state.llm.complete([{"role": "user", "content": request}])[0]
+        draft = state.complete(state.llm, [{"role": "user", "content": request}])[0]
         final = draft
         if state.review and outputs_by_id(draft, len(names)):
             try:
                 final, _ = state.review_batch(request, draft)
-            except Exception:  # noqa: BLE001 - a review pass error must not lose the draft
+            except Exception as e:  # noqa: BLE001 - a review pass error must not lose the draft
+                if stops_run(e):
+                    raise
                 final = draft
-    except LLMError:
+    except LLMError as e:
+        if stops_run(e):
+            raise
+        state.fail(names, e)
         return None
     got = outputs_by_id(final, len(names)) or outputs_by_id(draft, len(names))
     if got is None:

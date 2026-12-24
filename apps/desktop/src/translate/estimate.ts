@@ -4,6 +4,7 @@
 // but not identical; the estimate is an approximation.
 import { count, type PageSet } from "../pdf/page-set";
 import type { RunTiming } from "./client";
+import { planOf } from "./plans";
 import type { RunRecord } from "./sidecar";
 import { DEFAULT_SOURCE, type SourceLang } from "./source-lang";
 
@@ -44,8 +45,10 @@ export interface Estimate {
   pages: number;
   /** Number of characters to translate (image pages counted as `IMAGE_PAGE_CHARS`). */
   chars: number;
-  /** null when there is history but no run has a price (the provider does not report it): shows "chưa biết giá". */
+  /** null when there is history but no run has a price (the provider does not report it): shows "chưa biết giá". Always null when a plan pays. */
   usd: number | null;
+  /** Name of the plan that pays for the model; missing or null: paid per use. */
+  plan?: string | null;
   seconds: number;
   /**
    * Seconds per step, learned from the runs' `timing`; null for a step that has never been measured. OCR only appears when there are image pages (documents
@@ -152,13 +155,15 @@ export function estimateWords(
   input: Pick<EstimateInput, "history" | "model" | "review" | "sourceLang">,
 ): Estimate {
   const lang = input.sourceLang ?? DEFAULT_SOURCE;
+  const plan = planOf(input.model)?.name ?? null;
   const runs = input.history.filter((r) => learnable(r, input.model, input.review, lang));
   const wallRate = rate(runs, wallSeconds, (r) => r.chars);
   if (!runs.length || wallRate === null) {
     return {
       pages,
       chars: words.chars,
-      usd: words.chars * DEFAULTS[lang].usdPerChar,
+      usd: plan ? null : words.chars * DEFAULTS[lang].usdPerChar,
+      plan,
       seconds: words.chars * DEFAULTS[lang].secondsPerChar,
       steps: null,
       rough: true,
@@ -194,7 +199,8 @@ export function estimateWords(
   return {
     pages,
     chars: words.chars,
-    usd: usdRate === null ? null : usdRate * words.chars,
+    usd: plan || usdRate === null ? null : usdRate * words.chars,
+    plan,
     seconds: wallRate * words.chars,
     steps,
     rough: false,
@@ -203,10 +209,11 @@ export function estimateWords(
   };
 }
 
-/** "34 trang · khoảng 0,45 USD · khoảng 6 phút" (or "chưa biết giá"), plus a note when the estimate is rough or there are image pages. */
-export function formatEstimate(e: Pick<Estimate, "pages" | "usd" | "seconds" | "rough" | "imagePages">): string {
-  const price =
-    e.usd === null
+/** "34 trang · khoảng 0,45 USD · khoảng 6 phút" (or "chưa biết giá", "dùng gói Claude"), plus a note when the estimate is rough or there are image pages. */
+export function formatEstimate(e: Pick<Estimate, "pages" | "usd" | "plan" | "seconds" | "rough" | "imagePages">): string {
+  const price = e.plan
+    ? `dùng gói ${e.plan}`
+    : e.usd === null
       ? "chưa biết giá"
       : `khoảng ${e.usd < 0.01 ? "dưới 0,01" : e.usd.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
   const minutes = e.seconds < 90 ? "dưới 2 phút" : `khoảng ${Math.round(e.seconds / 60)} phút`;

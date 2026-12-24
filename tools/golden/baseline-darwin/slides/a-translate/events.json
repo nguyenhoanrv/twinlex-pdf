@@ -50,7 +50,8 @@
     "prompt_tokens": 922,
     "completion_tokens": 14,
     "calls": 3,
-    "cost_usd": 0.000265
+    "cost_usd": 0.000265,
+    "billing": "api"
    },
    "glossary": "slides.glossary.csv",
    "layout_warnings": [],
@@ -81,22 +82,26 @@
      "prompt_tokens": 922,
      "completion_tokens": 14,
      "calls": 3,
-     "cost_usd": 0.000265
+     "cost_usd": 0.000265,
+     "billing": "api"
     },
     "draft": {
      "prompt_tokens": 2895,
      "completion_tokens": 130,
      "calls": 2,
-     "cost_usd": 0.000866
+     "cost_usd": 0.000866,
+     "billing": "api"
     },
     "review": {
      "prompt_tokens": 3946,
      "completion_tokens": 146,
      "calls": 2,
-     "cost_usd": 0.001167
+     "cost_usd": 0.001167,
+     "billing": "api"
     }
    },
    "cost_usd": 0.002298,
+   "billing": "api",
    "elapsed_s": "<int>",
    "segments": [
     {

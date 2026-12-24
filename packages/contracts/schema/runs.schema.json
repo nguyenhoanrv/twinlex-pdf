@@ -22,7 +22,8 @@
       "type": "object",
       "additionalProperties": { "$ref": "#/definitions/PassUsage" }
     },
-    "cost_usd": { "description": "Always written; null when a pass has an unknown price.", "type": ["number", "null"] },
+    "cost_usd": { "description": "Always written; null when a pass has an unknown price or was paid by a plan.", "type": ["number", "null"] },
+    "billing": { "description": "Always written since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription.", "type": "string", "enum": ["api", "plan"] },
     "timing": {
       "description": "Seconds per step: `ocr_s`, `glossary_s`, `translate_s`, `map_s` always present (null when the step did not run), plus any other measured step.",
       "type": "object",
@@ -40,7 +41,8 @@
         "prompt_tokens": { "type": "integer", "minimum": 0 },
         "completion_tokens": { "type": "integer", "minimum": 0 },
         "calls": { "type": "integer", "minimum": 0 },
-        "cost_usd": { "description": "Always written; null when the provider reported no price and LiteLLM has none.", "type": ["number", "null"] }
+        "cost_usd": { "description": "Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.", "type": ["number", "null"] },
+        "billing": { "description": "Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).", "type": "string", "enum": ["api", "plan"] }
       }
     }
   }

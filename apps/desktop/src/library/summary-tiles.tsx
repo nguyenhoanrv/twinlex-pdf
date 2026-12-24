@@ -30,14 +30,19 @@ function Tile({ label, value, sub, className }: { label: string; value: ReactNod
 export function SummaryTiles({ tiles, onReading, onStats }: { tiles: MonthTiles; onReading(): void; onStats?(): void }) {
   const { current, previous } = tiles;
   const trend = current.usd === previous.usd ? "" : current.usd < previous.usd ? "↓ " : "↑ ";
-  const perPage = current.usdPerPage === null ? "chưa có trang nào" : `trung bình ${formatUsd(current.usdPerPage)}/trang`;
+  const perPage =
+    current.usdPerPage === null
+      ? current.pages > 0
+        ? "dùng gói"
+        : "chưa có trang nào"
+      : `trung bình ${formatUsd(current.usdPerPage)}/trang`;
   return (
     <section aria-label="Tóm tắt tháng này" className="grid min-w-0 grid-cols-4 gap-3 max-[900px]:grid-cols-2">
       <Card className={TILE}>
         <Tile
           label={`Chi phí ${monthName(tiles.month)}`}
           value={formatUsd(current.usd)}
-          sub={`${trend}${monthName(tiles.previousMonth)}: ${formatUsd(previous.usd)}${current.unpricedRuns ? ` · ${current.unpricedRuns} lần chưa biết giá` : ""}`}
+          sub={`${trend}${monthName(tiles.previousMonth)}: ${formatUsd(previous.usd)}${current.unpricedRuns ? ` · ${current.unpricedRuns} lần chưa biết giá` : ""}${current.planRuns ? ` · ${current.planRuns} lần dùng gói` : ""}`}
         />
       </Card>
       <Card className={TILE}>

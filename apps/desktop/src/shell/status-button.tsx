@@ -8,6 +8,7 @@ import type { QueueJob } from "../state/queue";
 import { formatDuration, formatUsd } from "../state/run-cost";
 import type { AppState } from "../state/store";
 import { STAGE_LABELS } from "../translate/client";
+import { planOf, planText } from "../translate/plans";
 
 /** Kinds of the title bar status button, in decreasing priority. */
 export type StatusView =
@@ -127,11 +128,18 @@ function BusyStatus({ job, onStop, onShowLog }: { job: QueueJob; onStop(): void;
               <dd className="font-mono tabular-nums">{formatDuration(Math.max(0, (now - job.startedAt) / 1000))}</dd>
             </>
           )}
-          {job.costUsd !== null && (
+          {planOf(job.options.model) ? (
             <>
-              <dt className="text-muted-foreground">Đã tốn</dt>
-              <dd className="font-mono tabular-nums">≈ {formatUsd(job.costUsd)}</dd>
+              <dt className="text-muted-foreground">Chi phí</dt>
+              <dd>dùng {planText(job.options.model)}</dd>
             </>
+          ) : (
+            job.costUsd !== null && (
+              <>
+                <dt className="text-muted-foreground">Đã tốn</dt>
+                <dd className="font-mono tabular-nums">≈ {formatUsd(job.costUsd)}</dd>
+              </>
+            )
           )}
         </dl>
         {job.message && <p className="text-[13px] text-muted-foreground">{job.message}</p>}

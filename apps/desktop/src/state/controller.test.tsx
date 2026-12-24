@@ -32,6 +32,7 @@ const tauri = vi.hoisted(() => {
           glossaryModel: null,
           customApiBase: true,
           missing: [],
+          signedOut: [],
           unverified: [],
         };
       case "core_info":

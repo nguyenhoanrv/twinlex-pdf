@@ -39,7 +39,8 @@
   "prompt_tokens": 2345,
   "completion_tokens": 97,
   "calls": 3,
-  "cost_usd": 0.000699
+  "cost_usd": 0.000699,
+  "billing": "api"
  },
  "references_removed_chars": 0,
  "chunk_tokens": 600,

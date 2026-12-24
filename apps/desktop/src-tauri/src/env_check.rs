@@ -3,12 +3,17 @@
 //! Returns only yes/no and variable names: key values never leave this function and never pass through the webview. The model names
 //! (`TWINLEX_MODEL`, `TWINLEX_REVIEW_MODEL`, `TWINLEX_GLOSSARY_MODEL`) are returned so Settings can show them
 //! read-only. The file-reading and key-checking rules follow the core (`packages/core/src/twinlex/config.py`: `load_env_file`,
-//! `ensure_provider_key`, `Settings.from_env`) so the result matches what happens when the core actually runs.
+//! `ensure_provider_key`, `Settings.from_env`) so the result matches what happens when the core actually runs. Which variables a provider
+//! needs, and which models use a sign-in instead, comes from the core's catalog (`provider_table`).
 
+use crate::accounts::{self, AccountState};
+use crate::contracts::model_catalog::{ProviderInfo, ProviderInfoAuth};
+use crate::provider_table::{is_provider_var, provider_of, ProviderTable};
 use crate::translate::normalize_model;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
+use tauri::State;
 
 /// The core's default model when the env file does not set `TWINLEX_MODEL` (`config.DEFAULT_MODEL`).
 pub const DEFAULT_MODEL: &str = "openrouter/deepseek/deepseek-chat";
@@ -18,24 +23,6 @@ const PLACEHOLDER: &str = "DIEN-KEY";
 const FALLBACK_OPENROUTER_VARS: [&str; 2] = ["PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "PDF2ZH_TERM_OPENAI_COMPATIBLE_API_KEY"];
 /// An env file is a few dozen lines; a file larger than this is almost certainly the wrong pick.
 const MAX_ENV_FILE_BYTES: u64 = 1 << 20;
-
-/// Key variable by provider prefix of the LiteLLM model (`config.PROVIDER_KEY_VARS`).
-fn provider_key_var(provider: &str) -> Option<&'static str> {
-    Some(match provider {
-        "openrouter" => "OPENROUTER_API_KEY",
-        "openai" => "OPENAI_API_KEY",
-        "anthropic" => "ANTHROPIC_API_KEY",
-        "gemini" => "GEMINI_API_KEY",
-        "deepseek" => "DEEPSEEK_API_KEY",
-        "groq" => "GROQ_API_KEY",
-        "mistral" => "MISTRAL_API_KEY",
-        _ => return None,
-    })
-}
-
-fn provider_of(model: &str) -> &str {
-    model.split_once('/').map(|(p, _)| p).unwrap_or("openai")
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -50,16 +37,29 @@ pub enum EnvStatus {
     Unreadable,
     /// At least one model is missing its key.
     MissingKey,
+    /// Every key is there, but a model uses an account that is not signed in, or whose sign-in has ended.
+    SignedOut,
     /// The model in Settings has invalid syntax.
     InvalidModel,
 }
 
-/// One model missing its key: the model name and the variable to set. No value.
+/// One model missing its key: the model name and what to set, worded like the core (`A`, or `A, hoặc B + C` when there is a choice). No value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MissingKey {
     pub model: String,
     pub key_var: String,
+}
+
+/// One model whose account has to be signed in to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedOut {
+    pub model: String,
+    /// Account id (the catalog's provider id).
+    pub account: String,
+    pub label: String,
+    pub expired: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -79,9 +79,10 @@ pub struct EnvCheck {
     /// The file sets `TWINLEX_API_BASE` (a self-chosen OpenAI-compatible server); the URL is not returned.
     pub custom_api_base: bool,
     pub missing: Vec<MissingKey>,
-    /// Names (never values) of the `*_API_KEY` variables that hold a real value: the app uses it to say "key saved" without ever seeing the key.
+    pub signed_out: Vec<SignedOut>,
+    /// Names (never values) of the provider variables that hold a real value: the app uses it to say "key saved" without ever seeing the key.
     pub key_vars_present: Vec<String>,
-    /// Models with an unknown provider: the key variable name is unknown, so LiteLLM checks it itself at translation time.
+    /// Models that could not be checked here (a provider the catalog does not list, or no catalog): the core checks them when it translates.
     pub unverified: Vec<String>,
 }
 
@@ -122,8 +123,21 @@ fn non_empty(vars: &HashMap<String, String>, name: &str) -> Option<String> {
     vars.get(name).map(|v| v.trim()).filter(|v| !v.is_empty()).map(str::to_string)
 }
 
-/// Checks the contents of an env file for the chosen model (empty means take it from the file, then the default).
-pub fn check_text(text: &str, chosen_model: Option<&str>) -> EnvCheck {
+/// What `provider` still needs, or `None` when one of its sets of variables is complete (`config.missing_key`).
+fn missing_vars(provider: &ProviderInfo, vars: &HashMap<String, String>) -> Option<String> {
+    let sets = &provider.required_sets;
+    if sets.is_empty() || sets.iter().any(|set| set.iter().all(|name| has_real_value(vars, name))) {
+        return None;
+    }
+    if provider.id == "openrouter" && FALLBACK_OPENROUTER_VARS.iter().any(|v| has_real_value(vars, v)) {
+        return None;
+    }
+    Some(sets.iter().map(|set| set.join(" + ")).collect::<Vec<_>>().join(", hoặc "))
+}
+
+/// Checks the contents of an env file for the chosen model (empty means take it from the file, then the default). `providers` is empty when
+/// the core gave no catalog. Every model that uses an account is in `signed_out` until `with_accounts` has seen the accounts.
+pub fn check_text(text: &str, chosen_model: Option<&str>, providers: &[ProviderInfo]) -> EnvCheck {
     let vars = parse_env(text);
     let file_model = non_empty(&vars, "TWINLEX_MODEL");
     let model = chosen_model.map(str::to_string).or_else(|| file_model.clone()).unwrap_or_else(|| DEFAULT_MODEL.to_string());
@@ -132,34 +146,54 @@ pub fn check_text(text: &str, chosen_model: Option<&str>) -> EnvCheck {
     let custom_api_base = non_empty(&vars, "TWINLEX_API_BASE").is_some();
 
     let mut missing: Vec<MissingKey> = Vec::new();
+    let mut signed_out: Vec<SignedOut> = Vec::new();
     let mut unverified: Vec<String> = Vec::new();
     // The core checks all three models (translate, review, pass 0) unless a separate API base is set.
     if !custom_api_base {
+        let mut seen: Vec<&String> = Vec::new();
         for m in [Some(&model), review_model.as_ref(), glossary_model.as_ref()].into_iter().flatten() {
-            match provider_key_var(provider_of(m)) {
-                None => {
-                    if !unverified.contains(m) {
-                        unverified.push(m.clone());
-                    }
+            if seen.contains(&m) {
+                continue;
+            }
+            seen.push(m);
+            match provider_of(providers, m) {
+                None => unverified.push(m.clone()),
+                Some(p) if p.auth == ProviderInfoAuth::Account => {
+                    signed_out.push(SignedOut { model: m.clone(), account: p.id.clone(), label: p.label.clone(), expired: false });
                 }
-                Some(var) => {
-                    let fallback = var == "OPENROUTER_API_KEY" && FALLBACK_OPENROUTER_VARS.iter().any(|v| has_real_value(&vars, v));
-                    if !has_real_value(&vars, var) && !fallback && !missing.iter().any(|x| x.model == *m) {
-                        missing.push(MissingKey { model: m.clone(), key_var: var.to_string() });
-                    }
-                }
+                Some(p) => missing.extend(missing_vars(p, &vars).map(|key_var| MissingKey { model: m.clone(), key_var })),
             }
         }
     }
-    let (status, message) = if missing.is_empty() {
-        (EnvStatus::Ok, None)
-    } else {
+    let (status, message) = if !missing.is_empty() {
         let parts: Vec<String> = missing.iter().map(|x| format!("{} cho model {}", x.key_var, x.model)).collect();
         (EnvStatus::MissingKey, Some(format!("File cấu hình thiếu key (hoặc còn giá trị giữ chỗ {PLACEHOLDER}): {}.", parts.join("; "))))
+    } else if signed_out.is_empty() {
+        (EnvStatus::Ok, None)
+    } else {
+        (EnvStatus::SignedOut, None)
     };
-    let mut key_vars_present: Vec<String> = vars.keys().filter(|name| name.ends_with("_API_KEY") && has_real_value(&vars, name)).cloned().collect();
+    // Without a catalog the usual ending of a key's name is all there is to go by.
+    let is_key = |name: &str| if providers.is_empty() { name.ends_with("_API_KEY") } else { is_provider_var(providers, name) };
+    let mut key_vars_present: Vec<String> = vars.keys().filter(|name| is_key(name) && has_real_value(&vars, name)).cloned().collect();
     key_vars_present.sort();
-    EnvCheck { status, message, model, file_model, review_model, glossary_model, custom_api_base, missing, key_vars_present, unverified }
+    EnvCheck { status, message, model, file_model, review_model, glossary_model, custom_api_base, missing, signed_out, key_vars_present, unverified }
+}
+
+/// Keeps in `signed_out` only the accounts that really are signed out. When the accounts could not be read, their models count as unverified.
+fn with_accounts(mut check: EnvCheck, accounts: Result<Vec<AccountState>, String>) -> EnvCheck {
+    match accounts {
+        Ok(accounts) => check.signed_out.retain_mut(|s| {
+            let account = accounts.iter().find(|a| a.id == s.account);
+            s.expired = account.is_some_and(|a| a.expired);
+            s.expired || !account.is_some_and(|a| a.signed_in)
+        }),
+        Err(_) => check.unverified.extend(check.signed_out.drain(..).map(|s| s.model)),
+    }
+    if check.status == EnvStatus::SignedOut && check.signed_out.is_empty() {
+        check.status = EnvStatus::Ok;
+    }
+    check
 }
 
 fn empty(status: EnvStatus, message: String, model: Option<&str>) -> EnvCheck {
@@ -172,45 +206,69 @@ fn empty(status: EnvStatus, message: String, model: Option<&str>) -> EnvCheck {
         glossary_model: None,
         custom_api_base: false,
         missing: vec![],
+        signed_out: vec![],
         key_vars_present: vec![],
         unverified: vec![],
     }
 }
 
-/// Checks the env file at `env_file` for `model` (both come from the webview, so they are checked again here).
-pub fn check(env_file: Option<&str>, model: Option<&str>) -> EnvCheck {
-    let model = match normalize_model(model) {
-        Ok(m) => m,
-        Err(e) => return empty(EnvStatus::InvalidModel, e, None),
-    };
-    let model = model.as_deref();
+/// Reads the env file at `env_file` for `model` (both come from the webview, so they are checked again here): the model and the file's text,
+/// or the finished check when there is nothing to look into.
+fn read(env_file: Option<&str>, model: Option<&str>) -> Result<(Option<String>, String), Box<EnvCheck>> {
+    let model = normalize_model(model).map_err(|e| Box::new(empty(EnvStatus::InvalidModel, e, None)))?;
+    let stop = |status, message: String| Box::new(empty(status, message, model.as_deref()));
     let Some(path) = env_file.map(str::trim).filter(|p| !p.is_empty()) else {
-        return empty(EnvStatus::NoFile, "Chưa chọn file cấu hình chứa key. Lõi sẽ chạy không có key nào; hãy chọn file (cùng định dạng .env.example).".into(), model);
+        let why = "Chưa chọn file cấu hình chứa key. Lõi sẽ chạy không có key nào; hãy chọn file (cùng định dạng .env.example).";
+        return Err(stop(EnvStatus::NoFile, why.into()));
     };
     let path = Path::new(path);
     if !path.is_file() {
-        return empty(EnvStatus::NotFound, format!("File cấu hình {} không còn tồn tại. Hãy chọn lại.", path.display()), model);
+        return Err(stop(EnvStatus::NotFound, format!("File cấu hình {} không còn tồn tại. Hãy chọn lại.", path.display())));
     }
-    let too_big = std::fs::metadata(path).map(|m| m.len() > MAX_ENV_FILE_BYTES).unwrap_or(false);
-    if too_big {
-        return empty(EnvStatus::Unreadable, format!("File {} quá lớn để là file cấu hình. Hãy chọn đúng file chứa key.", path.display()), model);
+    if std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_ENV_FILE_BYTES) {
+        return Err(stop(EnvStatus::Unreadable, format!("File {} quá lớn để là file cấu hình. Hãy chọn đúng file chứa key.", path.display())));
     }
-    match std::fs::read_to_string(path) {
-        Ok(text) => check_text(&text, model),
-        Err(e) => empty(EnvStatus::Unreadable, format!("Không đọc được file cấu hình {}: {e}", path.display()), model),
-    }
+    let text = std::fs::read_to_string(path).map_err(|e| stop(EnvStatus::Unreadable, format!("Không đọc được file cấu hình {}: {e}", path.display())))?;
+    Ok((model, text))
 }
 
+/// `core_path` is only used when the provider table has not been loaded yet. A core that gives no catalog does not fail the check: the
+/// models are then reported as unverified, and the screens that need the core say what is wrong with it.
 #[tauri::command]
-pub async fn check_env_file(env_file: Option<String>, model: Option<String>) -> Result<EnvCheck, String> {
-    tauri::async_runtime::spawn_blocking(move || check(env_file.as_deref(), model.as_deref())).await.map_err(|e| e.to_string())
+pub async fn check_env_file(
+    table: State<'_, ProviderTable>,
+    env_file: Option<String>,
+    model: Option<String>,
+    core_path: Option<String>,
+) -> Result<EnvCheck, String> {
+    let file = tauri::async_runtime::spawn_blocking(move || read(env_file.as_deref(), model.as_deref())).await.map_err(|e| e.to_string())?;
+    let (model, text) = match file {
+        Ok(found) => found,
+        Err(stopped) => return Ok(*stopped),
+    };
+    let providers = table.get(core_path).await.unwrap_or_default();
+    let check = check_text(&text, model.as_deref(), &providers);
+    if check.signed_out.is_empty() {
+        return Ok(check);
+    }
+    Ok(with_accounts(check, accounts::list_accounts().await))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::provider_table::sample_table;
 
     const KEY: &str = "sk-or-v1-abcdef0123456789";
+
+    fn check_text(text: &str, model: Option<&str>) -> EnvCheck {
+        super::check_text(text, model, &sample_table())
+    }
+
+    /// The check of a file, without looking at the accounts.
+    fn check(env_file: Option<&str>, model: Option<&str>) -> EnvCheck {
+        read(env_file, model).map_or_else(|stopped| *stopped, |(model, text)| check_text(&text, model.as_deref()))
+    }
 
     fn write(name: &str, text: &str) -> std::path::PathBuf {
         let path = std::env::temp_dir().join(format!("twinlex-envcheck-{}-{name}.settings", std::process::id()));
@@ -287,6 +345,40 @@ mod tests {
         let c = check_text("", Some("bedrock/anthropic.claude-v2"));
         assert_eq!(c.status, EnvStatus::Ok);
         assert_eq!(c.unverified, ["bedrock/anthropic.claude-v2"]);
+    }
+
+    #[test]
+    fn a_provider_with_several_variables_needs_one_complete_set() {
+        let model = Some("amazon-bedrock/x");
+        let c = check_text("AWS_ACCESS_KEY_ID=AKIA0123\nAWS_REGION=eu-west-1\n", model);
+        assert_eq!(c.status, EnvStatus::MissingKey);
+        assert_eq!(c.missing[0].key_var, "AWS_BEARER_TOKEN_BEDROCK, hoặc AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY");
+        assert_eq!(c.key_vars_present, ["AWS_ACCESS_KEY_ID", "AWS_REGION"]);
+        assert_eq!(check_text("AWS_ACCESS_KEY_ID=AKIA0123\nAWS_SECRET_ACCESS_KEY=s3cret\n", model).status, EnvStatus::Ok);
+        assert_eq!(check_text("AWS_BEARER_TOKEN_BEDROCK=token-1\n", model).status, EnvStatus::Ok);
+        assert_eq!(check_text("HF_TOKEN=hf_123456\n", Some("huggingface/x")).status, EnvStatus::Ok, "tên biến không phải *_API_KEY");
+    }
+
+    #[test]
+    fn an_account_model_needs_the_sign_in_and_no_key() {
+        let account = |signed_in, expired| AccountState { id: "claude".into(), label: "Claude".into(), billing: "plan".into(), signed_in, expired };
+        let check = || check_text("", Some("claude/claude-x"));
+        assert_eq!(with_accounts(check(), Ok(vec![account(true, false)])).status, EnvStatus::Ok);
+        let out = with_accounts(check(), Ok(vec![account(false, false)]));
+        assert_eq!(out.status, EnvStatus::SignedOut);
+        assert_eq!(out.signed_out, [SignedOut { model: "claude/claude-x".into(), account: "claude".into(), label: "Nhà claude".into(), expired: false }]);
+        assert!(with_accounts(check(), Ok(vec![account(false, true)])).signed_out[0].expired);
+        let unread = with_accounts(check(), Err("không chạy được cổng".into()));
+        assert_eq!(unread.status, EnvStatus::Ok);
+        assert_eq!(unread.unverified, ["claude/claude-x"]);
+    }
+
+    #[test]
+    fn without_a_catalog_nothing_is_reported_missing() {
+        let c = super::check_text("OPENAI_API_KEY=sk-0123456789\nHOME=/x\n", Some("anthropic/x"), &[]);
+        assert_eq!(c.status, EnvStatus::Ok);
+        assert_eq!(c.unverified, ["anthropic/x"]);
+        assert_eq!(c.key_vars_present, ["OPENAI_API_KEY"]);
     }
 
     #[test]

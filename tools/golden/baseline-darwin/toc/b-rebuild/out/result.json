@@ -66,22 +66,26 @@
    "prompt_tokens": 0,
    "completion_tokens": 0,
    "calls": 0,
-   "cost_usd": 0.0
+   "cost_usd": 0.0,
+   "billing": "api"
   },
   "draft": {
    "prompt_tokens": 1907,
    "completion_tokens": 77,
    "calls": 2,
-   "cost_usd": 0.000567
+   "cost_usd": 0.000567,
+   "billing": "api"
   },
   "review": {
    "prompt_tokens": 2898,
    "completion_tokens": 87,
    "calls": 2,
-   "cost_usd": 0.000849
+   "cost_usd": 0.000849,
+   "billing": "api"
   }
  },
  "cost_usd": 0.001416,
+ "billing": "api",
  "elapsed_s": "<int>",
  "segments": [
   {
@@ -105,29 +109,34 @@
    "prompt_tokens": 1533,
    "completion_tokens": 73,
    "calls": 3,
-   "cost_usd": 0.000461
+   "cost_usd": 0.000461,
+   "billing": "api"
   },
   "usage": {
    "glossary": {
     "prompt_tokens": 1533,
     "completion_tokens": 73,
     "calls": 3,
-    "cost_usd": 0.000461
+    "cost_usd": 0.000461,
+    "billing": "api"
    },
    "draft": {
     "prompt_tokens": 2370,
     "completion_tokens": 251,
     "calls": 4,
-    "cost_usd": 0.000771
+    "cost_usd": 0.000771,
+    "billing": "api"
    },
    "review": {
     "prompt_tokens": 3418,
     "completion_tokens": 287,
     "calls": 2,
-    "cost_usd": 0.001078
+    "cost_usd": 0.001078,
+    "billing": "api"
    }
   },
   "cost_usd": 0.00231,
+  "billing": "api",
   "elapsed_s": "<int>",
   "finished_at": "<str>",
   "proxy_stats": {

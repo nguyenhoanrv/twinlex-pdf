@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { useReducer } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelServices } from "../dialogs/use-model-catalog";
 import { onboardingNeeded } from "../state/controller";
 import { translateBlocker } from "../state/settings";
 import { type Action, type AppState, initialState, reducer, type Settings } from "../state/store";
+import { chooseProvider, openProviders } from "../test/choose-provider";
+import { fakeAccountServices } from "../test/fake-accounts";
+import { anthropicProvider, claudeAccount } from "../test/fake-providers";
 import type { CatalogRequest, ConnectionCheck, CoreInfo, EnvCheck, TranslateResult } from "../translate/client";
 import { NO_DETECTION } from "../translate/source-lang";
 import { OnboardingScreen } from "./onboarding-screen";
@@ -27,6 +29,7 @@ const envOk: EnvCheck = {
   glossaryModel: null,
   customApiBase: false,
   missing: [],
+  signedOut: [],
   keyVarsPresent: [],
   unverified: [],
 };
@@ -44,17 +47,7 @@ const core: CoreInfo = {
 };
 const connOk: ConnectionCheck = { ok: true, model: "openai/stub", latency_s: 1.4, price_known: true, error: null };
 const MANAGED = "/home/u/.config/vn.twinlex/secrets/model.env";
-const anthropic: ProviderInfo = {
-  id: "anthropic",
-  label: "Anthropic",
-  prefix: "anthropic",
-  key_var: "ANTHROPIC_API_KEY",
-  requires_key: true,
-  needs_base_url: false,
-  default_model: "anthropic/claude-haiku-4-5",
-  models_base: null,
-  live_only: false,
-};
+const anthropic = anthropicProvider;
 const envSaved: EnvCheck = { ...envOk, model: "anthropic/claude-haiku-4-5", keyVarsPresent: ["ANTHROPIC_API_KEY"] };
 const catalog = async (req: CatalogRequest) => ({
   providers: [anthropic],
@@ -98,7 +91,13 @@ const loaded = (over: Partial<AppState> = {}, settings: Partial<Settings> = {}):
   settings: { ...initialState.settings, envFile: MANAGED, provider: "openai", model: "openai/stub", ...settings },
 });
 
-function setup(state: AppState = loaded(), services = fakeServices(), modelServices = fakeModelServices(), catalogTimeoutMs?: number) {
+function setup(
+  state: AppState = loaded(),
+  services = fakeServices(),
+  modelServices = fakeModelServices(),
+  catalogTimeoutMs?: number,
+  accountServices = fakeAccountServices(),
+) {
   const spies = { changeSettings: vi.fn(), openPdf: vi.fn(), cancelJob: vi.fn(async () => null), onClose: vi.fn() };
   const app: { state: AppState; dispatch: (a: Action) => void } = { state, dispatch: () => undefined };
   function Harness() {
@@ -120,6 +119,7 @@ function setup(state: AppState = loaded(), services = fakeServices(), modelServi
         controller={controller}
         services={services}
         modelServices={modelServices}
+        accountServices={accountServices}
         catalogTimeoutMs={catalogTimeoutMs}
         onClose={spies.onClose}
       />
@@ -244,12 +244,8 @@ describe("Màn chào: dịch thử", () => {
       fakeServices(),
       modelServices,
     );
-    fireEvent.click(await screen.findByRole("combobox", { name: "Nhà cung cấp" }));
-    const option = await screen.findByRole("option", { name: "Anthropic" });
-    fireEvent.pointerDown(option, { pointerType: "mouse" });
-    fireEvent.pointerUp(option, { pointerType: "mouse" });
-    fireEvent.click(option);
-    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    await chooseProvider("Anthropic");
     fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
     await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
@@ -327,12 +323,8 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     setup(state, services, modelServices, catalogTimeoutMs);
 
   async function chooseAnthropic() {
-    fireEvent.click(await screen.findByRole("combobox", { name: "Nhà cung cấp" }));
-    const option = await screen.findByRole("option", { name: "Anthropic" });
-    fireEvent.pointerDown(option, { pointerType: "mouse" });
-    fireEvent.pointerUp(option, { pointerType: "mouse" });
-    fireEvent.click(option);
-    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    await chooseProvider("Anthropic");
   }
 
   it("người mới: lưu cấu hình và kiểm kết nối ngay ở bước 1 bằng file được quản lý", async () => {
@@ -344,7 +336,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
     await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
-    expect(modelServices.save).toHaveBeenCalledWith({ keyVar: "ANTHROPIC_API_KEY", key: "sk-ant-0123456789" });
+    expect(modelServices.save).toHaveBeenCalledWith({ values: { ANTHROPIC_API_KEY: "sk-ant-0123456789" } });
     expect(changeSettings).toHaveBeenCalledWith({
       envFile: MANAGED,
       provider: "anthropic",
@@ -356,6 +348,25 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     expect(JSON.stringify(app.state)).not.toContain("sk-ant-0123456789");
     expect(modelServices.checkConnection).toHaveBeenCalledWith(MANAGED, "anthropic/claude-haiku-4-5", null);
     expect(screen.queryByRole("heading", { name: /Kiểm tra cấu hình và kết nối/ })).toBeNull();
+  });
+
+  it("hai cách ngang nhau: gói đang có chỉ hiện gói, API key chỉ hiện nhà cung cấp dùng key; đổi cách thì bỏ lựa chọn cũ", async () => {
+    const both = vi.fn(async (req: CatalogRequest) => ({ ...(await catalog(req)), providers: [anthropicProvider, claudeAccount] }));
+    setupApp(newUser(), fakeModelServices({ fetchCatalog: both }));
+    const plan = await screen.findByRole("button", { name: /Dùng gói đang có/ });
+    const key = screen.getByRole("button", { name: /Dùng API key/ });
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Nhà cung cấp" })).toBeNull()); // nothing is preselected
+    fireEvent.click(plan);
+    expect(plan.getAttribute("aria-pressed")).toBe("true");
+    expect((await openProviders()).map((o) => o.textContent)).toEqual(["Claude"]);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Nhà cung cấp" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    await chooseAnthropic();
+    expect((screen.getByRole("combobox", { name: "Model dịch" }) as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
+    fireEvent.click(plan);
+    expect(key.getAttribute("aria-pressed")).toBe("false");
+    expect((screen.getByRole("combobox", { name: "Nhà cung cấp" }) as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("combobox", { name: "Model dịch" })).toBeNull();
   });
 
   it("lõi thiếu: có nút chọn đường dẫn lõi; chọn xong thì cập nhật lõi và tải lại danh mục", async () => {
@@ -371,6 +382,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     await waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ corePath: "/opt/bin/twinlex" }));
     await waitFor(() => expect(app.state.core.status).toBe("ok"));
     expect(services.checkCore).toHaveBeenCalledWith("/opt/bin/twinlex");
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
   });
 
@@ -382,6 +394,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     vi.mocked(modelServices.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(next("Thử lại"));
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
   });
@@ -399,6 +412,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     vi.mocked(modelServices.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(next("Thử lại"));
+    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
   });
 

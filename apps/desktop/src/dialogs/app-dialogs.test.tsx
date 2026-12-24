@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySet } from "../pdf/page-set";
 import type { Controller } from "../state/controller";
 import { type AppState, initialState } from "../state/store";
+import { chooseProvider } from "../test/choose-provider";
+import { anthropicProvider } from "../test/fake-providers";
 import type { CatalogRequest, EnvCheck, RecentView } from "../translate/client";
 import { NO_DETECTION } from "../translate/source-lang";
 import { type AppDialogs, useAppDialogs } from "./app-dialogs";
@@ -24,6 +25,7 @@ const env: EnvCheck = {
   glossaryModel: null,
   customApiBase: false,
   missing: [],
+  signedOut: [],
   keyVarsPresent: [],
   unverified: [],
 };
@@ -197,17 +199,7 @@ describe("một cửa dịch", () => {
 
 describe("cấu hình model trong ứng dụng", () => {
   const PATH = "/cfg/secrets/model.env";
-  const anthropic: ProviderInfo = {
-    id: "anthropic",
-    label: "Anthropic",
-    prefix: "anthropic",
-    key_var: "ANTHROPIC_API_KEY",
-    requires_key: true,
-    needs_base_url: false,
-    default_model: "anthropic/claude-haiku-4-5",
-    models_base: null,
-    live_only: false,
-  };
+  const anthropic = anthropicProvider;
   const saved: EnvCheck = { ...env, keyVarsPresent: ["ANTHROPIC_API_KEY"] };
   const modelServices: ModelServices = {
     fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
@@ -231,11 +223,7 @@ describe("cấu hình model trong ứng dụng", () => {
     }
     render(<ModelHarness />);
     act(() => dialogs.openSettings());
-    fireEvent.click(await screen.findByRole("combobox", { name: "Nhà cung cấp" }));
-    const option = await screen.findByRole("option", { name: "Anthropic" });
-    fireEvent.pointerDown(option, { pointerType: "mouse" });
-    fireEvent.pointerUp(option, { pointerType: "mouse" });
-    fireEvent.click(option);
+    await chooseProvider("Anthropic");
     fireEvent.change(await screen.findByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu và kiểm tra" }));
     await waitFor(() =>

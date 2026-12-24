@@ -1,7 +1,8 @@
 # Twinlex PDF
 
 Translates English and Japanese PDFs into Vietnamese while keeping the layout (two columns, formulas, figures,
-tables). It runs on your machine with your own LLM API key (bring your own key): there is no backend and no account.
+tables). It runs on your machine and calls the LLM provider directly, with your own API key or a plan you already pay for:
+there is no backend and no Twinlex account.
 
 See it in 86 seconds (Vietnamese captions, music only):
 
@@ -70,8 +71,9 @@ calls to the LLM provider). The installers are not signed, so the operating syst
   every desktop. If the window stays blank (seen with WebKitGTK on some Wayland and NVIDIA setups), try starting the app
   with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
-Then follow the welcome screen: choose a provider and a model and paste your key (the app keeps it in a file only you can
-read). The `.env` file in [Configure](#configure) is for the command line. The app is described in [docs/reader-app.md](docs/reader-app.md).
+Then follow the welcome screen: choose a plan you already have or an API key, pick a provider and a model, and sign in or paste
+your key (the app keeps it in a file only you can read). Which plans work, and what has not been tried yet, is in
+[Use your own plan](docs/reader-app.md#use-your-own-plan). The `.env` file in [Configure](#configure) is for the command line. The app is described in [docs/reader-app.md](docs/reader-app.md).
 
 ### Command line
 
@@ -84,6 +86,15 @@ uv tool install --from /path/to/twinlex/packages/core twinlex
 
 Or run it inside the source tree with `uv run twinlex ...`.
 
+The core calls every model provider through a second executable, `twinlex-gateway`, which this install does not include. Build
+it once in the source tree (needs Node and [Bun](https://bun.com/); see
+[docs/development.md](docs/development.md#setup)), and outside the source tree say where it is:
+
+```bash
+npm install && npm run build --workspace @twinlex/gateway
+export TWINLEX_GATEWAY=/path/to/twinlex/packages/gateway/dist/twinlex-gateway
+```
+
 OCR needs nothing extra to install:
 
 - Image-only pages use Apple Vision on macOS (built in) and RapidOCR elsewhere.
@@ -95,12 +106,12 @@ OCR needs nothing extra to install:
 ## Configure
 
 Copy `.env.example` to `.env` in the directory you run the command from, fill in your provider's key and choose a
-model. Models use LiteLLM syntax, for example `openrouter/deepseek/deepseek-chat`, `anthropic/claude-sonnet-4-5`,
-`gemini/gemini-2.5-pro`. Every variable and its command-line override is listed in
+model. Models are written `<provider>/<model>`, for example `openrouter/deepseek/deepseek-chat`, `anthropic/claude-sonnet-4-5`,
+`gemini/gemini-2.5-pro`; `twinlex catalog` lists the providers. Every variable and its command-line override is listed in
 [docs/cli.md](docs/cli.md#configuration).
 
-Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); litellm does
-not load any other `.env`. Every `*_API_KEY` value is redacted from `run.log`, stderr and the JSONL events.
+Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
+loaded. Every provider key is redacted from `run.log`, stderr and the JSONL events.
 
 ## Quick usage
 
@@ -129,13 +140,14 @@ Typical time and cost (measured on 2026-11-20 with the default model `openrouter
 | [docs/cli.md](docs/cli.md) | Configuration variables, every command and option, `--progress-json`, `assist`, `check`, `annotate` |
 | [docs/translation-runs.md](docs/translation-runs.md) | Resuming after a failure, long books translated in parts, Japanese sources, time and cost |
 | [docs/file-formats.md](docs/file-formats.md) | The files of the output directory and the streams, with links to their JSON Schemas |
-| [docs/reader-app.md](docs/reader-app.md) | The reader app: settings, library, translating, editing, highlights, shortcuts, limitations |
-| [docs/architecture.md](docs/architecture.md) | Core, desktop and contracts blocks, the pipeline stages, data flow, the place reserved for sync |
+| [docs/reader-app.md](docs/reader-app.md) | The reader app: settings, using your own plan, library, translating, editing, highlights, shortcuts, limitations |
+| [docs/architecture.md](docs/architecture.md) | Core, model gateway, desktop and contracts blocks, the pipeline stages, data flow, the place reserved for sync |
 | [docs/development.md](docs/development.md) | Turbo commands, tests and shards, golden, lint and typecheck, code generation, building the core and installers, conventions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up the development environment and submit a contribution |
 | [SECURITY.md](SECURITY.md) | How to report security vulnerabilities |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
 | [apps/desktop/README.md](apps/desktop/README.md) | The app's source layout, UI stack, contract with the core, security |
+| [packages/gateway/README.md](packages/gateway/README.md) | The model gateway: its commands, HTTP interface, errors, provider table |
 | [packages/contracts/README.md](packages/contracts/README.md) | The JSON Schemas and how types are generated from them |
 
 ## Status
@@ -148,10 +160,13 @@ All You Need, BERT) and a sample scan; real scanned books have not been tried.
   about 45 to 75 s). Slanted text is drawn straight, and characters outside the Noto fonts become boxes.
 - Scanned book pages dense with small text still go through the OCR path, because the redraw path lost on 3/4 pages
   (blind evaluation of 2026-11-20).
+- Signing in to an account (Claude, ChatGPT, ...) and translating with it has only been tested against a fake server, not yet
+  with a real account; see [Use your own plan](docs/reader-app.md#use-your-own-plan).
 - Line breaks in the middle of words and shrunken text in some paragraphs are limitations of BabelDOC (Noto Serif is
   wider than Times, and it breaks lines per character); prompts cannot fix them.
 
 ## License
 
-AGPL-3.0-or-later (see `LICENSE`), because BabelDOC is AGPL. It applies to both the Python core and the app in
-`apps/desktop/`.
+AGPL-3.0-or-later (see `LICENSE`), because BabelDOC is AGPL. It applies to the Python core, the model gateway and the app in
+`apps/desktop/`. The licenses of the software inside the gateway's executable, with the full LGPL texts for the libraries Bun links,
+ship next to it as `THIRD-PARTY-LICENSES.txt`.

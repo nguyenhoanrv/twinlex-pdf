@@ -5,6 +5,7 @@ import { docView } from "../library/library-model";
 import type { Controller } from "../state/controller";
 import { activeJob } from "../state/queue";
 import { docJob } from "../state/store";
+import type { AccountServices } from "../translate/accounts";
 import { baseName } from "../translate/client";
 import { BatchTranslateDialog } from "./batch-translate-dialog";
 import { type CountPdf, countPdfChars } from "./pdf-chars";
@@ -37,12 +38,13 @@ interface Options {
   countPdf?: CountPdf;
   settingsServices?: SettingsServices;
   modelServices?: ModelServices;
+  accountServices?: AccountServices;
 }
 
 export function useAppDialogs(
   controller: Controller,
   book: BookView,
-  { onOnboarding, countPdf = countPdfChars, settingsServices, modelServices }: Options = {},
+  { onOnboarding, countPdf = countPdfChars, settingsServices, modelServices, accountServices }: Options = {},
 ): AppDialogs {
   const { state, dispatch } = controller;
   const [target, setTarget] = useState<Target | null>(null);
@@ -135,6 +137,8 @@ export function useAppDialogs(
         services={settingsServices}
         modelConfig={state.modelConfig}
         modelServices={modelServices}
+        accountServices={accountServices}
+        onAccountsChanged={() => void controller.recheckEnv()}
         onModelSaved={({ patch, check }) => {
           // an explicit write of the app's model configuration applies right away, even if Settings is then closed without Save
           controller.changeSettings(patch);

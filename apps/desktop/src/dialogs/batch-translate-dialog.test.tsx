@@ -21,6 +21,7 @@ const env: EnvCheck = {
   glossaryModel: null,
   customApiBase: false,
   missing: [],
+  signedOut: [],
   keyVarsPresent: [],
   unverified: [],
 };

@@ -34,6 +34,10 @@ class ErrorEvent(BaseModel):
     """
     Always written by the current core: the run was cancelled, not failed.
     """
+    code: StrictStr | None = None
+    """
+    May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`...).
+    """
 
 
 class Stage(RootModel[Literal["ocr", "glossary", "translate"]]):
@@ -53,7 +57,11 @@ class PassUsage(BaseModel):
     calls: Annotated[StrictInt, Field(ge=0)]
     cost_usd: StrictFloat | None = None
     """
-    Always written; null when the provider reported no price and LiteLLM has none.
+    Always written; null when a call has no known price (neither the provider nor the catalog has one) or was paid by a plan.
+    """
+    billing: Literal["api", "plan"] | None = None
+    """
+    Always written since 2026-12-24, missing before (then `api`): who paid the calls of this pass, an API key or a subscription (`plan`; then `cost_usd` is null because such a call has no price of its own).
     """
 
 
@@ -205,7 +213,7 @@ class Segment(BaseModel):
 
 class FirstRun(BaseModel):
     """
-    The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.
+    The keys of the first translation's `result.json` among `model`, `review_model`, `glossary_report`, `glossary_usage`, `usage`, `cost_usd`, `billing`, `elapsed_s`, `finished_at`, `proxy_stats`, `timing` that it had.
     """
 
     model_config = ConfigDict(
@@ -217,6 +225,7 @@ class FirstRun(BaseModel):
     glossary_usage: PassUsage | None = None
     usage: Usage | None = None
     cost_usd: StrictFloat | None = None
+    billing: Literal["api", "plan"] | None = None
     elapsed_s: Annotated[StrictInt | None, Field(ge=0)] = None
     finished_at: StrictStr | None = None
     proxy_stats: ProxyStats | None = None
@@ -244,7 +253,7 @@ class StageEvent(BaseModel):
     message: StrictStr
     cost_usd: StrictFloat | None = None
     """
-    Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown.
+    Always written: USD spent by this run so far, never decreasing, equal to `result.cost_usd` at the last event before `done`; null when a price is unknown or a plan pays.
     """
 
 
@@ -455,6 +464,14 @@ class TranslateResult(BaseModel):
     """
     Written together with `usage`; null when a pass has an unknown price.
     """
+    billing: Literal["api", "plan"] | None = None
+    """
+    Always written together with `usage` since 2026-12-24, missing before (then `api`): `plan` when some pass was paid by a subscription. A null `cost_usd` then means that there is no price, not that it is unknown.
+    """
+    models: list[StrictStr] | None = None
+    """
+    May be absent: every model that worked on this translation, in order. Written when the run went on with the paragraphs another model had translated before its calls failed; `model` is the last one.
+    """
     cost_note: StrictStr | None = None
     """
     May be absent: written when `cost_usd` is null.
@@ -462,6 +479,10 @@ class TranslateResult(BaseModel):
     error: StrictStr | None = None
     """
     May be absent: error message of a failed run.
+    """
+    error_code: StrictStr | None = None
+    """
+    May be absent: the failure of model calls that ended the run. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` when nothing was translated at all. In every case the next run translates only what is missing. Other values may be added.
     """
     elapsed_s: Annotated[StrictInt, Field(ge=0)]
     """

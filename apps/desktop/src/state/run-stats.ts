@@ -13,9 +13,11 @@ export interface RunSummary {
   usd: number;
   /** Runs with an unknown price (cannot be added to `usd`). */
   unpricedRuns: number;
+  /** Runs paid by a plan: they have no price, so they count neither in `usd` nor as unknown. */
+  planRuns: number;
   /** Pages translated: successful normal or append translations (a rebuild translates no new pages). */
   pages: number;
-  /** `usd` divided by `pages`; null when there are no pages yet. */
+  /** `usd` divided by the pages of the runs that are paid per use; null when there are none yet. */
   usdPerPage: number | null;
   reviewedItems: number;
   changedItems: number;
@@ -38,6 +40,8 @@ export interface PassStats {
   usd: number;
   /** Runs that had this pass but an unknown price. */
   unpricedRuns: number;
+  /** Runs whose pass was paid by a plan. */
+  planRuns: number;
   promptTokens: number;
   completionTokens: number;
   calls: number;
@@ -55,20 +59,29 @@ export interface RunStatsSummary {
 
 const PASSES: PassName[] = ["glossary", "draft", "review"];
 
+/** Paid by a plan, at least in part, so without a price. */
+const isPlan = (x: { billing?: string; cost_usd?: number | null }): boolean => x.billing === "plan" && !isPrice(x.cost_usd);
+
 const isPrice = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function summarize(runs: readonly RunRecord[]): RunSummary {
   let usd = 0;
   let unpricedRuns = 0;
+  let planRuns = 0;
+  let paidPages = 0;
   let pages = 0;
   let failedRuns = 0;
   let reviewedItems = 0;
   let changedItems = 0;
   for (const r of runs) {
     if (isPrice(r.cost_usd)) usd += r.cost_usd;
+    else if (isPlan(r)) planRuns++;
     else unpricedRuns++;
     if (r.status !== "ok") failedRuns++;
-    else if (r.kind !== "rebuild") pages += r.page_count;
+    else if (r.kind !== "rebuild") {
+      pages += r.page_count;
+      if (!isPlan(r)) paidPages += r.page_count;
+    }
     reviewedItems += r.reviewed_items;
     changedItems += r.changed_items;
   }
@@ -77,8 +90,9 @@ function summarize(runs: readonly RunRecord[]): RunSummary {
     failedRuns,
     usd,
     unpricedRuns,
+    planRuns,
     pages,
-    usdPerPage: pages > 0 ? usd / pages : null,
+    usdPerPage: paidPages > 0 ? usd / paidPages : null,
     reviewedItems,
     changedItems,
     changedRate: reviewedItems > 0 ? changedItems / reviewedItems : null,
@@ -110,7 +124,8 @@ export function summarizeRuns(runs: readonly RunRecord[]): RunStatsSummary {
     return {
       pass,
       usd: used.reduce((s, u) => s + (isPrice(u.cost_usd) ? u.cost_usd : 0), 0),
-      unpricedRuns: used.filter((u) => !isPrice(u.cost_usd)).length,
+      unpricedRuns: used.filter((u) => !isPrice(u.cost_usd) && !isPlan(u)).length,
+      planRuns: used.filter(isPlan).length,
       promptTokens: used.reduce((s, u) => s + u.prompt_tokens, 0),
       completionTokens: used.reduce((s, u) => s + u.completion_tokens, 0),
       calls: used.reduce((s, u) => s + u.calls, 0),
