@@ -29,7 +29,7 @@ shell (CI sets it), or run `npx turbo telemetry disable` once for the machine. R
 ## Turbo commands
 
 ```bash
-npx turbo run lint typecheck test                                  # every package: tsc, ruff, pyright, vitest, cargo test, then pytest (parallel shards)
+npx turbo run lint typecheck test                                  # every package: Biome, tsc, ruff, pyright, vitest, cargo test, then pytest (parallel shards)
 npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
 npx turbo run typecheck test --filter=@twinlex/desktop       # app only (builds the UI before cargo test)
 npx turbo run test --filter=@twinlex/core --only             # core only, like uv run python tools/run-test-shards.py
@@ -204,6 +204,15 @@ cd packages/core && uv run ruff format . && uv run ruff check --fix .
 CI runs the core's lint and typecheck once, in the desktop job, which already has uv and node. The TypeScript packages
 typecheck with `tsc` (`npm run typecheck`).
 
+[Biome](https://biomejs.dev) lints TypeScript, JavaScript and CSS (`apps/desktop`, `packages/contracts`, `tools/gui-e2e`), configured in the root
+`biome.jsonc`; warnings fail too. Generated types and the shadcn components in `components/ui` are
+left out. Its formatter and import sorting are off. To silence one finding, write `// biome-ignore lint/<group>/<rule>: <reason>` on the line above it.
+
+```bash
+npm run lint       # also part of npx turbo run lint; CI runs biome ci in the desktop job
+npm run lint:fix   # applies the safe fixes
+```
+
 ## Code generation
 
 `packages/contracts` owns the JSON Schemas and generates Python, Rust and TS types from them. The generated code is
@@ -353,7 +362,7 @@ python3 tools/check-doc-links.py   # every relative link and anchor in README.md
   `twinlex --help`), LLM prompts in `packages/core/src/twinlex/prompts/` (their hashes are locked by a
   test), and the data tables `data/*.csv`.
 - Working notes kept outside git (plans, reports, journals) may be in any language.
-- Directives in comments (`# noqa`, `# type: ignore`, `// eslint-disable…`, `// @ts-…`, `#[allow]`) keep their
+- Directives in comments (`# noqa`, `# type: ignore`, `// biome-ignore…`, `// @ts-…`, `#[allow]`) keep their
   directive; only the reason is translated.
 - Commit messages use conventional-commit prefixes; their text is in Vietnamese.
 - Anything that prints an error or a log line that could carry a key (a provider's 401 text, a request URL) goes through

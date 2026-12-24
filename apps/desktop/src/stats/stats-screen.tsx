@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ArrowLeft, ChartColumn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,10 +78,10 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
     </div>
   );
 
-  let body;
+  let body: ReactNode;
   if (!stats) {
     body = (
-      <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2" aria-busy="true" aria-label="Đang đọc sổ lần chạy">
+      <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2" role="group" aria-busy="true" aria-label="Đang đọc sổ lần chạy">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-24" />
         ))}

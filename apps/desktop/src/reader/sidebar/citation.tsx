@@ -57,7 +57,7 @@ export function UntranslatedCitations({ citations }: { citations: readonly ChatC
   const pages = [...new Set(citations.filter((c) => !translatedNow(reader, c)).map((c) => c.page))];
   if (!pages.length) return null;
   return (
-    <div className="flex flex-col gap-1" aria-label="Trang được trích chưa dịch">
+    <div className="flex flex-col gap-1" role="group" aria-label="Trang được trích chưa dịch">
       {pages.map((page) => (
         <div key={page} className="flex items-center gap-2 text-xs">
           <Badge variant="outline">tr. {page} · chưa dịch</Badge>

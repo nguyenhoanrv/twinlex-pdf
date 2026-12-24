@@ -1,0 +1,39 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    // TypeScript, JavaScript and CSS only: most JSON here is byte-exact test data. gen/ is generated, components/ui comes from shadcn.
+    "includes": ["{apps,packages,tools}/**/*.{ts,tsx,mjs,css}", "!packages/contracts/gen", "!apps/desktop/src/components/ui"]
+  },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "enabled": false },
+  "assist": { "enabled": false },
+  "linter": {
+    // Named here because Biome stops detecting them from package.json once `rules` below is set.
+    "domains": { "react": "recommended", "test": "recommended" },
+    "rules": {
+      "a11y": { "useSemanticElements": "off" },
+      "complexity": { "noCommaOperator": "off" },
+      "correctness": {
+        // An extra dependency is how an effect here says "run again when this changes".
+        "useExhaustiveDependencies": { "level": "error", "options": { "reportUnnecessaryDependencies": false } }
+      },
+      "style": { "noNonNullAssertion": "off", "useTemplate": "off" },
+      "suspicious": {
+        "noAssignInExpressions": "off",
+        "useIterableCallbackReturn": { "level": "error", "options": { "checkForEach": false } }
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.test.tsx"],
+      "linter": { "rules": { "a11y": "off", "correctness": { "noComponentHookFactories": "off" } } }
+    },
+    {
+      // The GUI checks compare the text a user sees, which is innerText and not textContent.
+      "includes": ["tools/gui-e2e/**"],
+      "linter": { "rules": { "performance": { "useDomNodeTextContent": "off" } } }
+    }
+  ]
+}

@@ -7,7 +7,12 @@
     "apps/*",
     "packages/*"
   ],
+  "scripts": {
+    "lint": "biome check --error-on-warnings",
+    "lint:fix": "biome check --write"
+  },
   "devDependencies": {
+    "@biomejs/biome": "2.6.12",
     "esbuild": "0.28.2",
     "turbo": "2.11.13"
   }

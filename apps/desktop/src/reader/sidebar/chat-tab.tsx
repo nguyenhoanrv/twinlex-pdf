@@ -144,7 +144,7 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
                     Hỏi về nội dung bài. "Đoạn này": câu trả lời dựa trên đoạn gốc, bản dịch và bảng thuật ngữ; bôi chọn chữ trên trang rồi bấm Hỏi để hỏi về đoạn đó. "Cả sách":
                     trợ lý tìm trong cả cuốn sách, kể cả chương chưa dịch, và ghi trang cho từng ý.
                   </PanelNote>
-                  <div className="flex flex-col gap-1.5" aria-label="Gợi ý câu hỏi">
+                  <div className="flex flex-col gap-1.5" role="group" aria-label="Gợi ý câu hỏi">
                     {SUGGESTIONS.map((s) => (
                       <button key={s} type="button" className="rounded-lg bg-background px-3 py-2 text-left text-sm text-muted-foreground shadow-sm hover:text-primary disabled:opacity-60" disabled={running} onClick={() => send(s)}>
                         {s}

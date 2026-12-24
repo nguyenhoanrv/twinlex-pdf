@@ -56,6 +56,7 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
   const handle = useRef<AskHandle | null>(null);
   const saveButton = useRef<HTMLButtonElement | null>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: one card = one request; a new card has a new key
   useEffect(() => {
     // The model is always set once configured in the app; an empty one leaves the choice to the core, which reports a clear error.
     const h = ask({
@@ -75,8 +76,6 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
       h.cancel();
       handle.current = null;
     };
-    // one card = one request; a new card has a new key
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

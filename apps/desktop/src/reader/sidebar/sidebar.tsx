@@ -111,10 +111,9 @@ export function Sidebar(props: SidebarProps) {
   }, [docPath, dispatch]);
   // untranslated document on a tab that needs a translation: go back to Contents
   const untranslated = !translation;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only checked when the document or translation changes, so the user can still click that tab to read the explanation
   useEffect(() => {
     if (docPath && untranslated && NEEDS_TRANSLATION.has(sidebar.tab)) dispatch({ type: "set_sidebar", tab: "outline" });
-    // only checked when the document or translation changes, so the user can still click that tab to read the explanation
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docPath, untranslated, dispatch]);
 
   const marks = useMemo((): PageMarks => {

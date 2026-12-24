@@ -45,6 +45,7 @@ export function LogDialog({ open, snapshot, onClose }: { open: boolean; snapshot
         <ScrollArea className="h-72 rounded-md bg-muted">
           <pre className="p-3 font-mono text-xs whitespace-pre-wrap" aria-live={live ? "polite" : undefined}>
             {lines.map((line, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: log lines repeat and have no id
               <div key={i}>{line}</div>
             ))}
             <div ref={end} />

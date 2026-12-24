@@ -99,6 +99,7 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
   // The table of contents loads after the dialog opens: select the chapter containing the preselected page (or its untranslated pages),
   // replacing the page number that was filled in.
   const preselected = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `translated` and `queued` are read once, when the table of contents arrives
   useEffect(() => {
     if (preselected.current || preselectPage === null || preselectScope === "page" || !chapters.length) return;
     preselected.current = true;
@@ -109,8 +110,6 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
     const partial = !isEmpty(rest) && count(rest) < count(chapterSet(chapter));
     if (!partial) setChosen(new Set([chapter.id]));
     setText((t) => (t !== String(preselectPage) ? t : partial ? (toSpec(rest, numPages) ?? "") : ""));
-    // `translated` and `queued` are read once, when the table of contents arrives
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapters, preselectPage, preselectScope]);
 
   const all = useMemo(() => flatten(chapters), [chapters]);
@@ -136,7 +135,6 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
   const estimate = useMemo(
     () => (numPages && !isEmpty(pages) ? estimateOf({ pages, chars, history, model, review: choice.review, sourceLang, freePages: mode === "reuse" ? redo : undefined }) : null),
     // `version` changes when more character counts arrive
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [pages, redo, mode, chars, version, history, model, choice.review, numPages, sourceLang],
   );
 

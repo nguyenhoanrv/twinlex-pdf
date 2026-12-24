@@ -53,7 +53,7 @@ describe("sanitize bằng zod giữ nguyên hành vi của code cũ", () => {
   });
 
   it("chat: tin hợp lệ, id sinh mới khi thiếu, giữ MAX_KEPT tin cuối", () => {
-    expect(generatedIds(chatCases.map((c) => sanitizeChat({ messages: [c] })).flat())).toMatchSnapshot("từng tin");
+    expect(generatedIds(chatCases.flatMap((c) => sanitizeChat({ messages: [c] })))).toMatchSnapshot("từng tin");
     expect(generatedIds(sanitizeChat({ messages: chatCases }))).toMatchSnapshot("cả danh sách");
     const many = Array.from({ length: MAX_KEPT + 5 }, (_, i) => ({ id: `m${i}`, role: "user", content: String(i) }));
     const kept = sanitizeChat({ messages: many });

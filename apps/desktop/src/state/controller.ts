@@ -21,6 +21,7 @@ import {
   removeRecent,
   startTranslate,
   stem,
+  type EnvCheck,
   type EnvStatus,
   type ExportReport,
   type RecentEntry,
@@ -392,7 +393,7 @@ export function useController(): Controller {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [flushAll]);
 
   // Events from the core process; each event carries `job_id`, and the queue drops events of jobs no longer running.
   useEffect(() => {
@@ -465,14 +466,13 @@ export function useController(): Controller {
   );
 
   // Record in the library whenever a translation is opened, whether just translated or reopened.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only write when the translation changes, not on every other state change
   useEffect(() => {
     const { doc, translation } = state;
     if (!doc || !translation) return;
     void addRecent(recentOf(doc.path, translation.result))
       .then(refreshRecents)
       .catch((error) => console.warn("Không ghi được danh sách gần đây:", error));
-    // only write when the translation changes, not on every other state change
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.translation]);
 
   // A job finishing in the queue (including for a document that is not open), once per job: on success write it to the library; if a first translation fails the library
@@ -500,7 +500,7 @@ export function useController(): Controller {
   /** Why it cannot run with the current Settings (env file, model) and page range `pages` (null: the job has no pages), or null. Re-checks the env file at call time. */
   const blockerNow = useCallback(async (pages: string | null): Promise<string | null> => {
     const { settings, modelConfig } = latest.current;
-    let check;
+    let check: EnvCheck;
     try {
       check = await checkEnvFile(managedEnvFile(settings.envFile, modelConfig?.path), modelArg(settings.model));
     } catch (error) {
@@ -509,7 +509,7 @@ export function useController(): Controller {
     dispatch({ type: "env_checked", check });
     const blocker = translateBlocker(settings, check, { managedPath: modelConfig?.path ?? null });
     if (blocker) return blocker;
-    if (pages && pages.trim() && !isValidPagesSpec(pages)) return pagesError(pages);
+    if (pages?.trim() && !isValidPagesSpec(pages)) return pagesError(pages);
     return null;
   }, []);
 
@@ -732,11 +732,11 @@ export function useController(): Controller {
   );
 
   /** Pending or finished job `id` with its position, before it is removed from the list. */
-  const removable = (id: string): RemovedJob | null => {
+  const removable = useCallback((id: string): RemovedJob | null => {
     const jobs = latest.current.queue.jobs;
     const index = jobs.findIndex((j) => j.id === id);
     return index >= 0 ? { job: jobs[index], index } : null;
-  };
+  }, []);
 
   const cancelJob = useCallback(
     async (id: string): Promise<RemovedJob | null> => {
@@ -748,7 +748,7 @@ export function useController(): Controller {
       await cancelTranslate(id).catch((error) => console.warn("Không dừng được:", error));
       return null;
     },
-    [queue],
+    [queue, removable],
   );
 
   const removeJob = useCallback(
@@ -758,7 +758,7 @@ export function useController(): Controller {
       queue({ type: "remove", id });
       return removed;
     },
-    [queue],
+    [queue, removable],
   );
 
   const restoreJob = useCallback(
@@ -841,6 +841,6 @@ export function useController(): Controller {
       userGlossary: current?.glossary ?? null,
       baseline: base,
     }),
-    [state, pickPdf, forgetRecent, openPdf, openOrAdd, translate, appendPages, translateFiles, rebuild, cancelJob, removeJob, restoreJob, retryJob, reportPage, refreshRunStats, cancel, closeDoc, changeSettings, pickCore, recheckCore, recheckEnv, exportNotes, current, base],
+    [state, flushAll, pickPdf, forgetRecent, openPdf, openOrAdd, translate, appendPages, translateFiles, rebuild, cancelJob, removeJob, restoreJob, retryJob, reportPage, refreshRunStats, cancel, closeDoc, changeSettings, pickCore, recheckCore, recheckEnv, exportNotes, current, base],
   );
 }

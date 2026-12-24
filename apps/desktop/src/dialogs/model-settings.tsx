@@ -42,6 +42,7 @@ export function apiBaseError(raw: string): string | null {
   const value = raw.trim();
   if (!value) return "Nhập base URL của máy chủ, ví dụ http://localhost:11434/v1.";
   if (value.length > MAX_API_BASE_LEN) return "Base URL không được quá 2048 ký tự.";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
   if (/[\s\u0000-\u001f\u007f]/.test(value)) return "Base URL có khoảng trắng hoặc ký tự điều khiển.";
   let url: URL;
   try {
@@ -344,9 +345,7 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
     );
   }
   if (catalog.providers.status === "failed") {
-    return catalogError ? (
-      <>{catalogError(catalog.providers.error, catalog.retry)}</>
-    ) : (
+    return catalogError ? catalogError(catalog.providers.error, catalog.retry) : (
       <Alert variant="destructive">
         <AlertDescription className="flex flex-col items-start gap-2">
           <span>{`Không tải được danh sách nhà cung cấp từ lõi dịch: ${catalog.providers.error}`}</span>

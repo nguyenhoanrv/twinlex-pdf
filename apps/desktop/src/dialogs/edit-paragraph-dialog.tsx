@@ -117,7 +117,7 @@ export function EditParagraphDialog({ paragraph, label, current, rejected, locke
           <div className="grid gap-4 p-4 md:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-2">
               <h3 className="text-sm font-medium">Bản gốc</h3>
-              <p className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap" aria-label="Chữ gốc (chỉ đọc)">
+              <p className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap" role="group" aria-label="Chữ gốc (chỉ đọc)">
                 {paragraph.src_text || "(không có chữ gốc)"}
               </p>
             </section>
@@ -130,7 +130,7 @@ export function EditParagraphDialog({ paragraph, label, current, rejected, locke
                     Bản dịch
                   </FieldLabel>
                   {required.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1" aria-label="Placeholder và thẻ phải giữ">
+                    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Placeholder và thẻ phải giữ">
                       <span className="text-xs text-muted-foreground">Giữ nguyên:</span>
                       {required.map((t) =>
                         tokens.missing.includes(t) ? (

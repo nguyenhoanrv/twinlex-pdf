@@ -100,7 +100,7 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslate
       <PanelBody>
         {!pdf && <PanelNote>Mở một tài liệu để xem các trang.</PanelNote>}
         {pdf && (anyHighlight || anyFlag) && (
-          <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Chú giải">
+          <div className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" role="group" aria-label="Chú giải">
             {anyHighlight &&
               HIGHLIGHT_META.map((m) => (
                 <span key={m.color} className="inline-flex items-center gap-1.5">

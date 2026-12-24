@@ -44,6 +44,7 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
               const value = row[metric.key];
               return (
                 <div
+                  // biome-ignore lint/suspicious/noArrayIndexKey: rows are stateless, and every list uses the same order
                   key={i}
                   className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(7.5rem,auto)] items-center gap-3 text-sm max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-y-1"
                 >

@@ -78,6 +78,7 @@ export function OutlineTab({ reader }: { reader: Reader | null }) {
         {nodes && nodes.length > 0 && (
           <>
             {generated && <PanelNote className="mb-2">Mục lục tự tạo từ tiêu đề: tài liệu không có mục lục nhúng sẵn.</PanelNote>}
+            {/* biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: the nested lists are the tree */}
             <ul className="flex flex-col gap-px" role="tree" aria-label={generated ? "Mục lục tự tạo" : "Mục lục"}>
               <OutlineItems nodes={nodes} active={active} depth={0} onGo={go} />
             </ul>
@@ -92,6 +93,8 @@ function OutlineItems({ nodes, active, depth, onGo }: { nodes: OutlineNode[]; ac
   return (
     <>
       {nodes.map((n, i) => (
+        // biome-ignore lint/a11y/useFocusableInteractive: the button inside takes the focus
+        // biome-ignore lint/suspicious/noArrayIndexKey: titles repeat, and the outline never reorders
         <li key={`${i}-${n.title}`} role="treeitem" aria-selected={n === active}>
           <button
             type="button"

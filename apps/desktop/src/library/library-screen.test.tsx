@@ -216,7 +216,7 @@ describe("màn Thư viện", () => {
     await act(async () => toast.data.action!.onClick({} as never));
     const added = invoke.mock.calls.find(([cmd]) => cmd === "add_recent");
     expect(added?.[1]).toEqual({ entry: expect.objectContaining({ pdf: "/a/Đường đi.pdf", status: "new" }) });
-    expect((added?.[1] as { entry: object }).entry).not.toHaveProperty("pdf_exists");
+    expect((added![1] as { entry: object }).entry).not.toHaveProperty("pdf_exists");
     expect(controller.dispatch).toHaveBeenCalledWith({ type: "recents_loaded", recents: [] });
   });
 

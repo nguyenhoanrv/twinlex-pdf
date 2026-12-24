@@ -20,8 +20,6 @@ class FakeReader {
   right = { doc: null };
   overlay = { onJump: () => () => undefined };
   sync = { align: vi.fn() };
-  constructor() {
-      }
   openLeft = vi.fn(async (_bytes: Uint8Array | null, page?: number | null) => {
     this.openLeftCalls.push(page);
     this.left.doc = {};

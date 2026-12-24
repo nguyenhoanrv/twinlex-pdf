@@ -167,7 +167,7 @@ export class Search {
     const lengths: readonly (readonly number[] | undefined)[] = target.findController.pageMatchesLength ?? [];
     const pages: number[] = [];
     starts.forEach((m, i) => {
-      if (m && m.length) pages.push(i);
+      if (m?.length) pages.push(i);
     });
     const texts = await Promise.all(pages.map((i) => this.pageText(doc, i)));
     if (token !== this.build || this.snap.query !== query || this.snap.pane !== pane) return;
@@ -185,7 +185,10 @@ export class Search {
   find(query: string, pane: SearchPane): void {
     const other: SearchPane = pane === "left" ? "right" : "left";
     if (this.snap.pane !== pane || !query) this.panes[other].eventBus.dispatch("findbarclose", { source: this.panes[other] });
-    if (!query.trim()) return this.clear();
+    if (!query.trim()) {
+      this.clear();
+      return;
+    }
     this.target = null;
     this.build++;
     this.set({ ...IDLE, query, pane, status: "pending" });

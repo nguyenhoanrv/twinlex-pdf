@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { SafeMarkdown } from "../reader/safe-markdown";
-import { type AppUpdate } from "./use-app-update";
+import type { AppUpdate } from "./use-app-update";
 
 const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(0);
 

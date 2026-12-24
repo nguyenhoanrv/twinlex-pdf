@@ -97,7 +97,6 @@ export function useBookPlan(reader: Reader | null, translation: Translation | nu
       void Promise.all(Array.from({ length: Math.min(COUNT_CONCURRENCY, wanted.length) }, worker)).then(() => cache.current === state && setVersion((v) => v + 1));
     },
     // cache.current changes with doc and stamp
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [doc, stamp],
   );
 
@@ -121,12 +120,11 @@ export function useBookPlan(reader: Reader | null, translation: Translation | nu
     }, emptySet);
   }, [queue, pdf, numPages]);
 
-  const chars = useCallback((page: number) => cache.current.counts.get(page) ?? null, [version, doc, stamp]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chars = useCallback((page: number) => cache.current.counts.get(page) ?? null, [version, doc, stamp]);
 
   const detected = useMemo(
     () => detectPages([...cache.current.counts].sort(([a], [b]) => a - b).map(([page, n]) => ({ chars: n, script: cache.current.scripts.get(page) ?? NO_COUNTS }))),
     // cache.current changes with doc and stamp; `version` changes when more counts arrive
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [version, doc, stamp],
   );
 

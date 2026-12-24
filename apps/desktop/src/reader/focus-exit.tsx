@@ -48,6 +48,7 @@ export function FocusExit({ area, onExit }: { area: HTMLElement | null; onExit()
 
   return (
     // centring lives on the wrapper: the button's own hover and reduced-motion `translate` rules would override it
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only watches the focus of the button inside
     <div
       data-focus-exit
       data-hidden={hidden && !focused}

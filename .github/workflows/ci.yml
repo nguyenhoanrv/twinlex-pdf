@@ -2,7 +2,7 @@
 # each job below by name, so a workflow that did not start (docs-only change) would leave the PR waiting for them forever.
 # - core: one job per shard of the [ci] layout in packages/core/tests/shards.toml (the core's pytest except `samples` and
 #   `macos`, split so every job stays under 15 minutes; Linux golden is one shard), with the personal-data check in the golden job.
-# - desktop: typecheck, UI tests, UI build, Rust tests, the tests of packages/contracts, and a check that the code generated from the schemas
+# - desktop: Biome lint of the TS packages and tools/, typecheck, UI tests, UI build, Rust tests, the tests of packages/contracts, and a check that the code generated from the schemas
 #   matches the committed files (`gen -- --check`). This job has uv because the Rust tests call the repo's core through `uv run`, and because
 #   `gen` runs datamodel-code-generator (the `codegen` uv group). The core's lint (ruff) and typecheck (pyright) also run here,
 #   once for the whole CI, because the job already has both the uv and the node environment.
@@ -137,6 +137,10 @@ jobs:
 
       - name: Install npm packages
         run: npm ci
+
+      # Same check as `npm run lint`; `biome ci` also writes its findings as annotations on the pull request.
+      - name: Lint the TypeScript and CSS
+        run: npx biome ci --error-on-warnings
 
       # ruff check, ruff format --check and pyright for packages/core (pinned in the `dev` uv group); pyright needs the job's node.
       - name: Lint and typecheck the core

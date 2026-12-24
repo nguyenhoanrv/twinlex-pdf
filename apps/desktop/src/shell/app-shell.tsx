@@ -139,13 +139,12 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
   // open translation, so it resets when that changes
   const partial = state.translation !== null && state.translation.result.pages != null && book.numPages > 0;
   const { translated: translatedPages, queued: queuedPages, chapters: bookChapters } = book;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: openOptions only sets state, so it need not be in the dependency list
   useEffect(() => {
     reader?.overlay.setTranslatedPages(
       partial ? translatedPages : null,
       partial ? { titleOf: (page) => chapterOf(bookChapters, page)?.title ?? null, queued: (page) => has(queuedPages, page), onTranslate: (page) => openOptions(page) } : null,
     );
-    // openOptions only sets state, so it need not be in the dependency list
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reader, partial, translatedPages, queuedPages, bookChapters]);
 
   // Single pane: a document with a translation opens on the translation, otherwise on the original. The swipe hint shows only once.

@@ -543,7 +543,7 @@ describe("controller: dựng lại", () => {
 
   it("xuất ghi chú: hộp thoại lưu rồi export_notes với bản gốc hoặc bản mono", async () => {
     const { result: h } = await opened();
-    let report;
+    let report: unknown;
     await act(async () => {
       report = await h.current.exportNotes("dst");
     });

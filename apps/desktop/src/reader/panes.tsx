@@ -57,6 +57,7 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
   // (the original needs no reopen).
   const rightTag = rightPath ? translationTag(rightPath, translation?.date) : null;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onReader is a stable setter from App
   useEffect(() => {
     if (!leftEl.current || !rightEl.current) return;
     const r = new Reader(leftEl.current, rightEl.current);
@@ -69,8 +70,6 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
       setMounted(null);
       onReader(null);
     };
-    // onReader is a stable setter from App
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const paneView = translatedPaneViewOf(state);
@@ -120,6 +119,7 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
 
   const read = async (path: string | null) => (path ? await readFile(path) : null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: doc is leftPath; recents are read through a ref and are not a reason to reopen the file
   useEffect(() => {
     const r = reader.current;
     if (!r) return;
@@ -143,10 +143,9 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
     return () => {
       current = false;
     };
-    // doc is leftPath; recents are read through a ref and are not a reason to reopen the file
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leftPath, dispatch]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rightTag already includes rightPath
   useEffect(() => {
     const r = reader.current;
     if (!r) return;
@@ -163,8 +162,6 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
     return () => {
       current = false;
     };
-    // rightTag already includes rightPath
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rightTag, dispatch]);
 
   usePageReport(mounted, sourceReady, onReportPage);

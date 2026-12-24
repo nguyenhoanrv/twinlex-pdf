@@ -124,6 +124,7 @@ export function TokenEditor({ value, onChange, labelledBy, invalid, autoFocus, k
     onChangeRef.current = onChange;
   }, [onChange]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: created only once; the value and props are synced afterwards in the two effects below
   useEffect(() => {
     const v = new EditorView({
       parent: host.current ?? undefined,
@@ -149,8 +150,6 @@ export function TokenEditor({ value, onChange, labelledBy, invalid, autoFocus, k
       v.destroy();
       view.current = null;
     };
-    // created only once; the value and props are synced afterwards in the two effects below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -159,14 +158,14 @@ export function TokenEditor({ value, onChange, labelledBy, invalid, autoFocus, k
   }, [value]);
 
   // When the set of valid tags changes (another paragraph), rebuild the decorations.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: knownKey stands for the content of `known`, whose identity changes on every render
   useEffect(() => {
     view.current?.dispatch({ effects: tokenExt.current.reconfigure(tokens(known ? new Set(known) : null)) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [knownKey]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: contentAttributes only reads labelledBy and invalid
   useEffect(() => {
     view.current?.dispatch({ effects: attrs.current.reconfigure(EditorView.contentAttributes.of(contentAttributes())) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labelledBy, invalid]);
 
   useImperativeHandle(ref, () => ({

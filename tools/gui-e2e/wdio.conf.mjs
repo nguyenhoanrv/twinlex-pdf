@@ -7,7 +7,7 @@ import { makeEnv, writeLauncher, LAUNCHER } from "./helpers/env.mjs";
 const APPIMAGE = resolve(process.env.TWINLEX_APPIMAGE_FILE ?? "");
 const OUT = resolve(process.env.E2E_OUT ?? "out");
 let driver;
-let stubs = [];
+const stubs = [];
 
 export const config = {
   runner: "local",

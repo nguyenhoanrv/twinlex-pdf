@@ -7,6 +7,8 @@
     "build": { "outputs": ["dist/**"] },
     "typecheck": {},
     "lint": {},
+    // Biome over the TS packages and tools/ (biome.jsonc). Never cached: hashing the whole root takes longer than the 4 s it runs.
+    "//#lint": { "inputs": ["biome.jsonc"], "cache": false },
     "test": { "cache": false },
     // cargo test compiles the app, which embeds the built frontend (frontendDist).
     "@twinlex/desktop#test": { "dependsOn": ["build"], "cache": false },
