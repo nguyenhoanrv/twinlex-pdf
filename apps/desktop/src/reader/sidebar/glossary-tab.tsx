@@ -1,6 +1,6 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { readTextFile } from "@tauri-apps/plugin-fs";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FileSpreadsheet, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -10,8 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { parseGlossary, type GlossaryRow } from "../../pdf/glossary-csv";
-import { mergeGlossary, normTerm, pyStrip, type MergedTerm, type UserGlossaryStore } from "../../state/edits";
+import { type GlossaryRow, parseGlossary } from "../../pdf/glossary-csv";
+import { type MergedTerm, mergeGlossary, normTerm, pyStrip, type UserGlossaryStore } from "../../state/edits";
 import { editsLocked, useAppState } from "../../state/store";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
 
@@ -91,14 +91,20 @@ export function GlossaryTab({ store }: { store: UserGlossaryStore | null }) {
     <>
       {head}
       <PanelBody className="flex flex-col gap-2">
-        <Controller name="filter" control={filterControl} render={({ field }) => <Input type="search" placeholder="Lọc thuật ngữ" aria-label="Lọc thuật ngữ" {...field} />} />
+        <Controller
+          name="filter"
+          control={filterControl}
+          render={({ field }) => <Input type="search" placeholder="Lọc thuật ngữ" aria-label="Lọc thuật ngữ" {...field} />}
+        />
         {user.status === "broken" && (
           <p className="text-xs text-destructive" role="alert">
             {user.error ?? "Không đọc được glossary-user.csv."}
           </p>
         )}
         <PanelNote className="px-0">
-          {locked ? "Đang dịch hoặc dựng lại tài liệu này; chờ xong rồi sửa thuật ngữ." : "Bấm vào bản dịch để sửa (Enter lưu, Esc hủy), rồi bấm Dựng lại: chỉ các đoạn chứa thuật ngữ đã sửa được dịch lại."}
+          {locked
+            ? "Đang dịch hoặc dựng lại tài liệu này; chờ xong rồi sửa thuật ngữ."
+            : "Bấm vào bản dịch để sửa (Enter lưu, Esc hủy), rồi bấm Dựng lại: chỉ các đoạn chứa thuật ngữ đã sửa được dịch lại."}
         </PanelNote>
         {shown.length === 0 && filter ? (
           <PanelNote className="px-0">Không có thuật ngữ nào khớp “{filter.trim()}”.</PanelNote>
@@ -120,7 +126,12 @@ export function GlossaryTab({ store }: { store: UserGlossaryStore | null }) {
             </TableBody>
           </Table>
         )}
-        {editable && <AddTerm exists={(s) => rows.some((r) => normTerm(r.source) === normTerm(s))} onAdd={(s, t) => store?.setTarget(base, s, t) ?? false} />}
+        {editable && (
+          <AddTerm
+            exists={(s) => rows.some((r) => normTerm(r.source) === normTerm(s))}
+            onAdd={(s, t) => store?.setTarget(base, s, t) ?? false}
+          />
+        )}
         <Button
           variant="outline"
           size="sm"
@@ -141,7 +152,10 @@ const termTargetSchema = z.object({ target: z.string().refine((v) => pyStrip(v) 
 
 /** In-place edit: Enter saves, Esc cancels, leaving the field saves if changed. */
 function TermEditor({ row, onCancel, onCommit }: { row: MergedTerm; onCancel(): void; onCommit(target: string): void }) {
-  const { control, handleSubmit, getValues, reset } = useForm({ resolver: zodResolver(termTargetSchema), defaultValues: { target: row.target } });
+  const { control, handleSubmit, getValues, reset } = useForm({
+    resolver: zodResolver(termTargetSchema),
+    defaultValues: { target: row.target },
+  });
   const save = handleSubmit((v) => onCommit(v.target));
   return (
     <Controller
@@ -173,7 +187,23 @@ function TermEditor({ row, onCancel, onCommit }: { row: MergedTerm; onCancel(): 
   );
 }
 
-function TermRow({ row, editable, editing, onEdit, onCancel, onCommit, onReset }: { row: MergedTerm; editable: boolean; editing: boolean; onEdit(): void; onCancel(): void; onCommit(target: string): void; onReset(): void }) {
+function TermRow({
+  row,
+  editable,
+  editing,
+  onEdit,
+  onCancel,
+  onCommit,
+  onReset,
+}: {
+  row: MergedTerm;
+  editable: boolean;
+  editing: boolean;
+  onEdit(): void;
+  onCancel(): void;
+  onCommit(target: string): void;
+  onReset(): void;
+}) {
   return (
     <TableRow className={row.edited ? "bg-muted/50" : undefined}>
       <TableCell className="align-top whitespace-normal">{row.source}</TableCell>
@@ -181,7 +211,14 @@ function TermRow({ row, editable, editing, onEdit, onCancel, onCommit, onReset }
         {editing ? (
           <TermEditor row={row} onCancel={onCancel} onCommit={onCommit} />
         ) : (
-          <Button variant="ghost" size="sm" className="h-auto justify-start py-0.5 text-left whitespace-normal" disabled={!editable} onClick={onEdit} title={editable ? "Bấm để sửa bản dịch" : undefined}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-auto justify-start py-0.5 text-left whitespace-normal"
+            disabled={!editable}
+            onClick={onEdit}
+            title={editable ? "Bấm để sửa bản dịch" : undefined}
+          >
             {row.target}
           </Button>
         )}
@@ -191,7 +228,13 @@ function TermRow({ row, editable, editing, onEdit, onCancel, onCommit, onReset }
               {row.base ? "đã sửa" : "đã thêm"}
             </Badge>
             {editable && (
-              <Button variant="ghost" size="icon-xs" onClick={onReset} aria-label={`Bỏ chỗ sửa của ${row.source}`} title={row.base ? `Quay về bản của lượt 0: ${row.base}` : "Xóa thuật ngữ đã thêm"}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={onReset}
+                aria-label={`Bỏ chỗ sửa của ${row.source}`}
+                title={row.base ? `Quay về bản của lượt 0: ${row.base}` : "Xóa thuật ngữ đã thêm"}
+              >
                 <RotateCcw />
               </Button>
             )}
@@ -210,7 +253,10 @@ const addTermSchema = z.object({
 
 /** Add a term; if the source term is already in the table (ignoring case and whitespace), report a duplicate and do not add it. */
 function AddTerm({ exists, onAdd }: { exists(source: string): boolean; onAdd(source: string, target: string): boolean }) {
-  const { control, handleSubmit, reset, setError } = useForm({ resolver: zodResolver(addTermSchema), defaultValues: { source: "", target: "" } });
+  const { control, handleSubmit, reset, setError } = useForm({
+    resolver: zodResolver(addTermSchema),
+    defaultValues: { source: "", target: "" },
+  });
   const [source, target] = useWatch({ control, name: ["source", "target"] });
   return (
     <form

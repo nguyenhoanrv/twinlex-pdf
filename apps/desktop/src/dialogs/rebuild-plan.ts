@@ -2,8 +2,16 @@
 // (except `cancelChanges`, which writes through the store); the paragraph selection rules are exactly the core's (`edits.pending_keys`).
 import type { GlossaryRow } from "../pdf/glossary-csv";
 import type { ParagraphMap } from "../pdf/parmap";
-import { normTerm, pyStrip, tokenRanges, type OverrideEntry, type OverridesStore, type PendingChanges, type UserGlossaryStore } from "../state/edits";
-import { estimateWords, type Estimate, type EstimateInput } from "../translate/estimate";
+import {
+  normTerm,
+  type OverrideEntry,
+  type OverridesStore,
+  type PendingChanges,
+  pyStrip,
+  tokenRanges,
+  type UserGlossaryStore,
+} from "../state/edits";
+import { type Estimate, type EstimateInput, estimateWords } from "../translate/estimate";
 import type { ParagraphRecord, RebuildBaseline, UserTerm } from "../translate/sidecar";
 import { tokenLabel } from "./token-editor";
 
@@ -71,12 +79,30 @@ export function rebuildItems(
   for (const id of pending.edited) {
     const o = overrides.find((x) => x.id === id);
     const p = o ? (map.byId(o.id) ?? firstOf(o.source_key)) : null;
-    if (o && p) paragraphs.push({ kind: "paragraph", key: `o:${o.id}`, paragraph: p, overrideId: o.id, before: p.dst_raw, after: o.translation, restore: false });
+    if (o && p)
+      paragraphs.push({
+        kind: "paragraph",
+        key: `o:${o.id}`,
+        paragraph: p,
+        overrideId: o.id,
+        before: p.dst_raw,
+        after: o.translation,
+        restore: false,
+      });
   }
   for (const id of pending.restored) {
     const p = map.byId(id);
     const machine = p ? baseline?.memory?.[p.source_key] : undefined;
-    if (p) paragraphs.push({ kind: "paragraph", key: `r:${p.id}`, paragraph: p, overrideId: p.id, before: p.dst_raw, after: typeof machine === "string" ? machine : null, restore: true });
+    if (p)
+      paragraphs.push({
+        kind: "paragraph",
+        key: `r:${p.id}`,
+        paragraph: p,
+        overrideId: p.id,
+        before: p.dst_raw,
+        after: typeof machine === "string" ? machine : null,
+        restore: true,
+      });
   }
   paragraphs.sort((a, b) => a.paragraph.page - b.paragraph.page || (order.get(a.paragraph.id) ?? 0) - (order.get(b.paragraph.id) ?? 0));
   const now = byNorm(user);
@@ -88,7 +114,13 @@ export function rebuildItems(
     const old = applied.get(k);
     const machine = lot0.get(k) || null;
     const item = { kind: "term" as const, key: `t:${k}`, source: cur?.source ?? old?.source ?? source };
-    if (cur) return { ...item, change: old || machine ? ("changed" as const) : ("added" as const), before: old?.target ?? machine, after: cur.target };
+    if (cur)
+      return {
+        ...item,
+        change: old || machine ? ("changed" as const) : ("added" as const),
+        before: old?.target ?? machine,
+        after: cur.target,
+      };
     return { ...item, change: machine ? ("reverted" as const) : ("removed" as const), before: old?.target ?? null, after: machine };
   });
   return [...paragraphs, ...terms];
@@ -142,7 +174,12 @@ export interface CancelStores {
  * restore that one), for a paragraph reverted to machine translation restore the edited text that is in the PDF, for a term go back to the translation the previous run used. Returns an Undo function
  * (true when everything could be restored); null when no item could be cancelled.
  */
-export function cancelChanges(items: readonly RebuildItem[], stores: CancelStores, baseline: RebuildBaseline | null, base: readonly GlossaryRow[] | null): (() => boolean) | null {
+export function cancelChanges(
+  items: readonly RebuildItem[],
+  stores: CancelStores,
+  baseline: RebuildBaseline | null,
+  base: readonly GlossaryRow[] | null,
+): (() => boolean) | null {
   const rows = base ?? [];
   const undos: (() => boolean)[] = [];
   const applied = byNorm(baseline?.applied ?? []);

@@ -12,7 +12,11 @@ const other = oldFile.paragraphs.find((p) => p.kind === "body" && p.id !== targe
 
 /** Map after the rebuild: only paragraph `target` has new translated text (the manual edit), new run baseline. */
 function rebuilt(dst: string): ParagraphMap {
-  const file: ParagraphMapFile = { ...oldFile, run_started_at: "sau-dung-lai", paragraphs: oldFile.paragraphs.map((p) => (p.id === target.id ? { ...p, dst_text: dst, dst_raw: dst } : p)) };
+  const file: ParagraphMapFile = {
+    ...oldFile,
+    run_started_at: "sau-dung-lai",
+    paragraphs: oldFile.paragraphs.map((p) => (p.id === target.id ? { ...p, dst_text: dst, dst_raw: dst } : p)),
+  };
   return new ParagraphMap(file);
 }
 

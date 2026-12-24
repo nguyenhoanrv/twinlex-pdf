@@ -3,7 +3,7 @@
 import { count, parseSpec } from "../pdf/page-set";
 import { foldText } from "../state/library";
 import { isActivePhase, type QueueJob, type QueueState } from "../state/queue";
-import { monthOf, summarizeRuns, type RunSummary } from "../state/run-stats";
+import { monthOf, type RunSummary, summarizeRuns } from "../state/run-stats";
 import { baseName, type RecentView } from "../translate/client";
 import type { RunRecord } from "../translate/sidecar";
 
@@ -18,7 +18,8 @@ export const FILTERS: readonly { value: LibraryFilter; label: string }[] = [
 ];
 
 /** Status shown on the document card, in priority order when several apply at once. */
-export type DocStatus = "missing_pdf" | "running" | "waiting" | "needs_retranslate" | "error" | "missing_outputs" | "new" | "partial" | "done";
+export type DocStatus =
+  "missing_pdf" | "running" | "waiting" | "needs_retranslate" | "error" | "missing_outputs" | "new" | "partial" | "done";
 
 /** Tone of the status dot: ok green, busy accent color, danger red, none gray. */
 export type StatusTone = "ok" | "busy" | "danger" | "none";
@@ -53,7 +54,12 @@ export function partialPages(r: Pick<RecentView, "pages" | "total_pages">): stri
 /** The queued or running job of `pdf` (running first), or the latest failed job when there is none. */
 function jobOf(queue: QueueState, pdf: string): QueueJob | null {
   const mine = queue.jobs.filter((j) => j.pdf === pdf);
-  return mine.find((j) => isActivePhase(j.phase)) ?? mine.find((j) => j.phase === "waiting") ?? mine.filter((j) => j.phase === "error").pop() ?? null;
+  return (
+    mine.find((j) => isActivePhase(j.phase)) ??
+    mine.find((j) => j.phase === "waiting") ??
+    mine.filter((j) => j.phase === "error").pop() ??
+    null
+  );
 }
 
 const LABELS: Record<Exclude<DocStatus, "partial">, string> = {
@@ -98,7 +104,8 @@ export function docView(r: RecentView, queue: QueueState): DocView {
 }
 
 /** In progress: has a current page and has not reached the last page (unknown page count counts as not reached). */
-export const isReading = (r: Pick<RecentView, "last_page" | "total_pages">): boolean => r.last_page !== null && (r.total_pages === null || r.last_page < r.total_pages);
+export const isReading = (r: Pick<RecentView, "last_page" | "total_pages">): boolean =>
+  r.last_page !== null && (r.total_pages === null || r.last_page < r.total_pages);
 
 const ISSUES: readonly DocStatus[] = ["error", "needs_retranslate", "missing_pdf", "missing_outputs"];
 
@@ -165,7 +172,13 @@ export function monthTiles(runs: readonly RunRecord[], recents: readonly RecentV
   const { months } = summarizeRuns(runs);
   const find = (m: string) => months.find((x) => x.month === m) ?? EMPTY;
   const docs = new Set(runs.filter((r) => monthOf(r) === month && r.status === "ok" && r.kind !== "rebuild").map((r) => r.pdf)).size;
-  return { month, previousMonth, current: { ...find(month), docs }, previous: find(previousMonth), reading: recents.filter(isReading).length };
+  return {
+    month,
+    previousMonth,
+    current: { ...find(month), docs },
+    previous: find(previousMonth),
+    reading: recents.filter(isReading).length,
+  };
 }
 
 /** Compact read time: "14:30 hôm nay", "hôm qua", or a date. */
@@ -186,4 +199,3 @@ export function formatUsd(usd: number | null): string {
   const digits = usd !== 0 && Math.abs(usd) < 0.01 ? 4 : 2;
   return `${usd.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: digits })} USD`;
 }
-

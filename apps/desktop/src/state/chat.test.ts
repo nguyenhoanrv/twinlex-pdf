@@ -1,8 +1,22 @@
 import { fromThreadMessageLike } from "@assistant-ui/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatEntry, ChatFile } from "../translate/sidecar";
+import {
+  bookSearchOf,
+  type ChatIO,
+  ChatStore,
+  chatHistory,
+  chatMeta,
+  citationsOf,
+  entryOf,
+  llmMessages,
+  MAX_SENT,
+  pageMarkers,
+  sanitizeChat,
+  showQuote,
+  threadMessageOf,
+} from "./chat";
 import { jsonBytes, keepNewestWithin, MAX_SAVE_BYTES } from "./sidecar-list";
-import { bookSearchOf, chatHistory, chatMeta, ChatStore, citationsOf, entryOf, llmMessages, MAX_SENT, pageMarkers, sanitizeChat, showQuote, threadMessageOf, type ChatIO } from "./chat";
 
 function memoryIO(initial: Record<string, ChatFile> = {}) {
   const files: Record<string, ChatFile> = { ...initial };
@@ -17,7 +31,13 @@ function memoryIO(initial: Record<string, ChatFile> = {}) {
   return { io, files, failSaves: (m: string | null) => (fail = m) };
 }
 
-const entry = (role: ChatEntry["role"], content: string, extra: Partial<ChatEntry> = {}): ChatEntry => ({ id: `${role}-${content}`, role, content, created_at: "2026-11-21T00:00:00.000Z", ...extra });
+const entry = (role: ChatEntry["role"], content: string, extra: Partial<ChatEntry> = {}): ChatEntry => ({
+  id: `${role}-${content}`,
+  role,
+  content,
+  created_at: "2026-11-21T00:00:00.000Z",
+  ...extra,
+});
 
 async function ready(dir = "/d", disk = memoryIO()) {
   const errors: string[] = [];
@@ -39,7 +59,9 @@ describe("llmMessages", () => {
   });
 
   it("ghép trích đoạn vào câu hỏi, bỏ tin rỗng, cắt độ dài từng tin", () => {
-    expect(llmMessages([entry("user", "nghĩa là gì?", { quote: "attention" }), entry("assistant", "  "), entry("user", "còn gì nữa")])).toEqual([
+    expect(
+      llmMessages([entry("user", "nghĩa là gì?", { quote: "attention" }), entry("assistant", "  "), entry("user", "còn gì nữa")]),
+    ).toEqual([
       { role: "user", content: 'Trích đoạn: "attention"\n\nnghĩa là gì?' },
       { role: "user", content: "còn gì nữa" },
     ]);
@@ -47,10 +69,17 @@ describe("llmMessages", () => {
   });
 
   it("câu trả lời cũ: [n] thành [tr.N] theo bảng trích dẫn", () => {
-    const cited = entry("assistant", "Chương 4 [1], xem thêm [2] và [3].", { citations: [{ n: 1, page: 12, translated: true }, { n: 2, page: 51, translated: false }] });
+    const cited = entry("assistant", "Chương 4 [1], xem thêm [2] và [3].", {
+      citations: [
+        { n: 1, page: 12, translated: true },
+        { n: 2, page: 51, translated: false },
+      ],
+    });
     expect(llmMessages([entry("user", "hỏi"), cited])[1].content).toBe("Chương 4 [tr.12], xem thêm [tr.51] và [3].");
     // a question keeps its brackets as typed
-    expect(llmMessages([entry("user", "mục [1] là gì?", { citations: [{ n: 1, page: 3, translated: true }] })])[0].content).toBe("mục [1] là gì?");
+    expect(llmMessages([entry("user", "mục [1] là gì?", { citations: [{ n: 1, page: 3, translated: true }] })])[0].content).toBe(
+      "mục [1] là gì?",
+    );
   });
 });
 
@@ -104,14 +133,27 @@ describe("bookSearchOf", () => {
 
 describe("showQuote", () => {
   it("chỉ hiện thẻ trích dẫn khi nó đổi so với câu hỏi trước", () => {
-    const list = [entry("user", "a", { quote: "Q", paragraph_id: "p" }), entry("assistant", "b"), entry("user", "c", { quote: "Q", paragraph_id: "p" }), entry("user", "d", { quote: "R" })];
+    const list = [
+      entry("user", "a", { quote: "Q", paragraph_id: "p" }),
+      entry("assistant", "b"),
+      entry("user", "c", { quote: "Q", paragraph_id: "p" }),
+      entry("user", "d", { quote: "R" }),
+    ];
     expect(list.map((_, i) => showQuote(list, i))).toEqual([true, false, false, true]);
   });
 });
 
 describe("sanitizeChat", () => {
   it("bỏ tin hỏng; trường sai kiểu về mặc định", () => {
-    const list = sanitizeChat({ version: 1, messages: [{ role: "system", content: "x" }, { role: "user", content: 5 }, { role: "assistant", content: "ok", paragraph_id: 3, scope: "web" }, null] });
+    const list = sanitizeChat({
+      version: 1,
+      messages: [
+        { role: "system", content: "x" },
+        { role: "user", content: 5 },
+        { role: "assistant", content: "ok", paragraph_id: 3, scope: "web" },
+        null,
+      ],
+    });
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ role: "assistant", content: "ok" });
     expect(list[0]).not.toHaveProperty("paragraph_id");
@@ -127,7 +169,13 @@ describe("sanitizeChat", () => {
           role: "assistant",
           content: "x [1] [2]",
           scope: "book",
-          citations: [{ n: 2, page: 51, translated: false }, { n: 0, page: 3, translated: true }, { n: 1, page: 12, paragraph_id: "p12", translated: true, excerpt: "đoạn" }, { n: 3, translated: true }, "x"],
+          citations: [
+            { n: 2, page: 51, translated: false },
+            { n: 0, page: 3, translated: true },
+            { n: 1, page: 12, paragraph_id: "p12", translated: true, excerpt: "đoạn" },
+            { n: 3, translated: true },
+            "x",
+          ],
           created_at: "t",
         },
       ],
@@ -150,7 +198,9 @@ describe("sanitizeChat", () => {
 
 describe("chatMeta", () => {
   it("chỉ lấy các trường của app, kiểm từng trường", () => {
-    expect(chatMeta({ quote: "q", paragraph_id: "p", scope: "passage", citations: [{ n: 1, page: 2, translated: true }], other: 1 })).toEqual({
+    expect(
+      chatMeta({ quote: "q", paragraph_id: "p", scope: "passage", citations: [{ n: 1, page: 2, translated: true }], other: 1 }),
+    ).toEqual({
       quote: "q",
       paragraph_id: "p",
       scope: "passage",
@@ -173,7 +223,11 @@ describe("threadMessageOf / entryOf", () => {
 
   it("câu trả lời lỗi hoặc rỗng không được giữ; câu dừng giữa chừng thì giữ", () => {
     const answer = (status: Parameters<typeof fromThreadMessageLike>[2], text = "một nửa") =>
-      fromThreadMessageLike({ id: "a", role: "assistant", content: [{ type: "text", text }], createdAt: new Date("2026-12-01T00:00:00Z") }, "a", status);
+      fromThreadMessageLike(
+        { id: "a", role: "assistant", content: [{ type: "text", text }], createdAt: new Date("2026-12-01T00:00:00Z") },
+        "a",
+        status,
+      );
     expect(entryOf(answer({ type: "incomplete", reason: "cancelled" }))).toMatchObject({ role: "assistant", content: "một nửa" });
     expect(entryOf(answer({ type: "incomplete", reason: "error", error: "x" }))).toBeNull();
     expect(entryOf(answer({ type: "running" }))).toBeNull();
@@ -181,10 +235,23 @@ describe("threadMessageOf / entryOf", () => {
   });
 
   it("câu hỏi không mang scope/citations, câu trả lời không mang quote", () => {
-    const q = fromThreadMessageLike({ id: "u", role: "user", content: "hỏi", metadata: { custom: { quote: "q", scope: "book", citations: [{ n: 1, page: 1, translated: true }] } } }, "u", { type: "complete", reason: "unknown" });
+    const q = fromThreadMessageLike(
+      {
+        id: "u",
+        role: "user",
+        content: "hỏi",
+        metadata: { custom: { quote: "q", scope: "book", citations: [{ n: 1, page: 1, translated: true }] } },
+      },
+      "u",
+      { type: "complete", reason: "unknown" },
+    );
     expect(entryOf(q)).toMatchObject({ quote: "q" });
     expect(entryOf(q)).not.toHaveProperty("scope");
-    const a = fromThreadMessageLike({ id: "a", role: "assistant", content: "đáp", metadata: { custom: { quote: "q", paragraph_id: "p" } } }, "a", { type: "complete", reason: "stop" });
+    const a = fromThreadMessageLike(
+      { id: "a", role: "assistant", content: "đáp", metadata: { custom: { quote: "q", paragraph_id: "p" } } },
+      "a",
+      { type: "complete", reason: "stop" },
+    );
     expect(entryOf(a)).not.toHaveProperty("quote");
     expect(entryOf(a)).not.toHaveProperty("paragraph_id");
   });
@@ -214,7 +281,10 @@ describe("ChatStore", () => {
   it("whenLoaded chờ đọc xong; file hỏng thì không ghi đè", async () => {
     let fail!: (e: Error) => void;
     const saves: ChatFile[] = [];
-    const store = new ChatStore("/d", () => undefined, { load: () => new Promise((_, reject) => (fail = reject)), save: async (_, c) => void saves.push(c) });
+    const store = new ChatStore("/d", () => undefined, {
+      load: () => new Promise((_, reject) => (fail = reject)),
+      save: async (_, c) => void saves.push(c),
+    });
     const loading = store.load();
     const loaded = store.whenLoaded();
     expect(store.getSnapshot().status).toBe("loading");
@@ -295,7 +365,10 @@ describe("chatHistory", () => {
     const old = threadMessageOf(entry("assistant", "cũ", { created_at: new Date(Date.now() - 1000).toISOString() }));
     history.markCleared();
     await history.append({ parentId: null, message: old });
-    await history.append({ parentId: null, message: threadMessageOf(entry("user", "mới", { created_at: new Date(Date.now() + 1000).toISOString() })) });
+    await history.append({
+      parentId: null,
+      message: threadMessageOf(entry("user", "mới", { created_at: new Date(Date.now() + 1000).toISOString() })),
+    });
     await store.flush();
     expect(disk.files["/d"].messages.map((m) => m.content)).toEqual(["mới"]);
   });

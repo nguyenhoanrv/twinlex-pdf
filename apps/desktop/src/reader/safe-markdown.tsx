@@ -13,9 +13,10 @@
 // `[n]` (or `[1, 4]`) found in text, never in code, into the app's own `cite` element, only when every number is in the answer's citation
 // table; any other number stays plain text. Only this plugin can produce `cite` (raw HTML is never parsed into elements), and the element
 // is rendered by the caller's `render(n)`, with no attribute taken from the text.
-import { findAndReplace } from "mdast-util-find-and-replace";
+
 import type { PhrasingContent, Root } from "mdast";
-import { Component, createElement, useMemo, type ReactNode } from "react";
+import { findAndReplace } from "mdast-util-find-and-replace";
+import { Component, createElement, type ReactNode, useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -65,8 +66,32 @@ const components: Components = {
 };
 
 const allowedElements = [
-  "p", "strong", "em", "del", "code", "pre", "ul", "ol", "li", "blockquote", "br", "table", "thead", "tbody", "tr", "th", "td", "span",
-  "a", "img", "h1", "h2", "h3", "h4", "h5", "h6",
+  "p",
+  "strong",
+  "em",
+  "del",
+  "code",
+  "pre",
+  "ul",
+  "ol",
+  "li",
+  "blockquote",
+  "br",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "span",
+  "a",
+  "img",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
 ];
 
 /**
@@ -102,7 +127,11 @@ const remarkCitations = (known: ReadonlySet<number>) => () => (tree: Root) => {
       const numbers = markerNumbers(inner);
       if (!numbers.every((n) => known.has(n))) return false;
       return numbers.map(
-        (n): PhrasingContent => ({ type: "emphasis", data: { hName: "cite", hProperties: { dataN: String(n) } }, children: [{ type: "text", value: `[${n}]` }] }),
+        (n): PhrasingContent => ({
+          type: "emphasis",
+          data: { hName: "cite", hProperties: { dataN: String(n) } },
+          children: [{ type: "text", value: `[${n}]` }],
+        }),
       );
     },
   ]);
@@ -118,12 +147,22 @@ export function SafeMarkdown({ text, citations }: { text: string; citations?: Ci
       const n = Number(node?.properties?.dataN);
       return citations.known.has(n) ? citations.render(n) : null;
     };
-    return { plugins: [...basePlugins, remarkCitations(citations.known)], components: { ...components, cite }, allowed: [...allowedElements, "cite"] };
+    return {
+      plugins: [...basePlugins, remarkCitations(citations.known)],
+      components: { ...components, cite },
+      allowed: [...allowedElements, "cite"],
+    };
   }, [citations]);
   return (
     <MarkdownBoundary text={text}>
       <div>
-        <Markdown remarkPlugins={setup.plugins} urlTransform={() => ""} allowedElements={setup.allowed} unwrapDisallowed components={setup.components}>
+        <Markdown
+          remarkPlugins={setup.plugins}
+          urlTransform={() => ""}
+          allowedElements={setup.allowed}
+          unwrapDisallowed
+          components={setup.components}
+        >
           {text}
         </Markdown>
       </div>

@@ -7,9 +7,9 @@
 import type { Side } from "../translate/assist";
 import type { Box, Highlight, ParagraphRecord } from "../translate/sidecar";
 import { has, type PageSet } from "./page-set";
-import { mergeRects, normalizeRotation, otherSide, rotateBox, type ParagraphMap, type Rotation, type SelectionPart } from "./parmap";
+import { mergeRects, normalizeRotation, otherSide, type ParagraphMap, type Rotation, rotateBox, type SelectionPart } from "./parmap";
 import type { SyncScroll } from "./sync-scroll";
-import { cleanText, spansFromTextContent, type PageText } from "./text-locate";
+import { cleanText, type PageText, spansFromTextContent } from "./text-locate";
 import type { PdfPane } from "./viewer";
 
 /** The part of a selection on one page, with that part's text. */
@@ -358,7 +358,12 @@ export class Overlay {
     }
     // not-translated banners: pages that already have a banner, and pages already rendered in the translation pane
     const pane = this.panes.dst;
-    const rendered = this.wantsBanner() && pane.doc ? Array.from({ length: pane.viewer.pagesCount }, (_, i) => i + 1).filter((p) => pane.viewer.getPageView(p - 1)?.renderingState === RENDER_FINISHED) : [];
+    const rendered =
+      this.wantsBanner() && pane.doc
+        ? Array.from({ length: pane.viewer.pagesCount }, (_, i) => i + 1).filter(
+            (p) => pane.viewer.getPageView(p - 1)?.renderingState === RENDER_FINISHED,
+          )
+        : [];
     for (const p of new Set([...this.bannered, ...rendered])) this.syncBanner(p);
   }
 
@@ -453,7 +458,9 @@ export class Overlay {
         for (const r of h.rects) out.push({ box: r, cls: `pt-hl pt-color-${h.color}${review}${flash}`, id: h.id });
       } else if (h.side !== side && map) {
         const p = map.byId(h.paragraph_id);
-        if (p && p.page === page) for (const b of map.boxes(p, side)) out.push({ box: rotateBox(b, rotation), cls: `pt-hl-soft pt-color-${h.color}${flash}`, id: h.id });
+        if (p && p.page === page)
+          for (const b of map.boxes(p, side))
+            out.push({ box: rotateBox(b, rotation), cls: `pt-hl-soft pt-color-${h.color}${flash}`, id: h.id });
       }
     }
     if (this.active?.sides.includes(side) && map) {
@@ -564,7 +571,10 @@ export class Overlay {
   /** Click point (screen px) → normalized position on the page. */
   private pointOnPage(pageDiv: HTMLElement, clientX: number, clientY: number): [number, number] {
     const r = pageDiv.getBoundingClientRect();
-    return [(clientX - r.left - pageDiv.clientLeft) / (pageDiv.clientWidth || 1), (clientY - r.top - pageDiv.clientTop) / (pageDiv.clientHeight || 1)];
+    return [
+      (clientX - r.left - pageDiv.clientLeft) / (pageDiv.clientWidth || 1),
+      (clientY - r.top - pageDiv.clientTop) / (pageDiv.clientHeight || 1),
+    ];
   }
 
   private onClick(side: Side, e: MouseEvent): void {
@@ -615,7 +625,8 @@ export class Overlay {
         range.selectNodeContents(node);
         const own = rangeRectsOnPage(range, pageDiv);
         const first = own[0];
-        if (!first || this.map.hitTest(side, page, (first[0] + first[2]) / 2, (first[1] + first[3]) / 2, rotation)?.id !== para.id) continue;
+        if (!first || this.map.hitTest(side, page, (first[0] + first[2]) / 2, (first[1] + first[3]) / 2, rotation)?.id !== para.id)
+          continue;
         rects.push(...own);
         chunks.push({ text, top: first[1] });
       }
@@ -641,7 +652,8 @@ export class Overlay {
   readSelection(): void {
     const picked = this.mode === "off" ? null : this.currentSelection();
     // the click on a paragraph already highlighted it on both sides; only a hand selection lights up the other side here
-    if (picked?.paragraph && picked.side && this.mode === "split") this.activate(picked.paragraph.id, [otherSide(picked.side)], [otherSide(picked.side)]);
+    if (picked?.paragraph && picked.side && this.mode === "split")
+      this.activate(picked.paragraph.id, [otherSide(picked.side)], [otherSide(picked.side)]);
     const result = picked ?? (this.mode === "off" ? null : this.clickedParagraph);
     this.clickedParagraph = null;
     this.selectListeners.forEach((fn) => fn(result));
@@ -693,7 +705,13 @@ export function hitHighlight(list: readonly Highlight[], side: Side, page: numbe
   for (let i = list.length - 1; i >= 0; i--) {
     const h = list[i]!;
     if (h.side !== side || h.page !== page) continue;
-    if (h.rects.some((r) => x >= r[0] - HIGHLIGHT_HIT_PAD && x <= r[2] + HIGHLIGHT_HIT_PAD && y >= r[1] - HIGHLIGHT_HIT_PAD && y <= r[3] + HIGHLIGHT_HIT_PAD)) return h;
+    if (
+      h.rects.some(
+        (r) =>
+          x >= r[0] - HIGHLIGHT_HIT_PAD && x <= r[2] + HIGHLIGHT_HIT_PAD && y >= r[1] - HIGHLIGHT_HIT_PAD && y <= r[3] + HIGHLIGHT_HIT_PAD,
+      )
+    )
+      return h;
   }
   return null;
 }
@@ -724,7 +742,10 @@ export function selectionParts(range: Range, rotationOf: (page: number) => Rotat
     const own = rangeRectsOnPage(sub, pageDiv);
     entry.rects.push(...own);
     const top = Math.min(...own.map((b) => b[1]));
-    entry.chunks.push({ text: (node.textContent ?? "").slice(start, end), top: Number.isFinite(top) ? top : (entry.chunks[entry.chunks.length - 1]?.top ?? 0) });
+    entry.chunks.push({
+      text: (node.textContent ?? "").slice(start, end),
+      top: Number.isFinite(top) ? top : (entry.chunks[entry.chunks.length - 1]?.top ?? 0),
+    });
     byPage.set(page, entry);
   }
   return [...byPage.entries()]

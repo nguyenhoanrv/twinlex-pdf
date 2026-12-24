@@ -1,17 +1,24 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ParagraphMap } from "../pdf/parmap";
 import pendingCases from "../../../../packages/contracts/fixtures/pending-changes-cases.json";
-import { OverridesStore, overridesFile, pendingChanges, UserGlossaryStore, type OverrideEntry } from "../state/edits";
+import { ParagraphMap } from "../pdf/parmap";
+import { type OverrideEntry, OverridesStore, overridesFile, pendingChanges, UserGlossaryStore } from "../state/edits";
 import { ROUGH_NOTE } from "../translate/estimate";
 import type { ParagraphRecord, RebuildBaseline, UserTerm } from "../translate/sidecar";
-import { cancelChanges, readable, rebuildItems, summarize, type RebuildItem } from "./rebuild-plan";
+import { cancelChanges, type RebuildItem, readable, rebuildItems, summarize } from "./rebuild-plan";
 import { describePending, RebuildPreviewDialog, summaryText } from "./rebuild-preview-dialog";
 
 afterEach(cleanup);
 
-const paragraphs: ParagraphRecord[] = pendingCases.records.map((r) => ({ ...r, kind: "body", src_box: [0, 0, 1, 1], dst_boxes: [], src_text: r.src_raw, dst_text: r.dst_raw }));
+const paragraphs: ParagraphRecord[] = pendingCases.records.map((r) => ({
+  ...r,
+  kind: "body",
+  src_box: [0, 0, 1, 1],
+  dst_boxes: [],
+  src_text: r.src_raw,
+  dst_text: r.dst_raw,
+}));
 const map = new ParagraphMap({ version: 1, source_pdf: "x.pdf", run_started_at: "t", paragraphs });
 const caseOf = (name: string) => pendingCases.cases.find((c) => c.name.startsWith(name))!;
 const toOverrides = (o: Record<string, { source_key: string; translation: string } | undefined>): OverrideEntry[] =>
@@ -31,7 +38,17 @@ function setup(overrides: OverrideEntry[] = edited, userTerms: UserTerm[] = user
 
 function renderDialog(items: RebuildItem[], overrides: OverrideEntry[] = edited, locked: string | null = null) {
   const onConfirm = vi.fn();
-  render(<RebuildPreviewDialog open items={items} map={map} summarize={(s) => summarize(map, s, overrides, input)} locked={locked} onConfirm={onConfirm} onClose={vi.fn()} />);
+  render(
+    <RebuildPreviewDialog
+      open
+      items={items}
+      map={map}
+      summarize={(s) => summarize(map, s, overrides, input)}
+      locked={locked}
+      onConfirm={onConfirm}
+      onClose={vi.fn()}
+    />,
+  );
   const confirm = () => screen.getByRole("button", { name: /^Dựng lại \d+ mục$|^Hủy mọi chỗ sửa$/ }) as HTMLButtonElement;
   return { onConfirm, confirm };
 }
@@ -92,16 +109,27 @@ describe("Xem lại trước khi dựng lại", () => {
       const b = { applied, memory: pendingCases.memory };
       return rebuildItems(map, pendingChanges(map, [], cur, b), [], cur, b, base).find((i) => i.kind === "term");
     };
-    expect(view(terms([["masked", "bị che mới"]]), terms([["masked", "bị che"]]))).toMatchObject({ change: "changed", before: "bị che", after: "bị che mới" });
+    expect(view(terms([["masked", "bị che mới"]]), terms([["masked", "bị che"]]))).toMatchObject({
+      change: "changed",
+      before: "bị che",
+      after: "bị che mới",
+    });
     expect(view([], terms([["masked", "bị che"]]))).toMatchObject({ change: "reverted", before: "bị che", after: "che" });
     const b = { applied: terms([["gamma", "gam"]]), memory: pendingCases.memory };
-    expect(rebuildItems(map, pendingChanges(map, [], [], b), [], [], b, []).find((i) => i.kind === "term")).toMatchObject({ change: "removed", before: "gam", after: null });
+    expect(rebuildItems(map, pendingChanges(map, [], [], b), [], [], b, []).find((i) => i.kind === "term")).toMatchObject({
+      change: "removed",
+      before: "gam",
+      after: null,
+    });
   });
 });
 
 describe("bỏ chọn rồi bấm: hủy đúng chỗ sửa, Hoàn tác đặt lại", () => {
   async function stores(overrides: OverrideEntry[], userTerms: UserTerm[]) {
-    const o = new OverridesStore("/d/x-vi", () => undefined, { load: async () => overridesFile(overrides), save: vi.fn(async () => undefined) });
+    const o = new OverridesStore("/d/x-vi", () => undefined, {
+      load: async () => overridesFile(overrides),
+      save: vi.fn(async () => undefined),
+    });
     const g = new UserGlossaryStore("/d/x-vi", () => undefined, { load: async () => userTerms, save: vi.fn(async () => undefined) });
     await Promise.all([o.load(), g.load()]);
     return { overrides: o, glossary: g };

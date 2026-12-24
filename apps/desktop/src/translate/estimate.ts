@@ -77,7 +77,11 @@ export interface EstimateInput {
 }
 
 /** Total characters to translate, counting image pages as `IMAGE_PAGE_CHARS`; null while some page is not counted yet. */
-export function wordsOf(pages: PageSet, chars: (page: number) => number | null, sourceLang: SourceLang = DEFAULT_SOURCE): { chars: number; imagePages: number } | null {
+export function wordsOf(
+  pages: PageSet,
+  chars: (page: number) => number | null,
+  sourceLang: SourceLang = DEFAULT_SOURCE,
+): { chars: number; imagePages: number } | null {
   let total = 0;
   let imagePages = 0;
   for (const [a, b] of pages)
@@ -97,7 +101,14 @@ export function wordsOf(pages: PageSet, chars: (page: number) => number | null, 
  * stop midway), with text, the same model, the same review mode (`review_model` null means review is off).
  */
 export function learnable(run: RunRecord, model: string | null, review: boolean, sourceLang: SourceLang = DEFAULT_SOURCE): boolean {
-  return run.status === "ok" && run.kind !== "rebuild" && run.chars > 0 && (!model || run.model === model) && (run.review_model !== null) === review && (run.source_lang ?? DEFAULT_SOURCE) === sourceLang;
+  return (
+    run.status === "ok" &&
+    run.kind !== "rebuild" &&
+    run.chars > 0 &&
+    (!model || run.model === model) &&
+    (run.review_model !== null) === review &&
+    (run.source_lang ?? DEFAULT_SOURCE) === sourceLang
+  );
 }
 
 const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
@@ -109,7 +120,11 @@ function wallSeconds(run: RunRecord): number | null {
 }
 
 /** Coefficient sum(value) / sum(unit) over the runs that have a value; null when there are none. */
-function rate(runs: readonly RunRecord[], value: (r: RunRecord) => number | null | undefined, unit: (r: RunRecord) => number): number | null {
+function rate(
+  runs: readonly RunRecord[],
+  value: (r: RunRecord) => number | null | undefined,
+  unit: (r: RunRecord) => number,
+): number | null {
   const pairs = runs.flatMap((r) => {
     const v = value(r);
     return typeof v === "number" && Number.isFinite(v) && unit(r) > 0 ? [[v, unit(r)]] : [];
@@ -131,7 +146,11 @@ export function estimate(input: EstimateInput): Estimate | null {
  * Estimate for a precounted number of characters (e.g. the paragraphs that will call the LLM again on rebuild), with the same coefficients as `estimate`. `pages` is the number of pages
  * holding those characters, for display only.
  */
-export function estimateWords(pages: number, words: { chars: number; imagePages: number }, input: Pick<EstimateInput, "history" | "model" | "review" | "sourceLang">): Estimate {
+export function estimateWords(
+  pages: number,
+  words: { chars: number; imagePages: number },
+  input: Pick<EstimateInput, "history" | "model" | "review" | "sourceLang">,
+): Estimate {
   const lang = input.sourceLang ?? DEFAULT_SOURCE;
   const runs = input.history.filter((r) => learnable(r, input.model, input.review, lang));
   const wallRate = rate(runs, wallSeconds, (r) => r.chars);
@@ -147,16 +166,28 @@ export function estimateWords(pages: number, words: { chars: number; imagePages:
       runs: 0,
     };
   }
-  const usdRate = rate(runs, (r) => r.cost_usd, (r) => r.chars);
+  const usdRate = rate(
+    runs,
+    (r) => r.cost_usd,
+    (r) => r.chars,
+  );
   const steps = Object.fromEntries(
     ESTIMATE_STEPS.map((step) => {
       const key = STEP_KEY[step];
       if (step === "ocr") {
         // OCR scales with the number of image pages, not with the character count
-        const perPage = rate(runs, (r) => r.timing[key], (r) => r.page_count);
+        const perPage = rate(
+          runs,
+          (r) => r.timing[key],
+          (r) => r.page_count,
+        );
         return [step, words.imagePages && perPage !== null ? perPage * words.imagePages : null];
       }
-      const perChar = rate(runs, (r) => r.timing[key], (r) => r.chars);
+      const perChar = rate(
+        runs,
+        (r) => r.timing[key],
+        (r) => r.chars,
+      );
       return [step, perChar === null ? null : perChar * words.chars];
     }),
   ) as Record<EstimateStep, number | null>;
@@ -174,7 +205,10 @@ export function estimateWords(pages: number, words: { chars: number; imagePages:
 
 /** "34 trang · khoảng 0,45 USD · khoảng 6 phút" (or "chưa biết giá"), plus a note when the estimate is rough or there are image pages. */
 export function formatEstimate(e: Pick<Estimate, "pages" | "usd" | "seconds" | "rough" | "imagePages">): string {
-  const price = e.usd === null ? "chưa biết giá" : `khoảng ${e.usd < 0.01 ? "dưới 0,01" : e.usd.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+  const price =
+    e.usd === null
+      ? "chưa biết giá"
+      : `khoảng ${e.usd < 0.01 ? "dưới 0,01" : e.usd.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
   const minutes = e.seconds < 90 ? "dưới 2 phút" : `khoảng ${Math.round(e.seconds / 60)} phút`;
   const notes = [e.rough ? ROUGH_NOTE : null, e.imagePages ? "có trang ảnh, tính thô" : null].filter(Boolean);
   return `${e.pages} trang · ${price} · ${minutes}${notes.length ? ` (${notes.join("; ")})` : ""}`;

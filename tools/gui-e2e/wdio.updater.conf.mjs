@@ -1,7 +1,8 @@
 // The updater checks: the t1 test build runs from a writable copy of its AppImage and asks a fake update server (updater/serve.py) for t2.
 // Build both with updater/make-test-builds.sh first; see docs/development.md.
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+
 import { execFileSync, spawn } from "node:child_process";
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeEnv, writeLauncher } from "./helpers/env.mjs";
@@ -40,7 +41,11 @@ export const config = {
     process.env.UPDATER_APPIMAGE = join(WORK, "Twinlex.AppImage");
     copyFileSync(join(BUILDS, "t1", t1), process.env.UPDATER_APPIMAGE);
     execFileSync("chmod", ["+x", process.env.UPDATER_APPIMAGE]);
-    process.env.UPDATER_T2 = join(BUILDS, "t2", readdirSync(join(BUILDS, "t2")).find((f) => f.endsWith(".AppImage")));
+    process.env.UPDATER_T2 = join(
+      BUILDS,
+      "t2",
+      readdirSync(join(BUILDS, "t2")).find((f) => f.endsWith(".AppImage")),
+    );
     process.env.UPDATER_BUILDS = BUILDS;
     let target = process.env.UPDATER_APPIMAGE;
     if (scenario.run === "extracted") {
@@ -57,6 +62,8 @@ export const config = {
   },
   afterSession() {
     server?.kill();
-    try { execFileSync("pkill", ["-f", WORK]); } catch {} // the relaunched app, if the update started one
+    try {
+      execFileSync("pkill", ["-f", WORK]);
+    } catch {} // the relaunched app, if the update started one
   },
 };

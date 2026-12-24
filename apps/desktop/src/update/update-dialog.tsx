@@ -15,7 +15,9 @@ export function UpdateDialog({ update }: { update: AppUpdate }) {
     <Dialog open={open} onOpenChange={(next) => !next && !working && update.closeDialog()}>
       <DialogContent className="sm:max-w-lg" showCloseButton={!working}>
         <DialogHeader>
-          <DialogTitle>{state.kind === "error" ? "Cập nhật chưa xong" : `Có bản mới ${"version" in state ? state.version : ""}`}</DialogTitle>
+          <DialogTitle>
+            {state.kind === "error" ? "Cập nhật chưa xong" : `Có bản mới ${"version" in state ? state.version : ""}`}
+          </DialogTitle>
           <DialogDescription>
             {state.kind === "available" && (update.currentVersion ? `Bạn đang dùng ${update.currentVersion}. ` : "")}
             {state.kind === "available" && state.date ? `Phát hành ${state.date.slice(0, 10)}.` : null}
@@ -29,7 +31,11 @@ export function UpdateDialog({ update }: { update: AppUpdate }) {
                 <SafeMarkdown text={state.notes} />
               </div>
             )}
-            {state.warning && <p role="alert" className="text-sm text-destructive">{state.warning}</p>}
+            {state.warning && (
+              <p role="alert" className="text-sm text-destructive">
+                {state.warning}
+              </p>
+            )}
           </>
         )}
         {state.kind === "downloading" && (
@@ -43,11 +49,17 @@ export function UpdateDialog({ update }: { update: AppUpdate }) {
         {state.kind === "installing" && <p className="text-sm text-muted-foreground">Đang cài đặt, app sẽ tự mở lại…</p>}
         <DialogFooter>
           {state.kind === "error" ? (
-            <Button type="button" variant="outline" onClick={update.closeDialog}>Đóng</Button>
+            <Button type="button" variant="outline" onClick={update.closeDialog}>
+              Đóng
+            </Button>
           ) : (
             <>
-              <Button type="button" variant="ghost" disabled={working} onClick={update.closeDialog}>Để sau</Button>
-              <Button type="button" disabled={working} onClick={() => void update.install()}>Cập nhật</Button>
+              <Button type="button" variant="ghost" disabled={working} onClick={update.closeDialog}>
+                Để sau
+              </Button>
+              <Button type="button" disabled={working} onClick={() => void update.install()}>
+                Cập nhật
+              </Button>
             </>
           )}
         </DialogFooter>

@@ -3,12 +3,27 @@ import { EventType } from "@ag-ui/client";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ParagraphMap, parseParagraphMap } from "../../pdf/parmap";
 import type { Reader } from "../../pdf/reader";
 import { ChatStore } from "../../state/chat";
-import { initialState, type Action, type AppState } from "../../state/store";
+import { type Action, type AppState, initialState } from "../../state/store";
+import {
+  delta,
+  type FakeAssist,
+  fakeAssist,
+  finished,
+  indexProgress,
+  runStarted,
+  searchArgs,
+  searchEnd,
+  searchResult,
+  searchStart,
+  settle,
+  stepStarted,
+  textEnd,
+  textStart,
+} from "../../test/fake-assist";
 import { memoryIO } from "../../test/memory-chat-io";
-import { ParagraphMap, parseParagraphMap } from "../../pdf/parmap";
-import { delta, fakeAssist, finished, indexProgress, runStarted, searchArgs, searchEnd, searchResult, searchStart, settle, stepStarted, textEnd, textStart, type FakeAssist } from "../../test/fake-assist";
 import type { ChatFile } from "../../translate/sidecar";
 import { ChatRuntimeHost, type ChatThread } from "./chat-runtime";
 import { ChatTab, SUGGESTIONS } from "./chat-tab";
@@ -23,7 +38,17 @@ afterEach(() => {
 const usage = { prompt_tokens: 1, completion_tokens: 1, cost_usd: null };
 
 /** The tab as the app mounts it: the runtime host outside, the tab given the thread it publishes. */
-function Harness({ store, a, reader, onTranslatePage = () => undefined }: { store: ChatStore; a: FakeAssist; reader: Reader | null; onTranslatePage?: (page: number) => void }) {
+function Harness({
+  store,
+  a,
+  reader,
+  onTranslatePage = () => undefined,
+}: {
+  store: ChatStore;
+  a: FakeAssist;
+  reader: Reader | null;
+  onTranslatePage?: (page: number) => void;
+}) {
   const [thread, setThread] = useState<ChatThread | null>(null);
   return (
     <>
@@ -33,11 +58,25 @@ function Harness({ store, a, reader, onTranslatePage = () => undefined }: { stor
   );
 }
 
-async function mount(opts: { messages?: ChatFile["messages"]; reader?: Reader | null; state?: Partial<AppState>; dispatch?: (a: Action) => void; onTranslatePage?: (page: number) => void } = {}) {
+async function mount(
+  opts: {
+    messages?: ChatFile["messages"];
+    reader?: Reader | null;
+    state?: Partial<AppState>;
+    dispatch?: (a: Action) => void;
+    onTranslatePage?: (page: number) => void;
+  } = {},
+) {
   const a = fakeAssist();
   const disk = memoryIO({ "/d": { version: 2, messages: opts.messages ?? [] } });
   const store = new ChatStore("/d", () => undefined, disk.io);
-  render(withState(<Harness store={store} a={a} reader={opts.reader ?? null} onTranslatePage={opts.onTranslatePage} />, { settings: { ...initialState.settings, model: "m" }, ...opts.state }, opts.dispatch));
+  render(
+    withState(
+      <Harness store={store} a={a} reader={opts.reader ?? null} onTranslatePage={opts.onTranslatePage} />,
+      { settings: { ...initialState.settings, model: "m" }, ...opts.state },
+      opts.dispatch,
+    ),
+  );
   await act(async () => {
     await store.load();
     await settle();
@@ -85,7 +124,13 @@ describe("tab Hỏi AI", () => {
     const { a } = await mount({ reader: fakeReader(), state: { chatContext: context }, dispatch });
     expect(screen.getByTitle("self-attention")).toBeTruthy();
     await ask("Nghĩa là gì?");
-    expect(a.requests[0].request).toMatchObject({ mode: "chat", model: "m", paragraphId: "p1-04", selection: "self-attention", side: "src" });
+    expect(a.requests[0].request).toMatchObject({
+      mode: "chat",
+      model: "m",
+      paragraphId: "p1-04",
+      selection: "self-attention",
+      side: "src",
+    });
     expect(screen.getByRole("status", { name: "Đang chờ trả lời" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Gửi" }).hasAttribute("disabled")).toBe(true);
     expect((screen.getByRole("textbox", { name: "Câu hỏi" }) as HTMLTextAreaElement).value).toBe("");
@@ -241,7 +286,13 @@ function readerWithMap(pages: number[]) {
   const map = new ParagraphMap(
     parseParagraphMap({
       version: 1,
-      paragraphs: pages.map((page) => ({ id: `p${page}`, page, src_box: [0.1, 0.2, 0.9, 0.3], dst_boxes: [[0.1, 0.2, 0.9, 0.3]], source_key: `k${page}` })),
+      paragraphs: pages.map((page) => ({
+        id: `p${page}`,
+        page,
+        src_box: [0.1, 0.2, 0.9, 0.3],
+        dst_boxes: [[0.1, 0.2, 0.9, 0.3]],
+        source_key: `k${page}`,
+      })),
     })!,
   );
   (reader.overlay as unknown as { getMap: () => ParagraphMap }).getMap = () => map;
@@ -336,7 +387,14 @@ describe("tab Hỏi AI: hỏi cả sách", () => {
       reader,
       messages: [
         { id: "1", role: "user", content: "hỏi", created_at: "2026-12-01T00:00:00Z" },
-        { id: "2", role: "assistant", content: "Ở [1].", scope: "book", citations: [{ n: 1, page: 51, translated: false, box: [0.12, 0.25, 0.88, 0.28] }], created_at: "2026-12-01T00:00:01Z" },
+        {
+          id: "2",
+          role: "assistant",
+          content: "Ở [1].",
+          scope: "book",
+          citations: [{ n: 1, page: 51, translated: false, box: [0.12, 0.25, 0.88, 0.28] }],
+          created_at: "2026-12-01T00:00:01Z",
+        },
       ],
     });
     expect(screen.queryByText(/chưa dịch/)).toBeNull();

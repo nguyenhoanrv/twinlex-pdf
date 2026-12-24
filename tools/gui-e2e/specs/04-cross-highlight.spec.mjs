@@ -12,7 +12,9 @@ describe("cross highlight", () => {
       timeoutMsg: "no paragraph was lit after the click",
     });
     // The lit paragraph sits in each pane's own overlay: both panes have one.
-    const lit = await browser.execute(() => [...document.querySelectorAll(".pdfViewer")].map((v) => v.querySelectorAll(".pt-active").length));
+    const lit = await browser.execute(() =>
+      [...document.querySelectorAll(".pdfViewer")].map((v) => v.querySelectorAll(".pt-active").length),
+    );
     expect(lit.filter((n) => n > 0).length).toBeGreaterThanOrEqual(2);
   });
 });

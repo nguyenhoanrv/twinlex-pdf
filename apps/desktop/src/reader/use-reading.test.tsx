@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
+import fixture from "../pdf/fixtures/bert-paragraphs.json";
 import type { PaneSelection, ParagraphClick } from "../pdf/overlay";
 import { ParagraphMap, parseParagraphMap } from "../pdf/parmap";
 import type { Reader } from "../pdf/reader";
@@ -12,7 +13,6 @@ import { initialState } from "../state/store";
 import { settle } from "../test/fake-assist";
 import type { TranslateResult } from "../translate/client";
 import type { NotesFile } from "../translate/sidecar";
-import fixture from "../pdf/fixtures/bert-paragraphs.json";
 import type { ChatThread } from "./sidebar/chat-runtime";
 import { selectionKeyFor, spansParagraphs, useReading } from "./use-reading";
 
@@ -39,12 +39,20 @@ function fakeReader() {
   const snapshot = { page: 1, pages: 1, scale: 1, syncOn: true, docs: 1 };
   // only the parts `useReading` uses; the rest of Reader is not called in these cases
   const reader = { overlay, rightTag: null, subscribe: () => () => undefined, getSnapshot: () => snapshot } as unknown as Reader;
-  return { reader, overlay, select: (s: PaneSelection | null) => act(() => on.select!(s)), click: (c: ParagraphClick | null) => act(() => on.click!(c)) };
+  return {
+    reader,
+    overlay,
+    select: (s: PaneSelection | null) => act(() => on.select!(s)),
+    click: (c: ParagraphClick | null) => act(() => on.click!(c)),
+  };
 }
 
 async function setup(chat: ChatThread | null = null) {
   const files: Record<string, NotesFile> = { "/d": { version: 2, highlights: [] } };
-  const notes = new NotesStore("/d", () => undefined, { load: async (d) => files[d], save: async (d, n) => void (files[d] = JSON.parse(JSON.stringify(n))) });
+  const notes = new NotesStore("/d", () => undefined, {
+    load: async (d) => files[d],
+    save: async (d, n) => void (files[d] = JSON.parse(JSON.stringify(n))),
+  });
   await notes.load();
   const result = { out_dir: "/d" } as TranslateResult;
   const dispatch = vi.fn();
@@ -70,7 +78,8 @@ const selection = (text: string, y = 0.1): PaneSelection => ({
   anchor: { top: 300, bottom: 320, left: 100, right: 300 },
 });
 
-const press = (key: string, target: EventTarget = document.body) => act(() => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+const press = (key: string, target: EventTarget = document.body) =>
+  act(() => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 
 describe("useReading: highlight 4 màu", () => {
   it("H dùng màu gần nhất: mặc định vàng, sau khi chọn ô đỏ thì H là đỏ", async () => {
@@ -218,14 +227,27 @@ describe("spansParagraphs và selectionKeyFor", () => {
 
   it("vùng chọn trong một đoạn: không; vắt qua hai đoạn: có", () => {
     const part = (boxes: number[][]) => ({ page: 1, rects: boxes as [number, number, number, number][], rotation: 0 as const, text: "x" });
-    const one: PaneSelection = { side: "dst", text: "x", parts: [part([map.boxes(a, "dst")[0]])], paragraph: a, anchor: { top: 0, bottom: 0, left: 0, right: 0 } };
+    const one: PaneSelection = {
+      side: "dst",
+      text: "x",
+      parts: [part([map.boxes(a, "dst")[0]])],
+      paragraph: a,
+      anchor: { top: 0, bottom: 0, left: 0, right: 0 },
+    };
     expect(spansParagraphs(map, one)).toBe(false);
     const two = { ...one, parts: [part([map.boxes(a, "dst")[0], map.boxes(b, "dst")[0]])] };
     expect(spansParagraphs(map, two)).toBe(true);
   });
 
   it("chỉ phím một chữ không kèm ⌘, Ctrl, Alt và không đang soạn chữ", () => {
-    const k = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, metaKey: false, ctrlKey: false, altKey: false, isComposing: false, ...extra });
+    const k = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
+      key,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      isComposing: false,
+      ...extra,
+    });
     expect(selectionKeyFor(k("h"))).toBe("highlight");
     expect(selectionKeyFor(k("N"))).toBe("note");
     expect(selectionKeyFor(k("e"))).toBe("explain");

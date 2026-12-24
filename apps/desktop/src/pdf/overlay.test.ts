@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Highlight } from "../translate/sidecar";
+import fixture from "./fixtures/bert-paragraphs.json";
 import { hitHighlight, Overlay, type PaneSelection, type UntranslatedBanner } from "./overlay";
 import { fromRanges } from "./page-set";
-import { ParagraphMap, parseParagraphMap, rotateBox, type Rotation } from "./parmap";
+import { ParagraphMap, parseParagraphMap, type Rotation, rotateBox } from "./parmap";
 import type { SyncScroll } from "./sync-scroll";
 import type { PdfPane } from "./viewer";
-import fixture from "./fixtures/bert-paragraphs.json";
 
 const map = () => new ParagraphMap(parseParagraphMap(fixture)!);
 
@@ -29,7 +29,18 @@ function fakePane(pages: number, rotation: Rotation = 0) {
     Object.defineProperty(div, "clientLeft", { value: 0 });
     Object.defineProperty(div, "clientWidth", { value: PAGE_W });
     Object.defineProperty(div, "clientHeight", { value: PAGE_H });
-    div.getBoundingClientRect = () => ({ left: 0, top: top - container.scrollTop, width: PAGE_W, height: PAGE_H, right: PAGE_W, bottom: top - container.scrollTop + PAGE_H, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    div.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: top - container.scrollTop,
+        width: PAGE_W,
+        height: PAGE_H,
+        right: PAGE_W,
+        bottom: top - container.scrollTop + PAGE_H,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
     const text = document.createElement("div");
     text.className = "textLayer";
     div.append(text);
@@ -61,7 +72,9 @@ function setup(rotation: Rotation = 0) {
 }
 
 const boxes = (pageDiv: HTMLElement, cls: string) =>
-  Array.from(pageDiv.querySelectorAll<HTMLElement>(`.pt-layer > .${cls}`)).map((el) => [el.style.left, el.style.top, el.style.width, el.style.height].map((v) => parseFloat(v) / 100));
+  Array.from(pageDiv.querySelectorAll<HTMLElement>(`.pt-layer > .${cls}`)).map((el) =>
+    [el.style.left, el.style.top, el.style.width, el.style.height].map((v) => parseFloat(v) / 100),
+  );
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -286,7 +299,12 @@ describe("Overlay interaction", () => {
 
   it("đoạn đã sửa chưa dựng lại có gạch đứt theo khung đích, chỉ bên dịch; bản bị từ chối có gạch lượn sóng và nhãn bấm được", () => {
     const { src, dst, overlay } = setup();
-    overlay.setMarks(new Map([["p1-03-d79da3", "edited"], ["p2-01-khongco", "edited"]]));
+    overlay.setMarks(
+      new Map([
+        ["p1-03-d79da3", "edited"],
+        ["p2-01-khongco", "edited"],
+      ]),
+    );
     const p = map().byId("p1-03-d79da3")!;
     const lines = dst.views[0].div.querySelectorAll<HTMLElement>(".pt-layer > .pt-edited");
     expect(lines).toHaveLength(p.dst_boxes.length);
@@ -430,7 +448,12 @@ describe("Overlay interaction", () => {
 
 describe("băng chưa dịch", () => {
   const bannerOf = (div: HTMLElement) => div.querySelector<HTMLElement>(":scope > .pt-banner");
-  const info = (over: Partial<UntranslatedBanner> = {}): UntranslatedBanner => ({ titleOf: () => "Chương 2", queued: () => false, onTranslate: vi.fn(), ...over });
+  const info = (over: Partial<UntranslatedBanner> = {}): UntranslatedBanner => ({
+    titleOf: () => "Chương 2",
+    queued: () => false,
+    onTranslate: vi.fn(),
+    ...over,
+  });
 
   it("không vẽ băng nào khi null (cả cuốn hay chưa có bản dịch)", () => {
     const { dst, overlay } = setup();

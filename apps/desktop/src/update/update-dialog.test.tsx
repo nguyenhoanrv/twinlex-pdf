@@ -3,6 +3,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
+
 import { UpdateDialog } from "./update-dialog";
 import type { AppUpdate, UpdateState } from "./use-app-update";
 

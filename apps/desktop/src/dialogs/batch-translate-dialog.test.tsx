@@ -6,15 +6,36 @@ import { emptyQueue } from "../state/queue";
 import type { Settings } from "../state/store";
 import type { EnvCheck, RecentView } from "../translate/client";
 import { DEFAULT_SECONDS_PER_CHAR, DEFAULT_USD_PER_CHAR } from "../translate/estimate";
+import { NO_DETECTION } from "../translate/source-lang";
 import { BatchTranslateDialog } from "./batch-translate-dialog";
 import type { CountPdf, PdfChars } from "./pdf-chars";
-import { NO_DETECTION } from "../translate/source-lang";
 
 afterEach(cleanup);
 
-const env: EnvCheck = { status: "ok", message: null, model: "openai/stub", fileModel: null, reviewModel: null, glossaryModel: null, customApiBase: false, missing: [], keyVarsPresent: [], unverified: [] };
+const env: EnvCheck = {
+  status: "ok",
+  message: null,
+  model: "openai/stub",
+  fileModel: null,
+  reviewModel: null,
+  glossaryModel: null,
+  customApiBase: false,
+  missing: [],
+  keyVarsPresent: [],
+  unverified: [],
+};
 // configured in the app: the env file is the managed file
-const settings: Settings = { envFile: "/x/stub.env", model: "openai/stub", corePath: null, pages: "", noReview: false, ignoreCache: false, theme: "system", provider: "openai", apiBase: null };
+const settings: Settings = {
+  envFile: "/x/stub.env",
+  model: "openai/stub",
+  corePath: null,
+  pages: "",
+  noReview: false,
+  ignoreCache: false,
+  theme: "system",
+  provider: "openai",
+  apiBase: null,
+};
 const modelContext = { managedPath: "/x/stub.env" };
 
 const recent = (pdf: string, over: Partial<RecentView> = {}): RecentView => ({
@@ -76,7 +97,8 @@ function setup(recents: RecentView[], counter: ReturnType<typeof fakeCounter>, o
   return { onStart };
 }
 
-const stat = (label: string) => within(screen.getByRole("group", { name: "Ước tính" })).getByText(label).previousElementSibling?.textContent;
+const stat = (label: string) =>
+  within(screen.getByRole("group", { name: "Ước tính" })).getByText(label).previousElementSibling?.textContent;
 const usd = (n: number) => `~${n.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 
 describe("hộp Dịch gộp", () => {
@@ -106,7 +128,12 @@ describe("hộp Dịch gộp", () => {
   it("bài đã dịch, mất file hay không đọc được để ước tính: nêu lý do, không đếm, không xếp hàng", async () => {
     const counter = fakeCounter({ "/d/a.pdf": 4, "/d/bad.pdf": new Error("PDF hỏng") });
     const { onStart } = setup(
-      [recent("/d/a.pdf"), recent("/d/done.pdf", { status: "ok", outputs_exist: true }), recent("/d/gone.pdf", { pdf_exists: false }), recent("/d/bad.pdf")],
+      [
+        recent("/d/a.pdf"),
+        recent("/d/done.pdf", { status: "ok", outputs_exist: true }),
+        recent("/d/gone.pdf", { pdf_exists: false }),
+        recent("/d/bad.pdf"),
+      ],
       counter,
     );
     expect(counter.countPdf.mock.calls.map(([p]) => p)).toEqual(["/d/a.pdf", "/d/bad.pdf"]);

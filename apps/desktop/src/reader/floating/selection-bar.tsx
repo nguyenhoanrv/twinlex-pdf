@@ -63,13 +63,22 @@ export function SelectionBar({ anchor, selection, edit }: Props) {
               title={hlBlocked ?? (last ? `${meaning} (H)` : meaning)}
               onClick={() => selection.onHighlight(color)}
             >
-              <span aria-hidden className={cn("size-4 rounded-full ring-1 ring-foreground/20", swatch, last && "ring-2 ring-foreground/60")} />
+              <span
+                aria-hidden
+                className={cn("size-4 rounded-full ring-1 ring-foreground/20", swatch, last && "ring-2 ring-foreground/60")}
+              />
             </Button>
           );
         })}
       </div>
       <Separator orientation="vertical" className="mx-0.5 h-5" />
-      <Button variant="ghost" size="sm" onClick={selection.onNote} disabled={hlBlocked !== null} title={hlBlocked ?? "Highlight và viết ghi chú (N)"}>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={selection.onNote}
+        disabled={hlBlocked !== null}
+        title={hlBlocked ?? "Highlight và viết ghi chú (N)"}
+      >
         <StickyNote />
         Ghi chú
       </Button>
@@ -85,7 +94,13 @@ export function SelectionBar({ anchor, selection, edit }: Props) {
       {edit && (
         <>
           <Separator orientation="vertical" className="mx-0.5 h-5" />
-          <Button variant="ghost" size="sm" onClick={edit.onEdit} disabled={edit.blocked !== null} title={edit.blocked ?? "Sửa bản dịch của đoạn này"}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={edit.onEdit}
+            disabled={edit.blocked !== null}
+            title={edit.blocked ?? "Sửa bản dịch của đoạn này"}
+          >
             <Pencil />
             Sửa bản dịch
           </Button>

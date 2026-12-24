@@ -5,11 +5,11 @@
 //   timeout.
 // - Failed covers are remembered by `mtime` in `covers.json` in the app data directory: the next app launch does not retry that PDF (so one
 //   broken PDF does not hang the first screen on every launch); a changed file (different `mtime`) is retried.
-import { stat, readFile } from "@tauri-apps/plugin-fs";
+import { readFile, stat } from "@tauri-apps/plugin-fs";
 import { load as loadStore } from "@tauri-apps/plugin-store";
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
-import { PDFJS_ASSETS } from "../pdf/pdfjs-assets";
+import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { PDFJS_ASSETS } from "../pdf/pdfjs-assets";
 
 export const MAX_COVER_BYTES = 200 * 1024 * 1024;
 export const COVER_TIMEOUT_MS = 15_000;
@@ -111,7 +111,8 @@ function storeFailedCovers(): FailedCovers {
   const read = async (): Promise<Record<string, number>> => {
     const raw = await (await open()).get<Record<string, unknown>>(KEY);
     const out: Record<string, number> = {};
-    if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw)) if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+    if (raw && typeof raw === "object")
+      for (const [k, v] of Object.entries(raw)) if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     return out;
   };
   return {

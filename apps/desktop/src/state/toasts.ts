@@ -86,7 +86,12 @@ export function createToasts(api: ToastApi = sonnerApi): Toasts {
   function error(message: string, options: ToastOptions = {}): ToastId {
     const id = `toast-${seq++}`;
     register(id, options.scope);
-    return api.error(message, { ...lifecycle(id), description: options.description, duration: Number.POSITIVE_INFINITY, action: actionOf(message, options) });
+    return api.error(message, {
+      ...lifecycle(id),
+      description: options.description,
+      duration: Number.POSITIVE_INFINITY,
+      action: actionOf(message, options),
+    });
   }
 
   function actionOf(message: string, options: ToastOptions): ToastData["action"] {

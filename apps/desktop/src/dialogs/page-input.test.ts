@@ -4,7 +4,13 @@ import { readPageInput, SYNTAX_HINT } from "./page-input";
 
 describe("readPageInput", () => {
   it("đọc số trang, khoảng trang, khoảng trắng và gạch nối dài; để trống là không chọn trang nào", () => {
-    expect(readPageInput("1-3, 7", 26)).toEqual({ set: fromRanges([[1, 3], [7, 7]]), error: null });
+    expect(readPageInput("1-3, 7", 26)).toEqual({
+      set: fromRanges([
+        [1, 3],
+        [7, 7],
+      ]),
+      error: null,
+    });
     expect(readPageInput(" 5 – 9 ,", 26)).toEqual({ set: fromRanges([[5, 9]]), error: null });
     expect(readPageInput("3,1-2", 26)).toEqual({ set: fromRanges([[1, 3]]), error: null });
     expect(readPageInput("   ", 26)).toEqual({ set: emptySet, error: null });

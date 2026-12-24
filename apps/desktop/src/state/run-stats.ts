@@ -101,7 +101,9 @@ function groupBy<K>(runs: readonly RunRecord[], key: (r: RunRecord) => K | undef
 export const monthOf = (r: RunRecord): string | undefined => (/^\d{4}-\d{2}-/.test(r.started_at) ? r.started_at.slice(0, 7) : undefined);
 
 export function summarizeRuns(runs: readonly RunRecord[]): RunStatsSummary {
-  const months = [...groupBy(runs, monthOf)].map(([month, list]) => ({ month, ...summarize(list) })).sort((a, b) => a.month.localeCompare(b.month));
+  const months = [...groupBy(runs, monthOf)]
+    .map(([month, list]) => ({ month, ...summarize(list) }))
+    .sort((a, b) => a.month.localeCompare(b.month));
   const models = [...groupBy(runs, (r) => r.model)].map(([model, list]) => ({ model, ...summarize(list) })).sort((a, b) => b.usd - a.usd);
   const passes = PASSES.map((pass): PassStats => {
     const used = runs.map((r) => r.usage[pass]).filter((u) => u && u.calls > 0);

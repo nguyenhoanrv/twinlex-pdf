@@ -135,7 +135,9 @@ function ensureRustfmt() {
   let found = which();
   if (found.status !== 0) {
     console.error(`installing toolchain ${RUSTFMT_TOOLCHAIN} (minimal, with rustfmt) for the generated Rust code`);
-    run(rustup, ["toolchain", "install", RUSTFMT_TOOLCHAIN, "--profile", "minimal", "--component", "rustfmt"], { stdio: ["ignore", "inherit", "inherit"] });
+    run(rustup, ["toolchain", "install", RUSTFMT_TOOLCHAIN, "--profile", "minimal", "--component", "rustfmt"], {
+      stdio: ["ignore", "inherit", "inherit"],
+    });
     found = which();
   }
   if (found.status !== 0) throw new GenError(`rustfmt of toolchain ${RUSTFMT_TOOLCHAIN} not found: ${found.stderr}`);
@@ -188,13 +190,23 @@ function genPython(bundles, outDir, work) {
   run(
     "uv",
     [
-      "run", "--frozen", "--group", "codegen", "--project", ROOT,
+      "run",
+      "--frozen",
+      "--group",
+      "codegen",
+      "--project",
+      ROOT,
       "datamodel-codegen",
-      "--input", input,
-      "--input-file-type", "jsonschema",
-      "--output", outDir,
-      "--output-model-type", "pydantic_v2.BaseModel",
-      "--target-python-version", "3.12",
+      "--input",
+      input,
+      "--input-file-type",
+      "jsonschema",
+      "--output",
+      outDir,
+      "--output-model-type",
+      "pydantic_v2.BaseModel",
+      "--target-python-version",
+      "3.12",
       "--disable-timestamp",
       "--use-standard-collections",
       "--use-union-operator",
@@ -203,14 +215,22 @@ function genPython(bundles, outDir, work) {
       "--use-title-as-name",
       "--use-schema-description",
       "--use-field-description",
-      "--enum-field-as-literal", "all",
+      "--enum-field-as-literal",
+      "all",
       // Python readers drop or fix bad items by hand and never refuse unknown keys; core-written models must keep them.
-      "--extra-fields", "allow",
+      "--extra-fields",
+      "allow",
       // No coercion: "2" is not the version 2, 2.0 is not a page, true is not a count (the hand-written readers check
       // `isinstance` the same way). An int still validates as a float (JSON has one number type).
-      "--strict-types", "str", "int", "float", "bool",
-      "--formatters", "ruff-format",
-      "--custom-file-header", header,
+      "--strict-types",
+      "str",
+      "int",
+      "float",
+      "bool",
+      "--formatters",
+      "ruff-format",
+      "--custom-file-header",
+      header,
     ],
     { cwd: ROOT, env: pythonEnv },
   );
@@ -225,9 +245,15 @@ function genPython(bundles, outDir, work) {
   writeFileSync(path.join(outDir, "__init__.py"), init);
   // --isolated: ruff's defaults, never the lint config of packages/core (line-length 140) that `gen` would find when it
   // writes in place, so in-place and `--check` output are the same bytes.
-  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--quiet", outDir], { cwd: ROOT, env: pythonEnv });
+  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--quiet", outDir], {
+    cwd: ROOT,
+    env: pythonEnv,
+  });
   // A second pass must not change anything: the committed files are exactly what ruff format leaves.
-  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--check", "--quiet", outDir], { cwd: ROOT, env: pythonEnv });
+  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--check", "--quiet", outDir], {
+    cwd: ROOT,
+    env: pythonEnv,
+  });
 }
 
 function genRust(bundles, outDir, work) {
@@ -240,11 +266,21 @@ function genRust(bundles, outDir, work) {
     const src = path.join(input, `${module}.json`);
     const dst = path.join(work, `${module}.rs`);
     writeFileSync(src, JSON.stringify(schema, null, 2));
-    run(typify, ["typify", "--no-builder", "--map-type", "::std::collections::BTreeMap", "--additional-derive", "PartialEq", src, "--output", dst], { env });
+    run(
+      typify,
+      ["typify", "--no-builder", "--map-type", "::std::collections::BTreeMap", "--additional-derive", "PartialEq", src, "--output", dst],
+      { env },
+    );
     writeFileSync(path.join(outDir, `${module}.rs`), `// ${HEADER}\n${readFileSync(dst, "utf8")}`);
     mods.push(`pub mod ${module};`);
   }
-  const modRs = [`// ${HEADER}`, "//! Shapes of the files and streams shared with the core and the web UI, one module per schema.", "", ...mods, ""];
+  const modRs = [
+    `// ${HEADER}`,
+    "//! Shapes of the files and streams shared with the core and the web UI, one module per schema.",
+    "",
+    ...mods,
+    "",
+  ];
   writeFileSync(path.join(outDir, "mod.rs"), modRs.join("\n"));
 }
 
@@ -274,7 +310,10 @@ function check(tmpRoot) {
       same = false;
       continue;
     }
-    const proc = spawnSync("diff", ["-ruN", "-x", "__pycache__", "-x", ".ruff_cache", committed, path.join(tmpRoot, dir)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const proc = spawnSync("diff", ["-ruN", "-x", "__pycache__", "-x", ".ruff_cache", committed, path.join(tmpRoot, dir)], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
     if (proc.error) throw new GenError(`cannot run diff: ${proc.error.message}`);
     if (proc.status === 1) {
       process.stdout.write(proc.stdout.replaceAll(tmpRoot + path.sep, "<generated>/").replaceAll(ROOT + path.sep, ""));

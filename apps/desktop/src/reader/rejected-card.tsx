@@ -79,7 +79,10 @@ function Actions({ locked, onFix, onDiscard }: Pick<Props, "locked" | "onFix" | 
  */
 export function RejectedCard({ target, reason, attempt, locked, compact, onFix, onDiscard, onClose }: Props) {
   const { top, bottom, left, right } = target.anchor;
-  const anchor = useMemo(() => ({ getBoundingClientRect: () => new DOMRect(left, top, right - left, bottom - top) }), [top, bottom, left, right]);
+  const anchor = useMemo(
+    () => ({ getBoundingClientRect: () => new DOMRect(left, top, right - left, bottom - top) }),
+    [top, bottom, left, right],
+  );
   const title = (
     <span className="inline-flex items-center gap-2">
       <CircleAlert className="size-4 text-destructive" />
@@ -105,7 +108,16 @@ export function RejectedCard({ target, reason, attempt, locked, compact, onFix, 
     );
   return (
     <Popover open modal={false} onOpenChange={(open) => open || onClose()}>
-      <PopoverContent anchor={anchor} side="bottom" align="start" sideOffset={6} collisionPadding={{ top: 56, left: 8, right: 8, bottom: 8 }} className="pt-ui w-80" role="dialog" aria-label="Chỗ sửa bị từ chối">
+      <PopoverContent
+        anchor={anchor}
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        collisionPadding={{ top: 56, left: 8, right: 8, bottom: 8 }}
+        className="pt-ui w-80"
+        role="dialog"
+        aria-label="Chỗ sửa bị từ chối"
+      >
         <PopoverHeader className="flex-row items-start justify-between">
           <PopoverTitle>{title}</PopoverTitle>
           <Button variant="ghost" size="icon-sm" aria-label="Đóng" onClick={onClose}>

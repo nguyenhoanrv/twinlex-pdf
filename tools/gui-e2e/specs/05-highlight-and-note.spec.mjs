@@ -1,5 +1,5 @@
-import { openTranslatedSample, selectWordInSource } from "../helpers/reader.mjs";
 import { findFiles, readJson, until } from "../helpers/files.mjs";
+import { openTranslatedSample, selectWordInSource } from "../helpers/reader.mjs";
 
 describe("highlight and note", () => {
   it("saves a note on a selected word to notes.json and lists it in the sidebar", async () => {

@@ -1,6 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { type AppUpdate, type UpdateDeps, useAppUpdate } from "./use-app-update";
+import { createContext, type ReactNode, useContext } from "react";
 import { UpdateDialog } from "./update-dialog";
+import { type AppUpdate, type UpdateDeps, useAppUpdate } from "./use-app-update";
 
 const UpdateContext = createContext<AppUpdate | null>(null);
 

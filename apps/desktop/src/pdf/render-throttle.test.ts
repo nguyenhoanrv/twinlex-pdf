@@ -6,14 +6,50 @@ describe("nhận biết đang vuốt nhanh", () => {
   const H = 800; // pane height: flinging is faster than 3 * 800 = 2400 px/s
 
   it("đọc chậm, dừng lại, hay chỉ một mẫu: không tính là vuốt nhanh", () => {
-    expect(isFlinging([{ t: 0, top: 0 }, { t: 100, top: 150 }], 100, H)).toBe(false); // 1500 px/s
-    expect(isFlinging([{ t: 0, top: 0 }, { t: 50, top: 400 }], 200, H)).toBe(false); // stopped 150 ms ago
+    expect(
+      isFlinging(
+        [
+          { t: 0, top: 0 },
+          { t: 100, top: 150 },
+        ],
+        100,
+        H,
+      ),
+    ).toBe(false); // 1500 px/s
+    expect(
+      isFlinging(
+        [
+          { t: 0, top: 0 },
+          { t: 50, top: 400 },
+        ],
+        200,
+        H,
+      ),
+    ).toBe(false); // stopped 150 ms ago
     expect(isFlinging([{ t: 0, top: 0 }], 10, H)).toBe(false);
   });
 
   it("nhanh hơn 3 màn hình mỗi giây, cuộn lên hay xuống: là vuốt nhanh", () => {
-    expect(isFlinging([{ t: 0, top: 0 }, { t: 100, top: 500 }], 120, H)).toBe(true); // 5000 px/s
-    expect(isFlinging([{ t: 0, top: 9000 }, { t: 100, top: 8500 }], 120, H)).toBe(true);
+    expect(
+      isFlinging(
+        [
+          { t: 0, top: 0 },
+          { t: 100, top: 500 },
+        ],
+        120,
+        H,
+      ),
+    ).toBe(true); // 5000 px/s
+    expect(
+      isFlinging(
+        [
+          { t: 0, top: 9000 },
+          { t: 100, top: 8500 },
+        ],
+        120,
+        H,
+      ),
+    ).toBe(true);
   });
 });
 

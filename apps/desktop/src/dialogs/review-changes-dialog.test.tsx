@@ -7,13 +7,36 @@ import { ReviewChangesDialog, reviewRows } from "./review-changes-dialog";
 
 afterEach(cleanup);
 
-const para = (id: string, page: number, key: string): ParagraphRecord => ({ id, page, kind: "body", src_box: [0, 0, 1, 1], dst_boxes: [], src_text: key, dst_text: key, source_key: key, src_raw: key, dst_raw: key });
-const map = new ParagraphMap({ version: 1, source_pdf: "x.pdf", run_started_at: "t", paragraphs: [para("p1-01", 1, "a"), para("p2-01", 2, "b"), para("p2-02", 2, "c"), para("p5-01", 5, "c")] });
+const para = (id: string, page: number, key: string): ParagraphRecord => ({
+  id,
+  page,
+  kind: "body",
+  src_box: [0, 0, 1, 1],
+  dst_boxes: [],
+  src_text: key,
+  dst_text: key,
+  source_key: key,
+  src_raw: key,
+  dst_raw: key,
+});
+const map = new ParagraphMap({
+  version: 1,
+  source_pdf: "x.pdf",
+  run_started_at: "t",
+  paragraphs: [para("p1-01", 1, "a"), para("p2-01", 2, "b"), para("p2-02", 2, "c"), para("p5-01", 5, "c")],
+});
 const entries: ReviewEntry[] = [
   { run_id: "r1", status: "changed", source_key: "c", draft: "Nháp {v1} c", final: "Soát {v1} c" },
   { run_id: "r1", status: "changed", source_key: "a", draft: "Nháp a", final: "Soát a" },
   { run_id: "r1", status: "rejected", source_key: "b", draft: "Nháp b", edited: "Sửa b", reason: "số khác chữ nguồn" },
-  { run_id: "r2", status: "changed", source_key: "ref", draft: "Tài liệu dịch", final: "[1] Devlin et al.", reason: "reference kept verbatim" },
+  {
+    run_id: "r2",
+    status: "changed",
+    source_key: "ref",
+    draft: "Tài liệu dịch",
+    final: "[1] Devlin et al.",
+    reason: "reference kept verbatim",
+  },
 ];
 
 describe("reviewRows: nối load_review với bản đồ đoạn", () => {
@@ -39,7 +62,9 @@ describe("Các chỗ lượt soát đã sửa", () => {
 
   it("bản nháp gạch ngang, bản sau khi soát, lý do khi có; ghi chú về bộ nhớ đệm", () => {
     show();
-    expect(screen.getByText(/3 đoạn trên 4/).textContent).toContain("Đoạn lấy từ bộ nhớ đệm không qua lượt soát lần này nên không có trong danh sách.");
+    expect(screen.getByText(/3 đoạn trên 4/).textContent).toContain(
+      "Đoạn lấy từ bộ nhớ đệm không qua lượt soát lần này nên không có trong danh sách.",
+    );
     expect(screen.getByText("Nháp ƒ1 c").className).toContain("line-through");
     expect(screen.getByText("Soát ƒ1 c")).toBeTruthy();
     expect(screen.getByText("Lý do: giữ nguyên văn tài liệu tham khảo")).toBeTruthy();
@@ -49,7 +74,11 @@ describe("Các chỗ lượt soát đã sửa", () => {
   it("lọc theo trang; Tới đoạn gọi đúng đoạn; dòng không nối được không có Tới đoạn", () => {
     const { onGo } = show();
     const filter = screen.getByRole("group", { name: "Lọc theo trang" });
-    expect(within(filter).getAllByRole("button").map((b) => b.textContent)).toEqual(["Tất cả · 3", "Trang 1 · 1", "Trang 2 · 1", "Không rõ trang · 1"]);
+    expect(
+      within(filter)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Tất cả · 3", "Trang 1 · 1", "Trang 2 · 1", "Không rõ trang · 1"]);
     expect(screen.getAllByRole("button", { name: "Tới đoạn" })).toHaveLength(2);
     fireEvent.click(within(filter).getByRole("button", { name: "Trang 2 · 1" }));
     expect(screen.queryByText("Soát a")).toBeNull();

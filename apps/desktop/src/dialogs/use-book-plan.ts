@@ -1,16 +1,17 @@
 // Data for a book's Translate dialog: chapters (from the original's table of contents in the left pane), character count per page (counted with pdf.js
 // on the original), sets of translated and pending pages. Everything is tied to the open document: when the document changes, or reloads after an append or
 // rebuild, chapters and character counts are recomputed.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { buildChapters, type Chapter } from "../pdf/chapters";
 import { loadOutline } from "../pdf/outline";
-import { emptySet, parseSpec, union, type PageSet } from "../pdf/page-set";
+import { emptySet, type PageSet, parseSpec, union } from "../pdf/page-set";
 import type { Reader } from "../pdf/reader";
-import type { Segment } from "../translate/client";
-import { detectPages, NO_COUNTS, scriptCounts, type Detection, type ScriptCounts } from "../translate/source-lang";
 import { pendingPagesFor, type QueueState } from "../state/queue";
 import type { Translation } from "../state/store";
+import type { Segment } from "../translate/client";
+import { type Detection, detectPages, NO_COUNTS, type ScriptCounts, scriptCounts } from "../translate/source-lang";
 
 export interface BookView {
   /** Page count of the original; 0 when nothing is open. */
@@ -65,17 +66,23 @@ export function useBookPlan(reader: Reader | null, translation: Translation | nu
   }, [doc, snap.docs, stamp]);
 
   // Cache of character counts per page, for the current document and translation.
-  const cache = useRef({ key: "", doc: null as PDFDocumentProxy | null, counts: new Map<number, number>(), scripts: new Map<number, ScriptCounts>(), pending: new Set<number>() });
+  const cache = useRef({
+    key: "",
+    doc: null as PDFDocumentProxy | null,
+    counts: new Map<number, number>(),
+    scripts: new Map<number, ScriptCounts>(),
+    pending: new Set<number>(),
+  });
   const [version, setVersion] = useState(0);
-  if (cache.current.doc !== doc || cache.current.key !== stamp) cache.current = { key: stamp, doc, counts: new Map(), scripts: new Map(), pending: new Set() };
+  if (cache.current.doc !== doc || cache.current.key !== stamp)
+    cache.current = { key: stamp, doc, counts: new Map(), scripts: new Map(), pending: new Set() };
 
   const request = useCallback(
     (pages: PageSet) => {
       const state = cache.current;
       if (!state.doc) return;
       const wanted: number[] = [];
-      for (const [a, b] of pages)
-        for (let p = a; p <= b; p++) if (!state.counts.has(p) && !state.pending.has(p)) wanted.push(p);
+      for (const [a, b] of pages) for (let p = a; p <= b; p++) if (!state.counts.has(p) && !state.pending.has(p)) wanted.push(p);
       if (!wanted.length) return;
       wanted.forEach((p) => state.pending.add(p));
       const target = state.doc;
@@ -94,7 +101,9 @@ export function useBookPlan(reader: Reader | null, translation: Translation | nu
           if (next % 10 === 0) setVersion((v) => v + 1);
         }
       };
-      void Promise.all(Array.from({ length: Math.min(COUNT_CONCURRENCY, wanted.length) }, worker)).then(() => cache.current === state && setVersion((v) => v + 1));
+      void Promise.all(Array.from({ length: Math.min(COUNT_CONCURRENCY, wanted.length) }, worker)).then(
+        () => cache.current === state && setVersion((v) => v + 1),
+      );
     },
     // cache.current changes with doc and stamp
     [doc, stamp],
@@ -123,7 +132,12 @@ export function useBookPlan(reader: Reader | null, translation: Translation | nu
   const chars = useCallback((page: number) => cache.current.counts.get(page) ?? null, [version, doc, stamp]);
 
   const detected = useMemo(
-    () => detectPages([...cache.current.counts].sort(([a], [b]) => a - b).map(([page, n]) => ({ chars: n, script: cache.current.scripts.get(page) ?? NO_COUNTS }))),
+    () =>
+      detectPages(
+        [...cache.current.counts]
+          .sort(([a], [b]) => a - b)
+          .map(([page, n]) => ({ chars: n, script: cache.current.scripts.get(page) ?? NO_COUNTS })),
+      ),
     // cache.current changes with doc and stamp; `version` changes when more counts arrive
     [version, doc, stamp],
   );

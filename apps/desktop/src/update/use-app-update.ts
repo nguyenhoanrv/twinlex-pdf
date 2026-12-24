@@ -124,7 +124,10 @@ export function useAppUpdate({ isBusy, flush, onAvailable, services = appUpdateS
         console.warn("Không kiểm tra được cập nhật:", error);
         setState({ kind: "idle" });
       } else {
-        setState({ kind: "error", message: friendly(error) === UNSUPPORTED_MESSAGE ? UNSUPPORTED_MESSAGE : `Không kiểm tra được cập nhật: ${String(error)}` });
+        setState({
+          kind: "error",
+          message: friendly(error) === UNSUPPORTED_MESSAGE ? UNSUPPORTED_MESSAGE : `Không kiểm tra được cập nhật: ${String(error)}`,
+        });
       }
     } finally {
       busyNow.current = false;
@@ -165,7 +168,10 @@ export function useAppUpdate({ isBusy, flush, onAvailable, services = appUpdateS
       await latest.current.services.relaunch();
     } catch (error) {
       downloaded.current = false;
-      setState({ kind: "error", message: friendly(error) === UNSUPPORTED_MESSAGE ? UNSUPPORTED_MESSAGE : `Không cập nhật được: ${String(error)}` });
+      setState({
+        kind: "error",
+        message: friendly(error) === UNSUPPORTED_MESSAGE ? UNSUPPORTED_MESSAGE : `Không cập nhật được: ${String(error)}`,
+      });
     } finally {
       busyNow.current = false;
     }

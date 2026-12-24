@@ -12,11 +12,13 @@ export function stubRangeLayout() {
   document.dispatchEvent = (event: Event) => (event.type === "selectionchange" ? true : dispatch(event));
   const rect = { x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}) } as DOMRect;
   Range.prototype.getBoundingClientRect = () => rect;
-  Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
+  Range.prototype.getClientRects = () =>
+    ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
 }
 
 export const editorView = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
 export const editorText = () => editorView().state.doc.toString();
 /** Replace all text in the box as if the user typed it: a user transaction, so the box reports `onChange`. */
-export const typeInEditor = (value: string) => act(() => editorView().dispatch({ changes: { from: 0, to: editorView().state.doc.length, insert: value } }));
+export const typeInEditor = (value: string) =>
+  act(() => editorView().dispatch({ changes: { from: 0, to: editorView().state.doc.length, insert: value } }));
 export const moveCursor = (anchor: number) => act(() => editorView().dispatch({ selection: { anchor } }));

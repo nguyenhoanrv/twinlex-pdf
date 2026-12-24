@@ -23,7 +23,12 @@ afterEach(() => {
 function fakePane(): PdfPane {
   const container = document.createElement("div");
   document.body.append(container);
-  return { container, doc: {}, viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 }, eventBus: { on: () => undefined } } as unknown as PdfPane;
+  return {
+    container,
+    doc: {},
+    viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 },
+    eventBus: { on: () => undefined },
+  } as unknown as PdfPane;
 }
 
 /** `Overlay` only reads the selection (`readSelection`) after a `pointerup` outside `.pt-ui`; returns whether it read it. */

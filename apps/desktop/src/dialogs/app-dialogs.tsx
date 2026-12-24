@@ -1,22 +1,24 @@
 // The app's Translate dialogs (single document and batch) and Settings, plus the path between them: "Đổi model…" opens Settings and then returns to
 // the Translate dialog with exactly the in-progress choices. This is the only place (besides the queue's "Thử lại") that calls the controller's translate-enqueue commands.
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { docView } from "../library/library-model";
 import type { Controller } from "../state/controller";
 import { activeJob } from "../state/queue";
 import { docJob } from "../state/store";
 import { baseName } from "../translate/client";
 import { BatchTranslateDialog } from "./batch-translate-dialog";
-import { countPdfChars, type CountPdf } from "./pdf-chars";
+import { type CountPdf, countPdfChars } from "./pdf-chars";
 import { SettingsDialog, type SettingsServices } from "./settings-dialog";
-import type { ModelServices } from "./use-model-catalog";
-import { TranslateDialog, type PreselectScope, type TranslateRequest } from "./translate-dialog";
+import { type PreselectScope, TranslateDialog, type TranslateRequest } from "./translate-dialog";
 import type { BookView } from "./use-book-plan";
+import type { ModelServices } from "./use-model-catalog";
 
 /** Enqueue the translation the user just chose in the Translate dialog. */
 export function startTranslation(controller: Pick<Controller, "translate" | "appendPages">, request: TranslateRequest): Promise<boolean> {
   const { pages, append, numPages, estimate, choice, retranslate = null } = request;
-  return append && pages ? controller.appendPages(pages, numPages, estimate, choice, retranslate) : controller.translate(estimate, { ...choice, pages });
+  return append && pages
+    ? controller.appendPages(pages, numPages, estimate, choice, retranslate)
+    : controller.translate(estimate, { ...choice, pages });
 }
 
 type Target = { key: number; kind: "doc"; page: number | null; scope: PreselectScope } | { key: number; kind: "batch"; pdfs: string[] };
@@ -37,7 +39,11 @@ interface Options {
   modelServices?: ModelServices;
 }
 
-export function useAppDialogs(controller: Controller, book: BookView, { onOnboarding, countPdf = countPdfChars, settingsServices, modelServices }: Options = {}): AppDialogs {
+export function useAppDialogs(
+  controller: Controller,
+  book: BookView,
+  { onOnboarding, countPdf = countPdfChars, settingsServices, modelServices }: Options = {},
+): AppDialogs {
   const { state, dispatch } = controller;
   const [target, setTarget] = useState<Target | null>(null);
   const [translateOpen, setTranslateOpen] = useState(false);
@@ -70,7 +76,10 @@ export function useAppDialogs(controller: Controller, book: BookView, { onOnboar
   const managedPath = state.modelConfig?.path ?? null;
   const modelContext = useMemo(() => ({ managedPath }), [managedPath]);
   const batchDocs = useMemo(
-    () => (target?.kind === "batch" ? target.pdfs.flatMap((pdf) => state.recents.filter((r) => r.pdf === pdf).map((r) => docView(r, state.queue))) : []),
+    () =>
+      target?.kind === "batch"
+        ? target.pdfs.flatMap((pdf) => state.recents.filter((r) => r.pdf === pdf).map((r) => docView(r, state.queue)))
+        : [],
     [target, state.recents, state.queue],
   );
 

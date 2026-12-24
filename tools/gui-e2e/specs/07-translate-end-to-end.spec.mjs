@@ -1,6 +1,6 @@
 import { copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { toLibrary, dropFiles } from "../helpers/app.mjs";
+import { dropFiles, toLibrary } from "../helpers/app.mjs";
 import { findFiles, readJson, until } from "../helpers/files.mjs";
 
 const SAMPLES = process.env.TWINLEX_E2E_SAMPLES ?? "/root/samples";

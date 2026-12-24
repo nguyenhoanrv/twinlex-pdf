@@ -67,7 +67,14 @@ export function highlightRect(id: string, doc: Document = document): AnchorRect 
   for (const el of doc.querySelectorAll<HTMLElement>(`[data-highlight="${CSS.escape(id)}"]`)) {
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) continue;
-    out = out ? { top: Math.min(out.top, r.top), bottom: Math.max(out.bottom, r.bottom), left: Math.min(out.left, r.left), right: Math.max(out.right, r.right) } : { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    out = out
+      ? {
+          top: Math.min(out.top, r.top),
+          bottom: Math.max(out.bottom, r.bottom),
+          left: Math.min(out.left, r.left),
+          right: Math.max(out.right, r.right),
+        }
+      : { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
   }
   return out;
 }

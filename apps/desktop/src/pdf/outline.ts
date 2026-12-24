@@ -31,7 +31,8 @@ async function pageOf(doc: PDFDocumentProxy, dest: RawOutlineItem["dest"]): Prom
     const target = resolved[0];
     let page: number | null = null;
     if (typeof target === "number") page = target + 1;
-    else if (target && typeof target === "object") page = (await doc.getPageIndex(target as Parameters<PDFDocumentProxy["getPageIndex"]>[0])) + 1;
+    else if (target && typeof target === "object")
+      page = (await doc.getPageIndex(target as Parameters<PDFDocumentProxy["getPageIndex"]>[0])) + 1;
     if (page === null) return null;
     return { page, midPage: await startsMidPage(doc, page, resolved) };
   } catch {
@@ -195,13 +196,21 @@ export function headingsFromText(pages: readonly { page: number; items: readonly
   const out: OutlineNode[] = [];
   let prev: Line | null = null;
   for (const l of lines) {
-    const heading = l.size >= body * HEADING_SIZE_RATIO && l.size - body >= 1 && /\p{L}/u.test(l.text) && l.text.length <= HEADING_MAX_CHARS;
+    const heading =
+      l.size >= body * HEADING_SIZE_RATIO && l.size - body >= 1 && /\p{L}/u.test(l.text) && l.text.length <= HEADING_MAX_CHARS;
     if (!heading) {
       prev = null;
       continue;
     }
     const last = out[out.length - 1];
-    if (prev && last && prev.page === l.page && Math.abs(prev.size - l.size) < 0.6 && Math.abs(prev.y - l.y) < l.size * 1.6 && last.title.length + l.text.length <= HEADING_MAX_CHARS) {
+    if (
+      prev &&
+      last &&
+      prev.page === l.page &&
+      Math.abs(prev.size - l.size) < 0.6 &&
+      Math.abs(prev.y - l.y) < l.size * 1.6 &&
+      last.title.length + l.text.length <= HEADING_MAX_CHARS
+    ) {
       last.title = `${last.title} ${l.text}`;
     } else out.push({ title: l.text, page: l.page, children: [] });
     prev = l;
@@ -231,7 +240,11 @@ export interface GeneratedOutlineInput {
  * only). The chapter list of incremental translation does not use this function (`chapters.ts` only reads the real outline), so chapter
  * IDs do not change with the detection threshold.
  */
-export async function loadReaderOutline(primary: PDFDocumentProxy | null, fallback: PDFDocumentProxy | null, auto: GeneratedOutlineInput | null): Promise<ReaderOutline> {
+export async function loadReaderOutline(
+  primary: PDFDocumentProxy | null,
+  fallback: PDFDocumentProxy | null,
+  auto: GeneratedOutlineInput | null,
+): Promise<ReaderOutline> {
   const own = await loadOutlineWithFallback(primary, fallback);
   if (own.length || !auto) return { nodes: own, generated: false };
   const doc = fallback ?? primary;

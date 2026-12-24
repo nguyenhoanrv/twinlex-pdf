@@ -1,9 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { remote } from "webdriverio";
-import { LAUNCHER } from "../helpers/env.mjs";
 import { toLibrary } from "../helpers/app.mjs";
+import { LAUNCHER } from "../helpers/env.mjs";
 import { until } from "../helpers/files.mjs";
 
 export const sha = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -42,7 +42,13 @@ export async function versionAfterRestart() {
   await until(() => appProcesses().length === 0, "the app did not stop", 30_000);
   // tauri-driver serves one session at a time: end the old one (its app is gone) and start the next from the same launcher.
   await browser.deleteSession().catch(() => {});
-  const session = await remote({ hostname: "127.0.0.1", port: 4444, path: "/", logLevel: "error", capabilities: { "tauri:options": { application: LAUNCHER } } });
+  const session = await remote({
+    hostname: "127.0.0.1",
+    port: 4444,
+    path: "/",
+    logLevel: "error",
+    capabilities: { "tauri:options": { application: LAUNCHER } },
+  });
   try {
     await (await session.$("button[aria-label='Cài đặt']")).click();
     const version = await session.$("//b[starts-with(normalize-space(.), 'Phiên bản')]");

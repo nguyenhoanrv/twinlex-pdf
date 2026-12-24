@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Overlay } from "../../pdf/overlay";
 import type { SyncScroll } from "../../pdf/sync-scroll";
 import type { PdfPane } from "../../pdf/viewer";
-import { SelectionBar, type SelectionActions } from "./selection-bar";
+import { type SelectionActions, SelectionBar } from "./selection-bar";
 
 afterEach(() => {
   cleanup();
@@ -26,7 +26,12 @@ const actions = (over: Partial<SelectionActions> = {}): SelectionActions => ({
 function fakePane(): PdfPane {
   const container = document.createElement("div");
   document.body.append(container);
-  return { container, doc: {}, viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 }, eventBus: { on: () => undefined } } as unknown as PdfPane;
+  return {
+    container,
+    doc: {},
+    viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 },
+    eventBus: { on: () => undefined },
+  } as unknown as PdfPane;
 }
 
 describe("SelectionBar khi bôi chọn", () => {
@@ -36,7 +41,12 @@ describe("SelectionBar khi bôi chọn", () => {
     const bar = screen.getByRole("toolbar", { name: "Thao tác với đoạn đã chọn" });
     expect(bar.closest(".pt-ui")).not.toBeNull();
     const swatches = within(screen.getByRole("group", { name: "Highlight theo màu" })).getAllByRole("button");
-    expect(swatches.map((b) => b.getAttribute("aria-label"))).toEqual(["Highlight vàng: Ý chính", "Highlight xanh dương: Cần xem lại", "Highlight đỏ: Dịch sai", "Highlight xanh lá: Ghi nhớ"]);
+    expect(swatches.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Highlight vàng: Ý chính",
+      "Highlight xanh dương: Cần xem lại",
+      "Highlight đỏ: Dịch sai",
+      "Highlight xanh lá: Ghi nhớ",
+    ]);
     // the most recent colour is marked and labelled with the H key
     const red = screen.getByRole("button", { name: "Highlight đỏ: Dịch sai" });
     expect(red.dataset.last).toBe("true");

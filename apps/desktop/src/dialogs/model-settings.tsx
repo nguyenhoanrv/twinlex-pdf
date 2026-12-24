@@ -3,9 +3,16 @@
 // through the caller; the key goes only to Rust (`save_model_config`), lives in React state until then and is cleared right after.
 // The web UI never gets a key back: `keyVarsPresent` of the managed file's check only names the variables that hold one.
 import type { ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Autocomplete, AutocompleteContent, AutocompleteEmpty, AutocompleteInput, AutocompleteItem, AutocompleteList } from "@/components/ui/autocomplete";
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteEmpty,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+} from "@/components/ui/autocomplete";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
@@ -13,10 +20,18 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { LEGACY_ENV_NOTICE, modelArg, modelError, settingsNotices, type SettingsNotice } from "../state/settings";
+import { LEGACY_ENV_NOTICE, modelArg, modelError, type SettingsNotice, settingsNotices } from "../state/settings";
 import type { Settings } from "../state/store";
 import type { ConnectionCheck, EnvCheck, ModelConfigPath, ModelSaveRequest } from "../translate/client";
-import { CATALOG_TIMEOUT_MS, errorMessage, useModelCatalog, withTimeout, type Load, type ModelCatalogView, type ModelServices } from "./use-model-catalog";
+import {
+  CATALOG_TIMEOUT_MS,
+  errorMessage,
+  type Load,
+  type ModelCatalogView,
+  type ModelServices,
+  useModelCatalog,
+  withTimeout,
+} from "./use-model-catalog";
 
 /** The non-secret part of the configuration, as kept in settings.json. */
 export type ModelValues = Pick<Settings, "provider" | "model" | "apiBase">;
@@ -50,7 +65,8 @@ export function apiBaseError(raw: string): string | null {
   } catch {
     return "Base URL không hợp lệ. Ví dụ: http://localhost:11434/v1";
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) return "Base URL phải bắt đầu bằng http:// hoặc https:// và có tên máy chủ.";
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname)
+    return "Base URL phải bắt đầu bằng http:// hoặc https:// và có tên máy chủ.";
   if (url.username || url.password) return "Base URL không được chứa tên người dùng hay mật khẩu (user:pass@): hãy nhập key ở ô key.";
   if (url.search || url.hash || value.includes("?") || value.includes("#")) return "Base URL không được có phần ?query hay #fragment.";
   return null;
@@ -66,7 +82,10 @@ const usd = (n: number) => n.toLocaleString("vi-VN", { maximumFractionDigits: 4 
 
 /** Price line of a suggestion: USD per million tokens in and out, or why it is unknown. */
 export function priceText(m: ModelInfo): string {
-  const price = m.price_in === null && m.price_out === null ? "chưa biết giá" : `${m.price_in === null ? "?" : usd(m.price_in)} / ${m.price_out === null ? "?" : usd(m.price_out)} USD mỗi triệu token`;
+  const price =
+    m.price_in === null && m.price_out === null
+      ? "chưa biết giá"
+      : `${m.price_in === null ? "?" : usd(m.price_in)} / ${m.price_out === null ? "?" : usd(m.price_out)} USD mỗi triệu token`;
   return m.chat === false ? `${price} · không phải model trò chuyện` : price;
 }
 
@@ -172,17 +191,29 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
   // A key typed but not saved yet counts as present: the notices describe what the file will hold once saved.
   const effective: EnvCheck | null =
     current && typedKey && provider
-      ? { ...current, keyVarsPresent: [...present, provider.key_var], ...(current.status === "missing_key" ? { status: "ok" as const, message: null, missing: [] } : {}) }
+      ? {
+          ...current,
+          keyVarsPresent: [...present, provider.key_var],
+          ...(current.status === "missing_key" ? { status: "ok" as const, message: null, missing: [] } : {}),
+        }
       : current;
   const syntax = values.model.trim() ? modelError(model) : null;
   const baseError = provider?.needs_base_url && values.apiBase.trim() ? apiBaseError(values.apiBase) : null;
   const notices: SettingsNotice[] = !managed
-    ? [{ level: "error", text: "Ứng dụng không tìm được chỗ lưu cấu hình model trên máy này. Hãy mở lại ứng dụng; nếu vẫn lỗi, kiểm tra quyền của thư mục cấu hình." }]
+    ? [
+        {
+          level: "error",
+          text: "Ứng dụng không tìm được chỗ lưu cấu hình model trên máy này. Hãy mở lại ứng dụng; nếu vẫn lỗi, kiểm tra quyền của thư mục cấu hình.",
+        },
+      ]
     : syntax || baseError
       ? []
       : check.status === "failed"
         ? [{ level: "error", text: `Không kiểm được cấu hình model: ${check.error}` }]
-        : settingsNotices({ envFile: managed.path, model, provider: values.provider, apiBase: values.apiBase.trim() || null }, effective, { managedPath: managed.path, providers });
+        : settingsNotices({ envFile: managed.path, model, provider: values.provider, apiBase: values.apiBase.trim() || null }, effective, {
+            managedPath: managed.path,
+            providers,
+          });
 
   const problem = !managed
     ? notices[0].text
@@ -217,7 +248,12 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
     }
     setKey("");
     setValues((v) => ({ ...v, model }));
-    const patch: ModelCommit = { envFile: path, provider: provider.id, model, apiBase: provider.needs_base_url ? values.apiBase.trim() : null };
+    const patch: ModelCommit = {
+      envFile: path,
+      provider: provider.id,
+      model,
+      apiBase: provider.needs_base_url ? values.apiBase.trim() : null,
+    };
     const fresh = await runCheck(path, model);
     const written = { patch, check: fresh };
     callbacks.current.onWritten?.(written);
@@ -268,7 +304,11 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
       if (!written) return;
       setConnection({ status: "loading" });
       try {
-        const result = await withTimeout(services.checkConnection(written.patch.envFile, written.patch.model, corePath), timeoutMs, "Lõi dịch không trả lời sau thời gian chờ.");
+        const result = await withTimeout(
+          services.checkConnection(written.patch.envFile, written.patch.model, corePath),
+          timeoutMs,
+          "Lõi dịch không trả lời sau thời gian chờ.",
+        );
         setConnection({ status: "ready", value: result });
         callbacks.current.onChecked?.(result);
       } catch (error) {
@@ -311,7 +351,8 @@ function ConnectionLine({ connection }: { connection: Load<ConnectionCheck> }) {
         Đang gửi một yêu cầu rất ngắn tới model…
       </span>
     );
-  if (connection.status === "failed") return <span className="text-sm text-destructive" role="alert">{`Không kiểm được kết nối: ${connection.error}`}</span>;
+  if (connection.status === "failed")
+    return <span className="text-sm text-destructive" role="alert">{`Không kiểm được kết nối: ${connection.error}`}</span>;
   const c = connection.value;
   return c.ok ? (
     <span className="text-sm text-emerald-700 dark:text-emerald-400" role="status">
@@ -345,7 +386,9 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
     );
   }
   if (catalog.providers.status === "failed") {
-    return catalogError ? catalogError(catalog.providers.error, catalog.retry) : (
+    return catalogError ? (
+      catalogError(catalog.providers.error, catalog.retry)
+    ) : (
       <Alert variant="destructive">
         <AlertDescription className="flex flex-col items-start gap-2">
           <span>{`Không tải được danh sách nhà cung cấp từ lõi dịch: ${catalog.providers.error}`}</span>
@@ -410,7 +453,9 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
           {form.apiBaseError ? (
             <FieldError>{form.apiBaseError}</FieldError>
           ) : (
-            <FieldDescription>Địa chỉ của máy chủ tương thích OpenAI (Ollama, LM Studio, vLLM…); thường kết thúc bằng /v1.</FieldDescription>
+            <FieldDescription>
+              Địa chỉ của máy chủ tương thích OpenAI (Ollama, LM Studio, vLLM…); thường kết thúc bằng /v1.
+            </FieldDescription>
           )}
         </Field>
       )}
@@ -437,7 +482,9 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
               {provider.needs_base_url && " Ghi tên model trên máy chủ; ứng dụng tự thêm openai/ phía trước."}
             </FieldDescription>
           )}
-          {catalog.liveError && <span className="text-sm text-destructive" role="alert">{`Không lấy được danh sách model: ${catalog.liveError}`}</span>}
+          {catalog.liveError && (
+            <span className="text-sm text-destructive" role="alert">{`Không lấy được danh sách model: ${catalog.liveError}`}</span>
+          )}
         </Field>
       )}
 
@@ -460,7 +507,13 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
             autoCorrect="off"
             autoCapitalize="off"
             autoComplete="new-password"
-            placeholder={form.keySaved ? "Để trống để giữ key đã lưu" : provider.requires_key ? "Dán key của nhà cung cấp" : "Để trống nếu máy chủ không cần key"}
+            placeholder={
+              form.keySaved
+                ? "Để trống để giữ key đã lưu"
+                : provider.requires_key
+                  ? "Dán key của nhà cung cấp"
+                  : "Để trống nếu máy chủ không cần key"
+            }
             value={form.key}
             disabled={busy}
             onChange={(e) => form.setKey(e.target.value)}
@@ -499,7 +552,9 @@ export function ModelSettings({ form, legacyEnvFile = false, catalogError }: Pro
               Lưu và lấy danh sách
             </Button>
           </div>
-          <span className="text-xs text-muted-foreground">Hai nút này ghi ngay key, model và base URL vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu.</span>
+          <span className="text-xs text-muted-foreground">
+            Hai nút này ghi ngay key, model và base URL vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu.
+          </span>
           <ConnectionLine connection={form.connection} />
         </div>
       )}

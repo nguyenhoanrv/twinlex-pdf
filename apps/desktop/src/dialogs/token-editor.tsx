@@ -1,8 +1,8 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { Annotation, Compartment, EditorState, StateField, Transaction } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, keymap, WidgetType } from "@codemirror/view";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { cn } from "cn";
+import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
 import { tokenRanges } from "../state/edits";
 
 /** Short chip label for a placeholder/tag; the raw text is always in `title`. */
@@ -31,7 +31,8 @@ class ChipWidget extends WidgetType {
   }
   toDOM() {
     const el = document.createElement("span");
-    el.className = "cm-token mx-0.5 inline-block rounded bg-muted px-1 align-baseline font-mono text-[0.8em] leading-snug text-muted-foreground select-none";
+    el.className =
+      "cm-token mx-0.5 inline-block rounded bg-muted px-1 align-baseline font-mono text-[0.8em] leading-snug text-muted-foreground select-none";
     el.textContent = tokenLabel(this.token);
     el.title = `${this.token} (giữ nguyên)`;
     el.dataset.token = this.token;
@@ -75,7 +76,9 @@ const theme = EditorView.theme({
   ".cm-content": { padding: "0", minHeight: "2.5rem", caretColor: "var(--foreground)", overflowWrap: "anywhere" },
   ".cm-line": { padding: "0" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
-  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": { background: "color-mix(in oklab, var(--primary) 25%, transparent)" },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+    background: "color-mix(in oklab, var(--primary) 25%, transparent)",
+  },
 });
 
 /** Marker for `EditorView.updateListener`: changes caused by an external `value` are not reported back to `onChange`. */
@@ -154,7 +157,11 @@ export function TokenEditor({ value, onChange, labelledBy, invalid, autoFocus, k
 
   useEffect(() => {
     const v = view.current;
-    if (v && v.state.doc.toString() !== value) v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: value }, annotations: [External.of(true), Transaction.addToHistory.of(false)] });
+    if (v && v.state.doc.toString() !== value)
+      v.dispatch({
+        changes: { from: 0, to: v.state.doc.length, insert: value },
+        annotations: [External.of(true), Transaction.addToHistory.of(false)],
+      });
   }, [value]);
 
   // When the set of valid tags changes (another paragraph), rebuild the decorations.

@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { explainError, stepViews, type StepState } from "../library/job-view";
+import { explainError, type StepState, stepViews } from "../library/job-view";
 import type { QueueJob } from "../state/queue";
-import { docJob, type AppState } from "../state/store";
+import { type AppState, docJob } from "../state/store";
 
 /** Translation pane when the document has no translation yet: not translated, translating, queued, or the last run failed. */
 export type TranslatedPaneView =
@@ -45,10 +45,21 @@ function Steps({ job }: { job: QueueJob }) {
   const active = steps.find((s) => s.state === "active");
   return (
     <div className="flex w-full max-w-xs flex-col gap-2 text-left">
-      <Progress value={active ? Math.round(active.percent) : null} aria-label={active ? `${active.label} ${Math.round(active.percent)}%` : "Đang khởi động lõi dịch"} />
+      <Progress
+        value={active ? Math.round(active.percent) : null}
+        aria-label={active ? `${active.label} ${Math.round(active.percent)}%` : "Đang khởi động lõi dịch"}
+      />
       <ol className="flex flex-col gap-1 text-xs">
         {steps.map((s, i) => (
-          <li key={s.stage} data-state={s.state} className={cn("flex items-center justify-between gap-2 text-muted-foreground", s.state === "active" && "font-medium text-foreground", s.state === "skip" && "line-through decoration-muted-foreground/50")}>
+          <li
+            key={s.stage}
+            data-state={s.state}
+            className={cn(
+              "flex items-center justify-between gap-2 text-muted-foreground",
+              s.state === "active" && "font-medium text-foreground",
+              s.state === "skip" && "line-through decoration-muted-foreground/50",
+            )}
+          >
             <span>
               Bước {i + 1}/3: {s.label}
             </span>
@@ -93,10 +104,22 @@ export function TranslatedPaneState({ view, onTranslate, onRetry, onOpenSettings
   }
   const content =
     view.kind === "running"
-      ? { icon: <Loader2 className="animate-spin motion-reduce:animate-none" />, title: "Đang dịch tài liệu này", text: "Bạn có thể đọc bản gốc trong lúc chờ. Bản dịch tự hiện ở đây khi xong." }
+      ? {
+          icon: <Loader2 className="animate-spin motion-reduce:animate-none" />,
+          title: "Đang dịch tài liệu này",
+          text: "Bạn có thể đọc bản gốc trong lúc chờ. Bản dịch tự hiện ở đây khi xong.",
+        }
       : view.kind === "waiting"
-        ? { icon: <Hourglass />, title: `Thứ ${view.position} trong hàng đợi`, text: "Một tài liệu khác đang dịch. Tài liệu này tự chạy khi tới lượt." }
-        : { icon: <FileText />, title: "Chưa có bản dịch", text: "Dịch tài liệu này để đọc bản gốc và bản dịch cạnh nhau. Hộp thoại Dịch cho biết ước tính thời gian và chi phí trước khi chạy." };
+        ? {
+            icon: <Hourglass />,
+            title: `Thứ ${view.position} trong hàng đợi`,
+            text: "Một tài liệu khác đang dịch. Tài liệu này tự chạy khi tới lượt.",
+          }
+        : {
+            icon: <FileText />,
+            title: "Chưa có bản dịch",
+            text: "Dịch tài liệu này để đọc bản gốc và bản dịch cạnh nhau. Hộp thoại Dịch cho biết ước tính thời gian và chi phí trước khi chạy.",
+          };
   return (
     <Empty className="h-full">
       <EmptyHeader>

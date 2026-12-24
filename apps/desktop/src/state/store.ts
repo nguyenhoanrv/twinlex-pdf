@@ -1,11 +1,20 @@
-import { createContext, useContext, type Dispatch } from "react";
-import type { CoreInfo, EnvCheck, ModelConfigPath, RecentView, TranslateResult } from "../translate/client";
-import { translatedPdfOf } from "../translate/client";
+import { createContext, type Dispatch, useContext } from "react";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { AssistState } from "../translate/assist";
-import type { ChatContext } from "./chat";
+import type { CoreInfo, EnvCheck, ModelConfigPath, RecentView, TranslateResult } from "../translate/client";
+import { translatedPdfOf } from "../translate/client";
 import type { RunStats } from "../translate/sidecar";
-import { actionJobId, activeJob, emptyQueue, isFinishedPhase, queueReducer, type QueueAction, type QueueJob, type QueueState } from "./queue";
+import type { ChatContext } from "./chat";
+import {
+  actionJobId,
+  activeJob,
+  emptyQueue,
+  isFinishedPhase,
+  type QueueAction,
+  type QueueJob,
+  type QueueState,
+  queueReducer,
+} from "./queue";
 
 export interface Translation {
   mono: string;
@@ -94,7 +103,17 @@ export const initialState: AppState = {
   queue: emptyQueue,
   error: null,
   notice: null,
-  settings: { envFile: null, model: "", corePath: null, pages: "", noReview: false, ignoreCache: false, theme: "system", provider: null, apiBase: null },
+  settings: {
+    envFile: null,
+    model: "",
+    corePath: null,
+    pages: "",
+    noReview: false,
+    ignoreCache: false,
+    theme: "system",
+    provider: null,
+    apiBase: null,
+  },
   settingsLoaded: false,
   envCheck: null,
   modelConfig: null,
@@ -173,13 +192,29 @@ function onQueue(state: AppState, action: QueueAction): AppState {
   const appendWhat = job.options.retranslate ? "Dịch lại trang" : "Dịch thêm";
   if (job.phase === "done" && job.result) {
     const translation = translationOf(job.result);
-    const parts = append ? [job.result.appended ? `dịch thêm trang ${job.result.appended}` : "", job.result.retranslated ? `dịch lại trang ${job.result.retranslated}` : ""].filter(Boolean) : [];
+    const parts = append
+      ? [
+          job.result.appended ? `dịch thêm trang ${job.result.appended}` : "",
+          job.result.retranslated ? `dịch lại trang ${job.result.retranslated}` : "",
+        ].filter(Boolean)
+      : [];
     return parts.length ? { ...next, translation, notice: `Đã ${parts.join(", ")}.` } : { ...next, translation };
   }
-  if (job.phase === "cancelled") return { ...next, notice: rebuild ? "Đã dừng dựng lại. Bản dịch cũ vẫn còn nguyên." : append ? `Đã dừng ${appendWhat.toLowerCase()}. Bản dịch cũ vẫn còn nguyên.` : "Đã dừng việc dịch." };
+  if (job.phase === "cancelled")
+    return {
+      ...next,
+      notice: rebuild
+        ? "Đã dừng dựng lại. Bản dịch cũ vẫn còn nguyên."
+        : append
+          ? `Đã dừng ${appendWhat.toLowerCase()}. Bản dịch cũ vẫn còn nguyên.`
+          : "Đã dừng việc dịch.",
+    };
   const err = job.error ?? { message: "Không rõ lỗi.", logPath: null, tail: [] };
   if (rebuild) return { ...next, error: { ...err, message: `Dựng lại không thành công: ${err.message} Bản dịch cũ vẫn còn nguyên.` } };
-  return { ...next, error: append ? { ...err, message: `${appendWhat} không thành công: ${err.message} Bản dịch cũ vẫn còn nguyên.` } : err };
+  return {
+    ...next,
+    error: append ? { ...err, message: `${appendWhat} không thành công: ${err.message} Bản dịch cũ vẫn còn nguyên.` } : err,
+  };
 }
 
 export function reducer(state: AppState, action: Action): AppState {
@@ -194,7 +229,14 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, settings: { ...state.settings, ...action.settings } };
     case "core_checked":
       // neither a result nor an error: being re-checked (not a missing core)
-      return { ...state, core: action.info ? { status: "ok", info: action.info } : action.error !== undefined ? { status: "missing", error: action.error } : { status: "checking" } };
+      return {
+        ...state,
+        core: action.info
+          ? { status: "ok", info: action.info }
+          : action.error !== undefined
+            ? { status: "missing", error: action.error }
+            : { status: "checking" },
+      };
     case "env_checked":
       return { ...state, envCheck: action.check };
     case "model_config_loaded":
@@ -223,11 +265,21 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, notice: null };
     case "parmap_loading": {
       const same = state.parmap.outDir === action.outDir;
-      return { ...state, parmap: { ...noParmap, status: "loading", outDir: action.outDir, map: same ? state.parmap.map : null, hintHidden: same && state.parmap.hintHidden } };
+      return {
+        ...state,
+        parmap: {
+          ...noParmap,
+          status: "loading",
+          outDir: action.outDir,
+          map: same ? state.parmap.map : null,
+          hintHidden: same && state.parmap.hintHidden,
+        },
+      };
     }
     case "parmap_loaded": {
       if (state.parmap.outDir !== action.outDir) return state; // another translation has been opened
-      const previous = state.parmap.map && action.map && state.parmap.map.file.run_started_at !== action.map.file.run_started_at ? state.parmap.map : null;
+      const previous =
+        state.parmap.map && action.map && state.parmap.map.file.run_started_at !== action.map.file.run_started_at ? state.parmap.map : null;
       const status = action.map ? "ready" : action.error ? "error" : "missing";
       return { ...state, parmap: { ...state.parmap, status, map: action.map, previous, error: action.error ?? null } };
     }

@@ -1,15 +1,15 @@
+import { cn } from "cn";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, Languages, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { cn } from "cn";
 import type { ParagraphMap } from "../../pdf/parmap";
 import type { Reader } from "../../pdf/reader";
 import { formatDate } from "../../state/library";
 import { isFinishedPhase } from "../../state/queue";
 import { costRows, formatDuration, formatUsd, summarizeCost } from "../../state/run-cost";
 import { summarizeRuns } from "../../state/run-stats";
-import { docJob, docWaiting, useAppState, type AppState } from "../../state/store";
+import { type AppState, docJob, docWaiting, useAppState } from "../../state/store";
 import type { PassName, TranslateResult } from "../../translate/client";
 import { loadReview, type ReviewEntry, type RunRecord } from "../../translate/sidecar";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
@@ -32,7 +32,14 @@ export interface CheckItem {
 export function checkItems(map: ParagraphMap | null, rejected: ReadonlyMap<string, string>, review: readonly ReviewEntry[]): CheckItem[] {
   const items: CheckItem[] = [];
   for (const [id, reason] of rejected) {
-    items.push({ key: `o:${id}`, kind: "override", paragraphId: id, page: map?.byId(id)?.page ?? null, title: "Chỗ sửa tay bị lõi từ chối", detail: reason });
+    items.push({
+      key: `o:${id}`,
+      kind: "override",
+      paragraphId: id,
+      page: map?.byId(id)?.page ?? null,
+      title: "Chỗ sửa tay bị lõi từ chối",
+      detail: reason,
+    });
   }
   const byKey = new Map<string, string>();
   for (const p of map?.file.paragraphs ?? []) if (!byKey.has(p.source_key)) byKey.set(p.source_key, p.id);
@@ -88,17 +95,29 @@ export function reportOf(result: TranslateResult, runs: readonly RunRecord[] | n
   const reviewRejected = review.filter((r) => r.status === "rejected").length;
   let passes: PassCost[];
   if (first) {
-    passes = summarizeRuns([first]).passes.map((p) => ({ pass: p.pass, label: PASS_LABELS[p.pass], usd: p.unpricedRuns ? null : p.usd, calls: p.calls }));
+    passes = summarizeRuns([first]).passes.map((p) => ({
+      pass: p.pass,
+      label: PASS_LABELS[p.pass],
+      usd: p.unpricedRuns ? null : p.usd,
+      calls: p.calls,
+    }));
   } else {
     const usage = result.first_run?.usage ?? result.usage ?? {};
-    passes = PASSES.map((pass) => ({ pass, label: PASS_LABELS[pass], usd: usage[pass]?.cost_usd ?? (usage[pass] ? null : 0), calls: usage[pass]?.calls ?? 0 }));
+    passes = PASSES.map((pass) => ({
+      pass,
+      label: PASS_LABELS[pass],
+      usd: usage[pass]?.cost_usd ?? (usage[pass] ? null : 0),
+      calls: usage[pass]?.calls ?? 0,
+    }));
   }
   const total = docRuns.length ? summarizeRuns(docRuns).total : null;
   const used = current.length ? summarizeRuns(current).total : null;
   const stats = result.proxy_stats;
   return {
     model: first?.model ?? result.first_run?.model ?? result.model ?? null,
-    elapsed: first ? Math.max(0, (Date.parse(first.finished_at) - Date.parse(first.started_at)) / 1000) || null : (result.first_run?.elapsed_s ?? result.elapsed_s ?? null),
+    elapsed: first
+      ? Math.max(0, (Date.parse(first.finished_at) - Date.parse(first.started_at)) / 1000) || null
+      : (result.first_run?.elapsed_s ?? result.elapsed_s ?? null),
     passes,
     totalUsd: total ? (total.unpricedRuns === total.runs ? null : total.usd) : typeof result.cost_usd === "number" ? result.cost_usd : null,
     runs: total?.runs ?? 1,
@@ -133,7 +152,9 @@ export function useReview(result: TranslateResult | null, load: (outDir: string)
 function pendingState(state: AppState): { kind: "running" | "waiting" | "error" | "new"; jobId: string | null } {
   if (docJob(state)) return { kind: "running", jobId: null };
   if (docWaiting(state)) return { kind: "waiting", jobId: null };
-  const failed = [...state.queue.jobs].reverse().find((j) => j.pdf === state.doc?.path && isFinishedPhase(j.phase) && (j.phase === "error" || j.phase === "cancelled"));
+  const failed = [...state.queue.jobs]
+    .reverse()
+    .find((j) => j.pdf === state.doc?.path && isFinishedPhase(j.phase) && (j.phase === "error" || j.phase === "cancelled"));
   return failed ? { kind: "error", jobId: failed.id } : { kind: "new", jobId: null };
 }
 
@@ -163,7 +184,10 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
   const state = useAppState();
   const { translation, runStats } = state;
   const items = useMemo(() => checkItems(map, rejected, review), [map, rejected, review]);
-  const report = useMemo(() => (translation ? reportOf(translation.result, runStats?.runs ?? null, review) : null), [translation, runStats, review]);
+  const report = useMemo(
+    () => (translation ? reportOf(translation.result, runStats?.runs ?? null, review) : null),
+    [translation, runStats, review],
+  );
 
   if (!translation || !report) {
     const pending = pendingState(state);
@@ -205,7 +229,14 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
         <section className="flex flex-col gap-2 py-3" aria-labelledby="report-check">
           <h3 id="report-check" className="flex items-center justify-between text-[13px] font-semibold text-muted-foreground">
             Cần kiểm tra
-            <span className={cn("inline-grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1.5 font-mono text-xs text-foreground", items.length > 0 && "bg-warning/20 text-warning")}>{items.length}</span>
+            <span
+              className={cn(
+                "inline-grid h-5 min-w-5 place-items-center rounded-full bg-muted px-1.5 font-mono text-xs text-foreground",
+                items.length > 0 && "bg-warning/20 text-warning",
+              )}
+            >
+              {items.length}
+            </span>
           </h3>
           {items.length === 0 ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -222,12 +253,18 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
                     disabled={item.page === null}
                     onClick={() => go(item)}
                   >
-                    {item.kind === "override" ? <AlertCircle className="mt-0.5 size-4 text-destructive" /> : <AlertTriangle className="mt-0.5 size-4 text-warning" />}
+                    {item.kind === "override" ? (
+                      <AlertCircle className="mt-0.5 size-4 text-destructive" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 size-4 text-warning" />
+                    )}
                     <span>
                       {item.title}
                       <small className="mt-0.5 block text-[13px] text-muted-foreground">{item.detail}</small>
                     </span>
-                    <span className="text-xs font-semibold whitespace-nowrap text-muted-foreground tabular-nums">{item.page === null ? "—" : `Tr. ${item.page}`}</span>
+                    <span className="text-xs font-semibold whitespace-nowrap text-muted-foreground tabular-nums">
+                      {item.page === null ? "—" : `Tr. ${item.page}`}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -250,7 +287,9 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
                 đã được sửa trên {report.reviewed} đoạn đã soát
                 {report.reviewed > 0 ? ` (${percent.format((report.changed / report.reviewed) * 100)}%)` : ""}
               </span>
-              {report.reviewRejected > 0 && <span className="text-sm text-muted-foreground">{report.reviewRejected} đoạn bị chốt chặn từ chối, giữ bản nháp.</span>}
+              {report.reviewRejected > 0 && (
+                <span className="text-sm text-muted-foreground">{report.reviewRejected} đoạn bị chốt chặn từ chối, giữ bản nháp.</span>
+              )}
             </div>
           )}
           {onOpenReview && !report.reviewOff && (
@@ -274,7 +313,9 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
                   {report.runs > 1 ? ` · ${report.runs} lần` : ""}
                 </dd>
                 {report.unpricedRuns > 0 && report.totalUsd !== null && (
-                  <dd className="col-span-2 text-xs text-muted-foreground">{report.unpricedRuns} lần chạy không biết giá, chưa cộng vào.</dd>
+                  <dd className="col-span-2 text-xs text-muted-foreground">
+                    {report.unpricedRuns} lần chạy không biết giá, chưa cộng vào.
+                  </dd>
                 )}
                 <dt className="col-span-2 mt-1 text-xs font-semibold text-muted-foreground">Lần dịch đầu</dt>
                 {report.passes.map((p) => (
@@ -288,7 +329,9 @@ export function ReportTab({ reader, map, rejected, review, onTranslate, onRetry,
                   <Kv key={row.label} label={row.label} value={row.value} small />
                 ))}
               </dl>
-              <p className="mt-2 text-xs text-muted-foreground">Số tiền do nhà cung cấp báo, là ước tính; lần chạy nhà cung cấp không báo giá ghi "chưa rõ giá".</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Số tiền do nhà cung cấp báo, là ước tính; lần chạy nhà cung cấp không báo giá ghi "chưa rõ giá".
+              </p>
             </CollapsibleContent>
           </Collapsible>
         </section>

@@ -1,15 +1,15 @@
+import { cn } from "cn";
 import { ChevronDown, ChevronUp, Search as SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "cn";
+import { keyHint } from "@/lib/platform";
 import type { Reader } from "../../pdf/reader";
 import type { SearchPane, SearchResult } from "../../pdf/search";
 import { useAppState } from "../../state/store";
 import { useSearchSnapshot } from "../use-reader";
 import { PanelBody, PanelHead, PanelNote, SWITCH_ITEM } from "./panel";
-import { keyHint } from "@/lib/platform";
 
 /** Maximum number of results drawn in the list (a very common word can match thousands of places); previous/next still visit every match. */
 export const MAX_LISTED = 500;
@@ -115,13 +115,29 @@ export function SearchTab({ reader }: { reader: Reader | null }) {
           <p className="min-w-0 flex-1 text-sm text-muted-foreground" role="status">
             {!searched && "Enter để tìm; Enter lần nữa tới kết quả sau."}
             {searched && snap.status === "pending" && snap.results.length === 0 && "Đang tìm…"}
-            {searched && snap.results.length > 0 && `${snap.results.length} kết quả${snap.active >= 0 ? ` · đang xem ${snap.active + 1}` : ""}`}
+            {searched &&
+              snap.results.length > 0 &&
+              `${snap.results.length} kết quả${snap.active >= 0 ? ` · đang xem ${snap.active + 1}` : ""}`}
             {searched && snap.status === "empty" && `Không thấy “${snap.query}” trong ${paneName(pane)}.`}
           </p>
-          <Button variant="ghost" size="icon-sm" onClick={() => submit(true)} disabled={!searched || snap.total === 0} aria-label="Kết quả trước" title={`Kết quả trước (${keyHint(["⇧", "⌘", "G"])})`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => submit(true)}
+            disabled={!searched || snap.total === 0}
+            aria-label="Kết quả trước"
+            title={`Kết quả trước (${keyHint(["⇧", "⌘", "G"])})`}
+          >
             <ChevronUp />
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => submit(false)} disabled={!query.trim()} aria-label="Kết quả sau" title={`Kết quả sau (${keyHint(["⌘", "G"])})`}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => submit(false)}
+            disabled={!query.trim()}
+            aria-label="Kết quả sau"
+            title={`Kết quả sau (${keyHint(["⌘", "G"])})`}
+          >
             <ChevronDown />
           </Button>
         </div>
@@ -161,7 +177,11 @@ export function SearchTab({ reader }: { reader: Reader | null }) {
             ))}
           </ul>
         )}
-        {searched && snap.results.length > MAX_LISTED && <PanelNote>Hiện {MAX_LISTED} kết quả đầu; dùng {keyHint(["⌘", "G"])} để đi tiếp.</PanelNote>}
+        {searched && snap.results.length > MAX_LISTED && (
+          <PanelNote>
+            Hiện {MAX_LISTED} kết quả đầu; dùng {keyHint(["⌘", "G"])} để đi tiếp.
+          </PanelNote>
+        )}
       </PanelBody>
     </>
   );

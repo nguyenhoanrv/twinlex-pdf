@@ -1,6 +1,6 @@
 // Library: documents translated or opened in the app (`recents.json`), filtered by file name while typing.
 import { count, parseSpec } from "../pdf/page-set";
-import { baseName, setLastPage, type RecentView } from "../translate/client";
+import { baseName, type RecentView, setLastPage } from "../translate/client";
 import { RETRY_DELAYS_MS, WriteQueue } from "./write-queue";
 
 /**

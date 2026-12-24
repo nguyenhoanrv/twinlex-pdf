@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import type { Controller } from "../state/controller";
 import { isFinishedPhase, type QueueJob } from "../state/queue";
+import { paragraphSources } from "../state/run-cost";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
+import { baseName } from "../translate/client";
 import { explainError } from "./job-view";
 import { docTitle, formatUsd } from "./library-model";
-import { paragraphSources } from "../state/run-cost";
-import { baseName } from "../translate/client";
 
 const DONE: Record<QueueJob["kind"], string> = { translate: "Đã dịch xong", rebuild: "Đã dựng lại xong", append: "Đã dịch thêm xong" };
 
@@ -33,7 +33,10 @@ export function useJobToasts(controller: Pick<Controller, "state" | "openPdf" | 
       if (job.phase === "done") {
         // rebuild: summary of segment sources (manual edits, translation memory, LLM calls) from `proxy_stats`
         const sources = job.kind === "rebuild" && job.result ? paragraphSources(job.result) : "";
-        toasts.show(`${DONE[job.kind]} · ${formatUsd(job.costUsd)}`, { description: sources ? `${title} · ${sources}` : title, action: { label: "Mở", onClick: () => openPdf(job.pdf) } });
+        toasts.show(`${DONE[job.kind]} · ${formatUsd(job.costUsd)}`, {
+          description: sources ? `${title} · ${sources}` : title,
+          action: { label: "Mở", onClick: () => openPdf(job.pdf) },
+        });
         removeJob(job.id);
         continue;
       }

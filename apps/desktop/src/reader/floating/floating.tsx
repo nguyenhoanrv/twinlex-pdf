@@ -1,10 +1,10 @@
 import { X } from "lucide-react";
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { collisionPadding, EDGE, isCompact, placeCard, topLimit, virtualAnchor, type AnchorRect } from "./anchor";
+import { type AnchorRect, collisionPadding, EDGE, isCompact, placeCard, topLimit, virtualAnchor } from "./anchor";
 
 /** The part of Base UI's details when it wants to close a popover or drawer (enough to decide and to let Esc propagate). */
 interface ChangeDetails {
@@ -55,7 +55,18 @@ export function Floating({ anchor, children, className, side = "top", align = "c
   const onOpenChange = useCloseRule();
   return (
     <Popover open modal={false} onOpenChange={onOpenChange}>
-      <PopoverContent anchor={virtual} side={side} align={align} sideOffset={sideOffset} collisionPadding={padding} positionerClassName="pt-ui" initialFocus={false} finalFocus={false} className={cn("pt-ui", className)} {...popup}>
+      <PopoverContent
+        anchor={virtual}
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
+        collisionPadding={padding}
+        positionerClassName="pt-ui"
+        initialFocus={false}
+        finalFocus={false}
+        className={cn("pt-ui", className)}
+        {...popup}
+      >
         {children}
       </PopoverContent>
     </Popover>
@@ -84,7 +95,19 @@ interface CardProps {
  * Floating card (Explain, Note): a popover attached to the anchor, with the opening side fixed once at open time; at window width
  * ≤560px it is a drawer sliding up from the bottom. Closes with ✕ or Esc; clicking outside does not close it. Every layer carries `pt-ui`.
  */
-export function FloatingCard({ anchor, label, title, layoutKey, onClose, children, className, estimatedHeight = 320, takeFocus = false, onKeyDown, ...data }: CardProps) {
+export function FloatingCard({
+  anchor,
+  label,
+  title,
+  layoutKey,
+  onClose,
+  children,
+  className,
+  estimatedHeight = 320,
+  takeFocus = false,
+  onKeyDown,
+  ...data
+}: CardProps) {
   const [compact] = useState(isCompact);
   const [limit] = useState(topLimit);
   const [placement] = useState(() => placeCard(anchor, estimatedHeight, limit));

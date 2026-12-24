@@ -1,8 +1,9 @@
 // Stats screen data built from the run log: filtering by month range, a contiguous month series (months without runs are 0), the hint
 // sentence, and time per page by model. Summing cost, pages and review rate lives in `state/run-stats.ts`.
+
+import { type MonthStats, monthOf, type RunStatsSummary, summarizeRuns } from "../state/run-stats";
 import type { RecentView } from "../translate/client";
 import type { RunRecord, RunStats } from "../translate/sidecar";
-import { monthOf, summarizeRuns, type MonthStats, type RunStatsSummary } from "../state/run-stats";
 
 /** Time range: the most recent N months (including the current month) or everything. */
 export type StatsRange = 3 | 6 | "all";
@@ -69,7 +70,19 @@ const addsPages = (r: RunRecord): boolean => r.status === "ok" && r.kind !== "re
 const docsOf = (runs: readonly RunRecord[]): number => new Set(runs.filter(addsPages).map((r) => r.pdf)).size;
 
 function emptyMonth(month: string): MonthRow {
-  return { month, docs: 0, runs: 0, failedRuns: 0, usd: 0, unpricedRuns: 0, pages: 0, usdPerPage: null, reviewedItems: 0, changedItems: 0, changedRate: null };
+  return {
+    month,
+    docs: 0,
+    runs: 0,
+    failedRuns: 0,
+    usd: 0,
+    unpricedRuns: 0,
+    pages: 0,
+    usdPerPage: null,
+    reviewedItems: 0,
+    changedItems: 0,
+    changedRate: null,
+  };
 }
 
 /** Filters the log by month range and aggregates it. Runs with an invalid date belong to no month, so they only count under "Tất cả". */
@@ -106,7 +119,8 @@ export function rangeView(all: readonly RunRecord[], range: StatsRange, now: Dat
 export function monthHint(view: RangeView): string {
   const now = view.months.find((m) => m.month === view.current);
   const before = view.months.filter((m) => m.month < view.current);
-  if (!before.length) return now && now.usd > 0 ? `Mới có số liệu của tháng này (${usd(now.usd)}), chưa có tháng trước để so.` : "Chưa có tháng trước để so.";
+  if (!before.length)
+    return now && now.usd > 0 ? `Mới có số liệu của tháng này (${usd(now.usd)}), chưa có tháng trước để so.` : "Chưa có tháng trước để so.";
   const avg = before.reduce((s, m) => s + m.usd, 0) / before.length;
   const spent = now?.usd ?? 0;
   const span = `trung bình ${usd(avg)} mỗi tháng của ${before.length} tháng trước`;

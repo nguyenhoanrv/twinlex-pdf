@@ -16,7 +16,14 @@ afterEach(() => {
 
 function fakeReader(snap: Partial<ReaderSnapshot> = {}) {
   const value: ReaderSnapshot = { page: 3, pages: 10, scale: 1.25, syncOn: true, docs: 1, ...snap };
-  const reader = { subscribe: () => () => undefined, getSnapshot: () => value, goToPage: vi.fn(), zoomBy: vi.fn(), setZoom: vi.fn(), setSync: vi.fn() };
+  const reader = {
+    subscribe: () => () => undefined,
+    getSnapshot: () => value,
+    goToPage: vi.fn(),
+    zoomBy: vi.fn(),
+    setZoom: vi.fn(),
+    setSync: vi.fn(),
+  };
   // only the parts the page bar uses
   return reader as typeof reader & Reader;
 }
@@ -91,7 +98,12 @@ describe("lớp pt-ui của thanh trang", () => {
   function fakePane(): PdfPane {
     const container = document.createElement("div");
     document.body.append(container);
-    return { container, doc: {}, viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 }, eventBus: { on: () => undefined } } as unknown as PdfPane;
+    return {
+      container,
+      doc: {},
+      viewer: { getPageView: () => undefined, pagesCount: 0, currentPageNumber: 1 },
+      eventBus: { on: () => undefined },
+    } as unknown as PdfPane;
   }
 
   it("thả chuột lên thanh trang không đọc lại vùng chọn", async () => {
@@ -99,7 +111,8 @@ describe("lớp pt-ui của thanh trang", () => {
     const overlay = new Overlay({ src: fakePane(), dst: fakePane() }, { scrollPane: () => undefined } as unknown as SyncScroll);
     const spy = vi.spyOn(overlay, "readSelection");
     const plain = screen.getByTestId("scroller");
-    for (const target of [bar(), screen.getByRole("button", { name: "Trang sau" }), plain]) target.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
+    for (const target of [bar(), screen.getByRole("button", { name: "Trang sau" }), plain])
+      target.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0 }));
     await act(async () => {
       await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     });

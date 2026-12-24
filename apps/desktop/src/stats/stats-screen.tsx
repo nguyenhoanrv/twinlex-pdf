@@ -1,5 +1,5 @@
-import { type ReactNode, useMemo, useState } from "react";
 import { ArrowLeft, ChartColumn, Plus } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -10,7 +10,7 @@ import type { RunStats } from "../translate/sidecar";
 import { CostByMonthChart } from "./cost-by-month-chart";
 import { CostByStageChart } from "./cost-by-stage-chart";
 import { ModelCompare } from "./model-compare";
-import { docsWithoutRuns, longMonth, modelRows, monthHint, rangeView, spanLabel, usd, usdPerPage, type StatsRange } from "./stats-data";
+import { docsWithoutRuns, longMonth, modelRows, monthHint, rangeView, type StatsRange, spanLabel, usd, usdPerPage } from "./stats-data";
 
 interface Props {
   /** Run logs of all Library documents; null until reading finishes. */
@@ -110,7 +110,11 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
     const { total } = summary;
     const span = months.length ? spanLabel(months[0].month, months[months.length - 1].month) : "";
     const top = months.reduce<(typeof months)[number] | null>((a, m) => (m.usd > (a?.usd ?? 0) ? m : a), null);
-    const costSub = [span, total.failedRuns ? `gồm ${total.failedRuns} lần lỗi hoặc bị hủy` : null, total.unpricedRuns ? `${total.unpricedRuns} lần không biết giá` : null]
+    const costSub = [
+      span,
+      total.failedRuns ? `gồm ${total.failedRuns} lần lỗi hoặc bị hủy` : null,
+      total.unpricedRuns ? `${total.unpricedRuns} lần không biết giá` : null,
+    ]
       .filter(Boolean)
       .join(" · ");
     body = (
@@ -118,21 +122,33 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
         <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
           <Tile label="Tổng chi phí" value={usd(total.usd)} sub={costSub} />
           <Tile label="Số trang đã dịch" value={`${total.pages} trang`} sub={`${view.docs} bài`} />
-          <Tile label="Chi phí mỗi trang" value={total.usdPerPage === null ? "—" : usdPerPage(total.usdPerPage)} sub="trung bình mọi model" />
-          <Tile label="Tháng tốn nhiều nhất" value={top ? (top.month.startsWith(`${year}-`) ? `Tháng ${Number(top.month.slice(5))}` : longMonth(top.month)) : "—"} sub={top ? usd(top.usd) : "chưa tốn gì"} />
+          <Tile
+            label="Chi phí mỗi trang"
+            value={total.usdPerPage === null ? "—" : usdPerPage(total.usdPerPage)}
+            sub="trung bình mọi model"
+          />
+          <Tile
+            label="Tháng tốn nhiều nhất"
+            value={top ? (top.month.startsWith(`${year}-`) ? `Tháng ${Number(top.month.slice(5))}` : longMonth(top.month)) : "—"}
+            sub={top ? usd(top.usd) : "chưa tốn gì"}
+          />
         </div>
         <p className="text-sm text-muted-foreground">
           {monthHint(view)}
           {view.shortOf !== null && ` Mới có ${view.shortOf} tháng dữ liệu, ít hơn khoảng đã chọn.`}
         </p>
-        {missing > 0 && <p className="text-[13px] text-muted-foreground">{missing} bài không đủ số liệu (dịch trước khi app ghi sổ lần chạy, hoặc sổ không đọc được).</p>}
+        {missing > 0 && (
+          <p className="text-[13px] text-muted-foreground">
+            {missing} bài không đủ số liệu (dịch trước khi app ghi sổ lần chạy, hoặc sổ không đọc được).
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-4 max-[900px]:grid-cols-1">
           <Card className="col-span-2 max-[900px]:col-span-1">
             <CardHeader>
               <CardTitle>Chi phí theo tháng</CardTitle>
               <CardDescription>
-                {months.length} tháng{view.shortOf !== null ? ` (mới có ${view.shortOf} tháng)` : ""} · rê chuột hoặc Tab vào biểu đồ rồi dùng phím mũi tên để xem số
-                trang
+                {months.length} tháng{view.shortOf !== null ? ` (mới có ${view.shortOf} tháng)` : ""} · rê chuột hoặc Tab vào biểu đồ rồi
+                dùng phím mũi tên để xem số trang
               </CardDescription>
             </CardHeader>
             <CardContent>

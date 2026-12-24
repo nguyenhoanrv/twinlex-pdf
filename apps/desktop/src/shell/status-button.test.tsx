@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ParagraphMap } from "../pdf/parmap";
 import type { QueueJob } from "../state/queue";
-import type { ParagraphRecord } from "../translate/sidecar";
-import { noParmap, type AppState } from "../state/store";
+import { type AppState, noParmap } from "../state/store";
 import type { TranslateResult } from "../translate/client";
-import { linkOffReason, StatusButton, statusOf, type StatusInput, type StatusView } from "./status-button";
+import type { ParagraphRecord } from "../translate/sidecar";
+import { linkOffReason, StatusButton, type StatusInput, type StatusView, statusOf } from "./status-button";
 
 afterEach(cleanup);
 
@@ -33,8 +33,24 @@ const job = (patch: Partial<QueueJob> = {}): QueueJob => ({
   ...patch,
 });
 
-const para = (id: string, page: number): ParagraphRecord => ({ id, page, kind: "body", src_box: [0, 0, 1, 1], dst_boxes: [], src_text: "a", dst_text: "b", source_key: id, src_raw: "a", dst_raw: "b" });
-const map = new ParagraphMap({ version: 1, source_pdf: "/d/a.pdf", run_started_at: "2026-11-24T10:00:00+07:00", paragraphs: [para("p9", 9), para("p2", 2)] });
+const para = (id: string, page: number): ParagraphRecord => ({
+  id,
+  page,
+  kind: "body",
+  src_box: [0, 0, 1, 1],
+  dst_boxes: [],
+  src_text: "a",
+  dst_text: "b",
+  source_key: id,
+  src_raw: "a",
+  dst_raw: "b",
+});
+const map = new ParagraphMap({
+  version: 1,
+  source_pdf: "/d/a.pdf",
+  run_started_at: "2026-11-24T10:00:00+07:00",
+  paragraphs: [para("p9", 9), para("p2", 2)],
+});
 
 const none: StatusInput = { job: null, waiting: null, rejected: new Map(), map: null, pending: 0, mapLoading: false };
 const rejected = new Map([
@@ -108,13 +124,26 @@ describe("làm sáng chéo đang tắt", () => {
   const translation = (result: Partial<TranslateResult> = {}): AppState["translation"] => ({
     mono: "/d/a-vi/a.vi.mono.pdf",
     date: "2026-11-24T10:00:00+07:00",
-    result: { out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...result } as TranslateResult,
+    result: {
+      out_dir: "/d/a-vi",
+      outputs: [],
+      finished_at: "2026-11-24T10:00:00+07:00",
+      run_id: "r1",
+      run_ids: ["r1"],
+      title: null,
+      title_vi: null,
+      ...result,
+    } as TranslateResult,
   });
 
   it("lý do lấy từ paragraph_map_error của lõi, hay file hỏng; có bản đồ hay đang nạp thì không báo", () => {
-    expect(linkOffReason({ translation: translation({ paragraph_map_error: "IL đã đổi" }), parmap: { ...noParmap, status: "missing" } })).toBe("Lõi không dựng được bản đồ đoạn: IL đã đổi");
+    expect(
+      linkOffReason({ translation: translation({ paragraph_map_error: "IL đã đổi" }), parmap: { ...noParmap, status: "missing" } }),
+    ).toBe("Lõi không dựng được bản đồ đoạn: IL đã đổi");
     expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "missing" } })).toContain("không có bản đồ đoạn");
-    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "error", error: "JSON hỏng" } })).toContain("JSON hỏng");
+    expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "error", error: "JSON hỏng" } })).toContain(
+      "JSON hỏng",
+    );
     expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "ready" } })).toBeNull();
     expect(linkOffReason({ translation: translation(), parmap: { ...noParmap, status: "loading" } })).toBeNull();
     expect(linkOffReason({ translation: null, parmap: noParmap })).toBeNull();
@@ -122,8 +151,20 @@ describe("làm sáng chéo đang tắt", () => {
 
   it("đứng sau mọi dạng khác; bấm thì thấy lý do", async () => {
     expect(statusOf({ ...none, pending: 1, linkOff: "x" })).toEqual({ kind: "rebuild", count: 1 });
-    expect(statusOf({ ...none, linkOff: "Lõi không dựng được bản đồ đoạn: IL đã đổi" })).toEqual({ kind: "nolink", reason: "Lõi không dựng được bản đồ đoạn: IL đã đổi" });
-    render(<StatusButton view={{ kind: "nolink", reason: "Lõi không dựng được bản đồ đoạn: IL đã đổi" }} onStop={vi.fn()} onUnqueue={vi.fn()} onShowRejected={vi.fn()} onRebuild={vi.fn()} onShowLog={vi.fn()} />);
+    expect(statusOf({ ...none, linkOff: "Lõi không dựng được bản đồ đoạn: IL đã đổi" })).toEqual({
+      kind: "nolink",
+      reason: "Lõi không dựng được bản đồ đoạn: IL đã đổi",
+    });
+    render(
+      <StatusButton
+        view={{ kind: "nolink", reason: "Lõi không dựng được bản đồ đoạn: IL đã đổi" }}
+        onStop={vi.fn()}
+        onUnqueue={vi.fn()}
+        onShowRejected={vi.fn()}
+        onRebuild={vi.fn()}
+        onShowLog={vi.fn()}
+      />,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Làm sáng chéo đang tắt/ }));
     expect(await screen.findByText("Lõi không dựng được bản đồ đoạn: IL đã đổi")).toBeTruthy();
   });

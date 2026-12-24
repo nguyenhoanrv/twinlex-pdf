@@ -9,12 +9,12 @@ vi.mock("@tauri-apps/plugin-fs", () => ({ stat: vi.fn(), readFile: vi.fn() }));
 vi.mock("@tauri-apps/plugin-store", () => ({ load: vi.fn() }));
 
 import type { Controller, RemovedJob } from "../state/controller";
-import { emptyQueue, queueReducer, type QueueAction, type QueueState } from "../state/queue";
-import { initialState, type AppState } from "../state/store";
+import { emptyQueue, type QueueAction, type QueueState, queueReducer } from "../state/queue";
+import { type AppState, initialState } from "../state/store";
 import { createToasts, type ToastData } from "../state/toasts";
 import type { RecentView, TranslateEvent } from "../translate/client";
 import type { Estimate } from "../translate/estimate";
-import type { CoverLoader, Cover } from "./doc-cover";
+import type { Cover, CoverLoader } from "./doc-cover";
 import fresh from "./fixtures/progress-fresh.jsonl?raw";
 import { LibraryScreen } from "./library-screen";
 import { STOP_ARM_MS } from "./queue-item";
@@ -54,7 +54,16 @@ const recent = (pdf: string, over: Partial<RecentView> = {}): RecentView => ({
 });
 const options = { model: "openai/cu", noReview: true, ignoreCache: true };
 const queueOf = (actions: QueueAction[]): QueueState => actions.reduce(queueReducer, emptyQueue);
-const estimate: Estimate = { pages: 2, chars: 8000, usd: 0.002, seconds: 21, steps: { ocr: null, glossary: 2, translate: 10, map: 9 }, rough: false, imagePages: 0, runs: 3 };
+const estimate: Estimate = {
+  pages: 2,
+  chars: 8000,
+  usd: 0.002,
+  seconds: 21,
+  steps: { ocr: null, glossary: 2, translate: 10, map: 9 },
+  rough: false,
+  imagePages: 0,
+  runs: 3,
+};
 
 /** A job being translated after part of a real event stream (up to when the translate step starts translating segments). */
 function runningQueue(): QueueState {
@@ -65,7 +74,10 @@ function runningQueue(): QueueState {
     { type: "starting", id: "run", now: 0 },
     { type: "started", id: "run" },
   ]);
-  for (const line of fresh.trim().split("\n").map((l) => JSON.parse(l) as { t: number; event: TranslateEvent })) {
+  for (const line of fresh
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { t: number; event: TranslateEvent })) {
     q = queueReducer(q, { type: "event", id: "run", event: line.event, now: line.t * 1000 });
     if (line.event.type === "progress" && line.event.message === "Translate Paragraphs") break;
   }
@@ -138,7 +150,10 @@ function setup(state: Partial<AppState>, covers: CoverLoader = okCovers()) {
   return { controller, props, ...t };
 }
 
-const docNames = () => within(screen.getByRole("list", { name: "Tài liệu" })).queryAllByRole("listitem").map((li) => li.querySelector("[title]")?.textContent);
+const docNames = () =>
+  within(screen.getByRole("list", { name: "Tài liệu" }))
+    .queryAllByRole("listitem")
+    .map((li) => li.querySelector("[title]")?.textContent);
 
 describe("màn Thư viện", () => {
   it("thư viện trống: khung kéo thả và Mở PDF", () => {
@@ -150,7 +165,13 @@ describe("màn Thư viện", () => {
   });
 
   const recents = [
-    recent("/a/bert.pdf", { title: "BERT", title_vi: "BERT: tiền huấn luyện", opened_at: "2026-11-23T10:00:00+07:00", last_page: 4, last_read_at: "2026-11-24T09:00:00+07:00" }),
+    recent("/a/bert.pdf", {
+      title: "BERT",
+      title_vi: "BERT: tiền huấn luyện",
+      opened_at: "2026-11-23T10:00:00+07:00",
+      last_page: 4,
+      last_read_at: "2026-11-24T09:00:00+07:00",
+    }),
     recent("/a/Đường đi.pdf", { status: "new", outputs_exist: false, total_pages: null }),
     recent("/a/mat.pdf", { pdf_exists: false, outputs_exist: false, opened_at: "2026-11-19T10:00:00+07:00" }),
   ];
@@ -192,7 +213,11 @@ describe("màn Thư viện", () => {
   });
 
   it("bìa: PDF lỗi hay quá cỡ hiện ô chữ, không chặn các bìa khác; tác giả từ metadata tìm được", async () => {
-    const covers = okCovers({ "/a/bert.pdf": { status: "ok", url: "blob:bert", author: "Jacob Devlin" }, "/a/Đường đi.pdf": { status: "failed" }, "/a/mat.pdf": { status: "too_big" } });
+    const covers = okCovers({
+      "/a/bert.pdf": { status: "ok", url: "blob:bert", author: "Jacob Devlin" },
+      "/a/Đường đi.pdf": { status: "failed" },
+      "/a/mat.pdf": { status: "too_big" },
+    });
     setup({ recents }, covers);
     await act(async () => undefined);
     const grid = screen.getByRole("list", { name: "Tài liệu" });
@@ -301,7 +326,11 @@ describe("hàng đợi trong Thư viện", () => {
       { type: "starting", id: "e" },
       { type: "started", id: "e" },
       { type: "event", id: "e", event: { type: "stage", stage: "translate", message: "", cost_usd: 0.01 } },
-      { type: "event", id: "e", event: { type: "progress", stage: "translate", percent: 55, current: null, total: null, message: "", cost_usd: 0.02 } },
+      {
+        type: "event",
+        id: "e",
+        event: { type: "progress", stage: "translate", percent: 55, current: null, total: null, message: "", cost_usd: 0.02 },
+      },
       { type: "stderr", id: "e", line: "Traceback" },
       { type: "event", id: "e", event: { type: "error", message, log_path: "/a/bert-vi/run.log" } },
       { type: "exit", id: "e", code: 1, cancelled: false },
@@ -334,7 +363,13 @@ describe("hàng đợi trong Thư viện", () => {
     expect(screen.queryByRole("button", { name: "Mở Cài đặt" })).toBeNull();
     const again = queueReducer(queue, { type: "retry", id: "e2", job: queue.jobs[0] });
     expect(again.jobs).toHaveLength(1);
-    expect(again.jobs[0]).toMatchObject({ id: "e2", phase: "waiting", kind: "translate", options: { model: "openai/cu", noReview: true, ignoreCache: false }, estimate });
+    expect(again.jobs[0]).toMatchObject({
+      id: "e2",
+      phase: "waiting",
+      kind: "translate",
+      options: { model: "openai/cu", noReview: true, ignoreCache: false },
+      estimate,
+    });
   });
 });
 
@@ -346,7 +381,10 @@ describe("toast khi việc kết thúc", () => {
 
   it("xong: toast Đã dịch xong · X USD có nút Mở, việc rời hàng đợi; lỗi của bài khác: toast lỗi không tự tắt", () => {
     let q = runningQueue();
-    const lines = fresh.trim().split("\n").map((l) => JSON.parse(l) as { t: number; event: TranslateEvent });
+    const lines = fresh
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { t: number; event: TranslateEvent });
     q = queueReducer(q, { type: "event", id: "run", event: last(lines).event });
     q = queueReducer(q, { type: "exit", id: "run", code: 0, cancelled: false });
     const controller = fakeController({ queue: q, recents: [recent("/a/bert.pdf", { title_vi: "BERT tiếng Việt" })] });
@@ -361,7 +399,13 @@ describe("toast khi việc kết thúc", () => {
     rerender(<Host controller={{ ...controller }} toasts={toasts} />);
     expect(shown).toHaveLength(1);
 
-    const failed = fakeController({ queue: queueOf([{ type: "add", id: "x", pdf: "/a/khac.pdf", outDir: "/a/khac-vi", options }, { type: "starting", id: "x" }, { type: "start_failed", id: "x", message: "thiếu key cho model m" }]) });
+    const failed = fakeController({
+      queue: queueOf([
+        { type: "add", id: "x", pdf: "/a/khac.pdf", outDir: "/a/khac-vi", options },
+        { type: "starting", id: "x" },
+        { type: "start_failed", id: "x", message: "thiếu key cho model m" },
+      ]),
+    });
     render(<Host controller={failed} toasts={toasts} />);
     expect(last(shown)).toMatchObject({ message: "Dịch “khac.pdf” không thành công", error: true });
     expect(last(shown).data.duration).toBe(Number.POSITIVE_INFINITY);

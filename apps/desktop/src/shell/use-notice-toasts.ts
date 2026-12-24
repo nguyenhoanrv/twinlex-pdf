@@ -1,6 +1,6 @@
-import { useEffect, useRef, type Dispatch } from "react";
+import { type Dispatch, useEffect, useRef } from "react";
+import { type Action, type AppState, docJob } from "../state/store";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
-import { docJob, type Action, type AppState } from "../state/store";
 import type { LogSnapshot } from "./log-dialog";
 
 export const INSTALL_COMMAND = "uv tool install --from /đường/dẫn/tới/twinlex twinlex";
@@ -36,7 +36,10 @@ export function useNoticeToasts(state: AppState, dispatch: Dispatch<Action>, han
   useEffect(() => {
     if (!error) return;
     const snapshot: LogSnapshot = { tail: error.tail, logPath: error.logPath };
-    toasts.error(error.message, error.tail.length ? { action: { label: "Xem nhật ký", onClick: () => latest.current.onShowLog(snapshot) } } : {});
+    toasts.error(
+      error.message,
+      error.tail.length ? { action: { label: "Xem nhật ký", onClick: () => latest.current.onShowLog(snapshot) } } : {},
+    );
     dispatch({ type: "dismiss_error" });
   }, [error, dispatch, toasts]);
 
@@ -71,7 +74,8 @@ export function useNoticeToasts(state: AppState, dispatch: Dispatch<Action>, han
     shownRev.current = key;
     toasts.error("Bản dịch và bản đồ đoạn không cùng một lần ghi", {
       scope: outDir,
-      description: "Có thể app bị tắt đột ngột lúc đang dịch thêm, nên làm sáng chéo có thể lệch. Hãy dịch lại để đồng bộ; trước đó chưa dịch thêm được.",
+      description:
+        "Có thể app bị tắt đột ngột lúc đang dịch thêm, nên làm sáng chéo có thể lệch. Hãy dịch lại để đồng bộ; trước đó chưa dịch thêm được.",
       action: { label: "Dịch lại…", onClick: () => latest.current.onTranslate() },
     });
   }, [mismatch, outDir, translation, toasts]);

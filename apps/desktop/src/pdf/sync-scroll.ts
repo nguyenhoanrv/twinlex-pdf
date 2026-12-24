@@ -79,7 +79,10 @@ export function createSyncScroll(a: PdfPane, b: PdfPane): SyncScroll {
   };
 
   const handlers = new Map<PdfPane, () => void>();
-  for (const [source, target] of [[a, b], [b, a]] as const) {
+  for (const [source, target] of [
+    [a, b],
+    [b, a],
+  ] as const) {
     const onScroll = () => {
       if (!state.enabled) return;
       const echo = expected.get(source);

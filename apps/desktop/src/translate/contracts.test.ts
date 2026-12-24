@@ -1,20 +1,21 @@
 // The UI readers over the packages/contracts corpus: the types moved to the generated ones, but the handling of broken data
 // (repair field by field, drop item by item, never throw) must stay exactly as before. Each corpus-invalid file has its result
 // pinned to today's behavior; changing a rescue rule so that any one file differs turns this test red.
+
+import { readdirSync, readFileSync } from "node:fs";
 import { EventType } from "@ag-ui/core";
 import { EventSchemas } from "@ag-ui/core/schemas";
-import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, expectTypeOf, it } from "vitest";
 import { NotesFileJsonSchema } from "@twinlex/contracts/notes";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { parseParagraphMap } from "../pdf/parmap";
 import { sanitizeChat } from "../state/chat";
-import { overridesFile, sanitizeOverrides, type OverrideEntry } from "../state/edits";
+import { type OverrideEntry, overridesFile, sanitizeOverrides } from "../state/edits";
 import { sanitizeNotes } from "../state/notes";
-import { emptyQueue, queueReducer, type JobOptions, type QueueAction, type QueueJob } from "../state/queue";
+import { emptyQueue, type JobOptions, type QueueAction, type QueueJob, queueReducer } from "../state/queue";
 import { settle } from "../test/fake-assist";
-import { ask, type AskTransport, type AssistEvent, type RawAssistEvent } from "./assist";
+import { type AskTransport, type AssistEvent, ask, type RawAssistEvent } from "./assist";
 import type { PassUsage, ProxyStats, RecentEntry, TranslateEvent, TranslateResult } from "./client";
-import { HIGHLIGHT_COLORS, type ChatFile, type NotesFile, type OverridesFile, type ParagraphMapFile, type RunRecord } from "./sidecar";
+import { type ChatFile, HIGHLIGHT_COLORS, type NotesFile, type OverridesFile, type ParagraphMapFile, type RunRecord } from "./sidecar";
 
 const contracts = new URL("../../../../packages/contracts/", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, contracts), "utf8");
@@ -73,25 +74,31 @@ describe("corpus đúng: đọc rồi ghi lại không đổi gì", () => {
 
   // Bytes of the file: Rust writes compact JSON plus a newline. The only difference is the float form: serde_json writes `0.0`, JSON.stringify writes `0`
   // (notes/current.json has the box [0.0, 0.0, 1.0, 1.0]); the value is the same.
-  it.each(["chat/current.json", "chat/empty.json", "overrides/current.json", "overrides/empty.json", "notes/empty.json"])("%s: JSON.stringify của app ra đúng từng byte của file", (f) => {
-    const raw = text(`corpus/${f}`);
-    const kind = f.split("/")[0] as keyof typeof written;
-    expect(JSON.stringify(written[kind](JSON.parse(raw))) + "\n").toBe(raw);
-  });
+  it.each(["chat/current.json", "chat/empty.json", "overrides/current.json", "overrides/empty.json", "notes/empty.json"])(
+    "%s: JSON.stringify của app ra đúng từng byte của file",
+    (f) => {
+      const raw = text(`corpus/${f}`);
+      const kind = f.split("/")[0] as keyof typeof written;
+      expect(JSON.stringify(written[kind](JSON.parse(raw))) + "\n").toBe(raw);
+    },
+  );
 
-  it.each(files("corpus/paragraphs"))("paragraphs/%s: giữ mọi đoạn, chỉ điền mặc định (book_rev 0, layout_label null, dst_boxes rỗng là src_box)", (f) => {
-    const raw = json(`corpus/paragraphs/${f}`) as Record<string, unknown> & { paragraphs: Record<string, unknown>[] };
-    const { generator: _generator, ...rest } = raw;
-    expect(parseParagraphMap(raw)).toEqual({
-      ...rest,
-      book_rev: raw.book_rev ?? 0,
-      paragraphs: raw.paragraphs.map((p) => ({
-        ...p,
-        layout_label: p.layout_label ?? null,
-        dst_boxes: (p.dst_boxes as unknown[]).length ? p.dst_boxes : [p.src_box],
-      })),
-    });
-  });
+  it.each(files("corpus/paragraphs"))(
+    "paragraphs/%s: giữ mọi đoạn, chỉ điền mặc định (book_rev 0, layout_label null, dst_boxes rỗng là src_box)",
+    (f) => {
+      const raw = json(`corpus/paragraphs/${f}`) as Record<string, unknown> & { paragraphs: Record<string, unknown>[] };
+      const { generator: _generator, ...rest } = raw;
+      expect(parseParagraphMap(raw)).toEqual({
+        ...rest,
+        book_rev: raw.book_rev ?? 0,
+        paragraphs: raw.paragraphs.map((p) => ({
+          ...p,
+          layout_label: p.layout_label ?? null,
+          dst_boxes: (p.dst_boxes as unknown[]).length ? p.dst_boxes : [p.src_box],
+        })),
+      });
+    },
+  );
 });
 
 const base = {
@@ -101,7 +108,8 @@ const base = {
   paragraphs: () => parseParagraphMap(json("corpus/paragraphs/current.json"))!.paragraphs,
 };
 const without = <T extends { id: string }>(list: T[], id: string) => list.filter((x) => x.id !== id);
-const patch = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
+const patch = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) =>
+  list.map((x) => (x.id === id ? { ...x, ...change } : x));
 
 /**
  * Today's result of each `readable/` and `corpus-invalid/` file through the UI reader. Each file is `current.json` with one
@@ -124,8 +132,15 @@ const expected: Record<string, () => unknown> = {
   // chat: a broken role or content drops the message; a citation without a page is dropped; an unknown scope is left out; unknown keys
   // (an excerpt stored in a citation included) are not kept; `version` is not checked.
   "corpus-invalid/chat/citation-with-excerpt.json": () => base.chat(),
-  "corpus-invalid/chat/citation-without-page.json": () => patch(base.chat(), "c4", { citations: base.chat().find((m) => m.id === "c4")!.citations!.slice(0, 1) }),
-  "corpus-invalid/chat/unknown-scope.json": () => base.chat().map((m) => (m.id === "c4" ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== "scope")) : m)),
+  "corpus-invalid/chat/citation-without-page.json": () =>
+    patch(base.chat(), "c4", {
+      citations: base
+        .chat()
+        .find((m) => m.id === "c4")!
+        .citations!.slice(0, 1),
+    }),
+  "corpus-invalid/chat/unknown-scope.json": () =>
+    base.chat().map((m) => (m.id === "c4" ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== "scope")) : m)),
   "corpus/chat/readable/one-broken-item.json": () => without(base.chat(), "c1"),
   "corpus-invalid/chat/missing-content.json": () => without(base.chat(), "c1"),
   "corpus-invalid/chat/negative-version.json": () => base.chat(),
@@ -153,7 +168,9 @@ const readers: Record<string, (raw: unknown) => unknown> = {
 };
 
 describe("corpus readable/ và corpus-invalid/: xử lý đúng như hiện nay, không ném lỗi", () => {
-  const all = Object.keys(readers).flatMap((kind) => [`corpus/${kind}/readable`, `corpus-invalid/${kind}`].flatMap((dir) => files(dir).map((f) => [kind, `${dir}/${f}`] as const)));
+  const all = Object.keys(readers).flatMap((kind) =>
+    [`corpus/${kind}/readable`, `corpus-invalid/${kind}`].flatMap((dir) => files(dir).map((f) => [kind, `${dir}/${f}`] as const)),
+  );
 
   it("mọi file đều có kết quả được chốt", () => {
     expect(all.map(([, path]) => path).sort()).toEqual(Object.keys(expected).sort());
@@ -163,7 +180,7 @@ describe("corpus readable/ và corpus-invalid/: xử lý đúng như hiện nay,
     expect(readers[kind](json(path))).toEqual(expected[path]());
   });
 
-  it("highlight có `text` sai kiểu được sửa thành \"\", các highlight khác giữ nguyên từng byte", () => {
+  it('highlight có `text` sai kiểu được sửa thành "", các highlight khác giữ nguyên từng byte', () => {
     const repaired = sanitizeNotes(json("corpus/notes/readable/one-broken-item.json"));
     const good = base.notes();
     expect(repaired[0]).toEqual({ ...good[0], text: "" });
@@ -173,14 +190,20 @@ describe("corpus readable/ và corpus-invalid/: xử lý đúng như hiện nay,
   it("một override hỏng không làm mất các override khác", () => {
     const kept = sanitizeOverrides(json("corpus/overrides/readable/one-broken-item.json"));
     expect(kept.map((o) => o.id)).toEqual(["p2-01-77ab02"]);
-    expect(JSON.stringify(overridesFile(kept).items)).toBe(JSON.stringify({ "p2-01-77ab02": (json("corpus/overrides/current.json") as OverridesFile).items["p2-01-77ab02"] }));
+    expect(JSON.stringify(overridesFile(kept).items)).toBe(
+      JSON.stringify({ "p2-01-77ab02": (json("corpus/overrides/current.json") as OverridesFile).items["p2-01-77ab02"] }),
+    );
   });
 });
 
 // ---------- The --progress-json stream ----------
 
 const options: JobOptions = { model: null, noReview: false, ignoreCache: false };
-const startJob: QueueAction[] = [{ type: "add", id: "j", pdf: "/data/papers/sparse-routing.pdf", outDir: "/data/papers/sparse-routing-vi", options }, { type: "starting", id: "j", now: 1 }, { type: "started", id: "j" }];
+const startJob: QueueAction[] = [
+  { type: "add", id: "j", pdf: "/data/papers/sparse-routing.pdf", outDir: "/data/papers/sparse-routing-vi", options },
+  { type: "starting", id: "j", now: 1 },
+  { type: "started", id: "j" },
+];
 const runEvents = (events: unknown[]): QueueJob => {
   const actions = events.map((event, i): QueueAction => ({ type: "event", id: "j", event: event as TranslateEvent, now: 10 + i }));
   return [...startJob, ...actions].reduce(queueReducer, emptyQueue).jobs[0];
@@ -256,7 +279,9 @@ describe("giao thức assist: sự kiện AG-UI trong phong bì {id, event}", ()
   it("phiên nhận đủ chữ và RUN_FINISHED khi phong bì và sự kiện có khóa lạ", async () => {
     const answer = [all.find((e) => e.type === "ready")!, ...run(all, "q1")]; // ready, then the whole run of q1
     const plain = await collect(answer);
-    const extra = await collect(answer.map((e) => withUnknownKeys("event" in e ? { ...e, event: withUnknownKeys(e.event as Record<string, unknown>) } : e)));
+    const extra = await collect(
+      answer.map((e) => withUnknownKeys("event" in e ? { ...e, event: withUnknownKeys(e.event as Record<string, unknown>) } : e)),
+    );
     const expected = [
       EventType.RUN_STARTED,
       EventType.TEXT_MESSAGE_START,
@@ -273,7 +298,9 @@ describe("giao thức assist: sự kiện AG-UI trong phong bì {id, event}", ()
   it("lỗi phiên (không id) bị bỏ qua; RUN_ERROR của câu hỏi (cancelled, interrupted, lỗi) kết thúc phiên", async () => {
     const general = all.filter((e) => e.type === "error" && !("id" in e));
     expect(general).toHaveLength(1);
-    expect(await collect([...general, ...run(all, "q4")])).toEqual([{ type: EventType.RUN_ERROR, message: "Đã dừng theo yêu cầu", code: "cancelled" }]);
+    expect(await collect([...general, ...run(all, "q4")])).toEqual([
+      { type: EventType.RUN_ERROR, message: "Đã dừng theo yêu cầu", code: "cancelled" },
+    ]);
     expect(await collect(run(all, "q5"))).toMatchObject([{ type: EventType.RUN_ERROR, code: "interrupted" }]);
     expect(types(await collect([...run(all, "q3"), ...run(all, "q1")]))).toEqual([EventType.RUN_ERROR]);
   });

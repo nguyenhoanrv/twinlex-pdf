@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "cn";
 import { Download, ExternalLink, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -11,9 +12,8 @@ import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "cn";
 import type { Reader } from "../../pdf/reader";
-import { sortHighlights, type NotesStore } from "../../state/notes";
+import { type NotesStore, sortHighlights } from "../../state/notes";
 import { useAppState } from "../../state/store";
 import { toasts } from "../../state/toasts";
 import type { ExportReport } from "../../translate/client";
@@ -27,7 +27,10 @@ const none = () => () => undefined;
 
 export const useNotes = (store: NotesStore | null) => useSyncExternalStore(store?.subscribe ?? none, store?.getSnapshot ?? (() => EMPTY));
 
-const SWATCH: Record<HighlightColor, string> = Object.fromEntries(HIGHLIGHT_META.map((m) => [m.color, m.swatch])) as Record<HighlightColor, string>;
+const SWATCH: Record<HighlightColor, string> = Object.fromEntries(HIGHLIGHT_META.map((m) => [m.color, m.swatch])) as Record<
+  HighlightColor,
+  string
+>;
 
 type ColorFilter = "all" | HighlightColor;
 
@@ -108,7 +111,12 @@ export function NotesTab({ store, reader, onEditNote, onExport, onOpenExported }
                 Tất cả · {snap.items.length}
               </ToggleGroupItem>
               {HIGHLIGHT_META.map((m) => (
-                <ToggleGroupItem key={m.color} value={m.color} className="rounded-full text-xs" aria-label={`${m.meaning} · ${count(m.color)}`}>
+                <ToggleGroupItem
+                  key={m.color}
+                  value={m.color}
+                  className="rounded-full text-xs"
+                  aria-label={`${m.meaning} · ${count(m.color)}`}
+                >
                   <i className={cn("size-2 rounded-full ring-1 ring-foreground/20", m.swatch)} aria-hidden />
                   {m.meaning} · {count(m.color)}
                 </ToggleGroupItem>
@@ -167,7 +175,13 @@ function NoteItem({ h, onGo, onEdit, onDelete }: { h: Highlight; onGo(): void; o
           <Button variant="ghost" size="sm" onClick={onGo}>
             Tới đoạn
           </Button>
-          <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Sửa ghi chú trang ${h.page}`} title={note ? "Sửa ghi chú" : "Thêm ghi chú"}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onEdit}
+            aria-label={`Sửa ghi chú trang ${h.page}`}
+            title={note ? "Sửa ghi chú" : "Thêm ghi chú"}
+          >
             <Pencil />
           </Button>
           <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={`Xóa highlight trang ${h.page}`} title="Xóa highlight">
@@ -188,7 +202,15 @@ const exportSchema = z.object({ side: z.enum(["src", "dst"]) });
  * PDF with highlights and notes as annotations. Shows the annotation count, skipped highlights with reasons, and a button to
  * open the file in Preview.
  */
-export function ExportNotes({ onExport, onOpenExported, onClose }: { onExport(side: "src" | "dst"): Promise<ExportReport | null>; onOpenExported?(path: string): Promise<void>; onClose(): void }) {
+export function ExportNotes({
+  onExport,
+  onOpenExported,
+  onClose,
+}: {
+  onExport(side: "src" | "dst"): Promise<ExportReport | null>;
+  onOpenExported?(path: string): Promise<void>;
+  onClose(): void;
+}) {
   const { translation } = useAppState();
   const [st, setSt] = useState<ExportState>({ kind: "idle" });
   const { control, handleSubmit } = useForm({ resolver: zodResolver(exportSchema), defaultValues: { side: "src" as const } });
@@ -227,12 +249,7 @@ export function ExportNotes({ onExport, onOpenExported, onClose }: { onExport(si
         <Button type="submit" size="sm" disabled={st.kind === "busy"}>
           {st.kind === "busy" ? "Đang xuất…" : "Chọn nơi lưu…"}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={onClose}
-        >
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
           Đóng
         </Button>
       </div>
@@ -262,7 +279,9 @@ export function ExportNotes({ onExport, onOpenExported, onClose }: { onExport(si
                   variant="outline"
                   size="xs"
                   onClick={() =>
-                    void onOpenExported(st.report.out_path).catch((error) => setSt({ kind: "error", message: error instanceof Error ? error.message : String(error) }))
+                    void onOpenExported(st.report.out_path).catch((error) =>
+                      setSt({ kind: "error", message: error instanceof Error ? error.message : String(error) }),
+                    )
                   }
                 >
                   <ExternalLink />
@@ -276,4 +295,3 @@ export function ExportNotes({ onExport, onOpenExported, onClose }: { onExport(si
     </form>
   );
 }
-

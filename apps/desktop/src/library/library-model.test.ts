@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { emptyQueue, queueReducer, type QueueAction, type QueueState } from "../state/queue";
+import { emptyQueue, type QueueAction, type QueueState, queueReducer } from "../state/queue";
 import type { RecentView } from "../translate/client";
 import type { RunRecord } from "../translate/sidecar";
-import { continueReading, docView, formatUsd, matchesFilter, matchesQuery, monthTiles, readAt, type LibraryFilter } from "./library-model";
+import { continueReading, docView, formatUsd, type LibraryFilter, matchesFilter, matchesQuery, monthTiles, readAt } from "./library-model";
 
 const recent = (pdf: string, over: Partial<RecentView> = {}): RecentView => ({
   pdf,
@@ -49,12 +49,18 @@ describe("trạng thái của bài suy từ mục thư viện và hàng đợi",
   });
 
   it("lần dịch đầu hỏng trong hàng đợi thì mục chưa dịch là Lỗi", () => {
-    const failed = queueOf([{ type: "add", id: "e", pdf: "/a/moi.pdf", outDir: "/a/moi-vi", options }, { type: "starting", id: "e" }, { type: "start_failed", id: "e", message: "x" }]);
+    const failed = queueOf([
+      { type: "add", id: "e", pdf: "/a/moi.pdf", outDir: "/a/moi-vi", options },
+      { type: "starting", id: "e" },
+      { type: "start_failed", id: "e", message: "x" },
+    ]);
     expect(docView(recent("/a/moi.pdf", { status: "new" }), failed).status).toBe("error");
   });
 
   it("tên: title_vi, rồi title, rồi tên file", () => {
-    expect(docView(recent("/a/x.pdf", { title: "BERT", title_vi: "BERT: tiền huấn luyện" }), emptyQueue).title).toBe("BERT: tiền huấn luyện");
+    expect(docView(recent("/a/x.pdf", { title: "BERT", title_vi: "BERT: tiền huấn luyện" }), emptyQueue).title).toBe(
+      "BERT: tiền huấn luyện",
+    );
     expect(docView(recent("/a/x.pdf", { title: "BERT" }), emptyQueue).title).toBe("BERT");
     expect(docView(recent("/a/x.pdf"), emptyQueue).title).toBe("x.pdf");
   });
@@ -118,7 +124,11 @@ describe("Đọc tiếp và ô tóm tắt", () => {
     pages: "1-10",
     page_count: 10,
     chars: 1000,
-    usage: { glossary: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 }, draft: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 }, review: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 } },
+    usage: {
+      glossary: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
+      draft: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
+      review: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
+    },
     cost_usd: 0.2,
     timing: { ocr_s: null, glossary_s: 1, translate_s: 2, map_s: 1 },
     reviewed_items: 0,

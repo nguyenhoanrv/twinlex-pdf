@@ -1,13 +1,25 @@
+import { cn } from "cn";
 import { AlertCircle, Check, ChevronDown, RefreshCw, SkipForward, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { cn } from "cn";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
-import type { QueueJob } from "../state/queue";
 import type { LogSnapshot } from "../shell/log-dialog";
-import { elapsedSeconds, explainError, formatDuration, isFinishing, jobPages, overallPercent, pagesDone, remainingSeconds, STEPS, stepViews, type StepView } from "./job-view";
+import type { QueueJob } from "../state/queue";
+import {
+  elapsedSeconds,
+  explainError,
+  formatDuration,
+  isFinishing,
+  jobPages,
+  overallPercent,
+  pagesDone,
+  remainingSeconds,
+  STEPS,
+  type StepView,
+  stepViews,
+} from "./job-view";
 import { formatUsd } from "./library-model";
 
 /** The first Stop click only changes the label; a second click within this time actually stops. */
@@ -34,15 +46,33 @@ interface Props extends QueueItemActions {
 const KIND: Record<QueueJob["kind"], string> = { translate: "", rebuild: "Dựng lại · ", append: "Dịch thêm · " };
 
 function StepCell({ step }: { step: StepView }) {
-  const label = step.state === "skip" ? `${step.label} · bỏ qua` : step.state === "active" ? `${step.label} · ${Math.round(step.percent)}%` : step.label;
+  const label =
+    step.state === "skip"
+      ? `${step.label} · bỏ qua`
+      : step.state === "active"
+        ? `${step.label} · ${Math.round(step.percent)}%`
+        : step.label;
   return (
     <div className="grid gap-1.5" data-state={step.state}>
       {step.state === "skip" ? (
-        <div className="h-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--muted)_0_6px,transparent_6px_10px)]" aria-hidden="true" />
+        <div
+          className="h-1 rounded-full bg-[repeating-linear-gradient(90deg,var(--muted)_0_6px,transparent_6px_10px)]"
+          aria-hidden="true"
+        />
       ) : (
-        <Progress value={step.percent} aria-hidden="true" className={cn(step.state === "done" && "**:data-[slot=progress-indicator]:bg-success")} />
+        <Progress
+          value={step.percent}
+          aria-hidden="true"
+          className={cn(step.state === "done" && "**:data-[slot=progress-indicator]:bg-success")}
+        />
       )}
-      <span className={cn("flex items-center gap-1.5 text-xs font-medium text-muted-foreground", step.state === "done" && "text-success", step.state === "active" && "font-semibold text-foreground")}>
+      <span
+        className={cn(
+          "flex items-center gap-1.5 text-xs font-medium text-muted-foreground",
+          step.state === "done" && "text-success",
+          step.state === "active" && "font-semibold text-foreground",
+        )}
+      >
         {step.state === "done" && <Check className="size-3.5" aria-hidden="true" />}
         {step.state === "skip" && <SkipForward className="size-3.5" aria-hidden="true" />}
         {label}
@@ -64,7 +94,13 @@ function ErrorCard({ job, title, onRetry, onDismiss, onSettings, onShowLog }: Pr
   const why = explainError(job);
   const pages = pagesDone(job);
   const step = job.stage ? STEPS.findIndex((s) => s.stage === job.stage) + 1 : null;
-  const sub = [step ? `Dừng ở bước ${step}/3` : "Dừng trước khi lõi chạy", pages ? `đã dịch ${pages.done}/${pages.total} trang` : null, `đã tốn ${formatUsd(job.costUsd)}`].filter(Boolean).join(" · ");
+  const sub = [
+    step ? `Dừng ở bước ${step}/3` : "Dừng trước khi lõi chạy",
+    pages ? `đã dịch ${pages.done}/${pages.total} trang` : null,
+    `đã tốn ${formatUsd(job.costUsd)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const hasLog = !!job.error && (job.error.tail.length > 0 || job.error.logPath !== null);
   return (
     <li data-phase={job.phase} className="grid gap-2 rounded-[10px] bg-background px-4 py-3 shadow-sm ring-1 ring-destructive/35">
@@ -101,7 +137,9 @@ function ErrorCard({ job, title, onRetry, onDismiss, onSettings, onShowLog }: Pr
         <AlertTitle>{why.title}.</AlertTitle>
         <AlertDescription className="text-base text-foreground/80">
           {why.hint}
-          {job.phase === "error" && job.error?.message ? <span className="mt-1 block text-sm text-muted-foreground">Lõi báo: {job.error.message}</span> : null}
+          {job.phase === "error" && job.error?.message ? (
+            <span className="mt-1 block text-sm text-muted-foreground">Lõi báo: {job.error.message}</span>
+          ) : null}
         </AlertDescription>
       </Alert>
     </li>
@@ -125,7 +163,10 @@ export function QueueItem(props: Props) {
   if (job.phase === "waiting") {
     const pages = jobPages(job);
     return (
-      <li data-phase="waiting" className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-[10px] px-4 py-3 max-[760px]:grid-cols-1 max-[760px]:gap-2">
+      <li
+        data-phase="waiting"
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-[10px] px-4 py-3 max-[760px]:grid-cols-1 max-[760px]:gap-2"
+      >
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold">
             {KIND[job.kind]}

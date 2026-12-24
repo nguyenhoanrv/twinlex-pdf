@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // The app's own model configuration in Settings, with fake Rust commands: provider list from the catalog, free model names, the "Khác"
 // endpoint, the writes (one save per action, the key cleared after it), and the key never leaving the save request.
-import type { ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Settings } from "../state/store";
 import type { CatalogRequest, ConnectionCheck, CoreInfo, EnvCheck, ModelConfigPath } from "../translate/client";
@@ -32,9 +33,22 @@ const provider = (over: Partial<ProviderInfo> & Pick<ProviderInfo, "id" | "label
 const PROVIDERS: ProviderInfo[] = [
   provider({ id: "openrouter", label: "OpenRouter", default_model: "openrouter/deepseek/deepseek-chat", live_only: true }),
   provider({ id: "anthropic", label: "Anthropic", default_model: "anthropic/claude-haiku-4-5" }),
-  provider({ id: "other", label: "Khác (tương thích OpenAI)", prefix: "openai", key_var: "TWINLEX_CUSTOM_API_KEY", requires_key: false, needs_base_url: true }),
+  provider({
+    id: "other",
+    label: "Khác (tương thích OpenAI)",
+    prefix: "openai",
+    key_var: "TWINLEX_CUSTOM_API_KEY",
+    requires_key: false,
+    needs_base_url: true,
+  }),
 ];
-const model = (id: string, price_in: number | null = null, price_out: number | null = null): ModelInfo => ({ id, price_in, price_out, max_input_tokens: null, chat: true });
+const model = (id: string, price_in: number | null = null, price_out: number | null = null): ModelInfo => ({
+  id,
+  price_in,
+  price_out,
+  max_input_tokens: null,
+  chat: true,
+});
 const REGISTRY: Record<string, ModelInfo[]> = {
   openrouter: [model("openrouter/deepseek/deepseek-chat", 0.27, 1.1)],
   anthropic: [model("anthropic/claude-haiku-4-5", 1, 5), model("anthropic/claude-sonnet-4-5", 3, 15)],
@@ -42,8 +56,23 @@ const REGISTRY: Record<string, ModelInfo[]> = {
 };
 const LIVE: ModelInfo[] = [model("anthropic/claude-opus-9"), model("anthropic/claude-haiku-4-5")];
 
-const envOk: EnvCheck = { status: "ok", message: null, model: "x", fileModel: null, reviewModel: null, glossaryModel: null, customApiBase: false, missing: [], keyVarsPresent: [], unverified: [] };
-const core: CoreInfo = { command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" }, version: "0.9.0", skipped: [] };
+const envOk: EnvCheck = {
+  status: "ok",
+  message: null,
+  model: "x",
+  fileModel: null,
+  reviewModel: null,
+  glossaryModel: null,
+  customApiBase: false,
+  missing: [],
+  keyVarsPresent: [],
+  unverified: [],
+};
+const core: CoreInfo = {
+  command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" },
+  version: "0.9.0",
+  skipped: [],
+};
 const connOk: ConnectionCheck = { ok: true, model: "anthropic/claude-haiku-4-5", latency_s: 0.8, price_known: true, error: null };
 
 function fakeModelServices(over: Partial<ModelServices> = {}, providers = PROVIDERS): ModelServices {
@@ -62,10 +91,26 @@ function fakeModelServices(over: Partial<ModelServices> = {}, providers = PROVID
   };
 }
 
-const fileServices: SettingsServices = { pickFile: vi.fn(async () => null), checkCore: vi.fn(async () => core), copyText: vi.fn(async () => undefined) };
-const fresh: Settings = { envFile: null, model: "", corePath: null, pages: "", noReview: false, ignoreCache: false, theme: "system", provider: null, apiBase: null };
+const fileServices: SettingsServices = {
+  pickFile: vi.fn(async () => null),
+  checkCore: vi.fn(async () => core),
+  copyText: vi.fn(async () => undefined),
+};
+const fresh: Settings = {
+  envFile: null,
+  model: "",
+  corePath: null,
+  pages: "",
+  noReview: false,
+  ignoreCache: false,
+  theme: "system",
+  provider: null,
+  apiBase: null,
+};
 
-function setup(over: { settings?: Partial<Settings>; modelServices?: ModelServices; modelConfig?: ModelConfigPath | null; timeoutMs?: number } = {}) {
+function setup(
+  over: { settings?: Partial<Settings>; modelServices?: ModelServices; modelConfig?: ModelConfigPath | null; timeoutMs?: number } = {},
+) {
   const props = { onSave: vi.fn(), onPreviewTheme: vi.fn(), onClose: vi.fn(), onModelSaved: vi.fn(), onKeyCleared: vi.fn() };
   const modelServices = over.modelServices ?? fakeModelServices();
   const settings = { ...fresh, ...over.settings };
@@ -157,10 +202,23 @@ describe("Cấu hình model trong ứng dụng", () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(modelServices.save).toHaveBeenCalledTimes(1);
     expect(modelServices.save).toHaveBeenCalledWith({ keyVar: "ANTHROPIC_API_KEY", key: SECRET });
-    expect(onSave.mock.calls[0][0]).toMatchObject({ envFile: PATH, provider: "anthropic", model: "anthropic/claude-haiku-4-5", apiBase: null });
-    expect(onModelSaved).toHaveBeenCalledWith({ patch: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-haiku-4-5", apiBase: null }, check: envOk });
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      envFile: PATH,
+      provider: "anthropic",
+      model: "anthropic/claude-haiku-4-5",
+      apiBase: null,
+    });
+    expect(onModelSaved).toHaveBeenCalledWith({
+      patch: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-haiku-4-5", apiBase: null },
+      check: envOk,
+    });
     expect(onClose).toHaveBeenCalledTimes(1);
-    for (const calls of [onSave.mock.calls, onModelSaved.mock.calls, vi.mocked(modelServices.checkEnv).mock.calls, vi.mocked(modelServices.fetchCatalog).mock.calls]) {
+    for (const calls of [
+      onSave.mock.calls,
+      onModelSaved.mock.calls,
+      vi.mocked(modelServices.checkEnv).mock.calls,
+      vi.mocked(modelServices.fetchCatalog).mock.calls,
+    ]) {
       expect(JSON.stringify(calls)).not.toContain(SECRET);
     }
     expect(localStorage.length).toBe(0);
@@ -185,7 +243,9 @@ describe("Cấu hình model trong ứng dụng", () => {
     const order: string[] = [];
     const services = fakeModelServices({
       save: vi.fn(async () => (order.push("save"), { path: PATH })),
-      checkEnv: vi.fn(async () => (order.push("checkEnv"), { ...envOk, keyVarsPresent: order.includes("save") ? ["ANTHROPIC_API_KEY"] : [] })),
+      checkEnv: vi.fn(
+        async () => (order.push("checkEnv"), { ...envOk, keyVarsPresent: order.includes("save") ? ["ANTHROPIC_API_KEY"] : [] }),
+      ),
       checkConnection: vi.fn(async () => (order.push("connection"), connOk)),
     });
     const { onModelSaved, onSave } = setup({ modelServices: services });
@@ -233,7 +293,12 @@ describe("Cấu hình model trong ứng dụng", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(modelServices.save).toHaveBeenCalledWith({ apiBase: "http://localhost:11434/v1" });
-    expect(onSave.mock.calls[0][0]).toMatchObject({ envFile: PATH, provider: "other", model: "openai/llama3.2", apiBase: "http://localhost:11434/v1" });
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      envFile: PATH,
+      provider: "other",
+      model: "openai/llama3.2",
+      apiBase: "http://localhost:11434/v1",
+    });
   });
 
   it("Khác lấy danh sách trực tiếp qua base URL đã nhập; key gõ vào đi vào biến riêng của Khác", async () => {
@@ -243,8 +308,19 @@ describe("Cấu hình model trong ứng dụng", () => {
     fireEvent.change(modelInput(), { target: { value: "openai/qwen" } });
     fireEvent.change(keyInput(), { target: { value: "lm-studio-key-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu và lấy danh sách" }));
-    await waitFor(() => expect(modelServices.fetchCatalog).toHaveBeenLastCalledWith({ provider: "other", live: true, corePath: undefined, baseUrl: "http://localhost:1234/v1" }));
-    expect(modelServices.save).toHaveBeenCalledWith({ apiBase: "http://localhost:1234/v1", keyVar: "TWINLEX_CUSTOM_API_KEY", key: "lm-studio-key-123" });
+    await waitFor(() =>
+      expect(modelServices.fetchCatalog).toHaveBeenLastCalledWith({
+        provider: "other",
+        live: true,
+        corePath: undefined,
+        baseUrl: "http://localhost:1234/v1",
+      }),
+    );
+    expect(modelServices.save).toHaveBeenCalledWith({
+      apiBase: "http://localhost:1234/v1",
+      keyVar: "TWINLEX_CUSTOM_API_KEY",
+      key: "lm-studio-key-123",
+    });
   });
 
   it("thêm nhà cung cấp mới vào danh mục của lõi thì giao diện hiện nó, không cần sửa mã", async () => {
@@ -275,7 +351,9 @@ describe("Cấu hình model trong ứng dụng", () => {
   });
 
   it("lỗi khi ghi thì hiện, không đóng hộp và giữ key đã gõ để sửa", async () => {
-    const { onSave, onClose } = setup({ modelServices: fakeModelServices({ save: vi.fn(async () => Promise.reject("Key có khoảng trắng ở đầu hoặc cuối.")) }) });
+    const { onSave, onClose } = setup({
+      modelServices: fakeModelServices({ save: vi.fn(async () => Promise.reject("Key có khoảng trắng ở đầu hoặc cuối.")) }),
+    });
     await chooseProvider("Anthropic");
     fireEvent.change(keyInput(), { target: { value: "sk-x y" } });
     fireEvent.click(saveButton());
@@ -301,7 +379,10 @@ describe("Cấu hình model trong ứng dụng", () => {
 
   it("chỉ đổi chủ đề khi đã cấu hình: Lưu không ghi lại file, kể cả khi lõi không trả danh mục", async () => {
     const services = fakeModelServices({ fetchCatalog: vi.fn(async () => Promise.reject("không có lõi")) });
-    const { onSave } = setup({ modelServices: services, settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-sonnet-4-5" } });
+    const { onSave } = setup({
+      modelServices: services,
+      settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-sonnet-4-5" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Tối" }));
     fireEvent.click(saveButton());
     // the saved model configuration is left as it is: only the other settings are applied
@@ -310,7 +391,9 @@ describe("Cấu hình model trong ứng dụng", () => {
   });
 
   it("file .env cũ trong cài đặt bị bỏ qua: báo nhập key một lần, không đọc hay chuyển, lưu thì envFile thành file được quản lý", async () => {
-    const { modelServices, onSave } = setup({ settings: { envFile: "/Users/a/keys.env", model: "openrouter/old/model", provider: "openrouter" } });
+    const { modelServices, onSave } = setup({
+      settings: { envFile: "/Users/a/keys.env", model: "openrouter/old/model", provider: "openrouter" },
+    });
     expect(await screen.findByText(/không dùng file .env bạn chọn trước đây nữa/)).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Model dịch" })).toBeNull(); // old provider and model are not carried over
     expect(saveButton().disabled).toBe(true);
@@ -320,7 +403,11 @@ describe("Cấu hình model trong ứng dụng", () => {
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0][0]).toMatchObject({ envFile: PATH, provider: "anthropic", model: "anthropic/claude-haiku-4-5" });
-    const touched = JSON.stringify([vi.mocked(modelServices.checkEnv).mock.calls, vi.mocked(modelServices.save).mock.calls, vi.mocked(modelServices.fetchCatalog).mock.calls]);
+    const touched = JSON.stringify([
+      vi.mocked(modelServices.checkEnv).mock.calls,
+      vi.mocked(modelServices.save).mock.calls,
+      vi.mocked(modelServices.fetchCatalog).mock.calls,
+    ]);
     expect(touched).not.toContain("/Users/a/keys.env");
   });
 
@@ -349,7 +436,10 @@ describe("Cấu hình model trong ứng dụng", () => {
     expect(modelInput().value).toBe("anthropic/claude-haiku-4-5"); // a value in the field does not narrow the list opened by the chevron
     press(screen.getByRole("button", { name: "Mở danh sách model" }));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.querySelector(".font-mono")?.textContent)).toEqual(["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5"]);
+    expect(options.map((o) => o.querySelector(".font-mono")?.textContent)).toEqual([
+      "anthropic/claude-haiku-4-5",
+      "anthropic/claude-sonnet-4-5",
+    ]);
     expect(options[0].textContent).toContain("1 / 5 USD mỗi triệu token");
     press(options[1]);
     await waitFor(() => expect(modelInput().value).toBe("anthropic/claude-sonnet-4-5"));
@@ -358,10 +448,21 @@ describe("Cấu hình model trong ứng dụng", () => {
   });
 
   it("danh sách rỗng (OpenRouter trước Lưu và lấy danh sách): mũi tên mở hộp nói lý do; tên gõ tự do vẫn được nhận", async () => {
-    const { onSave } = setup({ modelServices: fakeModelServices({ fetchCatalog: vi.fn(async (req: CatalogRequest) => ({ providers: PROVIDERS, provider: req.provider ?? null, models: req.provider ? [] : null, source: req.provider ? ("registry" as const) : null })) }) });
+    const { onSave } = setup({
+      modelServices: fakeModelServices({
+        fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
+          providers: PROVIDERS,
+          provider: req.provider ?? null,
+          models: req.provider ? [] : null,
+          source: req.provider ? ("registry" as const) : null,
+        })),
+      }),
+    });
     await chooseProvider("OpenRouter");
     press(screen.getByRole("button", { name: "Mở danh sách model" }));
-    const empty = await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách.", { selector: "[data-slot=autocomplete-empty]" });
+    const empty = await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách.", {
+      selector: "[data-slot=autocomplete-empty]",
+    });
     expect(empty).toBeTruthy();
     // the open popup makes the rest of the dialog inert for role queries: reach the field by id
     fireEvent.change(document.getElementById("model-name")!, { target: { value: "openrouter/qwen/qwen3-235b" } });
@@ -373,7 +474,8 @@ describe("Cấu hình model trong ứng dụng", () => {
 
 describe("kiểm tra đầu vào", () => {
   it("base URL theo đúng luật của Rust", () => {
-    for (const ok of ["http://localhost:11434/v1", "https://api.groq.com/openai/v1", " http://127.0.0.1:1234/v1 "]) expect(apiBaseError(ok)).toBeNull();
+    for (const ok of ["http://localhost:11434/v1", "https://api.groq.com/openai/v1", " http://127.0.0.1:1234/v1 "])
+      expect(apiBaseError(ok)).toBeNull();
     expect(apiBaseError("")).toContain("Nhập base URL");
     expect(apiBaseError("ftp://x/v1")).toContain("http:// hoặc https://");
     expect(apiBaseError("localhost:11434")).not.toBeNull();

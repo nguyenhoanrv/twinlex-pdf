@@ -2,15 +2,19 @@ import { ArrowLeft, ChartColumn, Languages, Maximize2, PanelLeft, Plus, SlidersH
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { keyHint } from "@/lib/platform";
 import { docJob, useAppState } from "../state/store";
 import { baseName } from "../translate/client";
-import { keyHint } from "@/lib/platform";
 
 /** The pane being viewed when the window only fits one pane. */
 export type NarrowPane = "src" | "dst";
 
 /** Two-line document name: the Vietnamese title (or original title, or file name) and a subline with the original title or file name. */
-export function docTitle(path: string, title: string | null | undefined, titleVi: string | null | undefined): { main: string; sub: string | null } {
+export function docTitle(
+  path: string,
+  title: string | null | undefined,
+  titleVi: string | null | undefined,
+): { main: string; sub: string | null } {
   const file = baseName(path);
   const main = titleVi?.trim() || title?.trim() || file;
   const sub = titleVi?.trim() && title?.trim() ? title.trim() : main === file ? null : file;
@@ -47,7 +51,10 @@ export function LibraryTitleBar({ onOpen, onStats, onSettings }: { onOpen?(): vo
   return (
     <header className={BAR}>
       <div className="flex min-w-0 flex-1 items-center gap-2 font-medium">
-        <span className="flex size-7 items-center justify-center rounded-md bg-primary font-mono text-xs text-primary-foreground" aria-hidden>
+        <span
+          className="flex size-7 items-center justify-center rounded-md bg-primary font-mono text-xs text-primary-foreground"
+          aria-hidden
+        >
           VI
         </span>
         Twinlex PDF
@@ -89,7 +96,14 @@ export function ReaderTitleBar(props: ReaderProps) {
         <Button variant="ghost" size="icon" onClick={props.onLibrary} aria-label="Về Thư viện" title="Về Thư viện">
           <ArrowLeft />
         </Button>
-        <Button variant="ghost" size="icon" onClick={props.onToggleSidebar} aria-pressed={sidebar.open} aria-label="Thanh bên" title={`Thanh bên (${keyHint(["⌘", "\\"])})`}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={props.onToggleSidebar}
+          aria-pressed={sidebar.open}
+          aria-label="Thanh bên"
+          title={`Thanh bên (${keyHint(["⌘", "\\"])})`}
+        >
           <PanelLeft />
         </Button>
         <div className="ml-1 flex min-w-0 flex-col leading-tight max-[900px]:hidden" title={doc.path}>
@@ -99,7 +113,13 @@ export function ReaderTitleBar(props: ReaderProps) {
       </div>
 
       {showPanes && (
-        <ToggleGroup value={[props.pane]} onValueChange={(v: string[]) => v[0] && props.onPane(v[0] as NarrowPane)} variant="outline" spacing={0} aria-label="Khung đang xem">
+        <ToggleGroup
+          value={[props.pane]}
+          onValueChange={(v: string[]) => v[0] && props.onPane(v[0] as NarrowPane)}
+          variant="outline"
+          spacing={0}
+          aria-label="Khung đang xem"
+        >
           <ToggleGroupItem value="src">Gốc</ToggleGroupItem>
           <ToggleGroupItem value="dst">Dịch</ToggleGroupItem>
         </ToggleGroup>
@@ -107,10 +127,23 @@ export function ReaderTitleBar(props: ReaderProps) {
 
       <div className="flex flex-1 items-center justify-end gap-1">
         {props.status}
-        <Button variant="ghost" size="icon" onClick={props.onToggleFocus} aria-label="Chế độ tập trung" title="Chế độ tập trung (F)" className="max-[560px]:hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={props.onToggleFocus}
+          aria-label="Chế độ tập trung"
+          title="Chế độ tập trung (F)"
+          className="max-[560px]:hidden"
+        >
           <Maximize2 />
         </Button>
-        <Button variant="outline" onClick={props.onTranslate} disabled={translateBlocked !== null} title={translateBlocked ?? undefined} aria-label="Dịch">
+        <Button
+          variant="outline"
+          onClick={props.onTranslate}
+          disabled={translateBlocked !== null}
+          title={translateBlocked ?? undefined}
+          aria-label="Dịch"
+        >
           <Languages />
           <span className="max-[760px]:hidden">Dịch</span>
         </Button>

@@ -1,8 +1,8 @@
-import { useId } from "react";
 import { Sparkles } from "lucide-react";
+import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ChartStyle, type ChartConfig } from "@/components/ui/chart";
-import { formatNumber, percent, usdPerPage, type ModelRow } from "./stats-data";
+import { type ChartConfig, ChartStyle } from "@/components/ui/chart";
+import { formatNumber, type ModelRow, percent, usdPerPage } from "./stats-data";
 
 type Metric = "usdPerPage" | "secondsPerPage" | "changedRate";
 
@@ -55,7 +55,10 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
                     </small>
                   </span>
                   <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-                    <i className="block h-full rounded-full" style={{ width: value === null || max === 0 ? 0 : `${(value / max) * 100}%`, background: `var(--color-m${i})` }} />
+                    <i
+                      className="block h-full rounded-full"
+                      style={{ width: value === null || max === 0 ? 0 : `${(value / max) * 100}%`, background: `var(--color-m${i})` }}
+                    />
                   </span>
                   <span className="flex items-center justify-end gap-1.5 font-mono">
                     {value === null ? <span className="text-muted-foreground">chưa có số</span> : metric.format(value)}
@@ -73,7 +76,9 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
       })}
       <p className="flex gap-2 text-[13px] text-muted-foreground">
         <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
-        <span>Tỉ lệ đoạn phải sửa thấp nghĩa là bản dịch nháp tốt hơn. Thời gian tính từ lúc bắt đầu tới lúc xong của các lần dịch thành công.</span>
+        <span>
+          Tỉ lệ đoạn phải sửa thấp nghĩa là bản dịch nháp tốt hơn. Thời gian tính từ lúc bắt đầu tới lúc xong của các lần dịch thành công.
+        </span>
       </p>
     </div>
   );

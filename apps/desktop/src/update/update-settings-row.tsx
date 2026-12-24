@@ -13,7 +13,11 @@ export function UpdateSettingsRow() {
       ? "Đã là bản mới nhất."
       : state.kind === "unsupported"
         ? UNSUPPORTED_MESSAGE
-        : state.kind === "error" ? state.message : state.kind === "available" ? `Có bản mới ${state.version}.` : null;
+        : state.kind === "error"
+          ? state.message
+          : state.kind === "available"
+            ? `Có bản mới ${state.version}.`
+            : null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
       <div className="grid min-w-0 flex-1 basis-48">

@@ -204,13 +204,13 @@ cd packages/core && uv run ruff format . && uv run ruff check --fix .
 CI runs the core's lint and typecheck once, in the desktop job, which already has uv and node. The TypeScript packages
 typecheck with `tsc` (`npm run typecheck`).
 
-[Biome](https://biomejs.dev) lints TypeScript, JavaScript and CSS (`apps/desktop`, `packages/contracts`, `tools/gui-e2e`), configured in the root
-`biome.jsonc`; warnings fail too. Generated types and the shadcn components in `components/ui` are
-left out. Its formatter and import sorting are off. To silence one finding, write `// biome-ignore lint/<group>/<rule>: <reason>` on the line above it.
+[Biome](https://biomejs.dev) lints, formats and sorts the imports of TypeScript, JavaScript and CSS (`apps/desktop`, `packages/contracts`, `tools/gui-e2e`), configured in the root
+`biome.jsonc` (line length 140, like ruff); warnings fail too. Generated types and the shadcn components in `components/ui` are
+left out. To silence one finding, write `// biome-ignore lint/<group>/<rule>: <reason>` on the line above it.
 
 ```bash
 npm run lint       # also part of npx turbo run lint; CI runs biome ci in the desktop job
-npm run lint:fix   # applies the safe fixes
+npm run lint:fix   # formats, sorts imports and applies the safe fixes
 ```
 
 ## Code generation

@@ -1,12 +1,20 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initialState, StateContext, DispatchContext, type AppState } from "../state/store";
+import { type AppState, DispatchContext, initialState, StateContext } from "../state/store";
 import type { RecentView } from "../translate/client";
 import { resumeMessage, resumePageOf } from "./resume-reading";
 
 const toastShow = vi.fn((_message: string, _options?: { action?: { label: string; onClick(): void } }) => 1);
-vi.mock("../state/toasts", () => ({ toasts: { show: (m: string, o?: { action?: { label: string; onClick(): void } }) => toastShow(m, o), error: vi.fn(), deleted: vi.fn(), closeScope: vi.fn(), setDocument: vi.fn() } }));
+vi.mock("../state/toasts", () => ({
+  toasts: {
+    show: (m: string, o?: { action?: { label: string; onClick(): void } }) => toastShow(m, o),
+    error: vi.fn(),
+    deleted: vi.fn(),
+    closeScope: vi.fn(),
+    setDocument: vi.fn(),
+  },
+}));
 vi.mock("@tauri-apps/plugin-fs", () => ({ readFile: vi.fn(async () => new Uint8Array([1, 2, 3])) }));
 
 /** Fake Reader: records opens; the left pane has a page count and a current page. */
@@ -45,14 +53,39 @@ vi.mock("../pdf/reader", () => ({ Reader: FakeReader }));
 const { Panes } = await import("./panes");
 
 const recent = (pdf: string, last_page: number | null): RecentView =>
-  ({ pdf, out_dir: "/d/a-vi", date: "2026-11-20T10:00:00+07:00", total_pages: 20, model: null, pages: null, status: "new", opened_at: "2026-11-20T10:00:00+07:00", last_page, last_read_at: null, title: null, title_vi: null }) as RecentView;
+  ({
+    pdf,
+    out_dir: "/d/a-vi",
+    date: "2026-11-20T10:00:00+07:00",
+    total_pages: 20,
+    model: null,
+    pages: null,
+    status: "new",
+    opened_at: "2026-11-20T10:00:00+07:00",
+    last_page,
+    last_read_at: null,
+    title: null,
+    title_vi: null,
+  }) as RecentView;
 
 function show(state: AppState) {
   const onReportPage = vi.fn();
   const view = render(
     <StateContext.Provider value={state}>
       <DispatchContext.Provider value={vi.fn()}>
-        <Panes onReader={vi.fn()} narrow={false} pane="src" onPane={vi.fn()} solo={null} onSolo={vi.fn()} onReportPage={onReportPage} onTranslate={vi.fn()} onRetry={vi.fn()} onOpenSettings={vi.fn()} onShowLog={vi.fn()} />
+        <Panes
+          onReader={vi.fn()}
+          narrow={false}
+          pane="src"
+          onPane={vi.fn()}
+          solo={null}
+          onSolo={vi.fn()}
+          onReportPage={onReportPage}
+          onTranslate={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onShowLog={vi.fn()}
+        />
       </DispatchContext.Provider>
     </StateContext.Provider>,
   );

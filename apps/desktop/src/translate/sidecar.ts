@@ -46,6 +46,7 @@ const empty = {
   chat: (): ChatFile => ({ version: 2, messages: [] }),
   overrides: (): OverridesFile => ({ version: 1, items: {} }),
 };
+
 export { empty as emptySidecar };
 
 /** A missing file returns an empty one. A corrupt file: Rust reports an error (it does not overwrite a user file it could not open). */

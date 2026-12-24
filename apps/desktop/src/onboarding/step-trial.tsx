@@ -6,7 +6,7 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { estimateCost, estimateTime, modelInUse } from "../dialogs/translate-parts";
 import { explainError } from "../library/job-view";
 import { formatUsd } from "../library/library-model";
-import { jobOptionsOf, type Controller } from "../state/controller";
+import { type Controller, jobOptionsOf } from "../state/controller";
 import { isActivePhase, newJobId, pendingFor } from "../state/queue";
 import { baseName, defaultOutDir, STAGE_LABELS } from "../translate/client";
 import { estimate as estimateRun } from "../translate/estimate";
@@ -71,7 +71,8 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
   };
 
   const guess = useMemo(
-    () => (doc?.status === "ready" ? estimateRun({ pages: [[1, 1]], chars: (p) => (p === 1 ? doc.chars : null), history, model, review }) : null),
+    () =>
+      doc?.status === "ready" ? estimateRun({ pages: [[1, 1]], chars: (p) => (p === 1 ? doc.chars : null), history, model, review }) : null,
     [doc, history, model, review],
   );
 
@@ -82,7 +83,18 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
       return;
     }
     const id = newJobId();
-    dispatch({ type: "queue", action: { type: "add", id, pdf: doc.pdf, outDir: defaultOutDir(doc.pdf), pages: TRIAL_PAGES, options: jobOptionsOf(state.settings), estimate: guess } });
+    dispatch({
+      type: "queue",
+      action: {
+        type: "add",
+        id,
+        pdf: doc.pdf,
+        outDir: defaultOutDir(doc.pdf),
+        pages: TRIAL_PAGES,
+        options: jobOptionsOf(state.settings),
+        estimate: guess,
+      },
+    });
     setError(null);
     setJobId(id);
   };
@@ -99,7 +111,8 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
     onOpened();
   }, [job, openPdf, onOpened]);
 
-  const cost = priceKnown === false ? "không biết giá model này" : guess ? `${estimateCost(guess.usd)}${guess.rough ? " (ước tính thô)" : ""}` : "…";
+  const cost =
+    priceKnown === false ? "không biết giá model này" : guess ? `${estimateCost(guess.usd)}${guess.rough ? " (ước tính thô)" : ""}` : "…";
   const failed = job && (job.phase === "error" || job.phase === "cancelled") ? explainError(job) : null;
 
   return (
@@ -134,7 +147,9 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
       {doc?.status === "translated" && (
         <Alert>
           <AlertDescription className="flex flex-col items-start gap-2">
-            <span>Bài này đã có bản dịch nên không dịch thử (dịch trang 1 sẽ thay bản dịch đang có). Mở bài để đọc, hoặc chọn PDF khác.</span>
+            <span>
+              Bài này đã có bản dịch nên không dịch thử (dịch trang 1 sẽ thay bản dịch đang có). Mở bài để đọc, hoặc chọn PDF khác.
+            </span>
             <Button
               type="button"
               size="sm"
@@ -149,7 +164,10 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
         </Alert>
       )}
       {doc?.status === "ready" && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-background px-4 py-3 text-sm shadow-sm" aria-label="Ước tính của trang 1">
+        <dl
+          className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-background px-4 py-3 text-sm shadow-sm"
+          aria-label="Ước tính của trang 1"
+        >
           <dt className="text-muted-foreground">Model</dt>
           <dd className="font-mono break-all">{model ?? "mặc định của lõi"}</dd>
           <dt className="text-muted-foreground">Chi phí trang 1</dt>
@@ -161,7 +179,9 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
       {job && busy && (
         <div className="grid gap-2">
           <Progress value={job.phase === "running" ? Math.min(100, Math.max(0, job.percent)) : null}>
-            <ProgressLabel>{job.phase === "waiting" ? "Đang chờ tới lượt trong hàng đợi" : job.stage ? STAGE_LABELS[job.stage] : "Đang khởi động lõi"}</ProgressLabel>
+            <ProgressLabel>
+              {job.phase === "waiting" ? "Đang chờ tới lượt trong hàng đợi" : job.stage ? STAGE_LABELS[job.stage] : "Đang khởi động lõi"}
+            </ProgressLabel>
             <ProgressValue />
           </Progress>
           <div className="flex items-center gap-3 text-sm text-muted-foreground">

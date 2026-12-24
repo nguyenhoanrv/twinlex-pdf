@@ -52,7 +52,9 @@ export function buildChapters(outline: OutlineNode[], numPages: number): Chapter
     const nextPage = next.node.page as number;
     cur.end = nextPage <= cur.start ? cur.start : next.node.midPage ? nextPage : nextPage - 1;
   });
-  const byPath = new Map<string, Chapter>(flat.map((f) => [f.path.join("."), { id: f.path.join("."), title: f.node.title, start: f.start, end: f.end, children: [] }]));
+  const byPath = new Map<string, Chapter>(
+    flat.map((f) => [f.path.join("."), { id: f.path.join("."), title: f.node.title, start: f.start, end: f.end, children: [] }]),
+  );
   const roots: Chapter[] = [];
   for (const f of flat) {
     const ch = byPath.get(f.path.join("."))!;
@@ -60,7 +62,14 @@ export function buildChapters(outline: OutlineNode[], numPages: number): Chapter
     else byPath.get(f.path.slice(0, -1).join("."))!.children.push(ch);
   }
   const first = flat[0];
-  if (first.start > 1) roots.unshift({ id: "front", title: FRONT_MATTER_TITLE, start: 1, end: first.node.midPage ? first.start : first.start - 1, children: [] });
+  if (first.start > 1)
+    roots.unshift({
+      id: "front",
+      title: FRONT_MATTER_TITLE,
+      start: 1,
+      end: first.node.midPage ? first.start : first.start - 1,
+      children: [],
+    });
   return roots;
 }
 

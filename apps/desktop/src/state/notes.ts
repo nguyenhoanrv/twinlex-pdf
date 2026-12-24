@@ -1,11 +1,20 @@
 // Highlights and notes of a translation (`<out>/notes.json`): load, add, edit, delete, write sequentially, and rebind highlights
 // after the translation changes (retranslated, or rebuilt after a paragraph edit).
 import { z } from "zod";
-import { mergeRects, rotateBox, type ParagraphMap } from "../pdf/parmap";
-import { bestOccurrence, cleanText, findAll, findNearest, occurrenceRects, spansIn, type PageText } from "../pdf/text-locate";
+import { mergeRects, type ParagraphMap, rotateBox } from "../pdf/parmap";
+import { bestOccurrence, cleanText, findAll, findNearest, occurrenceRects, type PageText, spansIn } from "../pdf/text-locate";
 import type { Side } from "../translate/assist";
-import { emptySidecar, HIGHLIGHT_COLORS, loadNotes, saveNotes, type Box, type Highlight, type HighlightColor, type NotesFile } from "../translate/sidecar";
-import { SidecarList, type ListSnapshot } from "./sidecar-list";
+import {
+  type Box,
+  emptySidecar,
+  HIGHLIGHT_COLORS,
+  type Highlight,
+  type HighlightColor,
+  loadNotes,
+  type NotesFile,
+  saveNotes,
+} from "../translate/sidecar";
+import { type ListSnapshot, SidecarList } from "./sidecar-list";
 
 export interface NotesIO {
   load(outDir: string): Promise<NotesFile>;
@@ -173,7 +182,9 @@ export class NotesStore extends SidecarList<Highlight> {
   /** Change a highlight's color; returns false if it cannot be applied (highlight gone, broken file). */
   setColor(id: string, color: HighlightColor): boolean {
     if (!this.items.some((h) => h.id === id)) return false;
-    return this.apply((list) => (list.some((h) => h.id === id && h.color !== color) ? list.map((h) => (h.id === id ? { ...h, color } : h)) : list));
+    return this.apply((list) =>
+      list.some((h) => h.id === id && h.color !== color) ? list.map((h) => (h.id === id ? { ...h, color } : h)) : list,
+    );
   }
 
   remove(id: string): void {
@@ -200,7 +211,8 @@ export class NotesStore extends SidecarList<Highlight> {
 }
 
 /** The paragraph's text on one side, NFC-normalized (`offset` is computed on this string). */
-export const paragraphText = (p: { src_text: string; dst_text: string }, side: Side): string => (side === "src" ? p.src_text : p.dst_text).normalize("NFC");
+export const paragraphText = (p: { src_text: string; dst_text: string }, side: Side): string =>
+  (side === "src" ? p.src_text : p.dst_text).normalize("NFC");
 
 /**
  * Position of `text` within the paragraph's text: the occurrence matching the one the selection overlaps in the text layer.
@@ -249,7 +261,16 @@ export async function highlightsFromSelection(
       const page = findAll(paraText, text).length > 1 ? await pageText(side, part.page) : null;
       offset = locateOffset(paraText, text, part.rects, page, map!.boxes(para, side));
     }
-    out.push({ paragraph_id: para?.id ?? "", side, page: part.page, color, rects: mergeRects(part.rects), text, offset, ...(note && i === main ? { note } : {}) });
+    out.push({
+      paragraph_id: para?.id ?? "",
+      side,
+      page: part.page,
+      color,
+      rects: mergeRects(part.rects),
+      text,
+      offset,
+      ...(note && i === main ? { note } : {}),
+    });
   }
   return out;
 }
@@ -305,7 +326,13 @@ function rebindCore(h: Highlight, map: ParagraphMap, page: PageText | null, oldM
 
   const dst = paragraphText(para, "dst");
   const whole = (): RebindResult => ({
-    highlight: { ...h, paragraph_id: para.id, page: para.page, rects: para.dst_boxes.map((b) => rotateBox(b, rotation)), needs_review: true },
+    highlight: {
+      ...h,
+      paragraph_id: para.id,
+      page: para.page,
+      rects: para.dst_boxes.map((b) => rotateBox(b, rotation)),
+      needs_review: true,
+    },
     changed: true,
   });
   const all = h.text ? findAll(dst, h.text) : [];
@@ -336,7 +363,11 @@ export async function rebindHighlights(
   const cache = new Map<string, Promise<PageText | null>>();
   const textOf = (side: Side, page: number) => {
     const key = `${side}:${page}`;
-    if (!cache.has(key)) cache.set(key, pageText(side, page).catch(() => null));
+    if (!cache.has(key))
+      cache.set(
+        key,
+        pageText(side, page).catch(() => null),
+      );
     return cache.get(key)!;
   };
   let changed = false;
@@ -344,7 +375,8 @@ export async function rebindHighlights(
   for (const h of highlights) {
     // only read page text when really needed (translation side with a changed paragraph)
     const quick = rebindCore(h, map, null, oldMap);
-    const needsLayout = h.side === "dst" && quick.highlight !== h && !!quick.highlight.needs_review && !!map.byId(quick.highlight.paragraph_id);
+    const needsLayout =
+      h.side === "dst" && quick.highlight !== h && !!quick.highlight.needs_review && !!map.byId(quick.highlight.paragraph_id);
     const r = needsLayout ? rebindOne(h, map, await textOf("dst", h.page), oldMap) : rebindOne(h, map, null, oldMap);
     changed ||= r.changed;
     out.push(r.highlight);

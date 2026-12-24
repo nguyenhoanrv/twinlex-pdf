@@ -40,7 +40,15 @@ describe("tab Tìm", () => {
     fireEvent.change(input, { target: { value: "attention" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(search.find).toHaveBeenCalledWith("attention", "right");
-    await set({ query: "attention", pane: "right", status: "found", total: 2, current: 1, results: [result(1, 0), result(3, 0)], active: 0 });
+    await set({
+      query: "attention",
+      pane: "right",
+      status: "found",
+      total: 2,
+      current: 1,
+      results: [result(1, 0), result(3, 0)],
+      active: 0,
+    });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(search.next).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
@@ -58,7 +66,15 @@ describe("tab Tìm", () => {
     const { reader, search, set } = fakeSearchReader();
     render(withState(<SearchTab reader={reader} />, { translation: translationOf() }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Từ cần tìm" }), { target: { value: "attention" } });
-    await set({ query: "attention", pane: "right", status: "found", total: 3, current: 2, results: [result(1, 0), result(3, 0), result(3, 1)], active: 1 });
+    await set({
+      query: "attention",
+      pane: "right",
+      status: "found",
+      total: 3,
+      current: 2,
+      results: [result(1, 0), result(3, 0), result(3, 1)],
+      active: 1,
+    });
     expect(screen.getByRole("status").textContent).toBe("3 kết quả · đang xem 2");
     const list = screen.getByRole("list", { name: "Kết quả tìm kiếm" });
     expect(within(list).getByText("Trang 1")).toBeTruthy();

@@ -1,4 +1,4 @@
-import { checkForUpdate, sha, textAppears, bodyText } from "../helpers.mjs";
+import { bodyText, checkForUpdate, sha, textAppears } from "../helpers.mjs";
 
 describe("an install that cannot update itself (the unpacked AppImage tree, or the .deb)", () => {
   it("does not start an update and its executable is not overwritten", async () => {

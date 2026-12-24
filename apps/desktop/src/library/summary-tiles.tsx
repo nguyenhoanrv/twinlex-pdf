@@ -1,18 +1,26 @@
+import { cn } from "cn";
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { cn } from "cn";
 import { Card } from "@/components/ui/card";
 import { formatUsd, type MonthTiles } from "./library-model";
 
 const monthName = (key: string) => `tháng ${Number(key.slice(5, 7))}`;
 const TILE = "gap-0.5 rounded-lg bg-muted p-4 ring-0 text-left";
-const LINK = "transition-[transform,box-shadow,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:bg-accent hover:shadow-md motion-reduce:transition-none outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const LINK =
+  "transition-[transform,box-shadow,background-color] duration-200 ease-out hover:-translate-y-0.5 hover:bg-accent hover:shadow-md motion-reduce:transition-none outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function Tile({ label, value, sub, className }: { label: string; value: ReactNode; sub: ReactNode; className?: string }) {
   return (
     <>
       <span className="text-sm font-medium text-foreground/80">{label}</span>
-      <b className={cn("font-mono text-[clamp(22px,2.2vw,28px)] leading-tight font-bold tracking-tight whitespace-nowrap tabular-nums", className)}>{value}</b>
+      <b
+        className={cn(
+          "font-mono text-[clamp(22px,2.2vw,28px)] leading-tight font-bold tracking-tight whitespace-nowrap tabular-nums",
+          className,
+        )}
+      >
+        {value}
+      </b>
       <span className="text-xs text-muted-foreground">{sub}</span>
     </>
   );
@@ -39,7 +47,11 @@ export function SummaryTiles({ tiles, onReading, onStats }: { tiles: MonthTiles;
         <Tile label="Đang đọc dở" value={`${tiles.reading} bài`} sub="Bấm để lọc thư viện" />
       </button>
       {onStats && (
-        <button type="button" className={cn("flex flex-col justify-center gap-1.5", TILE, LINK, "bg-transparent ring-1 ring-border")} onClick={onStats}>
+        <button
+          type="button"
+          className={cn("flex flex-col justify-center gap-1.5", TILE, LINK, "bg-transparent ring-1 ring-border")}
+          onClick={onStats}
+        >
           <b className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-primary">
             Xem thống kê
             <ArrowRight className="size-4" aria-hidden="true" />

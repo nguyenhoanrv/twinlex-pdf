@@ -3,9 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { platformKeys } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { NarrowPane } from "../shell/title-bar";
-import { platformKeys } from "@/lib/platform";
 import { SOURCE_LABELS, type SourceLang } from "../translate/source-lang";
 
 interface Props {
@@ -89,7 +89,11 @@ export function PaneHead({ side, single, detail, focus = false, solo, sourceLang
           {hint}
           <span className="inline-flex gap-1">
             {(["src", "dst"] as const).map((s) => (
-              <i key={s} data-on={s === side || undefined} className="block size-1.5 rounded-full bg-muted-foreground/30 data-on:w-4 data-on:rounded-[3px] data-on:bg-primary" />
+              <i
+                key={s}
+                data-on={s === side || undefined}
+                className="block size-1.5 rounded-full bg-muted-foreground/30 data-on:w-4 data-on:rounded-[3px] data-on:bg-primary"
+              />
             ))}
           </span>
         </span>

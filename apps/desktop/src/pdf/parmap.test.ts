@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box, ParagraphMapFile } from "../translate/sidecar";
+import fixture from "./fixtures/bert-paragraphs.json";
 import { tinyPage } from "./fixtures/tiny-pdf";
 import {
   boxArea,
@@ -8,13 +9,12 @@ import {
   normalizeRotation,
   ParagraphMap,
   parseParagraphMap,
+  type Rotation,
   rotateBox,
   rotatePoint,
   unrotateBox,
   unrotatePoint,
-  type Rotation,
 } from "./parmap";
-import fixture from "./fixtures/bert-paragraphs.json";
 
 const bert = () => new ParagraphMap(parseParagraphMap(fixture)!);
 const ROTATIONS: Rotation[] = [0, 90, 180, 270];
@@ -143,8 +143,30 @@ describe("hitTest", () => {
       source_pdf: "x.pdf",
       run_started_at: "",
       paragraphs: [
-        { id: "big", page: 1, kind: "image", src_box: [0, 0, 1, 1], dst_boxes: [[0, 0, 1, 1]], src_text: "", dst_text: "", source_key: "", src_raw: "", dst_raw: "" },
-        { id: "small", page: 1, kind: "body", src_box: [0.4, 0.4, 0.6, 0.6], dst_boxes: [[0.4, 0.4, 0.6, 0.6]], src_text: "", dst_text: "", source_key: "", src_raw: "", dst_raw: "" },
+        {
+          id: "big",
+          page: 1,
+          kind: "image",
+          src_box: [0, 0, 1, 1],
+          dst_boxes: [[0, 0, 1, 1]],
+          src_text: "",
+          dst_text: "",
+          source_key: "",
+          src_raw: "",
+          dst_raw: "",
+        },
+        {
+          id: "small",
+          page: 1,
+          kind: "body",
+          src_box: [0.4, 0.4, 0.6, 0.6],
+          dst_boxes: [[0.4, 0.4, 0.6, 0.6]],
+          src_text: "",
+          dst_text: "",
+          source_key: "",
+          src_raw: "",
+          dst_raw: "",
+        },
       ],
     };
     const map = new ParagraphMap(file);

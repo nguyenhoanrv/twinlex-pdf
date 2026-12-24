@@ -1,4 +1,4 @@
-import { checkForUpdate, sha, textAppears, bodyText } from "./helpers.mjs";
+import { bodyText, checkForUpdate, sha, textAppears } from "./helpers.mjs";
 
 /** The shared body of the "update must be refused" scenarios: the error is shown, the installed AppImage is untouched and the app still works. */
 export function refusedUpdate() {

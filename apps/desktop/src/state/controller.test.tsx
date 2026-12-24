@@ -23,7 +23,17 @@ const tauri = vi.hoisted(() => {
       case "model_config_path":
         return { path: managed, exists: true };
       case "check_env_file":
-        return { status: "ok", message: null, model: "openai/stub", fileModel: null, reviewModel: null, glossaryModel: null, customApiBase: true, missing: [], unverified: [] };
+        return {
+          status: "ok",
+          message: null,
+          model: "openai/stub",
+          fileModel: null,
+          reviewModel: null,
+          glossaryModel: null,
+          customApiBase: true,
+          missing: [],
+          unverified: [],
+        };
       case "core_info":
         return { command: { source: "repo", program: "uv", prefix: [], cwd: null, display: "uv" }, version: "t", skipped: [] };
       case "probe_translation":
@@ -92,9 +102,15 @@ const tauri = vi.hoisted(() => {
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: tauri.invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: tauri.listen }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(async () => null), save: vi.fn(async () => tauri.setSaved("/x/ghi-chu.pdf") ?? "/x/ghi-chu.pdf") }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: vi.fn(async () => null),
+  save: vi.fn(async () => tauri.setSaved("/x/ghi-chu.pdf") ?? "/x/ghi-chu.pdf"),
+}));
 vi.mock("@tauri-apps/plugin-store", () => ({
-  load: async () => ({ get: async (k: string) => ({ envFile: "/x/stub.settings", provider: "openai", model: "openai/stub" })[k], set: async () => undefined }),
+  load: async () => ({
+    get: async (k: string) => ({ envFile: "/x/stub.settings", provider: "openai", model: "openai/stub" })[k],
+    set: async () => undefined,
+  }),
 }));
 
 import { useController } from "./controller";
@@ -105,7 +121,10 @@ const flush = async () => {
 };
 const result = (pdf: string, extra: Partial<TranslateResult> = {}): TranslateResult => {
   const dir = pdf.replace(/\.pdf$/, "-vi");
-  const stem = pdf.split("/").pop()!.replace(/\.pdf$/, "");
+  const stem = pdf
+    .split("/")
+    .pop()!
+    .replace(/\.pdf$/, "");
   return {
     status: "ok",
     input: pdf,
@@ -121,10 +140,15 @@ const result = (pdf: string, extra: Partial<TranslateResult> = {}): TranslateRes
     ...extra,
   };
 };
-const recentCalls = () => tauri.calls.filter((c) => c.cmd === "add_recent").map((c) => c.args.entry as { pdf: string; status: string; title: string | null });
-const starts = () => tauri.calls.filter((c) => c.cmd === "start_translate").map((c) => c.args as { jobId: string; input: string; options: Record<string, unknown> });
+const recentCalls = () =>
+  tauri.calls.filter((c) => c.cmd === "add_recent").map((c) => c.args.entry as { pdf: string; status: string; title: string | null });
+const starts = () =>
+  tauri.calls
+    .filter((c) => c.cmd === "start_translate")
+    .map((c) => c.args as { jobId: string; input: string; options: Record<string, unknown> });
 const event = (jobId: string, e: TranslateEvent) => act(() => tauri.emit("translate://event", { job_id: jobId, event: e }));
-const exit = (jobId: string, code: number | null = 0, cancelled = false) => act(() => tauri.emit("translate://exit", { job_id: jobId, code, cancelled }));
+const exit = (jobId: string, code: number | null = 0, cancelled = false) =>
+  act(() => tauri.emit("translate://exit", { job_id: jobId, code, cancelled }));
 const finish = async (jobId: string, r: TranslateResult) => {
   await event(jobId, { type: "done", result: r });
   await exit(jobId, 0);
@@ -151,7 +175,9 @@ afterEach(cleanup);
 
 describe("controller: file cấu hình", () => {
   const envFilesSent = (cmd: string) =>
-    tauri.calls.filter((c) => c.cmd === cmd).map((c) => (cmd === "assist_configure" ? (c.args.config as { envFile: unknown }).envFile : c.args.envFile));
+    tauri.calls
+      .filter((c) => c.cmd === cmd)
+      .map((c) => (cmd === "assist_configure" ? (c.args.config as { envFile: unknown }).envFile : c.args.envFile));
 
   it("chỉ file được quản lý tới Rust và lõi; file .env cũ còn trong cài đặt bị bỏ qua và chặn dịch", async () => {
     tauri.setManaged("/cfg/secrets/model.settings"); // the saved settings still name the user's old file
@@ -207,7 +233,11 @@ describe("controller: hàng đợi", () => {
   });
 
   it("nhiều file: chạy lần lượt; file dịch nền xong không thay bản đang đọc nhưng vào thư viện", async () => {
-    tauri.probes.set("/d/doc.pdf", { result: result("/d/doc.pdf", { finished_at: "cũ" }), out_dir: "/d/doc-vi", mono: "/d/doc-vi/doc.vi.mono.pdf" });
+    tauri.probes.set("/d/doc.pdf", {
+      result: result("/d/doc.pdf", { finished_at: "cũ" }),
+      out_dir: "/d/doc-vi",
+      mono: "/d/doc-vi/doc.vi.mono.pdf",
+    });
     const { result: h } = await setup();
     await queueDocs(h, ["/d/b.pdf", "/d/c.pdf"]);
     expect(h.current.state.queue.jobs.map((j) => j.pdf)).toEqual(["/d/b.pdf", "/d/c.pdf"]);
@@ -283,14 +313,31 @@ describe("controller: kéo thả và Thư viện", () => {
       ["/d/xong.pdf", "ok"],
       ["/d/moi.pdf", "new"],
     ]);
-    expect(tauri.calls.find((c) => c.cmd === "add_recent" && (c.args.entry as { pdf: string }).pdf === "/d/moi.pdf")?.args.entry).toMatchObject({ out_dir: "/d/moi-vi", last_page: null });
+    expect(
+      tauri.calls.find((c) => c.cmd === "add_recent" && (c.args.entry as { pdf: string }).pdf === "/d/moi.pdf")?.args.entry,
+    ).toMatchObject({ out_dir: "/d/moi-vi", last_page: null });
     expect(h.current.state.notice).toContain("Đã thêm 2 file vào Thư viện");
     await act(async () => h.current.openOrAdd(["/d/khong.txt"]));
     expect(h.current.state.error?.message).toContain("Chỉ mở được file PDF");
   });
 
   it("mở PDF chưa dịch thì vào Thư viện là chưa dịch; mục đã có thì giữ trạng thái, chỉ đổi lần mở", async () => {
-    tauri.recents.push({ pdf: "/d/cu.pdf", out_dir: "/d/cu-vi", date: "d", total_pages: 9, model: "m", pages: null, status: "needs_retranslate", opened_at: "o", last_page: 4, last_read_at: "t", title: "Cũ", title_vi: null, pdf_exists: true, outputs_exist: false });
+    tauri.recents.push({
+      pdf: "/d/cu.pdf",
+      out_dir: "/d/cu-vi",
+      date: "d",
+      total_pages: 9,
+      model: "m",
+      pages: null,
+      status: "needs_retranslate",
+      opened_at: "o",
+      last_page: 4,
+      last_read_at: "t",
+      title: "Cũ",
+      title_vi: null,
+      pdf_exists: true,
+      outputs_exist: false,
+    });
     const { result: h } = await setup();
     await act(async () => h.current.openPdf("/d/moi.pdf"));
     await flush();
@@ -322,7 +369,22 @@ describe("controller: kéo thả và Thư viện", () => {
   });
 
   it("lần dịch đầu hỏng của mục đã có trang đang đọc: không gửi lại trang cũ trong danh sách", async () => {
-    tauri.recents.push({ pdf: "/d/doc.pdf", out_dir: "/d/doc-vi", date: "d", total_pages: 30, model: null, pages: null, status: "new", opened_at: "o", last_page: 3, last_read_at: "t", title: null, title_vi: null, pdf_exists: true, outputs_exist: false });
+    tauri.recents.push({
+      pdf: "/d/doc.pdf",
+      out_dir: "/d/doc-vi",
+      date: "d",
+      total_pages: 30,
+      model: null,
+      pages: null,
+      status: "new",
+      opened_at: "o",
+      last_page: 3,
+      last_read_at: "t",
+      title: null,
+      title_vi: null,
+      pdf_exists: true,
+      outputs_exist: false,
+    });
     const { result: h } = await setup();
     await queueDocs(h, ["/d/doc.pdf"]);
     const [s] = starts();
@@ -373,7 +435,18 @@ describe("controller: lựa chọn của job, Thử lại, Hoàn tác", () => {
     const { result: h } = await setup();
     await queueDocs(h, ["/d/a.pdf"]);
     let added = 0;
-    await act(async () => void (added = await h.current.translateFiles([{ pdf: "/d/a.pdf", estimate: null }, { pdf: "/d/b.pdf", estimate: null }, { pdf: "/d/c.pdf", estimate: null }, { pdf: "/d/b.pdf", estimate: null }], { review: false, fresh: false })));
+    await act(
+      async () =>
+        void (added = await h.current.translateFiles(
+          [
+            { pdf: "/d/a.pdf", estimate: null },
+            { pdf: "/d/b.pdf", estimate: null },
+            { pdf: "/d/c.pdf", estimate: null },
+            { pdf: "/d/b.pdf", estimate: null },
+          ],
+          { review: false, fresh: false },
+        )),
+    );
     expect(added).toBe(2);
     expect(h.current.state.queue.jobs.map((j) => [j.pdf, j.pages, j.options.noReview])).toEqual([
       ["/d/a.pdf", null, false],
@@ -470,7 +543,11 @@ describe("controller: dựng lại", () => {
     await act(async () => h.current.rebuild());
     await act(async () => h.current.rebuild());
     await flush();
-    expect(h.current.state.queue.jobs.map((j) => `${j.kind}:${j.pdf}`)).toEqual(["translate:/d/x.pdf", "rebuild:/d/doc.pdf", "translate:/d/y.pdf"]);
+    expect(h.current.state.queue.jobs.map((j) => `${j.kind}:${j.pdf}`)).toEqual([
+      "translate:/d/x.pdf",
+      "rebuild:/d/doc.pdf",
+      "translate:/d/y.pdf",
+    ]);
     expect(h.current.state.notice).toContain("đầu hàng đợi");
     await finish(starts()[0].jobId, result("/d/x.pdf"));
     expect(starts().map((s) => [s.input, s.options.rebuild])).toEqual([
@@ -503,7 +580,18 @@ describe("controller: dựng lại", () => {
     const { result: h } = await opened();
     let release = () => {};
     tauri.holdNotesSave(new Promise<void>((r) => (release = r)));
-    await act(async () => void h.current.notes!.add({ paragraph_id: "p1", side: "src", page: 1, color: "yellow", rects: [[0.1, 0.1, 0.2, 0.2]], text: "x", offset: 0 }));
+    await act(
+      async () =>
+        void h.current.notes!.add({
+          paragraph_id: "p1",
+          side: "src",
+          page: 1,
+          color: "yellow",
+          rects: [[0.1, 0.1, 0.2, 0.2]],
+          text: "x",
+          offset: 0,
+        }),
+    );
     await flush();
     expect(tauri.calls.filter((c) => c.cmd === "save_notes")).toHaveLength(1);
     const loads = () => tauri.calls.filter((c) => c.cmd === "load_notes").length;
@@ -522,7 +610,18 @@ describe("controller: dựng lại", () => {
     const { result: h } = await opened();
     let release = () => {};
     tauri.holdNotesSave(new Promise<void>((r) => (release = r)));
-    await act(async () => void h.current.notes!.add({ paragraph_id: "p1", side: "src", page: 1, color: "yellow", rects: [[0.1, 0.1, 0.2, 0.2]], text: "x", offset: 0 }));
+    await act(
+      async () =>
+        void h.current.notes!.add({
+          paragraph_id: "p1",
+          side: "src",
+          page: 1,
+          color: "yellow",
+          rects: [[0.1, 0.1, 0.2, 0.2]],
+          text: "x",
+          offset: 0,
+        }),
+    );
     await flush();
     const exits = () => tauri.calls.filter((c) => c.cmd === "exit_after_flush").length;
     act(() => tauri.emit("app://exit-requested", null));
@@ -558,7 +657,23 @@ describe("controller: dựng lại", () => {
 });
 
 describe("controller: dịch thêm", () => {
-  const book = (extra: Partial<TranslateResult> = {}) => result("/d/book.pdf", { pages: "21-42", total_pages: 634, segments: [{ pages: "21-42", model: "openai/stub", finished_at: "lần 1", translate_s: 90, setup_s: 5, glossary_usd: 0.01, translate_usd: 0.04 }], ...extra });
+  const book = (extra: Partial<TranslateResult> = {}) =>
+    result("/d/book.pdf", {
+      pages: "21-42",
+      total_pages: 634,
+      segments: [
+        {
+          pages: "21-42",
+          model: "openai/stub",
+          finished_at: "lần 1",
+          translate_s: 90,
+          setup_s: 5,
+          glossary_usd: 0.01,
+          translate_usd: 0.04,
+        },
+      ],
+      ...extra,
+    });
   async function opened(r: TranslateResult = book()) {
     tauri.probes.set("/d/book.pdf", { result: r, out_dir: "/d/book-vi", mono: "/d/book-vi/book.vi.mono.pdf" });
     const hook = await setup();
@@ -630,7 +745,10 @@ describe("controller: dịch thêm", () => {
     expect(starts()[1].options).toMatchObject({ append: true, pages: "43-50,60-62" }); // the book job is running
     await act(async () => void h.current.appendPages("100-110", 634));
     const jobs = h.current.state.queue.jobs.filter((j) => j.pdf === "/d/book.pdf");
-    expect(jobs.map((j) => [j.phase, j.pages])).toEqual([["running", "43-50,60-62"], ["waiting", "100-110"]]);
+    expect(jobs.map((j) => [j.phase, j.pages])).toEqual([
+      ["running", "43-50,60-62"],
+      ["waiting", "100-110"],
+    ]);
   });
 
   it("dựng lại không bị nuốt bởi job dịch thêm: xếp sau nó và báo", async () => {
@@ -654,11 +772,28 @@ describe("controller: dịch thêm", () => {
     await flush();
     expect(starts()[0].options).toMatchObject({ append: false, pages: "21-42", out: null });
     await act(async () => void h.current.appendPages("43-62", 634));
-    expect(h.current.state.queue.jobs.map((j) => [j.kind, j.pages])).toEqual([["translate", "21-42"], ["append", "43-62"]]);
+    expect(h.current.state.queue.jobs.map((j) => [j.kind, j.pages])).toEqual([
+      ["translate", "21-42"],
+      ["append", "43-62"],
+    ]);
   });
 
-  it("\"Dịch lại cả bản\" của cuốn dịch nhiều phần chỉ dịch lại các trang đã dịch", async () => {
-    const twoParts = book({ pages: "21-62", segments: [...(book().segments ?? []), { pages: "43-62", model: "openai/stub", finished_at: "lần 2", translate_s: 80, setup_s: 5, glossary_usd: 0.01, translate_usd: 0.03 }] });
+  it('"Dịch lại cả bản" của cuốn dịch nhiều phần chỉ dịch lại các trang đã dịch', async () => {
+    const twoParts = book({
+      pages: "21-62",
+      segments: [
+        ...(book().segments ?? []),
+        {
+          pages: "43-62",
+          model: "openai/stub",
+          finished_at: "lần 2",
+          translate_s: 80,
+          setup_s: 5,
+          glossary_usd: 0.01,
+          translate_usd: 0.03,
+        },
+      ],
+    });
     const { result: h } = await opened(twoParts);
     await act(async () => h.current.changeSettings({ pages: "1-3" })); // the Settings page field is not used
     await act(async () => void h.current.translate());
@@ -697,7 +832,10 @@ describe("controller: dịch thêm", () => {
     const { result: h } = await opened();
     await runOther(h);
     await act(async () => void h.current.appendPages("21-22", 634, null, undefined, "fresh"));
-    expect(h.current.state.queue.jobs.find((j) => j.pdf === "/d/book.pdf")).toMatchObject({ pages: "21-22", options: { retranslate: "fresh" } });
+    expect(h.current.state.queue.jobs.find((j) => j.pdf === "/d/book.pdf")).toMatchObject({
+      pages: "21-22",
+      options: { retranslate: "fresh" },
+    });
     let ok = true;
     await act(async () => void (ok = await h.current.appendPages("21", 634, null, undefined, "fresh")));
     expect(ok).toBe(false);

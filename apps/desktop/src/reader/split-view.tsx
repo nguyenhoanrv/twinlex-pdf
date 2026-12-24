@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useGroupRef, type Layout } from "react-resizable-panels";
-import { cn } from "@/lib/utils";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type Layout, useGroupRef } from "react-resizable-panels";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { cn } from "@/lib/utils";
 import type { NarrowPane } from "../shell/title-bar";
 
 /** Original pane share (percent): split evenly by default, draggable within 25–75. */
@@ -118,26 +118,30 @@ export function SplitView({ left, right, narrow, pane, solo = null, onSwipe }: P
         "data-[pane=src]:[&_[data-group]>#right]:invisible data-[pane=dst]:[&_[data-group]>#left]:invisible",
       )}
     >
-    <ResizablePanelGroup orientation="horizontal" groupRef={group} onLayoutChange={(layout) => setLeftSize(Math.round(layout.left ?? SPLIT_DEFAULT))}>
-      <ResizablePanel id="left" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${SPLIT_DEFAULT}%`}>
-        {left}
-      </ResizablePanel>
-      <ResizableHandle
-        className="pt-ui"
-        withHandle
-        aria-label="Chia khung bản gốc và bản dịch"
-        aria-valuetext={`Bản gốc ${leftSize}%`}
-        onDoubleClick={reset}
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          reset();
-        }}
-      />
-      <ResizablePanel id="right" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${100 - SPLIT_DEFAULT}%`}>
-        {right}
-      </ResizablePanel>
-    </ResizablePanelGroup>
+      <ResizablePanelGroup
+        orientation="horizontal"
+        groupRef={group}
+        onLayoutChange={(layout) => setLeftSize(Math.round(layout.left ?? SPLIT_DEFAULT))}
+      >
+        <ResizablePanel id="left" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${SPLIT_DEFAULT}%`}>
+          {left}
+        </ResizablePanel>
+        <ResizableHandle
+          className="pt-ui"
+          withHandle
+          aria-label="Chia khung bản gốc và bản dịch"
+          aria-valuetext={`Bản gốc ${leftSize}%`}
+          onDoubleClick={reset}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            reset();
+          }}
+        />
+        <ResizablePanel id="right" minSize={`${SPLIT_MIN}%`} maxSize={`${SPLIT_MAX}%`} defaultSize={`${100 - SPLIT_DEFAULT}%`}>
+          {right}
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   );
 }

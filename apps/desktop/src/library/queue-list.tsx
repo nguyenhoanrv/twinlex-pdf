@@ -32,7 +32,14 @@ export function QueueList({ jobs, titleOf, ...actions }: Props) {
       </h2>
       <ul className="grid gap-0.5 rounded-lg bg-muted p-1" aria-label="Hàng đợi dịch">
         {shown.map((job) => (
-          <QueueItem key={job.id} job={job} title={titleOf(job.pdf)} position={job.phase === "waiting" ? ++waiting : 0} now={now} {...actions} />
+          <QueueItem
+            key={job.id}
+            job={job}
+            title={titleOf(job.pdf)}
+            position={job.phase === "waiting" ? ++waiting : 0}
+            now={now}
+            {...actions}
+          />
         ))}
       </ul>
     </section>

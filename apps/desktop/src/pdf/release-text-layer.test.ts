@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+
 import * as pdfjsLib from "pdfjs-dist";
 import type { PDFPageView as PageViewType } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { describe, expect, it } from "vitest";
 import { releaseTextLayerOnDestroy } from "./release-text-layer";
 
 // pdf_viewer.mjs reads the core library from globalThis, which the app gets by importing pdfjs-dist first (viewer.ts)
@@ -17,7 +18,14 @@ interface Highlighter {
 /** A real pdf.js page view, as PDFViewer builds it (no PDF page attached: destroy() only resets the DOM). */
 function realPageView(): PageViewType & { _textHighlighter: Highlighter } {
   const container = document.createElement("div");
-  const viewport = { width: 100, height: 100, rotation: 0, scale: 1, rawDims: { pageWidth: 100, pageHeight: 100, pageX: 0, pageY: 0 }, clone: () => viewport };
+  const viewport = {
+    width: 100,
+    height: 100,
+    rotation: 0,
+    scale: 1,
+    rawDims: { pageWidth: 100, pageHeight: 100, pageX: 0, pageY: 0 },
+    clone: () => viewport,
+  };
   return new PDFPageView({ container, eventBus: new EventBus(), id: 1, scale: 1, defaultViewport: viewport as never }) as never;
 }
 

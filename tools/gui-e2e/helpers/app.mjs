@@ -15,7 +15,11 @@ export async function toLibrary(base) {
  */
 export async function dropFiles(paths) {
   await browser.execute(
-    (p) => window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "tauri://drag-drop", payload: { paths: p, position: { x: 100, y: 100 } } }),
+    (p) =>
+      window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+        event: "tauri://drag-drop",
+        payload: { paths: p, position: { x: 100, y: 100 } },
+      }),
     paths,
   );
 }

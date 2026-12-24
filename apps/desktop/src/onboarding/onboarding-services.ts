@@ -1,8 +1,8 @@
 // What the Welcome screen does with the machine besides the model configuration (tests replace it with fakes). None of it reads key values:
 // Rust only reports whether the file has a key, and the core checks the connection and masks keys in errors.
 import { open } from "@tauri-apps/plugin-dialog";
-import { countPdfChars, type CountPdf } from "../dialogs/pdf-chars";
-import { checkEnvFile, coreInfo, probeTranslation, type CoreInfo, type EnvCheck, type Probe } from "../translate/client";
+import { type CountPdf, countPdfChars } from "../dialogs/pdf-chars";
+import { type CoreInfo, checkEnvFile, coreInfo, type EnvCheck, type Probe, probeTranslation } from "../translate/client";
 
 export interface OnboardingServices {
   /** Single-file open dialog; null when the user closes it. */
@@ -18,7 +18,8 @@ const single = (picked: string | string[] | null): string | null => (typeof pick
 
 export const appOnboardingServices: OnboardingServices = {
   pickFile: async (title) => single(await open({ multiple: false, title })),
-  pickPdf: async () => single(await open({ multiple: false, title: "Chọn một PDF để dịch thử", filters: [{ name: "PDF", extensions: ["pdf"] }] })),
+  pickPdf: async () =>
+    single(await open({ multiple: false, title: "Chọn một PDF để dịch thử", filters: [{ name: "PDF", extensions: ["pdf"] }] })),
   checkEnv: checkEnvFile,
   checkCore: (corePath) => coreInfo(corePath),
   probe: probeTranslation,

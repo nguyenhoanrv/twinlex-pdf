@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { buildChapters, type Chapter, chapterOf, chapterSet, chapterStatus, FRONT_MATTER_TITLE } from "./chapters";
 import fixture from "./fixtures/optimization-toc.json";
-import { buildChapters, chapterOf, chapterSet, chapterStatus, FRONT_MATTER_TITLE, type Chapter } from "./chapters";
 import type { OutlineNode } from "./outline";
-import { fromRanges, emptySet } from "./page-set";
+import { emptySet, fromRanges } from "./page-set";
 
 const outline = fixture.outline as OutlineNode[];
 const chapters = buildChapters(outline, fixture.numPages);
@@ -42,15 +42,28 @@ describe("buildChapters trên mục lục của optimization.pdf", () => {
 });
 
 describe("buildChapters: ca biên", () => {
-  const n = (title: string, page: number | null, extra: Partial<OutlineNode> = {}): OutlineNode => ({ title, page, children: [], ...extra });
+  const n = (title: string, page: number | null, extra: Partial<OutlineNode> = {}): OutlineNode => ({
+    title,
+    page,
+    children: [],
+    ...extra,
+  });
   it("bỏ mục không có trang hay có trang ngoài khoảng; con của mục bị bỏ được đưa lên", () => {
     const tree = [n("A", 1), { ...n("Hỏng", null), children: [n("Con", 20)] }, n("Ngoài", 999), n("B", 50)];
     const out = buildChapters(tree, 100);
-    expect(out.map((c) => [c.title, c.start, c.end])).toEqual([["A", 1, 19], ["Con", 20, 49], ["B", 50, 100]]);
+    expect(out.map((c) => [c.title, c.start, c.end])).toEqual([
+      ["A", 1, 19],
+      ["Con", 20, 49],
+      ["B", 50, 100],
+    ]);
   });
   it("mục kế bắt đầu giữa trang thì trang đó thuộc cả hai mục", () => {
     const out = buildChapters([n("A", 1), n("B", 10, { midPage: true }), n("C", 20)], 30);
-    expect(out.map((c) => [c.title, c.start, c.end])).toEqual([["A", 1, 10], ["B", 10, 19], ["C", 20, 30]]);
+    expect(out.map((c) => [c.title, c.start, c.end])).toEqual([
+      ["A", 1, 10],
+      ["B", 10, 19],
+      ["C", 20, 30],
+    ]);
     const front = buildChapters([n("A", 5, { midPage: true })], 30);
     expect(front[0]).toMatchObject({ title: FRONT_MATTER_TITLE, start: 1, end: 5 });
   });

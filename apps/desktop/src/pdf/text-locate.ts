@@ -4,8 +4,9 @@
 // The text-layer text and the paragraph-map text do not match character for character: the text layer breaks lines, sometimes mid-word
 // (a known flaw of BabelDOC translations), has ligatures (ﬁ), and Vietnamese diacritics may be in combining form. So every match goes
 // through `looseKey`: NFC normalization, ligature splitting (NFKC per character) and removal of all whitespace, keeping a position table back to the original string.
-import { containsPoint, type Rotation } from "./parmap";
+
 import type { Box } from "../translate/sidecar";
+import { containsPoint, type Rotation } from "./parmap";
 
 /** A text item of the page: its text (already NFC) and box in the display frame, normalized 0..1. */
 export interface Span {

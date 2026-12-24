@@ -2,13 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ParagraphMap } from "../../pdf/parmap";
-import { emptyQueue, queueReducer, type QueueAction } from "../../state/queue";
+import { emptyQueue, type QueueAction, queueReducer } from "../../state/queue";
 import { settle } from "../../test/fake-assist";
 import type { TranslateResult } from "../../translate/client";
 import type { ParagraphRecord, ReviewEntry, RunRecord } from "../../translate/sidecar";
 import resultFixture from "./fixtures/result.json";
 import runsFixture from "./fixtures/runs.jsonl?raw";
-import { checkItems, reportOf, ReportTab, useReview } from "./report-tab";
+import { checkItems, ReportTab, reportOf, useReview } from "./report-tab";
 import { fakeReader, withState } from "./test-utils";
 
 afterEach(cleanup);
@@ -31,7 +31,12 @@ const para = (id: string, page: number, key: string): ParagraphRecord => ({
   src_raw: "s",
   dst_raw: "d",
 });
-const map = new ParagraphMap({ version: 1, source_pdf: "/sach/bai.pdf", run_started_at: "t", paragraphs: [para("p2-01", 2, "k1"), para("p5-03", 5, "k2"), para("p7-01", 7, "k2")] });
+const map = new ParagraphMap({
+  version: 1,
+  source_pdf: "/sach/bai.pdf",
+  run_started_at: "t",
+  paragraphs: [para("p2-01", 2, "k1"), para("p5-03", 5, "k2"), para("p7-01", 7, "k2")],
+});
 const rejected = new Map([["p2-01", "số khác chữ nguồn"]]);
 const review: ReviewEntry[] = [
   { run_id: "r1", status: "rejected", source_key: "k2", reason: "bản soát đổi số" },
@@ -81,7 +86,14 @@ describe("ReportTab", () => {
   const show = (over: Parameters<typeof withState>[1] = {}, props: Partial<Parameters<typeof ReportTab>[0]> = {}) => {
     const reader = fakeReader();
     const on = { onTranslate: vi.fn(), onRetry: vi.fn(), onOpenReview: vi.fn() };
-    render(withState(<ReportTab reader={reader} map={map} rejected={rejected} review={review} {...on} {...props} />, { doc: { path: "/sach/bai.pdf" }, translation, runStats: { runs, skipped: 0 }, ...over }));
+    render(
+      withState(<ReportTab reader={reader} map={map} rejected={rejected} review={review} {...on} {...props} />, {
+        doc: { path: "/sach/bai.pdf" },
+        translation,
+        runStats: { runs, skipped: 0 },
+        ...over,
+      }),
+    );
     return { reader, ...on };
   };
 

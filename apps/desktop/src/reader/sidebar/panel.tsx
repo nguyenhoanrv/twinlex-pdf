@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { cn } from "cn";
+import type { ReactNode } from "react";
 
 /** A tab's panel header: the tab name and its buttons (Xuất PDF, Xóa lịch sử…). */
 export function PanelHead({ title, children }: { title: string; children?: ReactNode }) {

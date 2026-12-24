@@ -2,8 +2,32 @@ import { describe, expect, it } from "vitest";
 import type { ProxyStats, TranslateResult } from "../translate/client";
 import { costRows, formatDuration, formatUsd, paragraphSources, summarizeCost } from "./run-cost";
 
-const base: TranslateResult = { status: "ok", input: "/a/b.pdf", out_dir: "/a/b-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null };
-const stats = (over: Partial<ProxyStats> = {}): ProxyStats => ({ requests: 0, reviewed: 0, changed: 0, rejected: 0, passthrough: 0, errors: 0, override: 0, memory: 0, resume: 0, llm_items: 0, reviewed_items: 0, changed_items: 0, ...over });
+const base: TranslateResult = {
+  status: "ok",
+  input: "/a/b.pdf",
+  out_dir: "/a/b-vi",
+  outputs: [],
+  finished_at: "2026-11-24T10:00:00+07:00",
+  run_id: "r1",
+  run_ids: ["r1"],
+  title: null,
+  title_vi: null,
+};
+const stats = (over: Partial<ProxyStats> = {}): ProxyStats => ({
+  requests: 0,
+  reviewed: 0,
+  changed: 0,
+  rejected: 0,
+  passthrough: 0,
+  errors: 0,
+  override: 0,
+  memory: 0,
+  resume: 0,
+  llm_items: 0,
+  reviewed_items: 0,
+  changed_items: 0,
+  ...over,
+});
 const full: TranslateResult = {
   ...base,
   elapsed_s: 372,
@@ -71,7 +95,13 @@ describe("formatting", () => {
 
 describe("paragraphSources", () => {
   it("đếm nguồn của đoạn khi lõi có proxy_stats, kể cả lần dựng lại không có lời gọi nào", () => {
-    const rebuild: TranslateResult = { ...base, rebuild: true, usage: { draft: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 } }, proxy_stats: stats({ override: 2, memory: 1234, llm_items: 0 }), elapsed_s: 40 };
+    const rebuild: TranslateResult = {
+      ...base,
+      rebuild: true,
+      usage: { draft: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 } },
+      proxy_stats: stats({ override: 2, memory: 1234, llm_items: 0 }),
+      elapsed_s: 40,
+    };
     expect(paragraphSources(rebuild)).toBe("2 sửa tay · 1.234 bộ nhớ dịch · 0 gọi LLM");
     const rows = costRows(rebuild);
     expect(rows[0]).toEqual({ label: "Nguồn của đoạn", value: "2 sửa tay · 1.234 bộ nhớ dịch · 0 gọi LLM" });

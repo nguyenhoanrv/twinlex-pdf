@@ -2,11 +2,11 @@ import { Check, Copy, MessageSquarePlus, NotebookPen, Sparkles, Square } from "l
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { ParagraphRecord } from "../../translate/sidecar";
 import { answerReducer, initialAnswer, isActive, pump } from "../../state/answer";
 import { MAX_SELECTION } from "../../state/chat";
 import { formatUsd } from "../../state/run-cost";
-import { ask as realAsk, type AskHandle, type AskRequest, type Side } from "../../translate/assist";
+import { type AskHandle, type AskRequest, ask as realAsk, type Side } from "../../translate/assist";
+import type { ParagraphRecord } from "../../translate/sidecar";
 import { SafeMarkdown } from "../safe-markdown";
 import type { AnchorRect } from "./anchor";
 import { FloatingCard } from "./floating";
@@ -136,7 +136,9 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
       data-status={answer.status}
     >
       <div className="rounded-md bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground">
-        <p className={expanded ? "whitespace-pre-wrap" : "line-clamp-2"}>“{expanded ? clipQuote(target.text) : target.text.slice(0, 400)}”</p>
+        <p className={expanded ? "whitespace-pre-wrap" : "line-clamp-2"}>
+          “{expanded ? clipQuote(target.text) : target.text.slice(0, 400)}”
+        </p>
         {long && (
           <Button variant="link" size="xs" className="h-auto px-0" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {expanded ? "Thu gọn" : "Xem thêm"}
@@ -168,11 +170,22 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
               {copied ? <Check /> : <Copy />}
               {copied ? "Đã chép" : "Sao chép"}
             </Button>
-            <Button variant="outline" size="xs" onClick={() => onFollowUp(answer.text)} title="Mở tab Hỏi AI với phần đã chọn và lời giải thích này">
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => onFollowUp(answer.text)}
+              title="Mở tab Hỏi AI với phần đã chọn và lời giải thích này"
+            >
               <MessageSquarePlus />
               Hỏi tiếp
             </Button>
-            <Button ref={saveButton} size="xs" onClick={save} disabled={saved === "saving" || saved === "saved"} title="Highlight phần đã chọn và lưu lời giải thích làm ghi chú">
+            <Button
+              ref={saveButton}
+              size="xs"
+              onClick={save}
+              disabled={saved === "saving" || saved === "saved"}
+              title="Highlight phần đã chọn và lưu lời giải thích làm ghi chú"
+            >
               <NotebookPen />
               {saved === "saved" ? "Đã lưu" : saved === "failed" ? "Thử lưu lại" : "Lưu thành ghi chú"}
             </Button>

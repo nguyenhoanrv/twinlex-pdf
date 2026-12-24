@@ -1,17 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import { ParagraphMap } from "../pdf/parmap";
 import type { ParagraphMapFile } from "../translate/sidecar";
-import { initialState, reducer, type Action, type AppState } from "./store";
+import { type Action, type AppState, initialState, reducer } from "./store";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const run = (actions: Action[], from: AppState = initialState) => actions.reduce(reducer, from);
-const mapAt = (run_started_at: string) => new ParagraphMap({ version: 1, source_pdf: "b.pdf", run_started_at, paragraphs: [] } as ParagraphMapFile);
+const mapAt = (run_started_at: string) =>
+  new ParagraphMap({ version: 1, source_pdf: "b.pdf", run_started_at, paragraphs: [] } as ParagraphMapFile);
 
 describe("paragraph map state", () => {
   it("loads, keeps the old map while reloading and remembers it as previous after a re-translation", () => {
     const first = mapAt("t1");
-    let s = run([{ type: "parmap_loading", outDir: "/a" }, { type: "parmap_loaded", outDir: "/a", map: first }]);
+    let s = run([
+      { type: "parmap_loading", outDir: "/a" },
+      { type: "parmap_loaded", outDir: "/a", map: first },
+    ]);
     expect(s.parmap).toMatchObject({ status: "ready", map: first, previous: null });
     s = reducer(s, { type: "parmap_loading", outDir: "/a" });
     expect(s.parmap.map).toBe(first); // cross-highlighting still works while reloading
@@ -31,7 +35,10 @@ describe("paragraph map state", () => {
   });
 
   it("reports an old translation without a map, and ignores late results for another folder", () => {
-    let s = run([{ type: "parmap_loading", outDir: "/a" }, { type: "parmap_loaded", outDir: "/a", map: null }]);
+    let s = run([
+      { type: "parmap_loading", outDir: "/a" },
+      { type: "parmap_loaded", outDir: "/a", map: null },
+    ]);
     expect(s.parmap.status).toBe("missing");
     s = reducer(s, { type: "parmap_loading", outDir: "/b" });
     s = reducer(s, { type: "parmap_loaded", outDir: "/a", map: mapAt("late") });
@@ -41,7 +48,11 @@ describe("paragraph map state", () => {
   });
 
   it("hides the hint until another document is opened", () => {
-    let s = run([{ type: "parmap_loading", outDir: "/a" }, { type: "parmap_loaded", outDir: "/a", map: null }, { type: "parmap_hint_hidden" }]);
+    let s = run([
+      { type: "parmap_loading", outDir: "/a" },
+      { type: "parmap_loaded", outDir: "/a", map: null },
+      { type: "parmap_hint_hidden" },
+    ]);
     expect(s.parmap.hintHidden).toBe(true);
     s = reducer(s, { type: "parmap_loading", outDir: "/a" });
     expect(s.parmap.hintHidden).toBe(true);
@@ -62,7 +73,10 @@ describe("chat and notices state", () => {
   });
 
   it("drops the quote when another document is opened", () => {
-    const s = run([{ type: "open_chat", context: { quote: "q" } }, { type: "open_doc", path: "/x.pdf" }]);
+    const s = run([
+      { type: "open_chat", context: { quote: "q" } },
+      { type: "open_doc", path: "/x.pdf" },
+    ]);
     expect(s.chatContext).toBeNull();
   });
 
@@ -71,14 +85,26 @@ describe("chat and notices state", () => {
     expect(s.notice).toBe("Không lưu được ghi chú");
     s = reducer(s, { type: "dismiss_notice" });
     expect(s.notice).toBeNull();
-    expect(reducer(s, { type: "assist_state", state: { status: "failed", message: "x" } }).assist).toEqual({ status: "failed", message: "x" });
+    expect(reducer(s, { type: "assist_state", state: { status: "failed", message: "x" } }).assist).toEqual({
+      status: "failed",
+      message: "x",
+    });
   });
 });
 
 describe("readParagraphMap", () => {
   it("returns a map, null for an old translation, or an error", async () => {
     const { readParagraphMap } = await import("./controller");
-    const ok = await readParagraphMap("/a", async () => ({ version: 1, source_pdf: "b.pdf", run_started_at: "t", paragraphs: [{ id: "p", page: 1, src_box: [0, 0, 1, 1], source_key: "k" }] }) as never);
+    const ok = await readParagraphMap(
+      "/a",
+      async () =>
+        ({
+          version: 1,
+          source_pdf: "b.pdf",
+          run_started_at: "t",
+          paragraphs: [{ id: "p", page: 1, src_box: [0, 0, 1, 1], source_key: "k" }],
+        }) as never,
+    );
     expect(ok.map?.size).toBe(1);
     expect(await readParagraphMap("/a", async () => null)).toEqual({ map: null });
     expect((await readParagraphMap("/a", async () => ({ version: 9 }) as never)).error).toContain("sai dạng");

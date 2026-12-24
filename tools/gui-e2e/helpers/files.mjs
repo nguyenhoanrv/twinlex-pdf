@@ -6,7 +6,11 @@ export function findFiles(dir, name) {
   const found = [];
   const walk = (d) => {
     let entries;
-    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const e of entries) {
       const full = join(d, e.name);
       if (e.isDirectory()) walk(full);

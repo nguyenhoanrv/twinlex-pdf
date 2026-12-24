@@ -35,12 +35,12 @@ function App() {
         startupDelayMs={import.meta.env.DEV ? null : undefined}
         onAvailable={(version, open) => toast(`Có bản mới ${version}`, { action: { label: "Xem", onClick: open } })}
       >
-      {onboarding.open ? (
-        <OnboardingScreen controller={controller} onClose={onboarding.close} />
-      ) : (
-        <AppShell controller={controller} screen={screen} onStats={setStatsOpen} onOnboarding={onboarding.show} />
-      )}
-      <Toaster position="bottom-right" visibleToasts={3} />
+        {onboarding.open ? (
+          <OnboardingScreen controller={controller} onClose={onboarding.close} />
+        ) : (
+          <AppShell controller={controller} screen={screen} onStats={setStatsOpen} onOnboarding={onboarding.show} />
+        )}
+        <Toaster position="bottom-right" visibleToasts={3} />
       </UpdateProvider>
     </ThemeProvider>
   );

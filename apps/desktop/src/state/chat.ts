@@ -2,11 +2,17 @@
 // The assistant-ui runtime of the open document (reader/sidebar/chat-runtime.tsx) owns the messages on screen; `ChatStore` only reads and
 // writes the file, bound to a single `outDir`, and the runtime reaches it through the history adapter below. Disposing the store on a
 // document change makes every late write a no-op, so history is never written into another document by mistake.
-import { fromThreadMessageLike, type ExportedMessageRepository, type ExportedMessageRepositoryItem, type ThreadHistoryAdapter, type ThreadMessage } from "@assistant-ui/react";
+import {
+  type ExportedMessageRepository,
+  type ExportedMessageRepositoryItem,
+  fromThreadMessageLike,
+  type ThreadHistoryAdapter,
+  type ThreadMessage,
+} from "@assistant-ui/react";
 import { z } from "zod";
 import type { ChatMessage, Side } from "../translate/assist";
-import { emptySidecar, loadChat, saveChat, type ChatCitation, type ChatEntry, type ChatFile, type ChatScope } from "../translate/sidecar";
-import { keepNewestWithin, SidecarList, type ListSnapshot } from "./sidecar-list";
+import { type ChatCitation, type ChatEntry, type ChatFile, type ChatScope, emptySidecar, loadChat, saveChat } from "../translate/sidecar";
+import { keepNewestWithin, type ListSnapshot, SidecarList } from "./sidecar-list";
 
 /** Number of most recent messages sent to the LLM (the core side cuts at the same number). */
 export const MAX_SENT = 20;
@@ -62,15 +68,18 @@ const citationFrom = ({ n, page, paragraph_id, translated, box }: z.output<typeo
 });
 
 /** The citations of an answer: the valid ones, in the order written on disk; never throws. */
-const citationsSchema = z.unknown().optional().transform((raw): ChatCitation[] => {
-  if (!Array.isArray(raw)) return [];
-  const out: ChatCitation[] = [];
-  for (const item of raw) {
-    const parsed = citationSchema.safeParse(item);
-    if (parsed.success) out.push(citationFrom(parsed.data));
-  }
-  return out;
-});
+const citationsSchema = z
+  .unknown()
+  .optional()
+  .transform((raw): ChatCitation[] => {
+    if (!Array.isArray(raw)) return [];
+    const out: ChatCitation[] = [];
+    for (const item of raw) {
+      const parsed = citationSchema.safeParse(item);
+      if (parsed.success) out.push(citationFrom(parsed.data));
+    }
+    return out;
+  });
 
 // ---------- the core's whole-book search (`search_book`, run by the core, shown as a tool call) ----------
 
@@ -129,19 +138,26 @@ export function messageSearch(content: ThreadMessage["content"]): BookSearch | n
 }
 
 /** Whether a runtime message is a whole-book answer (it has the search tool call, finished or not). */
-export const isBookAnswer = (content: ThreadMessage["content"]): boolean => content.some((p) => p.type === "tool-call" && p.toolName === SEARCH_TOOL);
+export const isBookAnswer = (content: ThreadMessage["content"]): boolean =>
+  content.some((p) => p.type === "tool-call" && p.toolName === SEARCH_TOOL);
 
 /**
  * Data-salvage rules for each field of a message in chat.json (the shape is the `ChatEntry` type generated from the schema; `satisfies` forces every
  * field to have a rule). `role` and `content` decide whether the message is kept or dropped; any other field with the wrong type falls back to its default.
  */
 const chatEntrySchema = z.object({
-  id: z.string().min(1).catch(() => newEntryId()),
+  id: z
+    .string()
+    .min(1)
+    .catch(() => newEntryId()),
   role: z.enum(["user", "assistant"] as const satisfies readonly ChatEntry["role"][]),
   content: z.string(),
   paragraph_id: z.string().min(1).optional().catch(undefined),
   quote: z.string().min(1).optional().catch(undefined),
-  scope: z.enum(["passage", "book"] as const satisfies readonly ChatScope[]).optional().catch(undefined),
+  scope: z
+    .enum(["passage", "book"] as const satisfies readonly ChatScope[])
+    .optional()
+    .catch(undefined),
   citations: citationsSchema,
   created_at: z.string().catch(() => new Date(0).toISOString()),
 } satisfies Record<keyof ChatEntry, z.ZodType>);
@@ -196,7 +212,11 @@ export const markerNumbers = (inner: string): number[] => inner.split(",").map((
 /** LLM content of a message: a user message with a quote has the quote prepended (older turns keep their context). */
 export function messageForLlm(e: LlmEntry): ChatMessage {
   const content =
-    e.role === "user" && e.quote ? `Trích đoạn: "${e.quote.slice(0, MAX_SELECTION)}"\n\n${e.content}` : e.role === "assistant" ? pageMarkers(e.content, e.citations) : e.content;
+    e.role === "user" && e.quote
+      ? `Trích đoạn: "${e.quote.slice(0, MAX_SELECTION)}"\n\n${e.content}`
+      : e.role === "assistant"
+        ? pageMarkers(e.content, e.citations)
+        : e.content;
   return { role: e.role, content: content.slice(0, MAX_MESSAGE_CHARS) };
 }
 
@@ -274,7 +294,12 @@ export function chatMeta(custom: unknown): ChatMessageMeta {
   const parsed = metaSchema.safeParse(custom && typeof custom === "object" ? custom : {});
   if (!parsed.success) return {};
   const { quote, paragraph_id, scope, citations } = parsed.data;
-  return { ...(quote ? { quote } : {}), ...(paragraph_id ? { paragraph_id } : {}), ...(scope ? { scope } : {}), ...(citations.length ? { citations } : {}) };
+  return {
+    ...(quote ? { quote } : {}),
+    ...(paragraph_id ? { paragraph_id } : {}),
+    ...(scope ? { scope } : {}),
+    ...(citations.length ? { citations } : {}),
+  };
 }
 
 const textOf = (message: Pick<ThreadMessage, "content">): string =>

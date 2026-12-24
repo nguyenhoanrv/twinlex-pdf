@@ -1,13 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
+import fixture from "../pdf/fixtures/bert-paragraphs.json";
 import { ParagraphMap, parseParagraphMap, rotateBox } from "../pdf/parmap";
 import type { PageText, Span } from "../pdf/text-locate";
 import { settle } from "../test/fake-assist";
 import type { Box, Highlight, NotesFile, ParagraphMapFile, ParagraphRecord } from "../translate/sidecar";
-import { highlightsFromSelection, MAX_RECTS, NotesStore, rebindHighlights, rebindOne, sameSpot, sanitizeNotes, sortHighlights, type NotesIO } from "./notes";
+import {
+  highlightsFromSelection,
+  MAX_RECTS,
+  type NotesIO,
+  NotesStore,
+  rebindHighlights,
+  rebindOne,
+  sameSpot,
+  sanitizeNotes,
+  sortHighlights,
+} from "./notes";
 import { jsonBytes, MAX_SAVE_BYTES } from "./sidecar-list";
 import { WriteQueue } from "./write-queue";
-import fixture from "../pdf/fixtures/bert-paragraphs.json";
-
 
 /** Fake disk: stored per folder; each write can be slow or fail. */
 function memoryIO(initial: Record<string, NotesFile> = {}) {
@@ -38,7 +47,15 @@ function memoryIO(initial: Record<string, NotesFile> = {}) {
   };
 }
 
-const base = { paragraph_id: "p1-03-d79da3", side: "src" as const, page: 1, color: "yellow" as const, rects: [[0.27, 0.27, 0.34, 0.277]] as Box[], text: "Abstract", offset: 0 };
+const base = {
+  paragraph_id: "p1-03-d79da3",
+  side: "src" as const,
+  page: 1,
+  color: "yellow" as const,
+  rects: [[0.27, 0.27, 0.34, 0.277]] as Box[],
+  text: "Abstract",
+  offset: 0,
+};
 
 describe("WriteQueue", () => {
   it("writes one at a time and coalesces bursts into one more write with the latest state", async () => {
@@ -162,7 +179,13 @@ describe("sanitizeNotes", () => {
   });
 
   it("sorts by page, then from top to bottom", () => {
-    const mk = (id: string, page: number, top: number): Highlight => ({ ...base, id, page, rects: [[0, top, 1, top + 0.01]], created_at: "" });
+    const mk = (id: string, page: number, top: number): Highlight => ({
+      ...base,
+      id,
+      page,
+      rects: [[0, top, 1, top + 0.01]],
+      created_at: "",
+    });
     expect(sortHighlights([mk("c", 2, 0.1), mk("b", 1, 0.5), mk("a", 1, 0.2)]).map((h) => h.id)).toEqual(["a", "b", "c"]);
   });
 });
@@ -235,7 +258,13 @@ describe("NotesStore", () => {
 
   it("refuses a change that would push notes.json past the size Rust accepts, but still allows deleting", async () => {
     const big = "ữ".repeat(20000); // 60 KB of UTF-8, exactly the MAX_NOTE limit
-    const highlights: Highlight[] = Array.from({ length: 118 }, (_, i) => ({ ...base, id: `h${i}`, page: i + 1, note: big, created_at: "t" }));
+    const highlights: Highlight[] = Array.from({ length: 118 }, (_, i) => ({
+      ...base,
+      id: `h${i}`,
+      page: i + 1,
+      note: big,
+      created_at: "t",
+    }));
     const disk = memoryIO({ "/d": { version: 2, highlights } });
     const errors: string[] = [];
     const store = new NotesStore("/d", (m) => errors.push(m), disk.io);
@@ -354,7 +383,8 @@ const rec = (id: string, dst: string, dstBoxes: Box[] = [[0.1, 0.1, 0.9, 0.2]], 
   src_raw: "",
   dst_raw: "",
 });
-const mapOf = (...paragraphs: ParagraphRecord[]) => new ParagraphMap({ version: 1, source_pdf: "x.pdf", run_started_at: String(Math.random()), paragraphs } as ParagraphMapFile);
+const mapOf = (...paragraphs: ParagraphRecord[]) =>
+  new ParagraphMap({ version: 1, source_pdf: "x.pdf", run_started_at: String(Math.random()), paragraphs } as ParagraphMapFile);
 /** Page text: one line per span, inside the paragraph box [0.1, 0.1, 0.9, 0.2]. */
 const pageWith = (lines: string[], rotation: PageText["rotation"] = 0): PageText => ({
   rotation,
@@ -401,7 +431,12 @@ describe("rebindOne", () => {
 
   it("turns into a whole-paragraph highlight marked for review when the text is gone", () => {
     const old = mapOf(rec("p", "Một mô hình mới"));
-    const cur = mapOf(rec("p", "Một kiến trúc mới", [[0.1, 0.1, 0.9, 0.2], [0.1, 0.3, 0.5, 0.35]]));
+    const cur = mapOf(
+      rec("p", "Một kiến trúc mới", [
+        [0.1, 0.1, 0.9, 0.2],
+        [0.1, 0.3, 0.5, 0.35],
+      ]),
+    );
     const r = rebindOne(dstHl({ note: "giữ ghi chú" }), cur, pageWith(["Một kiến trúc mới"]), old);
     expect(r.highlight.needs_review).toBe(true);
     expect(r.highlight.rects).toEqual([
@@ -488,9 +523,14 @@ describe("rebindHighlights", () => {
   });
 
   it("survives a page that cannot be read", async () => {
-    const r = await rebindHighlights([dstHl()], mapOf(rec("p", "Nay là một mô hình mới")), async () => {
-      throw new Error("pdf đóng");
-    }, mapOf(rec("p", "Một mô hình mới")));
+    const r = await rebindHighlights(
+      [dstHl()],
+      mapOf(rec("p", "Nay là một mô hình mới")),
+      async () => {
+        throw new Error("pdf đóng");
+      },
+      mapOf(rec("p", "Một mô hình mới")),
+    );
     expect(r.highlights[0].needs_review).toBe(true);
   });
 });
@@ -499,7 +539,14 @@ describe("highlightsFromSelection", () => {
   const map = new ParagraphMap(parseParagraphMap(fixture)!);
 
   it("binds to the paragraph and computes the offset", async () => {
-    const list = await highlightsFromSelection("src", [{ page: 1, rects: [[0.15, 0.3, 0.45, 0.31]], rotation: 0, text: "language representa-\ntion" }], map, async () => null, "red", "ghi chú");
+    const list = await highlightsFromSelection(
+      "src",
+      [{ page: 1, rects: [[0.15, 0.3, 0.45, 0.31]], rotation: 0, text: "language representa-\ntion" }],
+      map,
+      async () => null,
+      "red",
+      "ghi chú",
+    );
     expect(list).toHaveLength(1);
     expect(list[0].paragraph_id).toBe("p1-04-4ed9f6");
     expect(list[0].text).toBe("language representa- tion");
@@ -529,12 +576,26 @@ describe("highlightsFromSelection", () => {
   });
 
   it("still saves by page when there is no map", async () => {
-    const list = await highlightsFromSelection("dst", [{ page: 3, rects: [[0.1, 0.1, 0.2, 0.2]], rotation: 0, text: "chữ" }], null, async () => null, "green");
+    const list = await highlightsFromSelection(
+      "dst",
+      [{ page: 3, rects: [[0.1, 0.1, 0.2, 0.2]], rotation: 0, text: "chữ" }],
+      null,
+      async () => null,
+      "green",
+    );
     expect(list[0]).toMatchObject({ paragraph_id: "", offset: -1, page: 3, side: "dst", color: "green" });
   });
 
   it("skips empty or whitespace-only parts", async () => {
-    expect(await highlightsFromSelection("src", [{ page: 1, rects: [[0, 0, 0.1, 0.1]], rotation: 0, text: "  \n " }], map, async () => null, "yellow")).toEqual([]);
+    expect(
+      await highlightsFromSelection(
+        "src",
+        [{ page: 1, rects: [[0, 0, 0.1, 0.1]], rotation: 0, text: "  \n " }],
+        map,
+        async () => null,
+        "yellow",
+      ),
+    ).toEqual([]);
   });
 
   it("uses the page text to pick which repeated occurrence was selected", async () => {

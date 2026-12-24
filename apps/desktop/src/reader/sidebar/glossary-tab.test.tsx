@@ -2,12 +2,14 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn(async () => "source,target,tgt_lng\r\nencoder,bộ mã hóa,vi\r\nself-attention,tự chú ý,vi\r\n") }));
+vi.mock("@tauri-apps/plugin-fs", () => ({
+  readTextFile: vi.fn(async () => "source,target,tgt_lng\r\nencoder,bộ mã hóa,vi\r\nself-attention,tự chú ý,vi\r\n"),
+}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(async () => undefined) }));
 
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { UserGlossaryStore } from "../../state/edits";
-import { emptyQueue, queueReducer, type QueueAction, type QueueState } from "../../state/queue";
+import { emptyQueue, type QueueAction, type QueueState, queueReducer } from "../../state/queue";
 import type { AppState } from "../../state/store";
 import { settle } from "../../test/fake-assist";
 import type { UserTerm } from "../../translate/sidecar";
@@ -36,7 +38,10 @@ const cell = (source: string) => screen.getByRole("row", { name: new RegExp(sour
 
 describe("tab Thuật ngữ", () => {
   it("bảng gộp: dòng người dùng sửa đè lên lượt 0, có dấu đã sửa và nút quay về", async () => {
-    await setup([{ source: "encoder", target: "khối mã hóa" }, { source: "token", target: "từ tố" }]);
+    await setup([
+      { source: "encoder", target: "khối mã hóa" },
+      { source: "token", target: "từ tố" },
+    ]);
     expect(within(cell("encoder")).getByRole("button", { name: "khối mã hóa" })).toBeTruthy();
     expect(within(cell("encoder")).getByText("đã sửa").getAttribute("title")).toContain("bộ mã hóa");
     expect(within(cell("token")).getByText("đã thêm")).toBeTruthy();
@@ -82,7 +87,10 @@ describe("tab Thuật ngữ", () => {
   });
 
   it("đang dựng lại: chỉ xem, không sửa được", async () => {
-    const queue = queueOf([{ type: "rebuild", id: "r", pdf: "/a/b.pdf", outDir: "/a/b-vi", options: { model: null, noReview: false, ignoreCache: false } }, { type: "starting", id: "r" }]);
+    const queue = queueOf([
+      { type: "rebuild", id: "r", pdf: "/a/b.pdf", outDir: "/a/b-vi", options: { model: null, noReview: false, ignoreCache: false } },
+      { type: "starting", id: "r" },
+    ]);
     await setup([], { doc: { path: "/a/b.pdf" }, queue });
     expect((within(cell("encoder")).getByRole("button", { name: "bộ mã hóa" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("button", { name: "Thêm" })).toBeNull();

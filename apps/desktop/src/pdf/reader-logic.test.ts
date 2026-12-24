@@ -3,10 +3,17 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { shortcutFor } from "../shell/shortcuts";
 import { parseCsv, parseGlossary } from "./glossary-csv";
-import { readingPage } from "./reading-page";
 import { activeNode, flatten, loadOutline, type OutlineNode } from "./outline";
+import { readingPage } from "./reading-page";
 
-const key = (k: string, extra: Partial<KeyboardEvent> = {}) => ({ key: k, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...extra });
+const key = (k: string, extra: Partial<KeyboardEvent> = {}) => ({
+  key: k,
+  metaKey: true,
+  ctrlKey: false,
+  shiftKey: false,
+  altKey: false,
+  ...extra,
+});
 
 describe("shortcuts", () => {
   it("maps the documented combinations", () => {
@@ -33,7 +40,7 @@ describe("glossary csv", () => {
     ]);
   });
   it("reads the columns the core writes and skips the header", () => {
-    const rows = parseGlossary("﻿source,target,tgt_lng\nattention,chú ý,vi\n\"multi-head attention\",\"chú ý đa đầu\",vi\r\n");
+    const rows = parseGlossary('﻿source,target,tgt_lng\nattention,chú ý,vi\n"multi-head attention","chú ý đa đầu",vi\r\n');
     expect(rows).toEqual([
       { source: "attention", target: "chú ý" },
       { source: "multi-head attention", target: "chú ý đa đầu" },
@@ -79,6 +86,7 @@ describe.skipIf(!existsSync(attention))("outline of the translated Attention pap
 });
 
 import { isValidPages } from "../state/controller";
+
 describe("page range validation", () => {
   it("accepts the pdf2zh_next syntax", () => {
     for (const ok of ["1", "1-3", "1,2,5-8", " 1 - 3 , 7 "]) expect(isValidPages(ok), ok).toBe(true);

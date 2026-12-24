@@ -1,13 +1,13 @@
+import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { cn } from "cn";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { PendingChanges } from "../state/edits";
 import { formatEstimate } from "../translate/estimate";
-import { paragraphLabel, readable, type ParagraphItem, type RebuildItem, type RebuildSummary, type TermItem } from "./rebuild-plan";
+import { type ParagraphItem, paragraphLabel, type RebuildItem, type RebuildSummary, readable, type TermItem } from "./rebuild-plan";
 
 /** Description of the changes, e.g. "2 đoạn sửa tay, 1 thuật ngữ". */
 export function describePending(p: Record<keyof Omit<PendingChanges, "total">, readonly unknown[]>): string {
@@ -21,7 +21,10 @@ export function describePending(p: Record<keyof Omit<PendingChanges, "total">, r
 /** Footer line: number of paragraphs to retranslate and the estimate of the LLM part. */
 export function summaryText(s: RebuildSummary): string {
   if (!s.paragraphs) return "Không đoạn nào phải dịch lại; không gọi LLM nên không tốn phí.";
-  const parts = [s.applied ? `${s.applied} đoạn áp chỗ sửa tay` : null, s.llm ? `${s.llm} đoạn chứa thuật ngữ đã đổi gọi lại LLM` : null].filter(Boolean);
+  const parts = [
+    s.applied ? `${s.applied} đoạn áp chỗ sửa tay` : null,
+    s.llm ? `${s.llm} đoạn chứa thuật ngữ đã đổi gọi lại LLM` : null,
+  ].filter(Boolean);
   const cost = s.estimate ? formatEstimate(s.estimate) : "không gọi LLM nên không tốn phí";
   return `${s.paragraphs} đoạn sẽ dịch lại (${parts.join(", ")}) · ${cost}.`;
 }
@@ -39,7 +42,9 @@ interface Props {
   onClose(): void;
 }
 
-const Old = ({ children }: { children: string }) => <span className="text-muted-foreground line-through decoration-muted-foreground/60">{children}</span>;
+const Old = ({ children }: { children: string }) => (
+  <span className="text-muted-foreground line-through decoration-muted-foreground/60">{children}</span>
+);
 
 function ParagraphRow({ item, map }: { item: ParagraphItem; map: ParagraphMap | null }) {
   return (
@@ -56,8 +61,7 @@ function TermRow({ item }: { item: TermItem }) {
   const { source, before, after } = item;
   return (
     <span className="min-w-0">
-      <b className="font-medium">{source}</b>:{" "}
-      {item.change === "added" && <>thêm mới “{after}”</>}
+      <b className="font-medium">{source}</b>: {item.change === "added" && <>thêm mới “{after}”</>}
       {item.change === "removed" && <>xóa thuật ngữ đã thêm “{before}”</>}
       {(item.change === "changed" || item.change === "reverted") && (
         <>
@@ -73,7 +77,8 @@ function TermRow({ item }: { item: TermItem }) {
   );
 }
 
-const itemLabel = (item: RebuildItem, map: ParagraphMap | null) => (item.kind === "paragraph" ? `Giữ chỗ sửa ở ${paragraphLabel(map, item.paragraph)}` : `Giữ thuật ngữ ${item.source}`);
+const itemLabel = (item: RebuildItem, map: ParagraphMap | null) =>
+  item.kind === "paragraph" ? `Giữ chỗ sửa ở ${paragraphLabel(map, item.paragraph)}` : `Giữ thuật ngữ ${item.source}`;
 
 /** The "Xem lại trước khi dựng lại" dialog: edited paragraphs and terms (old struck through → new); unchecking an item cancels that edit. */
 export function RebuildPreviewDialog({ open, items, map, summarize, locked, onConfirm, onClose }: Props) {
@@ -99,7 +104,13 @@ export function RebuildPreviewDialog({ open, items, map, summarize, locked, onCo
         <ul className="flex flex-col divide-y rounded-md border">
           {list.map((item, i) => (
             <li key={item.key} className={cn("flex items-start gap-3 p-3", off.has(item.key) && "opacity-60")}>
-              <Checkbox id={`${id}-${title}-${i}`} className="mt-0.5" checked={!off.has(item.key)} onCheckedChange={(on) => toggle(item.key, on)} aria-label={itemLabel(item, map)} />
+              <Checkbox
+                id={`${id}-${title}-${i}`}
+                className="mt-0.5"
+                checked={!off.has(item.key)}
+                onCheckedChange={(on) => toggle(item.key, on)}
+                aria-label={itemLabel(item, map)}
+              />
               <Label htmlFor={`${id}-${title}-${i}`} className="block min-w-0 flex-1 cursor-pointer text-sm leading-normal font-normal">
                 {item.kind === "paragraph" ? <ParagraphRow item={item} map={map} /> : <TermRow item={item} />}
               </Label>
@@ -134,7 +145,12 @@ export function RebuildPreviewDialog({ open, items, map, summarize, locked, onCo
             variant={keep.length ? "default" : "destructive"}
             disabled={!!locked || items.length === 0}
             autoFocus
-            onClick={() => onConfirm(keep, items.filter((i) => off.has(i.key)))}
+            onClick={() =>
+              onConfirm(
+                keep,
+                items.filter((i) => off.has(i.key)),
+              )
+            }
           >
             {keep.length ? `Dựng lại ${keep.length} mục` : "Hủy mọi chỗ sửa"}
           </Button>

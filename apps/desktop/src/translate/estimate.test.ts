@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { emptySet, fromRanges } from "../pdf/page-set";
+import {
+  DEFAULT_SECONDS_PER_CHAR,
+  DEFAULT_USD_PER_CHAR,
+  estimate,
+  estimateWords,
+  formatEstimate,
+  IMAGE_PAGE_CHARS,
+  JA_DEFAULTS,
+  learnable,
+  ROUGH_NOTE,
+  wordsOf,
+} from "./estimate";
 import type { RunRecord } from "./sidecar";
-import { DEFAULT_SECONDS_PER_CHAR, DEFAULT_USD_PER_CHAR, IMAGE_PAGE_CHARS, JA_DEFAULTS, ROUGH_NOTE, estimate, estimateWords, formatEstimate, learnable, wordsOf } from "./estimate";
 
 const flat = (n: number) => () => n;
 const pages = fromRanges([[1, 10]]);
@@ -36,7 +47,15 @@ const run = (over: Partial<RunRecord> & { seconds?: number } = {}): RunRecord =>
 
 describe("wordsOf", () => {
   it("cộng số chữ, đếm trang ảnh như một trang trung bình; còn trang chưa đếm thì null", () => {
-    expect(wordsOf(fromRanges([[1, 3], [10, 10]]), flat(1000))).toEqual({ chars: 4000, imagePages: 0 });
+    expect(
+      wordsOf(
+        fromRanges([
+          [1, 3],
+          [10, 10],
+        ]),
+        flat(1000),
+      ),
+    ).toEqual({ chars: 4000, imagePages: 0 });
     expect(wordsOf(fromRanges([[1, 3]]), (p) => (p === 2 ? null : 1000))).toBeNull();
     expect(wordsOf(emptySet, flat(1000))).toEqual({ chars: 0, imagePages: 0 });
     expect(wordsOf(fromRanges([[1, 2]]), (p) => (p === 1 ? 5000 : 3))).toEqual({ chars: 5000 + IMAGE_PAGE_CHARS, imagePages: 1 });
@@ -56,7 +75,10 @@ describe("estimate: có lịch sử cùng model", () => {
   });
 
   it("ước tính từng bước từ timing; OCR chỉ có khi có trang ảnh và tính theo trang", () => {
-    const history = [run({ timing: { ocr_s: 60, glossary_s: 40, translate_s: 500, map_s: 20 } }), run({ timing: { ocr_s: null, glossary_s: 20, translate_s: 300, map_s: null } })];
+    const history = [
+      run({ timing: { ocr_s: 60, glossary_s: 40, translate_s: 500, map_s: 20 } }),
+      run({ timing: { ocr_s: null, glossary_s: 20, translate_s: 300, map_s: null } }),
+    ];
     const e = estimate({ pages, chars: flat(1000), history, model: M, review: true })!;
     expect(e.steps!.glossary).toBeCloseTo(10000 * (60 / 40000), 6);
     expect(e.steps!.translate).toBeCloseTo(10000 * (800 / 40000), 6);
@@ -89,7 +111,13 @@ describe("estimate: có lịch sử cùng model", () => {
     expect(none.usd).toBeNull();
     expect(none.rough).toBe(false);
     expect(formatEstimate(none)).toContain("chưa biết giá");
-    const mixed = estimate({ pages, chars: flat(1000), history: [run({ cost_usd: null }), run({ chars: 10000, cost_usd: 0.2 })], model: M, review: true })!;
+    const mixed = estimate({
+      pages,
+      chars: flat(1000),
+      history: [run({ cost_usd: null }), run({ chars: 10000, cost_usd: 0.2 })],
+      model: M,
+      review: true,
+    })!;
     expect(mixed.usd).toBeCloseTo(10000 * (0.2 / 10000), 9);
   });
 });
@@ -124,10 +152,16 @@ describe("estimate: trang ảnh", () => {
 });
 
 describe("formatEstimate", () => {
-  it("dạng \"34 trang · khoảng 0,45 USD · khoảng 6 phút\"", () => {
-    expect(formatEstimate({ pages: 34, usd: 0.449, seconds: 360, rough: false, imagePages: 0 })).toBe("34 trang · khoảng 0,45 USD · khoảng 6 phút");
-    expect(formatEstimate({ pages: 2, usd: 0.004, seconds: 30, rough: false, imagePages: 0 })).toBe("2 trang · khoảng dưới 0,01 USD · dưới 2 phút");
-    expect(formatEstimate({ pages: 2, usd: 0.004, seconds: 30, rough: true, imagePages: 1 })).toBe(`2 trang · khoảng dưới 0,01 USD · dưới 2 phút (${ROUGH_NOTE}; có trang ảnh, tính thô)`);
+  it('dạng "34 trang · khoảng 0,45 USD · khoảng 6 phút"', () => {
+    expect(formatEstimate({ pages: 34, usd: 0.449, seconds: 360, rough: false, imagePages: 0 })).toBe(
+      "34 trang · khoảng 0,45 USD · khoảng 6 phút",
+    );
+    expect(formatEstimate({ pages: 2, usd: 0.004, seconds: 30, rough: false, imagePages: 0 })).toBe(
+      "2 trang · khoảng dưới 0,01 USD · dưới 2 phút",
+    );
+    expect(formatEstimate({ pages: 2, usd: 0.004, seconds: 30, rough: true, imagePages: 1 })).toBe(
+      `2 trang · khoảng dưới 0,01 USD · dưới 2 phút (${ROUGH_NOTE}; có trang ảnh, tính thô)`,
+    );
   });
 });
 
@@ -141,7 +175,13 @@ describe("estimateWords: ước tính cho số chữ đếm sẵn (các đoạn 
 
   it("chưa có lịch sử: hệ số mặc định, ghi ước tính thô", () => {
     const e = estimateWords(2, { chars: 500, imagePages: 0 }, { history: [], model: null, review: true });
-    expect(e).toMatchObject({ pages: 2, chars: 500, rough: true, usd: 500 * DEFAULT_USD_PER_CHAR, seconds: 500 * DEFAULT_SECONDS_PER_CHAR });
+    expect(e).toMatchObject({
+      pages: 2,
+      chars: 500,
+      rough: true,
+      usd: 500 * DEFAULT_USD_PER_CHAR,
+      seconds: 500 * DEFAULT_SECONDS_PER_CHAR,
+    });
   });
 });
 

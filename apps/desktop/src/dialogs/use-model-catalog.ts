@@ -4,15 +4,15 @@
 import type { ModelCatalog, ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  type CatalogRequest,
+  type ConnectionCheck,
   checkConnection,
   checkEnvFile,
   clearModelKey,
-  fetchCatalog,
-  saveModelConfig,
-  type CatalogRequest,
-  type ConnectionCheck,
   type EnvCheck,
+  fetchCatalog,
   type ModelSaveRequest,
+  saveModelConfig,
 } from "../translate/client";
 
 /** What the model configuration does with the machine (tests replace it with a fake). No call returns a key value. */
@@ -91,7 +91,10 @@ export interface ModelCatalogView {
   loadLive(baseUrl?: string): Promise<boolean>;
 }
 
-export function useModelCatalog(services: ModelServices, { active, provider, corePath, timeoutMs = CATALOG_TIMEOUT_MS }: Options): ModelCatalogView {
+export function useModelCatalog(
+  services: ModelServices,
+  { active, provider, corePath, timeoutMs = CATALOG_TIMEOUT_MS }: Options,
+): ModelCatalogView {
   const [providers, setProviders] = useState<Load<ProviderInfo[]>>({ status: "idle" });
   const [models, setModels] = useState<Load<ModelList>>({ status: "idle" });
   const [liveError, setLiveError] = useState<string | null>(null);
@@ -164,7 +167,11 @@ export function useModelCatalog(services: ModelServices, { active, provider, cor
       if (!provider) return false;
       setLiveError(null);
       try {
-        const catalog = await withTimeout(services.fetchCatalog({ provider, live: true, corePath: core, ...(baseUrl ? { baseUrl } : {}) }), timeoutMs, TIMEOUT_TEXT);
+        const catalog = await withTimeout(
+          services.fetchCatalog({ provider, live: true, corePath: core, ...(baseUrl ? { baseUrl } : {}) }),
+          timeoutMs,
+          TIMEOUT_TEXT,
+        );
         const list: ModelList = { models: catalog.models ?? [], source: "live" };
         cacheOf(services).set(`models|${coreKey}|${provider}`, list);
         setModels({ status: "ready", value: list });

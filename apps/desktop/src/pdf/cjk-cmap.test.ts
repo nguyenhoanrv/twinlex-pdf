@@ -2,12 +2,14 @@
 // the `PDFJS_ASSETS` options, to prove the constant actually matters rather than every case passing anyway.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { describe, expect, it } from "vitest";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { describe, expect, it } from "vitest";
 import { PDFJS_ASSETS } from "./pdfjs-assets";
 
 const FIXTURE = new URL("./fixtures/cjk-cmap.pdf", import.meta.url);
-const cmapDir = createRequire(import.meta.url).resolve("pdfjs-dist/package.json").replace("package.json", "cmaps/");
+const cmapDir = createRequire(import.meta.url)
+  .resolve("pdfjs-dist/package.json")
+  .replace("package.json", "cmaps/");
 
 async function textOf(options: Record<string, unknown>): Promise<string> {
   const doc = await getDocument({ data: new Uint8Array(readFileSync(FIXTURE)), useWorkerFetch: false, verbosity: 0, ...options }).promise;

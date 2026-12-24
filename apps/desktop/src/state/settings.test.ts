@@ -3,10 +3,20 @@ import { describe, expect, it, vi } from "vitest";
 // No Tauri in vitest: the store plugin is only called when loading or saving, and the pure functions here never touch it.
 vi.mock("@tauri-apps/plugin-store", () => ({ load: vi.fn() }));
 
-import type { EnvCheck } from "../translate/client";
-import { shortcutFor } from "../shell/shortcuts";
 import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
-import { isAppMode, isLegacyEnvFile, managedEnvFile, modelArg, modelError, normalizePath, sanitizeSettings, settingsNotices, translateBlocker } from "./settings";
+import { shortcutFor } from "../shell/shortcuts";
+import type { EnvCheck } from "../translate/client";
+import {
+  isAppMode,
+  isLegacyEnvFile,
+  managedEnvFile,
+  modelArg,
+  modelError,
+  normalizePath,
+  sanitizeSettings,
+  settingsNotices,
+  translateBlocker,
+} from "./settings";
 import { initialState, reducer } from "./store";
 
 const okCheck: EnvCheck = {
@@ -33,15 +43,17 @@ describe("model", () => {
   });
 
   it("accepts LiteLLM names and rejects spaces, flags and overlong text", () => {
-    for (const m of ["", "openrouter/deepseek/deepseek-chat", "openai/gpt-4o", "ollama/llama3:8b", "bedrock/anthropic.claude-v2"]) expect(modelError(m)).toBeNull();
+    for (const m of ["", "openrouter/deepseek/deepseek-chat", "openai/gpt-4o", "ollama/llama3:8b", "bedrock/anthropic.claude-v2"])
+      expect(modelError(m)).toBeNull();
     for (const m of ["open router/x", "--api-base", "-x", "a;b", "a".repeat(201)]) expect(modelError(m)).toContain("không hợp lệ");
   });
-
 });
 
 describe("settings notices", () => {
   it("blocks translating until the model is configured in the app, even before the check arrives", () => {
-    expect(settingsNotices({ envFile: null, model: "" }, null, ctx)).toEqual([{ level: "error", text: expect.stringContaining("Chưa cấu hình model") }]);
+    expect(settingsNotices({ envFile: null, model: "" }, null, ctx)).toEqual([
+      { level: "error", text: expect.stringContaining("Chưa cấu hình model") },
+    ]);
     expect(translateBlocker({ envFile: null, model: "" }, null, ctx)).toContain("Cmd+,");
   });
 
@@ -63,7 +75,12 @@ describe("settings notices", () => {
   });
 
   it("reports a missing key from the Rust check", () => {
-    const check: EnvCheck = { ...okCheck, status: "missing_key", message: "thiếu key", missing: [{ model: "anthropic/x", keyVar: "ANTHROPIC_API_KEY" }] };
+    const check: EnvCheck = {
+      ...okCheck,
+      status: "missing_key",
+      message: "thiếu key",
+      missing: [{ model: "anthropic/x", keyVar: "ANTHROPIC_API_KEY" }],
+    };
     expect(translateBlocker(configured, check, ctx)).toContain("ANTHROPIC_API_KEY");
   });
 
@@ -86,7 +103,9 @@ describe("settings notices", () => {
 
 describe("saved settings", () => {
   it("keeps known keys of the right type and drops the rest", () => {
-    expect(sanitizeSettings({ envFile: "/e", model: "openai/x", noReview: true, pages: "1-2", corePath: null, ignoreCache: "yes", other: 1 })).toEqual({ envFile: "/e", model: "openai/x", noReview: true, pages: "1-2" });
+    expect(
+      sanitizeSettings({ envFile: "/e", model: "openai/x", noReview: true, pages: "1-2", corePath: null, ignoreCache: "yes", other: 1 }),
+    ).toEqual({ envFile: "/e", model: "openai/x", noReview: true, pages: "1-2" });
     expect(sanitizeSettings({ model: 42, envFile: false })).toEqual({});
   });
 
@@ -129,7 +148,16 @@ describe("the app's own model configuration", () => {
     models_base: null,
     live_only: false,
   };
-  const other: ProviderInfo = { ...anthropic, id: "other", label: "Khác", prefix: "openai", key_var: "TWINLEX_CUSTOM_API_KEY", requires_key: false, needs_base_url: true, default_model: null };
+  const other: ProviderInfo = {
+    ...anthropic,
+    id: "other",
+    label: "Khác",
+    prefix: "openai",
+    key_var: "TWINLEX_CUSTOM_API_KEY",
+    requires_key: false,
+    needs_base_url: true,
+    default_model: null,
+  };
   const context = { managedPath, providers: [anthropic, other] };
   const app = { envFile: managedPath, model: "anthropic/claude-haiku-4-5", provider: "anthropic", apiBase: null };
   const withKey: EnvCheck = { ...okCheck, keyVarsPresent: ["ANTHROPIC_API_KEY"] };
@@ -157,8 +185,15 @@ describe("the app's own model configuration", () => {
   });
 
   it("falls back to Rust's key check when the catalog is not loaded", () => {
-    const missing: EnvCheck = { ...okCheck, status: "missing_key", message: "File cấu hình thiếu key (DIEN-KEY)", missing: [{ model: app.model, keyVar: "ANTHROPIC_API_KEY" }] };
-    expect(translateBlocker(app, missing, { managedPath })).toContain("Chưa lưu key ANTHROPIC_API_KEY cho model anthropic/claude-haiku-4-5");
+    const missing: EnvCheck = {
+      ...okCheck,
+      status: "missing_key",
+      message: "File cấu hình thiếu key (DIEN-KEY)",
+      missing: [{ model: app.model, keyVar: "ANTHROPIC_API_KEY" }],
+    };
+    expect(translateBlocker(app, missing, { managedPath })).toContain(
+      "Chưa lưu key ANTHROPIC_API_KEY cho model anthropic/claude-haiku-4-5",
+    );
     expect(translateBlocker(app, withKey, { managedPath })).toBeNull();
   });
 
@@ -176,10 +211,16 @@ describe("the app's own model configuration", () => {
   });
 
   it("keeps provider and base URL in settings.json, never anything else", () => {
-    expect(sanitizeSettings({ provider: "other", apiBase: "http://localhost:11434/v1", key: "sk-secret-value" })).toEqual({ provider: "other", apiBase: "http://localhost:11434/v1" });
+    expect(sanitizeSettings({ provider: "other", apiBase: "http://localhost:11434/v1", key: "sk-secret-value" })).toEqual({
+      provider: "other",
+      apiBase: "http://localhost:11434/v1",
+    });
     expect(sanitizeSettings({ provider: 3, apiBase: true })).toEqual({});
     expect(initialState.settings).toMatchObject({ provider: null, apiBase: null });
     expect(initialState.modelConfig).toBeNull();
-    expect(reducer(initialState, { type: "model_config_loaded", config: { path: managedPath, exists: true } }).modelConfig).toEqual({ path: managedPath, exists: true });
+    expect(reducer(initialState, { type: "model_config_loaded", config: { path: managedPath, exists: true } }).modelConfig).toEqual({
+      path: managedPath,
+      exists: true,
+    });
   });
 });

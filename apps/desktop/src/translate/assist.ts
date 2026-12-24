@@ -3,7 +3,7 @@
 // The contract for the stdin and stdout lines lives in packages/contracts/schema/ (assist-request, assist-event); the envelope types here are
 // generated from it (@twinlex/contracts). The events of a question are AG-UI events, typed and checked with `@ag-ui/core`.
 // `AskRequest` below is the request the webview sends to Rust, not a stdin line.
-import { EventType, type AGUIEvent } from "@ag-ui/core";
+import { type AGUIEvent, EventType } from "@ag-ui/core";
 import { EventSchemas } from "@ag-ui/core/schemas";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -56,7 +56,11 @@ export const STOPPED_CODE = "cancelled";
 export const isFinal = (e: AssistEvent): boolean => e.type === EventType.RUN_FINISHED || e.type === EventType.RUN_ERROR;
 
 /** A `RUN_ERROR` made in the UI (the request could not be sent, or a line broke the protocol). */
-export const localRunError = (message: string, code?: string): AssistEvent => ({ type: EventType.RUN_ERROR, message, ...(code ? { code } : {}) });
+export const localRunError = (message: string, code?: string): AssistEvent => ({
+  type: EventType.RUN_ERROR,
+  message,
+  ...(code ? { code } : {}),
+});
 
 /** The `usage` of a `RUN_FINISHED` result, or null when it is missing or not in the expected shape. */
 export function usageOf(result: unknown): Usage | null {
@@ -72,7 +76,10 @@ export function usageOf(result: unknown): Usage | null {
 function readEvent(raw: unknown): AssistEvent {
   const parsed = EventSchemas.safeParse(raw);
   if (parsed.success) return parsed.data as AssistEvent;
-  return localRunError("Trợ lý gửi một sự kiện không đúng giao thức AG-UI. Hãy thử lại; nếu vẫn vậy, kiểm tra lõi trong Cài đặt.", "protocol");
+  return localRunError(
+    "Trợ lý gửi một sự kiện không đúng giao thức AG-UI. Hãy thử lại; nếu vẫn vậy, kiểm tra lõi trong Cài đặt.",
+    "protocol",
+  );
 }
 
 /** State of the assistant process, channel `assist://state`. */
@@ -91,8 +98,10 @@ export const assistConfigure = (config: AssistConfig) => invoke<void>("assist_co
 export const assistAsk = (id: string, request: AskRequest) => invoke<void>("assist_ask", { id, request });
 export const assistCancel = (id: string) => invoke<void>("assist_cancel", { id });
 
-export const onAssistState = (fn: (s: AssistState) => void): Promise<UnlistenFn> => listen<AssistState>("assist://state", (e) => fn(e.payload));
-export const onAssistEvent = (fn: (e: RawAssistEvent) => void): Promise<UnlistenFn> => listen<RawAssistEvent>("assist://event", (e) => fn(e.payload));
+export const onAssistState = (fn: (s: AssistState) => void): Promise<UnlistenFn> =>
+  listen<AssistState>("assist://state", (e) => fn(e.payload));
+export const onAssistEvent = (fn: (e: RawAssistEvent) => void): Promise<UnlistenFn> =>
+  listen<RawAssistEvent>("assist://event", (e) => fn(e.payload));
 
 let counter = 0;
 export const newRequestId = (): string => `q${Date.now().toString(36)}-${(counter++).toString(36)}`;

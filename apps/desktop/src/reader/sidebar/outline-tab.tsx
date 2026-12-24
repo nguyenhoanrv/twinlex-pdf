@@ -1,9 +1,9 @@
+import { cn } from "cn";
 import { LayoutGrid } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { cn } from "cn";
 import { activeNode, loadReaderOutline, type OutlineNode } from "../../pdf/outline";
-import { parseSpec, type PageSet } from "../../pdf/page-set";
+import { type PageSet, parseSpec } from "../../pdf/page-set";
 import type { Reader } from "../../pdf/reader";
 import { useAppState, useDispatch } from "../../state/store";
 import { useReaderSnapshot } from "../use-reader";
@@ -89,7 +89,17 @@ export function OutlineTab({ reader }: { reader: Reader | null }) {
   );
 }
 
-function OutlineItems({ nodes, active, depth, onGo }: { nodes: OutlineNode[]; active: OutlineNode | null; depth: number; onGo(node: OutlineNode): void }) {
+function OutlineItems({
+  nodes,
+  active,
+  depth,
+  onGo,
+}: {
+  nodes: OutlineNode[];
+  active: OutlineNode | null;
+  depth: number;
+  onGo(node: OutlineNode): void;
+}) {
   return (
     <>
       {nodes.map((n, i) => (

@@ -66,7 +66,8 @@ function check(value, schema, root, where, problems) {
   for (const [key, v] of Object.entries(value)) {
     if (key in props) {
       const at = order.indexOf(key);
-      if (at < last && !ANY_ORDER.has(schema.title)) problems.push(`${where}.${key}: comes after ${order[last]}, the schema lists it before`);
+      if (at < last && !ANY_ORDER.has(schema.title))
+        problems.push(`${where}.${key}: comes after ${order[last]}, the schema lists it before`);
       last = Math.max(last, at);
       check(v, props[key], root, `${where}.${key}`, problems);
     } else if (schema.additionalProperties && typeof schema.additionalProperties === "object") {

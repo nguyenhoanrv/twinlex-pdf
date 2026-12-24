@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
+
+import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { createRef, StrictMode, useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { undo } from "@codemirror/commands";
-import { stubRangeLayout } from "./token-editor-test-utils";
 import { ESC_OWNERS } from "../reader/use-reading";
 import { TokenEditor, type TokenEditorHandle, tokenLabel } from "./token-editor";
+import { stubRangeLayout } from "./token-editor-test-utils";
 
 beforeAll(stubRangeLayout);
 
@@ -15,7 +16,15 @@ afterEach(cleanup);
 const doc = () => document.querySelector(".cm-content") as HTMLElement;
 const viewOf = () => EditorView.findFromDOM(document.querySelector(".cm-editor") as HTMLElement)!;
 
-function Harness({ initial, onChange, handle }: { initial: string; onChange?: (v: string) => void; handle?: React.Ref<TokenEditorHandle> }) {
+function Harness({
+  initial,
+  onChange,
+  handle,
+}: {
+  initial: string;
+  onChange?: (v: string) => void;
+  handle?: React.Ref<TokenEditorHandle>;
+}) {
   const [value, setValue] = useState(initial);
   return (
     <>

@@ -1,7 +1,7 @@
 // For tests: a fake assistant that goes through the real `ask()` with a fake `AskTransport`, so tests also cover how the app reads events.
 // Events are AG-UI events in the `{id, event}` envelope, like the lines Rust forwards from the core.
 import { EventType } from "@ag-ui/core";
-import { ask, type AskHandle, type AskRequest, type AssistEvent, type RawAssistEvent, type Usage } from "../translate/assist";
+import { type AskHandle, type AskRequest, type AssistEvent, ask, type RawAssistEvent, type Usage } from "../translate/assist";
 
 /** AG-UI events of a question, as the core writes them. */
 export const runStarted = (): AssistEvent => ({ type: EventType.RUN_STARTED, threadId: "t", runId: "r" });
@@ -9,14 +9,32 @@ export const runStarted = (): AssistEvent => ({ type: EventType.RUN_STARTED, thr
 export const textStart = (messageId = "m"): AssistEvent => ({ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" });
 export const delta = (text: string, messageId = "m"): AssistEvent => ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: text });
 export const textEnd = (messageId = "m"): AssistEvent => ({ type: EventType.TEXT_MESSAGE_END, messageId });
-export const finished = (usage: Usage | null): AssistEvent => ({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r", result: { usage } });
-export const runError = (message: string, code?: string): AssistEvent => ({ type: EventType.RUN_ERROR, message, ...(code ? { code } : {}) });
+export const finished = (usage: Usage | null): AssistEvent => ({
+  type: EventType.RUN_FINISHED,
+  threadId: "t",
+  runId: "r",
+  result: { usage },
+});
+export const runError = (message: string, code?: string): AssistEvent => ({
+  type: EventType.RUN_ERROR,
+  message,
+  ...(code ? { code } : {}),
+});
 /** What the core (or Rust, for a question still waiting for startup) sends after Stop. */
 export const stoppedEvent = (): AssistEvent => runError("Đã dừng theo yêu cầu", "cancelled");
 
 /** Events of a whole-book question, as the core writes them (assist.py): the `search_book` call of request `rid`, index progress, steps. */
-export const searchStart = (rid: string): AssistEvent => ({ type: EventType.TOOL_CALL_START, toolCallId: `${rid}.search`, toolCallName: "search_book", parentMessageId: `${rid}.answer` });
-export const searchArgs = (rid: string, query: string): AssistEvent => ({ type: EventType.TOOL_CALL_ARGS, toolCallId: `${rid}.search`, delta: JSON.stringify({ query, keywords: [] }) });
+export const searchStart = (rid: string): AssistEvent => ({
+  type: EventType.TOOL_CALL_START,
+  toolCallId: `${rid}.search`,
+  toolCallName: "search_book",
+  parentMessageId: `${rid}.answer`,
+});
+export const searchArgs = (rid: string, query: string): AssistEvent => ({
+  type: EventType.TOOL_CALL_ARGS,
+  toolCallId: `${rid}.search`,
+  delta: JSON.stringify({ query, keywords: [] }),
+});
 export const searchEnd = (rid: string): AssistEvent => ({ type: EventType.TOOL_CALL_END, toolCallId: `${rid}.search` });
 export const searchResult = (rid: string, result: unknown): AssistEvent => ({
   type: EventType.TOOL_CALL_RESULT,

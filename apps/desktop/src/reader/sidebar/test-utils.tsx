@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import type { Reader } from "../../pdf/reader";
-import { DispatchContext, initialState, StateContext, type Action, type AppState } from "../../state/store";
+import { type Action, type AppState, DispatchContext, initialState, StateContext } from "../../state/store";
 import type { TranslateResult } from "../../translate/client";
 
 export function withState(node: ReactNode, state: Partial<AppState> = {}, dispatch: (a: Action) => void = () => undefined) {
@@ -24,5 +24,17 @@ export const fakeReader = () =>
 export const translationOf = (over: Partial<TranslateResult> = {}) => ({
   mono: "/a/b-vi/b.vi.mono.pdf",
   date: "2026-11-24T10:00:00+07:00",
-  result: { status: "ok" as const, finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, input: "/a/b.pdf", out_dir: "/a/b-vi", outputs: [], glossary: "/a/b-vi/b.glossary.csv", ...over },
+  result: {
+    status: "ok" as const,
+    finished_at: "2026-11-24T10:00:00+07:00",
+    run_id: "r1",
+    run_ids: ["r1"],
+    title: null,
+    title_vi: null,
+    input: "/a/b.pdf",
+    out_dir: "/a/b-vi",
+    outputs: [],
+    glossary: "/a/b-vi/b.glossary.csv",
+    ...over,
+  },
 });

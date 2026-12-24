@@ -1,12 +1,14 @@
 /// <reference types="vitest/config" />
-import { defineConfig, normalizePath } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
-import { viteStaticCopy } from "vite-plugin-static-copy";
+
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath, URL } from "node:url";
 import process from "node:process";
+import { fileURLToPath, URL } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig, normalizePath } from "vite";
+import { viteStaticCopy } from "vite-plugin-static-copy";
+
 const host = process.env.TAURI_DEV_HOST;
 const pdfjsDir = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
 // Tests compare displayed times ("đọc lúc 09:00 hôm nay") in Vietnam time; CI machines run in UTC. Set before vitest creates its workers.
@@ -21,7 +23,11 @@ export default defineConfig(() => ({
     viteStaticCopy({
       // npm workspaces hoist pdfjs-dist to node_modules at the repo root, so the package directory is resolved rather than hard-coded.
       // These directories are flat (no subdirectories), so they are copied flat into pdfjs/<dir>.
-      targets: ["cmaps", "standard_fonts", "wasm", "iccs"].map((dir) => ({ src: normalizePath(path.join(pdfjsDir, dir, "*")), dest: `pdfjs/${dir}`, rename: { stripBase: true } })),
+      targets: ["cmaps", "standard_fonts", "wasm", "iccs"].map((dir) => ({
+        src: normalizePath(path.join(pdfjsDir, dir, "*")),
+        dest: `pdfjs/${dir}`,
+        rename: { stripBase: true },
+      })),
     }),
   ],
   resolve: {

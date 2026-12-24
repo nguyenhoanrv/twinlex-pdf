@@ -1,7 +1,7 @@
 // State machine of one answer streaming in (the Explain card and each Chat turn), and the event-reading loop of `ask()`.
 // Reads AG-UI events: the text of TEXT_MESSAGE_CONTENT, the end at RUN_FINISHED or RUN_ERROR; every other event changes nothing here.
 import { EventType } from "@ag-ui/core";
-import { isFinal, STOPPED_CODE, usageOf, type AskHandle, type AssistEvent, type Usage } from "../translate/assist";
+import { type AskHandle, type AssistEvent, isFinal, STOPPED_CODE, type Usage, usageOf } from "../translate/assist";
 
 /**
  * waiting: sent, no text yet (shows three dots); streaming: text arriving; stopping: Stop pressed, waiting for the core to confirm;
@@ -31,7 +31,11 @@ export function answerReducer(state: AnswerState, action: AnswerAction): AnswerS
   switch (action.type) {
     case EventType.TEXT_MESSAGE_CONTENT:
       if (!action.delta) return state;
-      return { ...state, status: state.status === "stopping" ? "stopping" : "streaming", text: (state.text + action.delta).slice(0, MAX_ANSWER) };
+      return {
+        ...state,
+        status: state.status === "stopping" ? "stopping" : "streaming",
+        text: (state.text + action.delta).slice(0, MAX_ANSWER),
+      };
     case EventType.RUN_FINISHED:
       return { ...state, status: "done", usage: usageOf(action.result) };
     case EventType.RUN_ERROR:
@@ -54,7 +58,12 @@ export const SILENCE_TIMEOUT_MS = 90_000;
  * Read events from `handle` and pass them to `onAction` until the end. When `alive()` returns false (card closed, document changed)
  * stop reading and stop calling `onAction`. Silence beyond `SILENCE_TIMEOUT_MS` cancels the request and reports an error.
  */
-export async function pump(handle: AskHandle, onAction: (a: AnswerAction) => void, alive: () => boolean, silenceMs = SILENCE_TIMEOUT_MS): Promise<void> {
+export async function pump(
+  handle: AskHandle,
+  onAction: (a: AnswerAction) => void,
+  alive: () => boolean,
+  silenceMs = SILENCE_TIMEOUT_MS,
+): Promise<void> {
   const it = handle.events[Symbol.asyncIterator]();
   for (;;) {
     let timer: ReturnType<typeof setTimeout> | undefined;

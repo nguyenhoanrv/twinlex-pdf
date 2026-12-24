@@ -2,15 +2,21 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ParagraphMap } from "../pdf/parmap";
-import { initialState, noParmap, type Action, type AppState } from "../state/store";
+import { type Action, type AppState, initialState, noParmap } from "../state/store";
+import type { ToastOptions, Toasts } from "../state/toasts";
 import type { TranslateResult } from "../translate/client";
-import type { Toasts, ToastOptions } from "../state/toasts";
 import { bookRevMismatch, useNoticeToasts } from "./use-notice-toasts";
 
 afterEach(cleanup);
 
 function fakeToasts() {
-  return { show: vi.fn((_m: string, _o?: ToastOptions) => 1), error: vi.fn((_m: string, _o?: ToastOptions) => 2), deleted: vi.fn(() => 3), closeScope: vi.fn(), setDocument: vi.fn() } satisfies Toasts;
+  return {
+    show: vi.fn((_m: string, _o?: ToastOptions) => 1),
+    error: vi.fn((_m: string, _o?: ToastOptions) => 2),
+    deleted: vi.fn(() => 3),
+    closeScope: vi.fn(),
+    setDocument: vi.fn(),
+  } satisfies Toasts;
 }
 
 function setup(state: AppState) {
@@ -23,7 +29,10 @@ function setup(state: AppState) {
 
 describe("thông báo thành toast", () => {
   it("lỗi có nhật ký: toast lỗi kèm Xem nhật ký, rồi xóa lỗi khỏi state", () => {
-    const { toasts, dispatch, handlers } = setup({ ...initialState, error: { message: "Lõi dừng giữa chừng", logPath: "/d/a-vi/run.log", tail: ["dòng 1", "dòng 2"] } });
+    const { toasts, dispatch, handlers } = setup({
+      ...initialState,
+      error: { message: "Lõi dừng giữa chừng", logPath: "/d/a-vi/run.log", tail: ["dòng 1", "dòng 2"] },
+    });
     expect(toasts.error).toHaveBeenCalledTimes(1);
     const [message, options] = toasts.error.mock.calls[0];
     expect(message).toBe("Lõi dừng giữa chừng");
@@ -34,7 +43,11 @@ describe("thông báo thành toast", () => {
   });
 
   it("lỗi không có nhật ký: không có nút; thông báo thường thành toast thường", () => {
-    const { toasts, dispatch } = setup({ ...initialState, error: { message: "Không mở được file", logPath: null, tail: [] }, notice: "Đã thêm vào hàng đợi" });
+    const { toasts, dispatch } = setup({
+      ...initialState,
+      error: { message: "Không mở được file", logPath: null, tail: [] },
+      notice: "Đã thêm vào hàng đợi",
+    });
     expect(toasts.error.mock.calls[0][1]?.action).toBeUndefined();
     expect(toasts.show).toHaveBeenCalledWith("Đã thêm vào hàng đợi");
     expect(dispatch).toHaveBeenCalledWith({ type: "dismiss_notice" });
@@ -56,7 +69,20 @@ describe("thông báo thành toast", () => {
   const translated = (result: Partial<TranslateResult>, parmap: AppState["parmap"]): AppState => ({
     ...initialState,
     doc: { path: "/d/a.pdf" },
-    translation: { mono: "/d/a-vi/a.vi.mono.pdf", date: "2026-11-24T10:00:00+07:00", result: { out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-24T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, ...result } as TranslateResult },
+    translation: {
+      mono: "/d/a-vi/a.vi.mono.pdf",
+      date: "2026-11-24T10:00:00+07:00",
+      result: {
+        out_dir: "/d/a-vi",
+        outputs: [],
+        finished_at: "2026-11-24T10:00:00+07:00",
+        run_id: "r1",
+        run_ids: ["r1"],
+        title: null,
+        title_vi: null,
+        ...result,
+      } as TranslateResult,
+    },
     parmap,
   });
 

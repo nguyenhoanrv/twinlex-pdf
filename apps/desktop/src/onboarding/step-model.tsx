@@ -1,15 +1,18 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ModelSettings, useModelForm, type ModelWrite } from "../dialogs/model-settings";
+import { ModelSettings, type ModelWrite, useModelForm } from "../dialogs/model-settings";
 import type { ModelServices } from "../dialogs/use-model-catalog";
-import type { ConnectionCheck } from "../translate/client";
+import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import { isAppMode, isLegacyEnvFile } from "../state/settings";
 import type { AppState } from "../state/store";
-import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
+import type { ConnectionCheck } from "../translate/client";
 
 /** Wording of a core that cannot be found or run. */
 export function coreMissingText(error: string): { detail: string; fix: string } {
-  return { detail: `Không tìm thấy lõi dịch twinlex. ${error}`, fix: `Cài lõi bằng lệnh ${INSTALL_COMMAND} rồi bấm Thử lại, hoặc chọn đường dẫn tới lõi.` };
+  return {
+    detail: `Không tìm thấy lõi dịch twinlex. ${error}`,
+    fix: `Cài lõi bằng lệnh ${INSTALL_COMMAND} rồi bấm Thử lại, hoặc chọn đường dẫn tới lõi.`,
+  };
 }
 
 interface Props {
@@ -33,14 +36,23 @@ export function StepModel({ state, services, onWritten, onKeyCleared, onChecked,
   const saved = isAppMode(settings.envFile, modelConfig?.path);
   const form = useModelForm(
     { provider: saved ? settings.provider : null, model: saved ? settings.model : "", apiBase: saved ? settings.apiBase : null },
-    { active: true, services, managed: modelConfig, corePath: settings.corePath, timeoutMs: catalogTimeoutMs, onWritten, onKeyCleared, onChecked },
+    {
+      active: true,
+      services,
+      managed: modelConfig,
+      corePath: settings.corePath,
+      timeoutMs: catalogTimeoutMs,
+      onWritten,
+      onKeyCleared,
+      onChecked,
+    },
   );
   return (
     <>
       <h2 className="text-lg font-semibold">Cấu hình model</h2>
       <p className="text-base leading-relaxed text-muted-foreground">
-        Chọn nhà cung cấp model, chọn hoặc gõ model dịch rồi dán key. Key được lưu trong file riêng của ứng dụng trên máy này (chỉ tài khoản của bạn đọc được) và chỉ
-        được gửi tới nhà cung cấp.
+        Chọn nhà cung cấp model, chọn hoặc gõ model dịch rồi dán key. Key được lưu trong file riêng của ứng dụng trên máy này (chỉ tài khoản
+        của bạn đọc được) và chỉ được gửi tới nhà cung cấp.
       </p>
       <div className="rounded-lg bg-background px-4 py-3 shadow-sm">
         <ModelSettings

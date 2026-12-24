@@ -1,8 +1,9 @@
 // Shared by the tests of packages/contracts: schema loading, an ajv instance with every schema, corpus listing.
-import Ajv from "ajv";
+
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import Ajv from "ajv";
 
 export const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const ROOT = path.resolve(PKG, "../..");
@@ -12,7 +13,11 @@ export const schemaFiles = () =>
   readdirSync(SCHEMA_DIR)
     .filter((f) => f.endsWith(".schema.json"))
     .sort()
-    .map((file) => ({ file, stem: file.slice(0, -".schema.json".length), schema: JSON.parse(readFileSync(path.join(SCHEMA_DIR, file), "utf8")) }));
+    .map((file) => ({
+      file,
+      stem: file.slice(0, -".schema.json".length),
+      schema: JSON.parse(readFileSync(path.join(SCHEMA_DIR, file), "utf8")),
+    }));
 
 /** ajv (draft-07) knowing every schema by its `$id`, so that `result.schema.json` references resolve. */
 export function makeAjv() {

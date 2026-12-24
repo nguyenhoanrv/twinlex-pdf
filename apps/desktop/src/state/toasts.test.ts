@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createToasts, UNDO_LABEL, type ToastApi, type ToastData, type ToastId } from "./toasts";
+import { createToasts, type ToastApi, type ToastData, type ToastId, UNDO_LABEL } from "./toasts";
 
 /** Fake Sonner: remembers the toasts shown; updating the same id replaces the content, like sonner. */
 function fakeSonner() {

@@ -2,23 +2,23 @@
 // floating bar on a selection (a click on a paragraph selects the whole paragraph), the Note and Explain cards, the H/N/E keys after a selection, re-anchoring
 // highlights after a re-translation or rebuild, the "Sửa bản dịch" (edit translation) button and the marks on edited paragraphs.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { keyHint } from "@/lib/platform";
 import type { OverlayMode, PaneSelection, ParagraphMark } from "../pdf/overlay";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { Reader } from "../pdf/reader";
 import { ESC_OWNERS, plainKeyBlocked } from "../shell/shortcuts";
 import type { Controller } from "../state/controller";
-import { editProblem, pendingChanges, rejectedOverrides, type OverrideEntry } from "../state/edits";
+import { editProblem, type OverrideEntry, pendingChanges, rejectedOverrides } from "../state/edits";
 import { highlightsFromSelection, rebindHighlights } from "../state/notes";
 import type { ListSnapshot } from "../state/sidecar-list";
 import { toasts } from "../state/toasts";
 import { newRequestId } from "../translate/assist";
 import type { Highlight, HighlightColor } from "../translate/sidecar";
-import { centerAnchor, highlightRect, pointAnchor, type AnchorRect } from "./floating/anchor";
+import { type AnchorRect, centerAnchor, highlightRect, pointAnchor } from "./floating/anchor";
 import type { ExplainTarget } from "./floating/explain-card";
 import { meaningOf } from "./floating/highlight-colors";
 import type { ChatThread } from "./sidebar/chat-runtime";
 import { useReaderSnapshot } from "./use-reader";
-import { keyHint } from "@/lib/platform";
 
 export { ESC_OWNERS };
 
@@ -31,10 +31,14 @@ export interface ExplainOpen {
 }
 
 /** The open Note card: for a selection (creates a highlight with a note) or for an existing highlight. */
-export type NoteOpen = { anchor: AnchorRect } & ({ kind: "selection"; selection: PaneSelection; color: HighlightColor } | { kind: "highlight"; id: string });
+export type NoteOpen = { anchor: AnchorRect } & (
+  | { kind: "selection"; selection: PaneSelection; color: HighlightColor }
+  | { kind: "highlight"; id: string }
+);
 
 /** Tag of the document open in the right pane (path and translation date), to know whether the right pane already shows the new translation. */
-export const translationTag = (mono: string | null | undefined, date: string | undefined): string | null => (mono ? `${mono}#${date ?? ""}` : null);
+export const translationTag = (mono: string | null | undefined, date: string | undefined): string | null =>
+  mono ? `${mono}#${date ?? ""}` : null;
 
 /** Reason "Sửa bản dịch" (edit translation) is disabled when the selection touches several paragraphs. */
 export const MULTI_PARAGRAPH = "Vùng chọn vắt qua nhiều đoạn; chọn trong một đoạn để sửa bản dịch.";
@@ -58,7 +62,9 @@ export function spansParagraphs(map: ParagraphMap, sel: PaneSelection): boolean 
 }
 
 /** Single-letter keys after a selection: H highlights with the most recent colour, N adds a note, E explains. */
-export function selectionKeyFor(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing">): "highlight" | "note" | "explain" | null {
+export function selectionKeyFor(
+  e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "isComposing">,
+): "highlight" | "note" | "explain" | null {
   if (e.isComposing || e.key === "Process" || e.metaKey || e.ctrlKey || e.altKey) return null;
   const k = e.key.toLowerCase();
   return k === "h" ? "highlight" : k === "n" ? "note" : k === "e" ? "explain" : null;
@@ -109,8 +115,14 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   // Edits of the open translation: marks on paragraphs, number of changes not yet rebuilt, rejection reasons.
   const overridesSnap = useSyncExternalStore(overrides?.subscribe ?? none, overrides?.getSnapshot ?? (() => NO_OVERRIDES));
   const termsSnap = useSyncExternalStore(userGlossary?.subscribe ?? none, userGlossary?.getSnapshot ?? (() => NO_TERMS));
-  const rejected = useMemo(() => rejectedOverrides(translation?.result.override_rejected, overridesSnap.items), [translation, overridesSnap.items]);
-  const pending = useMemo(() => pendingChanges(map, overridesSnap.items, termsSnap.items, baseline), [map, overridesSnap.items, termsSnap.items, baseline]);
+  const rejected = useMemo(
+    () => rejectedOverrides(translation?.result.override_rejected, overridesSnap.items),
+    [translation, overridesSnap.items],
+  );
+  const pending = useMemo(
+    () => pendingChanges(map, overridesSnap.items, termsSnap.items, baseline),
+    [map, overridesSnap.items, termsSnap.items, baseline],
+  );
   const marks = useMemo(() => {
     const out = new Map<string, ParagraphMark>();
     if (!map) return out;
@@ -175,7 +187,14 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     async (sel: PaneSelection, color: HighlightColor, note?: string): Promise<Highlight[]> => {
       if (!reader || !notes || !sel.side) return [];
       const side = sel.side;
-      const list = await highlightsFromSelection(side, sel.parts, reader.overlay.getMap(), (s, p) => reader.overlay.pageText(s, p), color, note);
+      const list = await highlightsFromSelection(
+        side,
+        sel.parts,
+        reader.overlay.getMap(),
+        (s, p) => reader.overlay.pageText(s, p),
+        color,
+        note,
+      );
       const out: Highlight[] = [];
       for (const draft of list) {
         const h = notes.add(draft);
@@ -282,7 +301,9 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     if (!composing || !notes) return "Chưa có bản dịch.";
     if (composing.kind === "selection") {
       setLastColor(color);
-      return (await createHighlights(composing.selection, color, note.trim() || undefined)).length ? null : "Không lưu được highlight cho phần đã chọn.";
+      return (await createHighlights(composing.selection, color, note.trim() || undefined)).length
+        ? null
+        : "Không lưu được highlight cho phần đã chọn.";
     }
     if (!notes.items.some((h) => h.id === composing.id)) return "Highlight này đã bị xóa.";
     notes.setNote(composing.id, note);
@@ -302,7 +323,11 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     explain: () => {
       const anchor = highlightRect(h.id) ?? composing?.anchor ?? centerAnchor();
       setComposing(null);
-      setExplain({ key: newRequestId(), target: { text: h.text, side: h.side, paragraph: map?.byId(h.paragraph_id) ?? null, anchor }, saveTo: { kind: "highlight", id: h.id } });
+      setExplain({
+        key: newRequestId(),
+        target: { text: h.text, side: h.side, paragraph: map?.byId(h.paragraph_id) ?? null, anchor },
+        saveTo: { kind: "highlight", id: h.id },
+      });
     },
     ask: () => {
       setComposing(null);
@@ -343,7 +368,11 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
       ok = !!h;
       if (h) notes.setNote(id, h.note ? `${h.note}\n\n${explanation}` : explanation);
     }
-    if (ok) toasts.show("Đã lưu giải thích thành ghi chú", { scope: outDir, action: { label: "Xem", onClick: () => dispatch({ type: "set_sidebar", open: true, tab: "notes" }) } });
+    if (ok)
+      toasts.show("Đã lưu giải thích thành ghi chú", {
+        scope: outDir,
+        action: { label: "Xem", onClick: () => dispatch({ type: "set_sidebar", open: true, tab: "notes" }) },
+      });
     return ok;
   };
 
@@ -361,7 +390,13 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const editParagraph = editing ? (map?.byId(editing) ?? null) : null;
   /** "Sửa bản dịch" on the selection bar: only on the translated side in two-pane mode, when there is a map and a place to store edits. */
   const selectionEditable = !!(selection && selection.side === "dst" && mode === "split" && map && overrides);
-  const selectionEditBlocked = !selectionEditable ? null : !selection!.paragraph || !map!.byId(selection!.paragraph.id) ? "Vùng chọn không nằm trong đoạn nào của bản dịch." : spansParagraphs(map!, selection!) ? MULTI_PARAGRAPH : null;
+  const selectionEditBlocked = !selectionEditable
+    ? null
+    : !selection!.paragraph || !map!.byId(selection!.paragraph.id)
+      ? "Vùng chọn không nằm trong đoạn nào của bản dịch."
+      : spansParagraphs(map!, selection!)
+        ? MULTI_PARAGRAPH
+        : null;
 
   return {
     selection,

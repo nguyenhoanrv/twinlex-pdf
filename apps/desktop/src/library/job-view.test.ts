@@ -1,24 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { last } from "./test-utils";
-import { emptyQueue, queueReducer, type QueueJob, type QueueState } from "../state/queue";
+import { emptyQueue, type QueueJob, type QueueState, queueReducer } from "../state/queue";
 import type { TranslateEvent } from "../translate/client";
 import type { Estimate } from "../translate/estimate";
 import fresh from "./fixtures/progress-fresh.jsonl?raw";
 import reused from "./fixtures/progress-glossary-reused.jsonl?raw";
 import { explainError, formatDuration, isFinishing, overallPercent, pagesDone, remainingSeconds, stepViews } from "./job-view";
+import { last } from "./test-utils";
 
 // Two event streams recorded for real from `twinlex translate --progress-json` (BERT pages 1-2, model stubbed via
 // packages/core/tests/support/stub_llm.py): the first run (the PDF has a text layer, so no OCR) and a rerun in the same directory (the
 // glossary is reused, so no term extraction). `t` is seconds since the process started.
 type Line = { t: number; event: TranslateEvent };
-const parse = (raw: string): Line[] => raw.trim().split("\n").map((l) => JSON.parse(l) as Line);
+const parse = (raw: string): Line[] =>
+  raw
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as Line);
 
-const estimate: Estimate = { pages: 2, chars: 8000, usd: 0.002, seconds: 21, steps: { ocr: null, glossary: 2, translate: 10, map: 9 }, rough: false, imagePages: 0, runs: 3 };
+const estimate: Estimate = {
+  pages: 2,
+  chars: 8000,
+  usd: 0.002,
+  seconds: 21,
+  steps: { ocr: null, glossary: 2, translate: 10, map: 9 },
+  rough: false,
+  imagePages: 0,
+  runs: 3,
+};
 const options = { model: "openai/stub", noReview: false, ignoreCache: false };
 
 /** Replays the event stream up to (and including) the first line matching `until`; returns the job at that point. */
 function replay(lines: Line[], until: (l: Line) => boolean = () => false, est: Estimate | null = estimate): QueueJob {
-  let q: QueueState = queueReducer(emptyQueue, { type: "add", id: "j", pdf: "/fixture/bert.pdf", outDir: "/fixture/bert-vi", options, estimate: est });
+  let q: QueueState = queueReducer(emptyQueue, {
+    type: "add",
+    id: "j",
+    pdf: "/fixture/bert.pdf",
+    outDir: "/fixture/bert-vi",
+    options,
+    estimate: est,
+  });
   q = queueReducer(q, { type: "starting", id: "j", now: 0 });
   q = queueReducer(q, { type: "started", id: "j" });
   for (const line of lines) {
@@ -55,7 +75,11 @@ describe("hàng đợi với chuỗi sự kiện thật của lõi", () => {
     expect(paragraphs.percent).toBe(40.5);
     expect(remainingSeconds(paragraphs)).toBeCloseTo(10 * (1 - 0.405) + 9);
     // the translate step has run, so OCR and term extraction no longer count, even though the estimate has numbers for them
-    const reusedHalf = replay(again, (l) => l.event.type === "progress" && l.event.percent >= 50, { ...estimate, steps: { ...estimate.steps!, ocr: 30 }, imagePages: 1 });
+    const reusedHalf = replay(again, (l) => l.event.type === "progress" && l.event.percent >= 50, {
+      ...estimate,
+      steps: { ...estimate.steps!, ocr: 30 },
+      imagePages: 1,
+    });
     expect(remainingSeconds(reusedHalf)).toBeCloseTo(10 * (1 - reusedHalf.percent / 100) + 9);
     expect(overallPercent(paragraphs, 10_100)).toBeGreaterThan(0);
   });
@@ -70,7 +94,9 @@ describe("hàng đợi với chuỗi sự kiện thật của lõi", () => {
   it("thiếu số liệu thì không có thời gian còn lại", () => {
     expect(remainingSeconds(replay(run, (l) => l.event.type === "progress", null))).toBeNull();
     expect(remainingSeconds(replay(run, (l) => l.event.type === "progress", { ...estimate, steps: null, rough: true }))).toBeNull();
-    expect(remainingSeconds(replay(run, (l) => l.event.type === "progress", { ...estimate, steps: { ...estimate.steps!, map: null } }))).toBeNull();
+    expect(
+      remainingSeconds(replay(run, (l) => l.event.type === "progress", { ...estimate, steps: { ...estimate.steps!, map: null } })),
+    ).toBeNull();
   });
 
   it("tiền đã tốn theo cost_usd của sự kiện, không giảm, cuối cùng bằng result.cost_usd", () => {

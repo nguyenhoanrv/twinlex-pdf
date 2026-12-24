@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { tinyPage } from "./fixtures/tiny-pdf";
 import { joinChunks } from "./overlay";
-import { normalizeRotation, rotateBox, type Rotation } from "./parmap";
-import { bestOccurrence, cleanText, findAll, findNearest, looseKey, occurrenceRects, spansFromTextContent, spansIn, type Span } from "./text-locate";
+import { normalizeRotation, type Rotation, rotateBox } from "./parmap";
+import {
+  bestOccurrence,
+  cleanText,
+  findAll,
+  findNearest,
+  looseKey,
+  occurrenceRects,
+  type Span,
+  spansFromTextContent,
+  spansIn,
+} from "./text-locate";
 
 describe("loose matching", () => {
   it("ignores whitespace and line breaks, keeps a map back to the original", () => {
@@ -49,14 +59,24 @@ describe("spans from PDF.js text content", () => {
       expect(spans).toHaveLength(1);
       // unrotated box of the text line: x 100..~199 out of 600, baseline y=700 out of 800
       const unrotated = spans.map((s) => s.box)[0];
-      const expected = rotateBox([100 / 600, (800 - 700 - 16) / 800, 198.9 / 600, (800 - 700 + 4) / 800], normalizeRotation(viewport.rotation));
+      const expected = rotateBox(
+        [100 / 600, (800 - 700 - 16) / 800, 198.9 / 600, (800 - 700 + 4) / 800],
+        normalizeRotation(viewport.rotation),
+      );
       unrotated.forEach((v, i) => expect(v).toBeCloseTo(expected[i], 3));
     }
   });
 
   it("skips empty and marked-content items", () => {
     const viewport = { width: 100, height: 100, convertToViewportPoint: (x: number, y: number) => [x, 100 - y] };
-    const spans = spansFromTextContent([{ type: "beginMarkedContent" }, { str: "", transform: [1, 0, 0, 1, 0, 0], width: 1, height: 1 }, { str: "ok", transform: [10, 0, 0, 10, 10, 50], width: 20, height: 10 }], viewport);
+    const spans = spansFromTextContent(
+      [
+        { type: "beginMarkedContent" },
+        { str: "", transform: [1, 0, 0, 1, 0, 0], width: 1, height: 1 },
+        { str: "ok", transform: [10, 0, 0, 10, 10, 50], width: 20, height: 10 },
+      ],
+      viewport,
+    );
     expect(spans.map((s) => s.text)).toEqual(["ok"]);
   });
 });

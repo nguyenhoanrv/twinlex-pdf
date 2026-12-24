@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { toLibrary, dropFiles } from "../helpers/app.mjs";
+import { dropFiles, toLibrary } from "../helpers/app.mjs";
 
 describe("faults", () => {
   it("a file that is not a PDF gives a clear Vietnamese error and the app stays usable", async () => {

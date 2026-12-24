@@ -25,7 +25,8 @@ export function paragraphOf(reader: Reader | null, c: ChatCitation): string | nu
 }
 
 /** Whether the cited page is translated now (when the answer was given, or since). */
-export const translatedNow = (reader: Reader | null, c: ChatCitation): boolean => c.translated || (reader?.overlay.getMap()?.onPage(c.page).length ?? 0) > 0;
+export const translatedNow = (reader: Reader | null, c: ChatCitation): boolean =>
+  c.translated || (reader?.overlay.getMap()?.onPage(c.page).length ?? 0) > 0;
 
 /** Jump to a citation: highlight its paragraph on both panes; when that is not possible (no paragraph, single pane), go to the page. */
 export function jumpTo(reader: Reader | null, c: ChatCitation): void {

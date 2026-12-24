@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DispatchContext, initialState, StateContext, type AppState } from "../state/store";
+import { type AppState, DispatchContext, initialState, StateContext } from "../state/store";
 import type { TranslateResult } from "../translate/client";
 import type { Solo } from "./split-view";
 
-vi.mock("../state/toasts", () => ({ toasts: { show: vi.fn(), error: vi.fn(), deleted: vi.fn(), closeScope: vi.fn(), setDocument: vi.fn() } }));
+vi.mock("../state/toasts", () => ({
+  toasts: { show: vi.fn(), error: vi.fn(), deleted: vi.fn(), closeScope: vi.fn(), setDocument: vi.fn() },
+}));
 vi.mock("@tauri-apps/plugin-fs", () => ({ readFile: vi.fn(async () => new Uint8Array([1, 2, 3])) }));
 
 /** Fake Reader: records opens; the left pane has a page count and a current page. */
@@ -37,12 +39,21 @@ class FakeReader {
 }
 vi.mock("../pdf/reader", () => ({ Reader: FakeReader }));
 
-
 const { Panes } = await import("./panes");
 
 afterEach(cleanup);
 
-const result = { status: "ok", input: "/d/a.pdf", out_dir: "/d/a-vi", outputs: [], finished_at: "2026-11-20T10:00:00Z", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null } as TranslateResult;
+const result = {
+  status: "ok",
+  input: "/d/a.pdf",
+  out_dir: "/d/a-vi",
+  outputs: [],
+  finished_at: "2026-11-20T10:00:00Z",
+  run_id: "r1",
+  run_ids: ["r1"],
+  title: null,
+  title_vi: null,
+} as TranslateResult;
 const translated: AppState = {
   ...initialState,
   doc: { path: "/d/a.pdf" },
@@ -55,7 +66,19 @@ async function show(state: AppState, { solo = null, narrow = false }: { solo?: S
   const view = render(
     <StateContext.Provider value={state}>
       <DispatchContext.Provider value={vi.fn()}>
-        <Panes onReader={vi.fn()} narrow={narrow} pane="dst" onPane={vi.fn()} solo={solo} onSolo={onSolo} onReportPage={vi.fn()} onTranslate={vi.fn()} onRetry={vi.fn()} onOpenSettings={vi.fn()} onShowLog={vi.fn()} />
+        <Panes
+          onReader={vi.fn()}
+          narrow={narrow}
+          pane="dst"
+          onPane={vi.fn()}
+          solo={solo}
+          onSolo={onSolo}
+          onReportPage={vi.fn()}
+          onTranslate={vi.fn()}
+          onRetry={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onShowLog={vi.fn()}
+        />
       </DispatchContext.Provider>
     </StateContext.Provider>,
   );

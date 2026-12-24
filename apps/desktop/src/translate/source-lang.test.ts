@@ -21,7 +21,12 @@ describe("nhận ngôn ngữ nguồn", () => {
 
   it("detectPages bỏ trang ít chữ và dừng khi đủ chữ", () => {
     const ja = scriptCounts(cases.cases[0]!.text);
-    expect(detectPages([{ chars: 10, script: NO_COUNTS }, { chars: 300, script: ja }]).lang).toBe("ja");
+    expect(
+      detectPages([
+        { chars: 10, script: NO_COUNTS },
+        { chars: 300, script: ja },
+      ]).lang,
+    ).toBe("ja");
     expect(detectPages([{ chars: 10, script: ja }]).lang).toBeNull();
   });
 

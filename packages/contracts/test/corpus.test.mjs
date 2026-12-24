@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { corpusOf, makeAjv, PKG, rel, ROOT, schemaFiles, valuesOf } from "./helpers.mjs";
+import { corpusOf, makeAjv, PKG, ROOT, rel, schemaFiles, valuesOf } from "./helpers.mjs";
 
 const ajv = makeAjv();
 const schemas = schemaFiles();
@@ -66,7 +66,11 @@ describe("generated zod validators agree with ajv", () => {
           if (v.broken) continue;
           const expected = validate(v.value);
           const parsed = zodSchema.safeParse(v.value);
-          assert.equal(parsed.success, expected, `${rel(file)} value ${i + 1}: ajv ${expected}, zod ${parsed.success} ${parsed.error?.message ?? ""}`);
+          assert.equal(
+            parsed.success,
+            expected,
+            `${rel(file)} value ${i + 1}: ajv ${expected}, zod ${parsed.success} ${parsed.error?.message ?? ""}`,
+          );
         }
       }
     });
@@ -76,7 +80,15 @@ describe("generated zod validators agree with ajv", () => {
 describe("definitions shared between schemas", () => {
   it("have the same shape wherever they appear (descriptions may differ)", () => {
     const strip = (node) =>
-      Array.isArray(node) ? node.map(strip) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([k]) => k !== "description").map(([k, v]) => [k, strip(v)])) : node;
+      Array.isArray(node)
+        ? node.map(strip)
+        : node && typeof node === "object"
+          ? Object.fromEntries(
+              Object.entries(node)
+                .filter(([k]) => k !== "description")
+                .map(([k, v]) => [k, strip(v)]),
+            )
+          : node;
     const seen = new Map();
     for (const { file, schema } of schemas) {
       for (const [name, def] of Object.entries(schema.definitions ?? {})) {
@@ -90,7 +102,9 @@ describe("definitions shared between schemas", () => {
 
 describe("make-corpus", () => {
   it("the committed corpus is what scripts/make-corpus.py writes", () => {
-    const proc = spawnSync("uv", ["run", "--frozen", "--project", ROOT, "python", path.join(PKG, "scripts/make-corpus.py"), "--check"], { encoding: "utf8" });
+    const proc = spawnSync("uv", ["run", "--frozen", "--project", ROOT, "python", path.join(PKG, "scripts/make-corpus.py"), "--check"], {
+      encoding: "utf8",
+    });
     assert.equal(proc.error, undefined, `cannot run uv: ${proc.error?.message}`);
     assert.equal(proc.status, 0, proc.stderr);
   });

@@ -1,18 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import { ParagraphMap, parseParagraphMap } from "../pdf/parmap";
-import fixture from "../pdf/fixtures/bert-paragraphs.json";
-import { settle } from "../test/fake-assist";
-import type { OverridesFile, ParagraphRecord, UserTerm } from "../translate/sidecar";
 import guard from "../../../../packages/contracts/fixtures/override-guard-cases.json";
 import pendingCases from "../../../../packages/contracts/fixtures/pending-changes-cases.json";
+import fixture from "../pdf/fixtures/bert-paragraphs.json";
+import { ParagraphMap, parseParagraphMap } from "../pdf/parmap";
+import { settle } from "../test/fake-assist";
+import type { OverridesFile, ParagraphRecord, UserTerm } from "../translate/sidecar";
 import {
   changedTerms,
   editProblem,
   mergeGlossary,
   normTerm,
+  type OverrideEntry,
+  OverridesStore,
   overrideProblem,
   overridesFile,
-  OverridesStore,
   pendingChanges,
   pyStrip,
   REASON_EMPTY,
@@ -24,7 +25,6 @@ import {
   setTerm,
   tokenDiff,
   UserGlossaryStore,
-  type OverrideEntry,
 } from "./edits";
 
 const map = new ParagraphMap(parseParagraphMap(fixture)!);
@@ -68,7 +68,10 @@ describe("chốt chặn bản sửa: đối chiếu với override_problem của
   });
 
   it("chỉ ra placeholder còn thiếu và thừa, đếm cả số lần", () => {
-    expect(tokenDiff("{v1} a {v2} <style id='2'>b</style>", "{v2} a </style> {v3}")).toEqual({ missing: ["{v1}", "<style id='2'>"], extra: ["{v3}"] });
+    expect(tokenDiff("{v1} a {v2} <style id='2'>b</style>", "{v2} a </style> {v3}")).toEqual({
+      missing: ["{v1}", "<style id='2'>"],
+      extra: ["{v3}"],
+    });
     expect(tokenDiff("{v1}{v1}", "{v1}")).toEqual({ missing: ["{v1}"], extra: [] });
     expect(tokenDiff("x", "x")).toEqual({ missing: [], extra: [] });
   });
@@ -124,7 +127,13 @@ describe("thay đổi chưa dựng lại", () => {
   const p = para();
   const m = mapOf([p, para({ id: "p1-02-bbbbbb", source_key: "k2", src_raw: "Hello", dst_raw: "Xin chào" })]);
   const memory = { k1: p.dst_raw, k2: "Xin chào" };
-  const edit = (translation: string, over: Partial<OverrideEntry> = {}): OverrideEntry => ({ id: p.id, source_key: "k1", src_text: "", translation, ...over });
+  const edit = (translation: string, over: Partial<OverrideEntry> = {}): OverrideEntry => ({
+    id: p.id,
+    source_key: "k1",
+    src_text: "",
+    translation,
+    ...over,
+  });
 
   it("không có gì đổi thì 0", () => {
     expect(pendingChanges(m, [], [], { applied: [], memory })).toEqual({ edited: [], restored: [], terms: [], total: 0 });
@@ -164,13 +173,24 @@ describe("thay đổi chưa dựng lại", () => {
   it("trên bản đồ BERT thật: sửa một đoạn rồi khôi phục", () => {
     const target = map.file.paragraphs.find((r) => r.kind === "body" && r.dst_raw.startsWith("[VI]"))!;
     const mem = Object.fromEntries(map.file.paragraphs.map((r) => [r.source_key, r.dst_raw]));
-    const e: OverrideEntry = { id: target.id, source_key: target.source_key, src_text: target.src_text, translation: target.dst_raw.replace("[VI]", "[SỬA]") };
+    const e: OverrideEntry = {
+      id: target.id,
+      source_key: target.source_key,
+      src_text: target.src_text,
+      translation: target.dst_raw.replace("[VI]", "[SỬA]"),
+    };
     expect(pendingChanges(map, [e], [], { applied: [], memory: mem }).total).toBe(1);
     expect(pendingChanges(map, [], [], { applied: [], memory: mem }).total).toBe(0);
   });
 
   it("lý do bị từ chối chỉ còn cho bản sửa vẫn còn trong overrides.json", () => {
-    const r = rejectedOverrides([{ id: p.id, reason: REASON_TOKENS }, { id: "khac", reason: "x" }], [edit("x")]);
+    const r = rejectedOverrides(
+      [
+        { id: p.id, reason: REASON_TOKENS },
+        { id: "khac", reason: "x" },
+      ],
+      [edit("x")],
+    );
     expect([...r]).toEqual([[p.id, REASON_TOKENS]]);
     expect(rejectedOverrides(undefined, []).size).toBe(0);
   });
@@ -194,11 +214,22 @@ describe("OverridesStore", () => {
   };
 
   it("đọc file, bỏ mục sai dạng", () => {
-    expect(sanitizeOverrides({ version: 1, items: { a: { source_key: "k", src_text: "s", translation: "t" }, b: { source_key: "", translation: "x" }, c: { source_key: 5 }, "": { source_key: "k", translation: "t" } } })).toEqual([
-      { id: "a", source_key: "k", src_text: "s", translation: "t" },
-    ]);
+    expect(
+      sanitizeOverrides({
+        version: 1,
+        items: {
+          a: { source_key: "k", src_text: "s", translation: "t" },
+          b: { source_key: "", translation: "x" },
+          c: { source_key: 5 },
+          "": { source_key: "k", translation: "t" },
+        },
+      }),
+    ).toEqual([{ id: "a", source_key: "k", src_text: "s", translation: "t" }]);
     expect(sanitizeOverrides(null)).toEqual([]);
-    expect(overridesFile([{ id: "a", source_key: "k", src_text: "s", translation: "t" }])).toEqual({ version: 1, items: { a: { source_key: "k", src_text: "s", translation: "t" } } });
+    expect(overridesFile([{ id: "a", source_key: "k", src_text: "s", translation: "t" }])).toEqual({
+      version: 1,
+      items: { a: { source_key: "k", src_text: "s", translation: "t" } },
+    });
   });
 
   it("lưu bản sửa hợp lệ, từ chối bản mất placeholder hay đổi số mà không ghi, khôi phục thì bỏ mục", async () => {
@@ -213,7 +244,11 @@ describe("OverridesStore", () => {
     expect(f.save).not.toHaveBeenCalled();
     expect(s.save(p, "{v1}Giá trị 3,5 <style id='2'>đây</style>")).toBeNull();
     await s.flush();
-    expect(f.saved.slice(-1)[0]!.items[p.id]).toEqual({ source_key: "k1", src_text: p.src_text, translation: "{v1}Giá trị 3,5 <style id='2'>đây</style>" });
+    expect(f.saved.slice(-1)[0]!.items[p.id]).toEqual({
+      source_key: "k1",
+      src_text: p.src_text,
+      translation: "{v1}Giá trị 3,5 <style id='2'>đây</style>",
+    });
     // saving exactly the same text again: no extra write
     expect(s.save(p, "{v1}Giá trị 3,5 <style id='2'>đây</style>")).toBeNull();
     await s.flush();
@@ -249,7 +284,10 @@ describe("OverridesStore", () => {
 
   it("file hỏng: không ghi đè, báo lỗi", async () => {
     const errors: string[] = [];
-    const s = new OverridesStore("/a-vi", (m) => errors.push(m), { load: async () => Promise.reject("overrides.json hỏng"), save: vi.fn() });
+    const s = new OverridesStore("/a-vi", (m) => errors.push(m), {
+      load: async () => Promise.reject("overrides.json hỏng"),
+      save: vi.fn(),
+    });
     await s.load();
     expect(s.getSnapshot().status).toBe("broken");
     expect(s.save(para(), "{v1}x 3.5 <style id='2'>y</style>")).toContain("hỏng");
@@ -272,7 +310,10 @@ describe("UserGlossaryStore", () => {
 
   it("sửa, quay về lượt 0, thêm, bỏ; chỉ ghi khi có đổi", async () => {
     const saved: UserTerm[][] = [];
-    const s = new UserGlossaryStore("/a-vi", () => undefined, { load: async () => [term("token", "từ tố")], save: async (_d, t) => void saved.push([...t]) });
+    const s = new UserGlossaryStore("/a-vi", () => undefined, {
+      load: async () => [term("token", "từ tố")],
+      save: async (_d, t) => void saved.push([...t]),
+    });
     await s.load();
     expect(s.setTarget(base, "Encoder", "khối mã hóa")).toBe(true);
     await s.flush();
@@ -294,10 +335,22 @@ describe("UserGlossaryStore", () => {
 describe("pendingChanges: bộ ca dùng chung với lõi (packages/core/tests/test_rebuild.py, edits.pending_keys)", () => {
   const records = pendingCases.records;
   it.each(pendingCases.cases)("$name", (c) => {
-    const paragraphs = records.map((r) => ({ ...para(), ...r, kind: "body" as const, dst_raw: (c as { records_override?: Record<string, string> }).records_override?.[r.id] ?? r.dst_raw, src_text: r.src_raw, dst_text: r.dst_raw }));
+    const paragraphs = records.map((r) => ({
+      ...para(),
+      ...r,
+      kind: "body" as const,
+      dst_raw: (c as { records_override?: Record<string, string> }).records_override?.[r.id] ?? r.dst_raw,
+      src_text: r.src_raw,
+      dst_text: r.dst_raw,
+    }));
     const file = { version: 1 as const, source_pdf: "x.pdf", run_started_at: "t", paragraphs };
     const pmap = new ParagraphMap(file);
-    const overrides: OverrideEntry[] = Object.entries(c.overrides).map(([id, o]) => ({ id, source_key: o.source_key, src_text: "", translation: o.translation }));
+    const overrides: OverrideEntry[] = Object.entries(c.overrides).map(([id, o]) => ({
+      id,
+      source_key: o.source_key,
+      src_text: "",
+      translation: o.translation,
+    }));
     const user: UserTerm[] = c.user_terms.map(([source, target]) => ({ source, target }));
     const applied: UserTerm[] = c.applied_terms.map(([source, target]) => ({ source, target }));
     const got = pendingChanges(pmap, overrides, user, { applied, memory: pendingCases.memory });

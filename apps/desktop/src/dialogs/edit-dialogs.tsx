@@ -1,8 +1,8 @@
 // The Edit translation dialog, Review before rebuild, and Review-pass changes of the open document, plus the paths between them: saving an edit makes the
 // "Xem và dựng lại" toast open the preview dialog; "Dựng lại · N" in the title bar also opens the preview dialog instead of rebuilding right away.
 import { readTextFile } from "@tauri-apps/plugin-fs";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { parseGlossary, type GlossaryRow } from "../pdf/glossary-csv";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type GlossaryRow, parseGlossary } from "../pdf/glossary-csv";
 import type { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
 import { sameSourceCount } from "../state/edits";
@@ -10,7 +10,7 @@ import { editsLocked } from "../state/store";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { loadReview as loadReviewFile, type ReviewEntry } from "../translate/sidecar";
 import { EditParagraphDialog } from "./edit-paragraph-dialog";
-import { cancelChanges, paragraphLabel, rebuildItems, summarize, type RebuildItem } from "./rebuild-plan";
+import { cancelChanges, paragraphLabel, type RebuildItem, rebuildItems, summarize } from "./rebuild-plan";
 import { RebuildPreviewDialog } from "./rebuild-preview-dialog";
 import { ReviewChangesDialog } from "./review-changes-dialog";
 import { modelInUse } from "./translate-parts";
@@ -55,7 +55,11 @@ interface Options {
   toasts?: Toasts;
 }
 
-export function useEditDialogs(controller: Controller, reading: ReturnType<typeof useReading>, { onGo, loadReview = loadReviewFile, toasts = appToasts }: Options): EditDialogs {
+export function useEditDialogs(
+  controller: Controller,
+  reading: ReturnType<typeof useReading>,
+  { onGo, loadReview = loadReviewFile, toasts = appToasts }: Options,
+): EditDialogs {
   const { state, overrides, userGlossary, baseline } = controller;
   const latest = useRef(state);
   latest.current = state;
@@ -71,16 +75,26 @@ export function useEditDialogs(controller: Controller, reading: ReturnType<typeo
     setReviewOpen(false);
   }, [outDir]);
 
-  const locked = editsLocked(state) ? EDITS_LOCKED : reading.overrides.status === "broken" ? (reading.overrides.error ?? "Không đọc được overrides.json.") : null;
+  const locked = editsLocked(state)
+    ? EDITS_LOCKED
+    : reading.overrides.status === "broken"
+      ? (reading.overrides.error ?? "Không đọc được overrides.json.")
+      : null;
   const terms = useSyncExternalStore(userGlossary?.subscribe ?? none, userGlossary?.getSnapshot ?? (() => NO_TERMS));
   const base = useBaseGlossary(rebuildKey !== null ? (state.translation?.result.glossary ?? null) : null);
   const history = state.runStats?.runs;
-  const input = useMemo(() => ({ history: history ?? [], model: modelInUse(state.settings, state.envCheck), review: !state.settings.noReview }), [history, state.settings, state.envCheck]);
+  const input = useMemo(
+    () => ({ history: history ?? [], model: modelInUse(state.settings, state.envCheck), review: !state.settings.noReview }),
+    [history, state.settings, state.envCheck],
+  );
   const items = useMemo(
     () => rebuildItems(map, reading.pending, reading.overrides.items, terms.items, baseline, base),
     [map, reading.pending, reading.overrides.items, terms.items, baseline, base],
   );
-  const summarizeSelected = useCallback((selected: readonly RebuildItem[]) => summarize(map, selected, reading.overrides.items, input), [map, reading.overrides.items, input]);
+  const summarizeSelected = useCallback(
+    (selected: readonly RebuildItem[]) => summarize(map, selected, reading.overrides.items, input),
+    [map, reading.overrides.items, input],
+  );
 
   const openRebuild = useCallback(() => setRebuildKey(Date.now()), []);
   const openReview = useCallback(() => setReviewOpen(true), []);
@@ -104,11 +118,17 @@ export function useEditDialogs(controller: Controller, reading: ReturnType<typeo
   /** Preview dialog footer button pressed: cancel the edits of unchecked items (Undo toast, locked once the core has started), rebuild the items still checked. */
   const confirm = (keep: RebuildItem[], drop: RebuildItem[]) => {
     setRebuildKey(null);
-    const undo = drop.length && overrides && userGlossary ? cancelChanges(drop, { overrides, glossary: userGlossary }, baseline, base) : null;
+    const undo =
+      drop.length && overrides && userGlossary ? cancelChanges(drop, { overrides, glossary: userGlossary }, baseline, base) : null;
     const guarded = undo && (() => !editsLocked(latest.current) && undo());
     if (keep.length) {
       void controller.rebuild(summarizeSelected(keep).estimate);
-      if (guarded) toasts.show(`Đã hủy ${drop.length} chỗ sửa`, { scope: outDir, description: "Hoàn tác được tới khi lõi bắt đầu dựng lại.", undo: guarded });
+      if (guarded)
+        toasts.show(`Đã hủy ${drop.length} chỗ sửa`, {
+          scope: outDir,
+          description: "Hoàn tác được tới khi lõi bắt đầu dựng lại.",
+          undo: guarded,
+        });
     } else if (guarded) toasts.show("Đã hủy mọi chỗ sửa", { scope: outDir, description: "Trang giữ nguyên bản máy dịch.", undo: guarded });
   };
 
@@ -125,14 +145,28 @@ export function useEditDialogs(controller: Controller, reading: ReturnType<typeo
           sameSource={sameSourceCount(map, editing)}
           locked={locked}
           onSave={(text) => overrides.save(editing, text)}
-          onSaved={() => toasts.show("Đã lưu chỗ sửa. Dựng lại để áp vào file PDF.", { scope: outDir, action: { label: "Xem và dựng lại", onClick: openRebuild } })}
+          onSaved={() =>
+            toasts.show("Đã lưu chỗ sửa. Dựng lại để áp vào file PDF.", {
+              scope: outDir,
+              action: { label: "Xem và dựng lại", onClick: openRebuild },
+            })
+          }
           onRestore={() => overrides.restore(editing.id)}
           onClose={reading.closeEditor}
           onRebuild={() => void controller.rebuild(summarizeSelected(items).estimate)}
         />
       )}
       {rebuildKey !== null && (
-        <RebuildPreviewDialog key={rebuildKey} open items={items} map={map} summarize={summarizeSelected} locked={editsLocked(state) ? EDITS_LOCKED : null} onConfirm={confirm} onClose={() => setRebuildKey(null)} />
+        <RebuildPreviewDialog
+          key={rebuildKey}
+          open
+          items={items}
+          map={map}
+          summarize={summarizeSelected}
+          locked={editsLocked(state) ? EDITS_LOCKED : null}
+          onConfirm={confirm}
+          onClose={() => setRebuildKey(null)}
+        />
       )}
       <ReviewChangesDialog
         open={reviewOpen}

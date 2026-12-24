@@ -39,7 +39,9 @@ export function linkOffReason(state: Pick<AppState, "translation" | "parmap">): 
   const { translation, parmap } = state;
   if (!translation || (parmap.status !== "missing" && parmap.status !== "error")) return null;
   if (parmap.status === "error") return `Không đọc được bản đồ đoạn (paragraphs.json)${parmap.error ? `: ${parmap.error}` : "."}`;
-  return translation.result.paragraph_map_error ? `Lõi không dựng được bản đồ đoạn: ${translation.result.paragraph_map_error}` : "Bản dịch này không có bản đồ đoạn (paragraphs.json).";
+  return translation.result.paragraph_map_error
+    ? `Lõi không dựng được bản đồ đoạn: ${translation.result.paragraph_map_error}`
+    : "Bản dịch này không có bản đồ đoạn (paragraphs.json).";
 }
 
 /** The first rejected segment in the document (by page, then by order in the map). */
@@ -180,7 +182,13 @@ export function StatusButton({ view, onStop, onUnqueue, onShowRejected, onRebuil
     case "rejected": {
       const text = `${view.count} chỗ sửa bị từ chối`;
       return (
-        <Button variant="ghost" className="text-destructive" onClick={() => onShowRejected(view.firstId)} aria-label={`${text}. Bấm để tới đoạn đầu tiên`} title="Lõi dịch không nhận chỗ sửa này. Bấm để tới đoạn đó.">
+        <Button
+          variant="ghost"
+          className="text-destructive"
+          onClick={() => onShowRejected(view.firstId)}
+          aria-label={`${text}. Bấm để tới đoạn đầu tiên`}
+          title="Lõi dịch không nhận chỗ sửa này. Bấm để tới đoạn đó."
+        >
           <CircleAlert />
           <Label long={text} short={view.count} />
         </Button>
@@ -189,7 +197,9 @@ export function StatusButton({ view, onStop, onUnqueue, onShowRejected, onRebuil
     case "nolink":
       return (
         <Popover>
-          <PopoverTrigger render={<Button variant="ghost" className="text-muted-foreground" aria-label="Làm sáng chéo đang tắt. Bấm để xem lý do" />}>
+          <PopoverTrigger
+            render={<Button variant="ghost" className="text-muted-foreground" aria-label="Làm sáng chéo đang tắt. Bấm để xem lý do" />}
+          >
             <Unlink />
             <Label long="Làm sáng chéo đang tắt" />
           </PopoverTrigger>
@@ -198,14 +208,21 @@ export function StatusButton({ view, onStop, onUnqueue, onShowRejected, onRebuil
               <PopoverTitle>Làm sáng chéo đang tắt</PopoverTitle>
               <PopoverDescription>{view.reason}</PopoverDescription>
             </PopoverHeader>
-            <p className="text-[13px] text-muted-foreground">Bản dịch vẫn đọc được. Highlight, Giải thích và Chat vẫn dùng được; dịch lại để bật làm sáng chéo.</p>
+            <p className="text-[13px] text-muted-foreground">
+              Bản dịch vẫn đọc được. Highlight, Giải thích và Chat vẫn dùng được; dịch lại để bật làm sáng chéo.
+            </p>
           </PopoverContent>
         </Popover>
       );
     case "rebuild": {
       const text = `Dựng lại · ${view.count}`;
       return (
-        <Button variant="secondary" onClick={onRebuild} aria-label={`${text} chỗ sửa chưa áp vào PDF`} title="Xem lại các chỗ sửa rồi dựng lại PDF dịch; chỉ đoạn chứa thuật ngữ đã sửa mới gọi LLM">
+        <Button
+          variant="secondary"
+          onClick={onRebuild}
+          aria-label={`${text} chỗ sửa chưa áp vào PDF`}
+          title="Xem lại các chỗ sửa rồi dựng lại PDF dịch; chỉ đoạn chứa thuật ngữ đã sửa mới gọi LLM"
+        >
           <RefreshCw />
           <Label long={text} short={view.count} />
         </Button>

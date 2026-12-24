@@ -1,10 +1,10 @@
-import type { PDFDocumentProxy } from "pdfjs-dist";
-import { Languages } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
+import { Languages } from "lucide-react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { covers } from "../../library/doc-cover";
-import { emptySet, has, parseSpec, type PageSet } from "../../pdf/page-set";
+import { emptySet, has, type PageSet, parseSpec } from "../../pdf/page-set";
 import type { Reader } from "../../pdf/reader";
 import { useAppState } from "../../state/store";
 import type { Highlight, HighlightColor } from "../../translate/sidecar";
@@ -30,13 +30,22 @@ export interface PageMarks {
 }
 
 const COLOR_ORDER = HIGHLIGHT_META.map((m) => m.color);
-const DOT: Record<HighlightColor, string> = Object.fromEntries(HIGHLIGHT_META.map((m) => [m.color, m.swatch])) as Record<HighlightColor, string>;
+const DOT: Record<HighlightColor, string> = Object.fromEntries(HIGHLIGHT_META.map((m) => [m.color, m.swatch])) as Record<
+  HighlightColor,
+  string
+>;
 
 /** Marks of page `page` (colors in the fixed order of the four colors). */
 export function flagsOf(marks: PageMarks, page: number): PageFlags {
   const here = marks.highlights.filter((h) => h.page === page);
   const colors = COLOR_ORDER.filter((c) => here.some((h) => h.color === c));
-  return { colors, highlights: here.length, edited: marks.editedPages.has(page), rejected: marks.rejectedPages.has(page), check: marks.checkPages.has(page) };
+  return {
+    colors,
+    highlights: here.length,
+    edited: marks.editedPages.has(page),
+    rejected: marks.rejectedPages.has(page),
+    check: marks.checkPages.has(page),
+  };
 }
 
 function labelOf(page: number, f: PageFlags): string {
@@ -215,8 +224,14 @@ function PageThumb({ doc, page, loader, preset, current, flags, onGo }: ThumbPro
       data-page={page}
       onClick={onGo}
     >
-      <span className={cn("relative block aspect-[8.5/11] overflow-hidden rounded-[2px] bg-paper shadow-sm", current && "ring-2 ring-primary")}>
-        {thumb ? <img src={thumb} alt="" className="size-full object-cover object-top" draggable={false} /> : <span className="block size-full bg-muted" aria-hidden />}
+      <span
+        className={cn("relative block aspect-[8.5/11] overflow-hidden rounded-[2px] bg-paper shadow-sm", current && "ring-2 ring-primary")}
+      >
+        {thumb ? (
+          <img src={thumb} alt="" className="size-full object-cover object-top" draggable={false} />
+        ) : (
+          <span className="block size-full bg-muted" aria-hidden />
+        )}
         {(flags.check || flags.colors.length > 0) && (
           <span className="absolute right-1 bottom-1 flex gap-0.5" aria-hidden>
             {flags.check && <i className="size-1.5 rounded-full bg-warning ring-[1.5px] ring-paper" data-dot="check" />}
@@ -226,9 +241,13 @@ function PageThumb({ doc, page, loader, preset, current, flags, onGo }: ThumbPro
           </span>
         )}
         {flags.rejected ? (
-          <span className="absolute bottom-1 left-1 rounded-[3px] bg-destructive/15 px-1 text-[9px] leading-snug font-bold text-destructive">bị từ chối</span>
+          <span className="absolute bottom-1 left-1 rounded-[3px] bg-destructive/15 px-1 text-[9px] leading-snug font-bold text-destructive">
+            bị từ chối
+          </span>
         ) : flags.edited ? (
-          <span className="absolute bottom-1 left-1 rounded-[3px] bg-primary/15 px-1 text-[9px] leading-snug font-bold text-primary">đã sửa</span>
+          <span className="absolute bottom-1 left-1 rounded-[3px] bg-primary/15 px-1 text-[9px] leading-snug font-bold text-primary">
+            đã sửa
+          </span>
         ) : null}
       </span>
       <span>{page}</span>

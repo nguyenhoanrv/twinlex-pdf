@@ -13,7 +13,7 @@ import type { Reader } from "../../pdf/reader";
 import { settle } from "../../test/fake-assist";
 import type { Highlight } from "../../translate/sidecar";
 import type { ThumbLoader } from "./page-thumbs";
-import { flagsOf, PagesTab, type PageMarks } from "./pages-tab";
+import { flagsOf, type PageMarks, PagesTab } from "./pages-tab";
 import { withState } from "./test-utils";
 
 /** Fake IntersectionObserver: a cell renders its image only when the test reports it entering the viewport. */
@@ -21,7 +21,10 @@ const observed: { el: Element; fire: () => void }[] = [];
 class FakeObserver {
   constructor(private readonly cb: IntersectionObserverCallback) {}
   observe(el: Element) {
-    observed.push({ el, fire: () => this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+    observed.push({
+      el,
+      fire: () => this.cb([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as unknown as IntersectionObserver),
+    });
   }
   disconnect() {}
 }
@@ -32,7 +35,17 @@ afterEach(() => {
   observed.length = 0;
 });
 
-const hl = (id: string, page: number, color: Highlight["color"]): Highlight => ({ id, paragraph_id: "p", side: "dst", page, color, rects: [], text: "t", offset: 0, created_at: "" });
+const hl = (id: string, page: number, color: Highlight["color"]): Highlight => ({
+  id,
+  paragraph_id: "p",
+  side: "dst",
+  page,
+  color,
+  rects: [],
+  text: "t",
+  offset: 0,
+  created_at: "",
+});
 
 function fakeReader(numPages: number) {
   const doc = { numPages, fingerprints: ["f"] } as unknown as PDFDocumentProxy;
@@ -47,7 +60,8 @@ function fakeReader(numPages: number) {
   } as unknown as Reader & { goToPage: ReturnType<typeof vi.fn>; overlay: { flashPage: ReturnType<typeof vi.fn> } };
 }
 
-const loader = (): ThumbLoader & { load: ReturnType<typeof vi.fn> } => ({ load: vi.fn(async (_d: PDFDocumentProxy, p: number) => `blob:${p}`), peek: () => undefined }) as never;
+const loader = (): ThumbLoader & { load: ReturnType<typeof vi.fn> } =>
+  ({ load: vi.fn(async (_d: PDFDocumentProxy, p: number) => `blob:${p}`), peek: () => undefined }) as never;
 
 const marks: PageMarks = {
   highlights: [hl("a", 1, "red"), hl("b", 1, "yellow"), hl("c", 1, "red"), hl("d", 3, "green")],
@@ -96,8 +110,28 @@ describe("tab Các trang", () => {
 
   it("chuột phải ảnh trang: Dịch lại trang này… cho trang đã dịch, Dịch trang này… cho trang chưa dịch; chọn thì mở hộp Dịch đúng trang", async () => {
     const onTranslatePage = vi.fn();
-    const translation = { mono: "/a/b-vi/b.vi.mono.pdf", date: "", result: { status: "ok", input: "/a/b.pdf", out_dir: "/a/b-vi", pages: "1-2", outputs: [], finished_at: "", run_id: "r", run_ids: ["r"], title: null, title_vi: null } };
-    render(withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={onTranslatePage} />, { doc: { path: "/a/b.pdf" }, translation } as never));
+    const translation = {
+      mono: "/a/b-vi/b.vi.mono.pdf",
+      date: "",
+      result: {
+        status: "ok",
+        input: "/a/b.pdf",
+        out_dir: "/a/b-vi",
+        pages: "1-2",
+        outputs: [],
+        finished_at: "",
+        run_id: "r",
+        run_ids: ["r"],
+        title: null,
+        title_vi: null,
+      },
+    };
+    render(
+      withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={onTranslatePage} />, {
+        doc: { path: "/a/b.pdf" },
+        translation,
+      } as never),
+    );
     await act(() => settle());
     const buttons = within(screen.getByRole("list", { name: "Các trang" })).getAllByRole("button");
     fireEvent.contextMenu(buttons[1]);
@@ -108,7 +142,11 @@ describe("tab Các trang", () => {
   });
 
   it("chuột phải khoảng trống giữa các ảnh trang không mở menu rỗng", async () => {
-    render(withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={vi.fn()} />, { doc: { path: "/a/b.pdf" } }));
+    render(
+      withState(<PagesTab reader={fakeReader(3)} side="left" marks={marks} loader={loader()} onTranslatePage={vi.fn()} />, {
+        doc: { path: "/a/b.pdf" },
+      }),
+    );
     await act(() => settle());
     fireEvent.contextMenu(screen.getByRole("list", { name: "Các trang" }));
     await act(() => settle());
@@ -122,5 +160,4 @@ describe("tab Các trang", () => {
     await act(() => settle());
     expect(screen.queryByRole("menuitem")).toBeNull();
   });
-
 });

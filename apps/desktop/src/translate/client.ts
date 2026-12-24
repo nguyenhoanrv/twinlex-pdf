@@ -2,10 +2,10 @@
 // recents). The types here are generated from it (@twinlex/contracts) under their old names, narrowed where the app already relies on it.
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { type ModelCatalog, ModelCatalogSchema } from "@twinlex/contracts/model-catalog";
 import type * as progressEvent from "@twinlex/contracts/progress-event";
 import type * as recents from "@twinlex/contracts/recents";
 import type * as result from "@twinlex/contracts/result";
-import { ModelCatalogSchema, type ModelCatalog } from "@twinlex/contracts/model-catalog";
 import type { SourceChoice } from "./source-lang";
 
 export type Stage = progressEvent.Stage;
@@ -220,10 +220,10 @@ export interface ConnectionCheck {
 export const checkConnection = (envFile: string | null, model: string | null, corePath: string | null) =>
   invoke<ConnectionCheck>("check_connection", { envFile, model, corePath });
 
-
 export const coreInfo = (corePath?: string | null) => invoke<CoreInfo>("core_info", { corePath: corePath ?? null });
 /** Runs a job; Rust refuses while another job is running (only one translating core at a time). `jobId` is attached to every event of the job. */
-export const startTranslate = (jobId: string, input: string, options: TranslateOptions) => invoke<void>("start_translate", { jobId, input, options });
+export const startTranslate = (jobId: string, input: string, options: TranslateOptions) =>
+  invoke<void>("start_translate", { jobId, input, options });
 /** Stops exactly job `jobId`; other running jobs are not touched. */
 export const cancelTranslate = (jobId: string) => invoke<void>("cancel_translate", { jobId });
 
@@ -237,9 +237,18 @@ export interface TranslateListeners {
 export async function onTranslate(listeners: TranslateListeners): Promise<UnlistenFn> {
   const ok = (p: { job_id?: unknown } | null | undefined): p is { job_id: string } => typeof p?.job_id === "string" && p.job_id !== "";
   const unlisten = await Promise.all([
-    listen<JobEventPayload>("translate://event", (e) => ok(e.payload) && e.payload.event && listeners.onEvent(e.payload.job_id, e.payload.event)),
-    listen<JobStderrPayload>("translate://stderr", (e) => ok(e.payload) && listeners.onStderr(e.payload.job_id, String(e.payload.line ?? ""))),
-    listen<JobExitPayload>("translate://exit", (e) => ok(e.payload) && listeners.onExit(e.payload.job_id, { code: e.payload.code ?? null, cancelled: !!e.payload.cancelled })),
+    listen<JobEventPayload>(
+      "translate://event",
+      (e) => ok(e.payload) && e.payload.event && listeners.onEvent(e.payload.job_id, e.payload.event),
+    ),
+    listen<JobStderrPayload>(
+      "translate://stderr",
+      (e) => ok(e.payload) && listeners.onStderr(e.payload.job_id, String(e.payload.line ?? "")),
+    ),
+    listen<JobExitPayload>(
+      "translate://exit",
+      (e) => ok(e.payload) && listeners.onExit(e.payload.job_id, { code: e.payload.code ?? null, cancelled: !!e.payload.cancelled }),
+    ),
   ]);
   return () => unlisten.forEach((fn) => fn());
 }
@@ -255,7 +264,8 @@ export interface ExportReport {
  * Exports highlights and notes as a PDF with annotations (`twinlex annotate`). Rust checks that `outDir` is known, `pdf` is the
  * original (side src) or the mono output in `outDir` (side dst), and `outPath` is a .pdf file; the core writes the file itself.
  */
-export const exportNotes = (args: { pdf: string; outDir: string; side: "src" | "dst"; outPath: string; corePath: string | null }) => invoke<ExportReport>("export_notes", args);
+export const exportNotes = (args: { pdf: string; outDir: string; side: "src" | "dst"; outPath: string; corePath: string | null }) =>
+  invoke<ExportReport>("export_notes", args);
 
 export const STAGE_LABELS: Record<Stage, string> = {
   ocr: "Nhận dạng chữ trong bản scan",

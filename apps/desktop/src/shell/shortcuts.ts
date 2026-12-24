@@ -73,7 +73,8 @@ export function plainKeyFor(e: ModifierKey & Pick<KeyboardEvent, "isComposing">)
 /** Places where arrow and letter keys belong to the component: tab lists, splitters, toggle groups, menus. */
 const KEY_OWNERS = "[role='tablist'], [role='separator'], [role='radiogroup'], [role='menu'], [role='listbox'], [data-slot='toggle-group']";
 /** A dialog is open (blocks even when focus is not yet inside it). */
-const OPEN_DIALOG = "[data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='drawer-content'], [role='alertdialog'], dialog[open]";
+const OPEN_DIALOG =
+  "[data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='drawer-content'], [role='alertdialog'], dialog[open]";
 
 /** Focus is in an input, textarea, contenteditable (CodeMirror), or a dialog is open (blocks even when focus is not yet inside it). */
 export function typingOrDialog(target: EventTarget | null, doc: Document = document): boolean {
@@ -94,7 +95,15 @@ export function plainKeyBlocked(target: EventTarget | null, key: string, doc: Do
  * What an Esc reaching the global listener (not belonging to a field or dialog) does: if a floating toolbar or card is open, let it
  * close; then exit Focus (see reader/focus-exit.tsx); then return to two panes when viewing one side only.
  */
-export function escapeStep({ floatingOpen, focus, solo }: { floatingOpen: boolean; focus: boolean; solo: boolean }): "focus" | "solo" | null {
+export function escapeStep({
+  floatingOpen,
+  focus,
+  solo,
+}: {
+  floatingOpen: boolean;
+  focus: boolean;
+  solo: boolean;
+}): "focus" | "solo" | null {
   if (floatingOpen) return null;
   if (focus) return "focus";
   return solo ? "solo" : null;

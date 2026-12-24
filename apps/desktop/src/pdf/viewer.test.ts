@@ -14,7 +14,10 @@ const pdfjs = vi.hoisted(() => {
     }
     dispatch(name: string, event: unknown = {}) {
       const list = this.handlers.get(name) ?? [];
-      this.handlers.set(name, list.filter((h) => !h.once));
+      this.handlers.set(
+        name,
+        list.filter((h) => !h.once),
+      );
       for (const h of list) h.fn(event);
     }
   }
@@ -55,8 +58,8 @@ const pdfjs = vi.hoisted(() => {
   const getDocument = vi.fn(() => {
     state.whileReading = [...document.querySelectorAll(".pdfViewer > *")].map((el) => el.className);
     return {
-    promise: state.fail ? Promise.reject(new Error("PDF hỏng")) : Promise.resolve({ numPages: 3, cleanup: () => undefined }),
-    destroy: async () => undefined,
+      promise: state.fail ? Promise.reject(new Error("PDF hỏng")) : Promise.resolve({ numPages: 3, cleanup: () => undefined }),
+      destroy: async () => undefined,
     };
   });
   return { EventBus, PDFViewer, Noop, getDocument, state };

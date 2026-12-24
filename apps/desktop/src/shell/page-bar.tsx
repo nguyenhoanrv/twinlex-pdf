@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Toggle } from "@/components/ui/toggle";
+import { keyHint } from "@/lib/platform";
 import type { Reader } from "../pdf/reader";
 import { useReaderSnapshot } from "../reader/use-reader";
-import { keyHint } from "@/lib/platform";
 
 /** How long after scrolling stops the page bar reappears. */
 export const PAGE_BAR_IDLE_MS = 1000;
@@ -21,7 +21,8 @@ const pageSchema = (pages: number) =>
   z.object({
     page: z.string().superRefine((value, ctx) => {
       const n = Number(value.trim());
-      if (!value.trim() || !Number.isInteger(n) || n < 1 || n > pages) ctx.addIssue({ code: "custom", message: `Nhập số từ 1 đến ${pages}` });
+      if (!value.trim() || !Number.isInteger(n) || n < 1 || n > pages)
+        ctx.addIssue({ code: "custom", message: `Nhập số từ 1 đến ${pages}` });
     }),
   });
 
@@ -35,7 +36,13 @@ function PageJump({ reader, page, pages }: { reader: Reader | null; page: number
     resetOptions: { keepDirtyValues: true },
   });
   return (
-    <form className="flex items-center gap-1.5" onSubmit={handleSubmit((v) => reader?.goToPage(Number(v.page)), () => reset({ page: current }))}>
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={handleSubmit(
+        (v) => reader?.goToPage(Number(v.page)),
+        () => reset({ page: current }),
+      )}
+    >
       <Controller
         name="page"
         control={control}
@@ -129,28 +136,66 @@ export function PageBar({ reader, area, canSync }: Props) {
     >
       {canSync && (
         <>
-          <Toggle size="sm" pressed={snap.syncOn} onPressedChange={(on) => reader?.setSync(on)} aria-label="Cuộn đồng bộ hai khung" title="Cuộn đồng bộ hai khung" className="max-[760px]:hidden">
+          <Toggle
+            size="sm"
+            pressed={snap.syncOn}
+            onPressedChange={(on) => reader?.setSync(on)}
+            aria-label="Cuộn đồng bộ hai khung"
+            title="Cuộn đồng bộ hai khung"
+            className="max-[760px]:hidden"
+          >
             <Link2 />
           </Toggle>
           <Separator orientation="vertical" className="mx-0.5 h-5 max-[760px]:hidden" />
         </>
       )}
-      <Button variant="ghost" size="icon-sm" onClick={() => reader?.goToPage(snap.page - 1)} disabled={snap.page <= 1} aria-label="Trang trước">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={() => reader?.goToPage(snap.page - 1)}
+        disabled={snap.page <= 1}
+        aria-label="Trang trước"
+      >
         <ChevronLeft />
       </Button>
       <PageJump reader={reader} page={snap.page} pages={snap.pages} />
-      <Button variant="ghost" size="icon-sm" onClick={() => reader?.goToPage(snap.page + 1)} disabled={snap.page >= snap.pages} aria-label="Trang sau">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={() => reader?.goToPage(snap.page + 1)}
+        disabled={snap.page >= snap.pages}
+        aria-label="Trang sau"
+      >
         <ChevronRight />
       </Button>
       <div className="flex items-center gap-1 max-[1024px]:hidden">
         <Separator orientation="vertical" className="mx-0.5 h-5" />
-        <Button variant="ghost" size="icon-sm" onClick={() => reader?.zoomBy(-1)} aria-label="Thu nhỏ" title={`Thu nhỏ (${keyHint(["⌘", "−"])})`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => reader?.zoomBy(-1)}
+          aria-label="Thu nhỏ"
+          title={`Thu nhỏ (${keyHint(["⌘", "−"])})`}
+        >
           <Minus />
         </Button>
-        <Button variant="ghost" size="sm" className="min-w-14 font-mono tabular-nums" onClick={() => reader?.setZoom("page-width")} title={`Vừa khung (${keyHint(["⌘", "0"])})`} aria-label={`Thu phóng ${Math.round(snap.scale * 100)}%. Bấm để vừa khung`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="min-w-14 font-mono tabular-nums"
+          onClick={() => reader?.setZoom("page-width")}
+          title={`Vừa khung (${keyHint(["⌘", "0"])})`}
+          aria-label={`Thu phóng ${Math.round(snap.scale * 100)}%. Bấm để vừa khung`}
+        >
           {Math.round(snap.scale * 100)}%
         </Button>
-        <Button variant="ghost" size="icon-sm" onClick={() => reader?.zoomBy(1)} aria-label="Phóng to" title={`Phóng to (${keyHint(["⌘", "+"])})`}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => reader?.zoomBy(1)}
+          aria-label="Phóng to"
+          title={`Phóng to (${keyHint(["⌘", "+"])})`}
+        >
           <Plus />
         </Button>
       </div>

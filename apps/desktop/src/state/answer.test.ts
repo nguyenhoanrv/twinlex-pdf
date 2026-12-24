@@ -1,7 +1,7 @@
 import { EventType } from "@ag-ui/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { delta, fakeAssist, finished, runError, runStarted, settle, stoppedEvent, textEnd, textStart } from "../test/fake-assist";
-import { answerReducer, initialAnswer, isActive, pump, type AnswerAction, type AnswerState } from "./answer";
+import { type AnswerAction, type AnswerState, answerReducer, initialAnswer, isActive, pump } from "./answer";
 
 const run = (...actions: AnswerAction[]): AnswerState => actions.reduce(answerReducer, initialAnswer);
 const usage = { prompt_tokens: 1, completion_tokens: 2, cost_usd: null };
@@ -42,7 +42,10 @@ describe("answerReducer", () => {
 
   it("RUN_ERROR cancelled is stopped (kept) even without a local Stop; interrupted is an error (not kept)", () => {
     expect(run(delta("phần đã nhận"), stoppedEvent())).toMatchObject({ status: "stopped", text: "phần đã nhận" });
-    expect(run(delta("dở"), runError("Trợ lý dừng bất ngờ", "interrupted"))).toMatchObject({ status: "error", error: "Trợ lý dừng bất ngờ" });
+    expect(run(delta("dở"), runError("Trợ lý dừng bất ngờ", "interrupted"))).toMatchObject({
+      status: "error",
+      error: "Trợ lý dừng bất ngờ",
+    });
   });
 
   it("treats an error after Stop as stopped (the user meant to stop)", () => {
@@ -50,7 +53,11 @@ describe("answerReducer", () => {
   });
 
   it("reports errors, including the assistant dying mid-answer", () => {
-    expect(run(delta("a"), runError("tiến trình trợ lý đã thoát", "interrupted"))).toMatchObject({ status: "error", error: "tiến trình trợ lý đã thoát", text: "a" });
+    expect(run(delta("a"), runError("tiến trình trợ lý đã thoát", "interrupted"))).toMatchObject({
+      status: "error",
+      error: "tiến trình trợ lý đã thoát",
+      text: "a",
+    });
     expect(run(runError("")).error).toBe("Trợ lý báo lỗi.");
     expect(run({ type: "fail", message: "Chưa chọn model" }).status).toBe("error");
   });
@@ -69,7 +76,11 @@ describe("pump", () => {
     const a = fakeAssist();
     const h = a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" });
     const seen: AnswerAction[] = [];
-    const done = pump(h, (e) => seen.push(e), () => true);
+    const done = pump(
+      h,
+      (e) => seen.push(e),
+      () => true,
+    );
     await settle();
     a.emit(delta("a"));
     a.emit(finished(usage));
@@ -83,7 +94,11 @@ describe("pump", () => {
     const h = a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" });
     const seen: AnswerAction[] = [];
     let ended = false;
-    const done = pump(h, (e) => seen.push(e), () => true).then(() => (ended = true));
+    const done = pump(
+      h,
+      (e) => seen.push(e),
+      () => true,
+    ).then(() => (ended = true));
     await settle();
     a.emit(runStarted());
     a.emit(textStart());
@@ -110,7 +125,12 @@ describe("pump", () => {
     const a = fakeAssist({ ackCancel: false });
     const h = a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" });
     const seen: AnswerAction[] = [];
-    const done = pump(h, (e) => seen.push(e), () => true, 1000);
+    const done = pump(
+      h,
+      (e) => seen.push(e),
+      () => true,
+      1000,
+    );
     await vi.advanceTimersByTimeAsync(10);
     for (const e of [runStarted(), textStart(), { type: EventType.STEP_STARTED, stepName: "search_book" } as const]) {
       await vi.advanceTimersByTimeAsync(800);
@@ -120,7 +140,12 @@ describe("pump", () => {
     expect(seen.some((e) => e.type === "fail")).toBe(false);
     a.emit(finished(usage));
     await done;
-    expect(seen.map((e) => e.type)).toEqual([EventType.RUN_STARTED, EventType.TEXT_MESSAGE_START, EventType.STEP_STARTED, EventType.RUN_FINISHED]);
+    expect(seen.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TEXT_MESSAGE_START,
+      EventType.STEP_STARTED,
+      EventType.RUN_FINISHED,
+    ]);
   });
 
   it("stops delivering once the owner is gone", async () => {
@@ -128,7 +153,11 @@ describe("pump", () => {
     const h = a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" });
     let alive = true;
     const seen: AnswerAction[] = [];
-    const done = pump(h, (e) => seen.push(e), () => alive);
+    const done = pump(
+      h,
+      (e) => seen.push(e),
+      () => alive,
+    );
     await settle();
     alive = false;
     a.emit(delta("late"));
@@ -143,7 +172,11 @@ describe("pump", () => {
     const a = fakeAssist();
     a.failNextAsk("command assist_ask not found");
     const seen: AnswerAction[] = [];
-    await pump(a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" }), (e) => seen.push(e), () => true);
+    await pump(
+      a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" }),
+      (e) => seen.push(e),
+      () => true,
+    );
     expect(seen).toEqual([{ type: EventType.RUN_ERROR, message: "command assist_ask not found" }]);
   });
 
@@ -151,7 +184,12 @@ describe("pump", () => {
     const a = fakeAssist({ ackCancel: false });
     const h = a.askFn({ mode: "explain", model: "m", outDir: "/d", selection: "x" });
     const seen: AnswerAction[] = [];
-    await pump(h, (e) => seen.push(e), () => true, 20);
+    await pump(
+      h,
+      (e) => seen.push(e),
+      () => true,
+      20,
+    );
     expect(seen[0]).toMatchObject({ type: "fail" });
     await settle();
     expect(a.cancels).toEqual([a.requests[0].id]);

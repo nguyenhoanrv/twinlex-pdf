@@ -4,7 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Floating, FloatingCard } from "../reader/floating/floating";
-import { escapeStep, plainKeyFor, shortcutFor, soloKeyFor, useShortcuts, type ShortcutHandlers } from "./shortcuts";
+import { escapeStep, plainKeyFor, type ShortcutHandlers, shortcutFor, soloKeyFor, useShortcuts } from "./shortcuts";
 
 afterEach(cleanup);
 
@@ -184,7 +184,14 @@ describe("phím tắt", () => {
   });
 
   it("ánh xạ tổ hợp có ⌘ và phím thường", () => {
-    const k = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, ...extra });
+    const k = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
+      key,
+      metaKey: true,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      ...extra,
+    });
     expect(shortcutFor(k("\\"))).toBe("sidebar");
     expect(shortcutFor(k("/"))).toBe("help");
     expect(shortcutFor(k("\\", { metaKey: false }))).toBeNull();
@@ -196,7 +203,15 @@ describe("phím tắt", () => {
     expect(soloKeyFor(s("Digit1", { altKey: true }))).toBeNull();
     expect(soloKeyFor(s("Digit1", { metaKey: false }))).toBeNull();
     expect(soloKeyFor(s("Digit3"))).toBeNull();
-    const p = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, isComposing: false, ...extra });
+    const p = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
+      key,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      isComposing: false,
+      ...extra,
+    });
     expect(plainKeyFor(p("PageUp"))).toBe("prevPage");
     expect(plainKeyFor(p("F", { shiftKey: true }))).toBeNull();
     expect(plainKeyFor(p("f", { ctrlKey: true }))).toBeNull();

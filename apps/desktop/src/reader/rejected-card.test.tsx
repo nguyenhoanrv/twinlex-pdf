@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OverridesStore, overridesFile, type OverrideEntry, type OverridesIO } from "../state/edits";
+import { type OverrideEntry, type OverridesIO, OverridesStore, overridesFile } from "../state/edits";
 import { createToasts, type ToastApi, type ToastData } from "../state/toasts";
 import { discardOverride, RejectedCard } from "./rejected-card";
 

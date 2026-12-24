@@ -18,183 +18,183 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
-    --font-serif: 'Source Serif 4 Variable', 'Iowan Old Style', Georgia, serif;
-    --color-success: var(--success);
-    --color-warning: var(--warning);
-    --color-hl-yellow: var(--hl-yellow);
-    --color-hl-blue: var(--hl-blue);
-    --color-hl-red: var(--hl-red);
-    --color-hl-green: var(--hl-green);
-    --color-link-pair: var(--link-pair);
-    --color-desk: var(--desk);
-    --color-paper: var(--paper);
-    --color-paper-foreground: var(--paper-foreground);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-serif: "Source Serif 4 Variable", "Iowan Old Style", Georgia, serif;
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-hl-yellow: var(--hl-yellow);
+  --color-hl-blue: var(--hl-blue);
+  --color-hl-red: var(--hl-red);
+  --color-hl-green: var(--hl-green);
+  --color-link-pair: var(--link-pair);
+  --color-desk: var(--desk);
+  --color-paper: var(--paper);
+  --color-paper-foreground: var(--paper-foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 :root {
-    --background: #ffffff;
-    --foreground: #111111;
-    --card: #ffffff;
-    --card-foreground: #111111;
-    --popover: #ffffff;
-    --popover-foreground: #111111;
-    --primary: #1a4be0;
-    --primary-foreground: #ffffff;
-    --secondary: #f4f4f4;
-    --secondary-foreground: #111111;
-    --muted: #f4f4f4;
-    --muted-foreground: #666666;
-    --accent: #ebebeb;
-    --accent-foreground: #111111;
-    --destructive: #b42318;
-    --border: rgb(17 17 17 / 11%);
-    --input: rgb(17 17 17 / 19%);
-    --ring: #1a4be0;
-    /* Ink-blue range around the accent color for charts, not purple. */
-    --chart-1: #1a4be0;
-    --chart-2: #5b7eec;
-    --chart-3: #143cb6;
-    --chart-4: #9db3f5;
-    --chart-5: #0d2878;
-    --radius: 0.625rem;
-    --sidebar: #f4f4f4;
-    --sidebar-foreground: #111111;
-    --sidebar-primary: #1a4be0;
-    --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #ebebeb;
-    --sidebar-accent-foreground: #111111;
-    --sidebar-border: rgb(17 17 17 / 11%);
-    --sidebar-ring: #1a4be0;
-    /* App-specific colors */
-    --success: #187341;
-    --warning: #8f4e00;
-    --hl-yellow: rgb(255 205 0 / 42%);
-    --hl-blue: rgb(56 132 255 / 28%);
-    --hl-red: rgb(240 68 56 / 26%);
-    --hl-green: rgb(52 168 83 / 26%);
-    /* Background of the matching paragraph in the other pane on hover. */
-    --link-pair: rgb(26 75 224 / 9%);
-    /* Background around the PDF page and the paper color of the page. */
-    --desk: #ececec;
-    --paper: #ffffff;
-    --paper-foreground: #1b1b1b;
+  --background: #ffffff;
+  --foreground: #111111;
+  --card: #ffffff;
+  --card-foreground: #111111;
+  --popover: #ffffff;
+  --popover-foreground: #111111;
+  --primary: #1a4be0;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f4;
+  --secondary-foreground: #111111;
+  --muted: #f4f4f4;
+  --muted-foreground: #666666;
+  --accent: #ebebeb;
+  --accent-foreground: #111111;
+  --destructive: #b42318;
+  --border: rgb(17 17 17 / 11%);
+  --input: rgb(17 17 17 / 19%);
+  --ring: #1a4be0;
+  /* Ink-blue range around the accent color for charts, not purple. */
+  --chart-1: #1a4be0;
+  --chart-2: #5b7eec;
+  --chart-3: #143cb6;
+  --chart-4: #9db3f5;
+  --chart-5: #0d2878;
+  --radius: 0.625rem;
+  --sidebar: #f4f4f4;
+  --sidebar-foreground: #111111;
+  --sidebar-primary: #1a4be0;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebebeb;
+  --sidebar-accent-foreground: #111111;
+  --sidebar-border: rgb(17 17 17 / 11%);
+  --sidebar-ring: #1a4be0;
+  /* App-specific colors */
+  --success: #187341;
+  --warning: #8f4e00;
+  --hl-yellow: rgb(255 205 0 / 42%);
+  --hl-blue: rgb(56 132 255 / 28%);
+  --hl-red: rgb(240 68 56 / 26%);
+  --hl-green: rgb(52 168 83 / 26%);
+  /* Background of the matching paragraph in the other pane on hover. */
+  --link-pair: rgb(26 75 224 / 9%);
+  /* Background around the PDF page and the paper color of the page. */
+  --desk: #ececec;
+  --paper: #ffffff;
+  --paper-foreground: #1b1b1b;
 }
 
 .dark {
-    --background: #141414;
-    --foreground: #f2f2f2;
-    --card: #1b1b1b;
-    --card-foreground: #f2f2f2;
-    --popover: #1f1f1f;
-    --popover-foreground: #f2f2f2;
-    --primary: #7d9bff;
-    --primary-foreground: #0a1230;
-    --secondary: #1f1f1f;
-    --secondary-foreground: #f2f2f2;
-    --muted: #1f1f1f;
-    --muted-foreground: #9e9e9e;
-    --accent: #292929;
-    --accent-foreground: #f2f2f2;
-    --destructive: #ff8d82;
-    --border: rgb(255 255 255 / 10%);
-    --input: rgb(255 255 255 / 17%);
-    --ring: #7d9bff;
-    --chart-1: #7d9bff;
-    --chart-2: #4d74ea;
-    --chart-3: #b3c5ff;
-    --chart-4: #2f57d6;
-    --chart-5: #dde5ff;
-    --sidebar: #1b1b1b;
-    --sidebar-foreground: #f2f2f2;
-    --sidebar-primary: #7d9bff;
-    --sidebar-primary-foreground: #0a1230;
-    --sidebar-accent: #292929;
-    --sidebar-accent-foreground: #f2f2f2;
-    --sidebar-border: rgb(255 255 255 / 10%);
-    --sidebar-ring: #7d9bff;
-    --success: #67d39f;
-    --warning: #f0b55c;
-    --hl-yellow: rgb(255 205 0 / 40%);
-    --hl-blue: rgb(56 132 255 / 28%);
-    --hl-red: rgb(240 68 56 / 26%);
-    --hl-green: rgb(70 192 108 / 30%);
-    --link-pair: rgb(125 155 255 / 16%);
-    --desk: #0d0d0d;
-    --paper: #f3f2ee;
-    --paper-foreground: #1b1b1b;
+  --background: #141414;
+  --foreground: #f2f2f2;
+  --card: #1b1b1b;
+  --card-foreground: #f2f2f2;
+  --popover: #1f1f1f;
+  --popover-foreground: #f2f2f2;
+  --primary: #7d9bff;
+  --primary-foreground: #0a1230;
+  --secondary: #1f1f1f;
+  --secondary-foreground: #f2f2f2;
+  --muted: #1f1f1f;
+  --muted-foreground: #9e9e9e;
+  --accent: #292929;
+  --accent-foreground: #f2f2f2;
+  --destructive: #ff8d82;
+  --border: rgb(255 255 255 / 10%);
+  --input: rgb(255 255 255 / 17%);
+  --ring: #7d9bff;
+  --chart-1: #7d9bff;
+  --chart-2: #4d74ea;
+  --chart-3: #b3c5ff;
+  --chart-4: #2f57d6;
+  --chart-5: #dde5ff;
+  --sidebar: #1b1b1b;
+  --sidebar-foreground: #f2f2f2;
+  --sidebar-primary: #7d9bff;
+  --sidebar-primary-foreground: #0a1230;
+  --sidebar-accent: #292929;
+  --sidebar-accent-foreground: #f2f2f2;
+  --sidebar-border: rgb(255 255 255 / 10%);
+  --sidebar-ring: #7d9bff;
+  --success: #67d39f;
+  --warning: #f0b55c;
+  --hl-yellow: rgb(255 205 0 / 40%);
+  --hl-blue: rgb(56 132 255 / 28%);
+  --hl-red: rgb(240 68 56 / 26%);
+  --hl-green: rgb(70 192 108 / 30%);
+  --link-pair: rgb(125 155 255 / 16%);
+  --desk: #0d0d0d;
+  --paper: #f3f2ee;
+  --paper-foreground: #1b1b1b;
 }
 
 /* pdf_viewer.css also declares color-scheme on :root (outside any layer); higher specificity so the scrollbars follow the theme. */
 :root:not(.dark) {
-    color-scheme: light;
+  color-scheme: light;
 }
 :root.dark {
-    color-scheme: dark;
+  color-scheme: dark;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
+  }
   body {
     @apply bg-background text-foreground;
-    }
+  }
   html {
     @apply font-sans antialiased;
-    }
+  }
   /* The app window never scrolls: the outer frame is exactly the viewport height, only the inner panes (PDF pages, sidebar, lists)
      scroll. The legacy html/body scrollbar takes horizontal space and makes the whole layout jitter whenever it appears. */
   html,
   body,
   #root {
     @apply h-full overflow-hidden;
-    }
+  }
   /* WebKit draws the overlay scrollbar of the PDF pane on top of dialogs (a stray bar in the middle of the dialog, regardless of z-index).
      While a dialog is open the pane behind it is blocked by the overlay so nobody can scroll it: hide that bar. The same bar of the
      original pane cuts through the "exit Focus" button, so hide it for the few seconds the button is shown. */
   body:has([data-slot="dialog-content"]) [data-pane-scroll],
   body:has([data-focus-exit][data-hidden="false"]) [data-pane-scroll] {
     scrollbar-width: none;
-    }
+  }
 }

@@ -23,7 +23,8 @@ const RETRY_MS = 120;
 export function isFlinging(samples: readonly ScrollSample[], now: number, paneHeight: number): boolean {
   const recent = samples.filter((s) => now - s.t <= SPEED_WINDOW_MS);
   if (recent.length < 2 || paneHeight <= 0) return false;
-  const first = recent[0], last = recent[recent.length - 1];
+  const first = recent[0],
+    last = recent[recent.length - 1];
   if (now - last.t > STOPPED_MS || last.t <= first.t) return false;
   const pxPerSecond = (Math.abs(last.top - first.top) / (last.t - first.t)) * 1000;
   return pxPerSecond > FLING_SCREENS_PER_SECOND * paneHeight;
@@ -38,7 +39,11 @@ interface RenderingQueue {
  * for the next page after every scroll update and after every finished draw, so holding this one call is enough. Returns a function that
  * stops watching.
  */
-export function holdRenderingWhileFlinging(container: HTMLElement, queue: RenderingQueue, now: () => number = () => performance.now()): () => void {
+export function holdRenderingWhileFlinging(
+  container: HTMLElement,
+  queue: RenderingQueue,
+  now: () => number = () => performance.now(),
+): () => void {
   const original = queue.renderHighestPriority;
   const render = original.bind(queue);
   let samples: ScrollSample[] = [];

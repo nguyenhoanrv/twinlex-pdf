@@ -1,17 +1,31 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import type { BatchItem } from "../state/controller";
-import { wholeDoc } from "../pdf/page-set";
 import type { DocView } from "../library/library-model";
+import { wholeDoc } from "../pdf/page-set";
+import type { BatchItem } from "../state/controller";
+import type { ModelContext } from "../state/settings";
 import type { AppState, Settings } from "../state/store";
 import type { EnvCheck } from "../translate/client";
-import type { ModelContext } from "../state/settings";
-import { estimate as estimateOf, type Estimate } from "../translate/estimate";
+import { type Estimate, estimate as estimateOf } from "../translate/estimate";
 import type { RunRecord } from "../translate/sidecar";
-import type { CountPdf, PdfChars } from "./pdf-chars";
 import { SOURCE_NAMES } from "../translate/source-lang";
-import { BlockerAlert, defaultChoice, effectiveSource, estimateCost, estimateTime, EstimateStats, modelInUse, QueueAlert, RunSwitches, SourceLangField, startBlocker, type EstimateView, type RunChoice } from "./translate-parts";
+import type { CountPdf, PdfChars } from "./pdf-chars";
+import {
+  BlockerAlert,
+  defaultChoice,
+  EstimateStats,
+  type EstimateView,
+  effectiveSource,
+  estimateCost,
+  estimateTime,
+  modelInUse,
+  QueueAlert,
+  type RunChoice,
+  RunSwitches,
+  SourceLangField,
+  startBlocker,
+} from "./translate-parts";
 
 interface Props {
   open: boolean;
@@ -53,7 +67,20 @@ type Count = { status: "counting" } | { status: "ok"; value: PdfChars } | { stat
  * Batch Translate dialog: several documents selected in the Library, each translated as a whole document with the same choices. Lists each document with its estimate and the total; documents already
  * translated, in the queue, with a missing file or unreadable for the estimate get a stated reason and are not enqueued.
  */
-export function BatchTranslateDialog({ open, docs, settings, envCheck, core, modelContext, history, queueBusy = false, countPdf, onOpenSettings, onStart, onClose }: Props) {
+export function BatchTranslateDialog({
+  open,
+  docs,
+  settings,
+  envCheck,
+  core,
+  modelContext,
+  history,
+  queueBusy = false,
+  countPdf,
+  onOpenSettings,
+  onStart,
+  onClose,
+}: Props) {
   const [choice, setChoice] = useState<RunChoice>(defaultChoice(!settings.noReview));
   const [counts, setCounts] = useState<ReadonlyMap<string, Count>>(new Map());
 
@@ -89,9 +116,22 @@ export function BatchTranslateDialog({ open, docs, settings, envCheck, core, mod
     const lang = effectiveSource(choice.sourceLang, c?.status === "ok" ? c.value.detected : null);
     const est: Estimate | null =
       c?.status === "ok" && c.value.numPages > 0
-        ? estimateOf({ pages: wholeDoc(c.value.numPages), chars: (p) => c.value.chars[p - 1] ?? null, history, model, review: choice.review, sourceLang: lang })
+        ? estimateOf({
+            pages: wholeDoc(c.value.numPages),
+            chars: (p) => c.value.chars[p - 1] ?? null,
+            history,
+            model,
+            review: choice.review,
+            sourceLang: lang,
+          })
         : null;
-    const reason = skip ?? (c?.status === "error" ? `Không đọc được PDF để ước tính: ${c.message}` : c?.status === "ok" && !c.value.numPages ? "PDF không có trang nào." : null);
+    const reason =
+      skip ??
+      (c?.status === "error"
+        ? `Không đọc được PDF để ước tính: ${c.message}`
+        : c?.status === "ok" && !c.value.numPages
+          ? "PDF không có trang nào."
+          : null);
     return { doc, est, reason, counting: !reason && !est, lang: est ? lang : null };
   });
   const ready = rows.filter((r) => r.est);
@@ -114,7 +154,11 @@ export function BatchTranslateDialog({ open, docs, settings, envCheck, core, mod
   const canStart = !blocker && !counting && ready.length > 0;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (canStart) onStart(ready.map(({ doc, est }) => ({ pdf: doc.recent.pdf, estimate: est })), choice);
+    if (canStart)
+      onStart(
+        ready.map(({ doc, est }) => ({ pdf: doc.recent.pdf, estimate: est })),
+        choice,
+      );
   };
 
   return (
@@ -136,7 +180,11 @@ export function BatchTranslateDialog({ open, docs, settings, envCheck, core, mod
                       {doc.title}
                     </span>
                     {reason && <span className="text-xs text-muted-foreground">{reason}</span>}
-                    {lang && <span className="text-xs text-muted-foreground" data-testid="row-source-lang">{SOURCE_NAMES[lang]}</span>}
+                    {lang && (
+                      <span className="text-xs text-muted-foreground" data-testid="row-source-lang">
+                        {SOURCE_NAMES[lang]}
+                      </span>
+                    )}
                   </span>
                   {est && (
                     <span className="flex-none text-right font-mono text-xs whitespace-nowrap tabular-nums">
@@ -147,7 +195,12 @@ export function BatchTranslateDialog({ open, docs, settings, envCheck, core, mod
                 </li>
               ))}
             </ul>
-            <SourceLangField choice={choice.sourceLang} detected={null} line={choice.sourceLang === "auto" ? "Mỗi bài tự nhận ngôn ngữ nguồn riêng (bản scan: khi OCR)." : undefined} onChange={(next) => setChoice({ ...choice, sourceLang: next })} />
+            <SourceLangField
+              choice={choice.sourceLang}
+              detected={null}
+              line={choice.sourceLang === "auto" ? "Mỗi bài tự nhận ngôn ngữ nguồn riêng (bản scan: khi OCR)." : undefined}
+              onChange={(next) => setChoice({ ...choice, sourceLang: next })}
+            />
             <RunSwitches choice={choice} onChange={setChoice} />
             <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>
             {queueBusy && <QueueAlert many />}

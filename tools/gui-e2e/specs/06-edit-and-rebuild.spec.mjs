@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { openTranslatedSample } from "../helpers/reader.mjs";
 import { findFiles, until } from "../helpers/files.mjs";
+import { openTranslatedSample } from "../helpers/reader.mjs";
 
 describe("edit a paragraph and rebuild", () => {
   it("keeps a hand edit of the translation and rebuilds the PDF with it", async () => {

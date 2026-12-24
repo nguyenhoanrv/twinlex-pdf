@@ -1,7 +1,7 @@
 import { toLibrary } from "../helpers/app.mjs";
+import { findFiles, readJson, until } from "../helpers/files.mjs";
 import { SLOW_STUB_BASE } from "../helpers/stub.mjs";
 import { coreProcesses, startTranslation } from "../helpers/translate.mjs";
-import { findFiles, readJson, until } from "../helpers/files.mjs";
 
 describe("cancel a translation", () => {
   it("stops the core and leaves no child process behind", async () => {

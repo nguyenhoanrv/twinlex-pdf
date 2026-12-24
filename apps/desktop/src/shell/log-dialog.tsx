@@ -33,14 +33,22 @@ export function LogDialog({ open, snapshot, onClose }: { open: boolean; snapshot
     if (open) end.current?.scrollIntoView({ block: "end" });
   }, [open, lines.length]);
   const reveal = () => {
-    revealLog(live ? null : (snapshot?.logPath ?? null), state.doc?.path ?? null).catch((error) => console.warn("Không mở được thư mục nhật ký:", error));
+    revealLog(live ? null : (snapshot?.logPath ?? null), state.doc?.path ?? null).catch((error) =>
+      console.warn("Không mở được thư mục nhật ký:", error),
+    );
   };
   return (
     <Dialog open={open} onOpenChange={(next) => next || onClose()}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Nhật ký lõi dịch</DialogTitle>
-          <DialogDescription>{live ? "Đang chạy, nhật ký cập nhật trực tiếp." : lines.length ? `${lines.length} dòng cuối của lần chạy.` : "Chưa có dòng nhật ký nào."}</DialogDescription>
+          <DialogDescription>
+            {live
+              ? "Đang chạy, nhật ký cập nhật trực tiếp."
+              : lines.length
+                ? `${lines.length} dòng cuối của lần chạy.`
+                : "Chưa có dòng nhật ký nào."}
+          </DialogDescription>
         </DialogHeader>
         <ScrollArea className="h-72 rounded-md bg-muted">
           <pre className="p-3 font-mono text-xs whitespace-pre-wrap" aria-live={live ? "polite" : undefined}>

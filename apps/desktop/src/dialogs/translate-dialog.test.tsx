@@ -1,31 +1,64 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import fixture from "../pdf/fixtures/optimization-toc.json";
 import { buildChapters } from "../pdf/chapters";
+import fixture from "../pdf/fixtures/optimization-toc.json";
 import type { OutlineNode } from "../pdf/outline";
 import { emptySet, fromRanges, type PageSet } from "../pdf/page-set";
 import type { AppState, Settings, Translation } from "../state/store";
 import type { EnvCheck } from "../translate/client";
 import { ROUGH_NOTE } from "../translate/estimate";
 import type { RunRecord } from "../translate/sidecar";
+import { NO_DETECTION } from "../translate/source-lang";
 import { TranslateDialog, type TranslateRequest } from "./translate-dialog";
 import type { BookView } from "./use-book-plan";
-import { NO_DETECTION } from "../translate/source-lang";
 
 afterEach(cleanup);
 
 const chapters = buildChapters(fixture.outline as OutlineNode[], fixture.numPages);
-const env: EnvCheck = { status: "ok", message: null, model: "openai/stub", fileModel: null, reviewModel: null, glossaryModel: null, customApiBase: false, missing: [], keyVarsPresent: [], unverified: [] };
+const env: EnvCheck = {
+  status: "ok",
+  message: null,
+  model: "openai/stub",
+  fileModel: null,
+  reviewModel: null,
+  glossaryModel: null,
+  customApiBase: false,
+  missing: [],
+  keyVarsPresent: [],
+  unverified: [],
+};
 // configured in the app: the env file is the managed file
-const settings: Settings = { envFile: "/x/stub.env", model: "openai/stub", corePath: null, pages: "", noReview: false, ignoreCache: false, theme: "system", provider: "openai", apiBase: null };
+const settings: Settings = {
+  envFile: "/x/stub.env",
+  model: "openai/stub",
+  corePath: null,
+  pages: "",
+  noReview: false,
+  ignoreCache: false,
+  theme: "system",
+  provider: "openai",
+  apiBase: null,
+};
 const modelContext = { managedPath: "/x/stub.env" };
 const coreOk: AppState["core"] = { status: "ok" };
 
 const translation = (pages: string | null): Translation => ({
   mono: "/a/book-vi/book.vi.mono.pdf",
   date: "2026-11-20T10:00:00+07:00",
-  result: { status: "ok", input: "/a/book.pdf", out_dir: "/a/book-vi", pages, outputs: [], finished_at: "2026-11-20T10:00:00+07:00", run_id: "r1", run_ids: ["r1"], title: null, title_vi: null, paragraph_count: 120 },
+  result: {
+    status: "ok",
+    input: "/a/book.pdf",
+    out_dir: "/a/book-vi",
+    pages,
+    outputs: [],
+    finished_at: "2026-11-20T10:00:00+07:00",
+    run_id: "r1",
+    run_ids: ["r1"],
+    title: null,
+    title_vi: null,
+    paragraph_count: 120,
+  },
 });
 
 const zero = { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 };
@@ -51,7 +84,18 @@ const run: RunRecord = {
 };
 
 function makeBook(over: Partial<BookView> = {}): BookView {
-  return { numPages: 634, chapters, translated: emptySet, queued: emptySet, segments: [], chars: () => 2000, request: vi.fn(), version: 0, detected: NO_DETECTION, ...over };
+  return {
+    numPages: 634,
+    chapters,
+    translated: emptySet,
+    queued: emptySet,
+    segments: [],
+    chars: () => 2000,
+    request: vi.fn(),
+    version: 0,
+    detected: NO_DETECTION,
+    ...over,
+  };
 }
 
 interface Setup {
@@ -93,7 +137,8 @@ function setup(over: Setup = {}) {
   return { onStart, onOpenSettings, book, ...utils };
 }
 
-const checkbox = (name: string) => within(screen.getByRole("list", { name: "Chương của tài liệu" })).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+const checkbox = (name: string) =>
+  within(screen.getByRole("list", { name: "Chương của tài liệu" })).getByRole("checkbox", { name: new RegExp(`^${name}`) });
 const start = () => screen.getByRole("button", { name: /^(Dịch \d+ trang|Bắt đầu dịch)$/ }) as HTMLButtonElement;
 const stats = () => within(screen.getByRole("group", { name: "Ước tính" }));
 const stat = (label: string) => stats().getByText(label).previousElementSibling?.textContent;
@@ -143,7 +188,14 @@ describe("hộp Dịch: chọn chương và trang", () => {
   });
 
   it("chương trong hàng đợi ghi Trong hàng đợi và bị khóa; trang đang chờ không tính vào số trang", () => {
-    setup({ book: { queued: fromRanges([[21, 42], [43, 50]]) } });
+    setup({
+      book: {
+        queued: fromRanges([
+          [21, 42],
+          [43, 50],
+        ]),
+      },
+    });
     expect(checkbox("Introduction").getAttribute("aria-disabled")).toBe("true");
     expect(within(checkbox("Introduction").parentElement!).getByText("Trong hàng đợi")).toBeTruthy();
     fireEvent.click(checkbox("Derivatives and Gradients"));
@@ -169,7 +221,11 @@ describe("hộp Dịch: chọn chương và trang", () => {
   });
 
   it("gõ tay trang đã dịch lẫn trang mới: tách đúng hai dòng; bật câu mới thì gửi fresh và tính tiền cả trang dịch lại", () => {
-    const { onStart } = setup({ translation: translation("1-30"), book: { chapters: [], translated: fromRanges([[1, 30]]), chars: () => 1000 }, runs: [run] });
+    const { onStart } = setup({
+      translation: translation("1-30"),
+      book: { chapters: [], translated: fromRanges([[1, 30]]), chars: () => 1000 },
+      runs: [run],
+    });
     fireEvent.change(pagesInput(), { target: { value: "5-8, 31" } });
     expect(screen.getByText(/^Dịch mới 1 trang/).textContent).toContain("31");
     expect(screen.getByText(/^Dịch lại 4 trang/).textContent).toContain("5–8");
@@ -224,7 +280,12 @@ describe("hộp Dịch: chọn chương và trang", () => {
 
 describe("hộp Dịch: mở từ một trang", () => {
   it("chuột phải trang đã dịch: ô gõ là đúng trang đó, không thay bằng chương; tóm tắt Dịch lại 1 trang", () => {
-    const { onStart } = setup({ translation: translation("1-30"), book: { translated: fromRanges([[1, 30]]) }, preselectPage: 6, preselectScope: "page" });
+    const { onStart } = setup({
+      translation: translation("1-30"),
+      book: { translated: fromRanges([[1, 30]]) },
+      preselectPage: 6,
+      preselectScope: "page",
+    });
     expect(pagesInput().value).toBe("6");
     expect(screen.getByText(/^Dịch lại 1 trang/).textContent).toContain("6");
     fireEvent.click(start());
@@ -235,7 +296,10 @@ describe("hộp Dịch: mở từ một trang", () => {
 describe("hộp Dịch: bản dịch không có bản đồ đoạn", () => {
   it("chỉ dịch lại cả phần đã dịch, theo đường cũ, có công tắc Dịch lại từ đầu", () => {
     const old = translation("21-62");
-    const { onStart } = setup({ translation: { ...old, result: { ...old.result, paragraph_count: undefined, paragraph_map_error: "hỏng" } }, book: { translated: fromRanges([[21, 62]]) } });
+    const { onStart } = setup({
+      translation: { ...old, result: { ...old.result, paragraph_count: undefined, paragraph_map_error: "hỏng" } },
+      book: { translated: fromRanges([[21, 62]]) },
+    });
     expect(screen.getByTestId("translate-legacy")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Chương của tài liệu" })).toBeNull();
     expect(stat("trang sẽ dịch")).toBe("42");
@@ -322,7 +386,12 @@ describe("hộp Dịch: ước tính", () => {
 
 describe("hộp Dịch: khóa và hàng đợi", () => {
   it("thiếu key: khóa Bắt đầu, nói lý do kèm Mở Cài đặt", () => {
-    const missing: EnvCheck = { ...env, status: "missing_key", message: "File cấu hình thiếu key", missing: [{ model: "openai/stub", keyVar: "OPENAI_API_KEY" }] };
+    const missing: EnvCheck = {
+      ...env,
+      status: "missing_key",
+      message: "File cấu hình thiếu key",
+      missing: [{ model: "openai/stub", keyVar: "OPENAI_API_KEY" }],
+    };
     const { onStart, onOpenSettings } = setup({ envCheck: missing });
     expect(start().disabled).toBe(true);
     expect(screen.getByText(/Chưa lưu key OPENAI_API_KEY cho model openai\/stub/)).toBeTruthy();
@@ -397,7 +466,10 @@ describe("hộp Dịch: ngôn ngữ nguồn", () => {
   });
 
   it("dịch thêm vào bản dịch tiếng Nhật: ngôn ngữ theo bản dịch đã có, không có ô chọn", () => {
-    setup({ translation: { ...translation("1-5"), result: { ...translation("1-5").result, source_lang: "ja" } }, book: { detected: { lang: "en", letters: 900, ambiguousCjk: false } } });
+    setup({
+      translation: { ...translation("1-5"), result: { ...translation("1-5").result, source_lang: "ja" } },
+      book: { detected: { lang: "en", letters: 900, ambiguousCjk: false } },
+    });
     expect(sourceLine()).toBe("Ngôn ngữ nguồn: Tiếng Nhật (theo bản dịch đã có)");
     expect(screen.queryByRole("button", { name: "Tiếng Anh" })).toBeNull();
   });

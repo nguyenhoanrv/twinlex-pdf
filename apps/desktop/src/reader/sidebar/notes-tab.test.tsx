@@ -15,7 +15,18 @@ afterEach(() => {
   vi.mocked(toasts.deleted).mockClear();
 });
 
-const hl = (id: string, page: number, over: Partial<Highlight> = {}): Highlight => ({ id, paragraph_id: "p", side: "dst", page, color: "yellow", rects: [[0.1, 0.1, 0.2, 0.2]], text: `chữ ${id}`, offset: 0, created_at: "2026-11-21", ...over });
+const hl = (id: string, page: number, over: Partial<Highlight> = {}): Highlight => ({
+  id,
+  paragraph_id: "p",
+  side: "dst",
+  page,
+  color: "yellow",
+  rects: [[0.1, 0.1, 0.2, 0.2]],
+  text: `chữ ${id}`,
+  offset: 0,
+  created_at: "2026-11-21",
+  ...over,
+});
 
 async function notesStore(highlights: Highlight[]) {
   const files: Record<string, NotesFile> = { "/a/b-vi": { version: 2, highlights } };
@@ -59,7 +70,11 @@ describe("tab Ghi chú", () => {
   });
 
   it("lọc theo 4 màu và chỉ mục có ghi chú", async () => {
-    const { store } = await notesStore([hl("y", 1), hl("b", 2, { color: "blue", note: "xem" }), hl("g", 3, { color: "green", note: "  " })]);
+    const { store } = await notesStore([
+      hl("y", 1),
+      hl("b", 2, { color: "blue", note: "xem" }),
+      hl("g", 3, { color: "green", note: "  " }),
+    ]);
     render(withState(<NotesTab store={store} reader={null} onEditNote={vi.fn()} />, { translation: translationOf() }));
     const shown = () => within(screen.getByRole("list", { name: "Highlight và ghi chú" })).getAllByRole("listitem").length;
     expect(shown()).toBe(3);
@@ -96,7 +111,11 @@ describe("tab Ghi chú", () => {
 
 describe("Xuất ghi chú", () => {
   it("chọn bên, xuất, hiện số chú thích và lý do bỏ qua, mở trong Preview", async () => {
-    const onExport = vi.fn(async () => ({ annotations: 3, skipped: [{ id: "h9", reason: "trang 99 ngoài tài liệu" }], out_path: "/x/ra.pdf" }));
+    const onExport = vi.fn(async () => ({
+      annotations: 3,
+      skipped: [{ id: "h9", reason: "trang 99 ngoài tài liệu" }],
+      out_path: "/x/ra.pdf",
+    }));
     const onOpen = vi.fn(async () => undefined);
     render(withState(<ExportNotes onExport={onExport} onOpenExported={onOpen} onClose={vi.fn()} />, { translation: translationOf() }));
     fireEvent.click(screen.getByRole("radio", { name: "Bản dịch" }));

@@ -39,7 +39,8 @@ export function stepViews(job: Pick<QueueJob, "stage" | "percent" | "stageStarte
 }
 
 /** The translate step reached 100%: the core is building the segment map and writing results. */
-export const isFinishing = (job: Pick<QueueJob, "phase" | "stage" | "percent">): boolean => job.phase === "running" && job.stage === "translate" && job.percent >= 100;
+export const isFinishing = (job: Pick<QueueJob, "phase" | "stage" | "percent">): boolean =>
+  job.phase === "running" && job.stage === "translate" && job.percent >= 100;
 
 /** Seconds left for the running job; null when data is missing (no per-step estimate, or a step still ahead was never measured). */
 export function remainingSeconds(job: Pick<QueueJob, "stage" | "percent" | "stageStartedAt" | "phase" | "estimate">): number | null {
@@ -69,7 +70,8 @@ export function overallPercent(job: QueueJob, now: number): number | null {
 }
 
 /** Seconds elapsed since the core started. */
-export const elapsedSeconds = (job: Pick<QueueJob, "startedAt">, now: number): number | null => (job.startedAt === null ? null : Math.max(0, (now - job.startedAt) / 1000));
+export const elapsedSeconds = (job: Pick<QueueJob, "startedAt">, now: number): number | null =>
+  job.startedAt === null ? null : Math.max(0, (now - job.startedAt) / 1000);
 
 /** Formats as "1 giờ 05 phút", "12 phút", "45 giây". */
 export function formatDuration(seconds: number): string {
@@ -119,15 +121,49 @@ export interface ErrorExplanation {
  * verbatim (error class name, HTTP code) or its own Vietnamese sentences; the first matching row wins.
  */
 const ERROR_TABLE: readonly { test: RegExp; explain: ErrorExplanation }[] = [
-  { test: /thiếu key|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i, explain: { title: "Thiếu key của nhà cung cấp", hint: "Thêm key vào file cấu hình rồi bấm Thử lại.", fix: "settings" } },
-  { test: /\b401\b|AuthenticationError|invalid.*api.?key|unauthori[sz]ed/i, explain: { title: "Key bị từ chối", hint: "Key sai hoặc đã bị thu hồi. Kiểm tra key trong file cấu hình rồi bấm Thử lại.", fix: "settings" } },
-  { test: /\b402\b|BudgetExceeded|insufficient.*(credit|quota|fund)|payment required/i, explain: { title: "Tài khoản hết hạn mức", hint: "Nạp thêm tiền hoặc đổi key ở nhà cung cấp rồi bấm Thử lại. Phần đã dịch được giữ lại.", fix: "settings" } },
-  { test: /\b429\b|RateLimit|rate.?limit|too many requests/i, explain: { title: "Nhà cung cấp đang giới hạn số lần gọi", hint: "Đợi vài phút rồi bấm Thử lại. Phần đã dịch được giữ lại.", fix: "retry" } },
-  { test: /APIConnectionError|ConnectionError|connection (refused|reset|error)|timed? ?out|Timeout|network|getaddrinfo|name resolution|ENOTFOUND|ECONNREFUSED/i, explain: { title: "Mất kết nối tới nhà cung cấp", hint: "Kiểm tra mạng rồi bấm Thử lại. Phần đã dịch được giữ lại.", fix: "retry" } },
-  { test: /không tìm thấy lõi|lõi dịch đã thoát bất ngờ|không chạy được lõi|No such file or directory|failed to spawn/i, explain: { title: "Lõi dịch không chạy được", hint: "Kiểm tra lõi twinlex trong Cài đặt rồi bấm Thử lại.", fix: "core" } },
+  {
+    test: /thiếu key|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i,
+    explain: { title: "Thiếu key của nhà cung cấp", hint: "Thêm key vào file cấu hình rồi bấm Thử lại.", fix: "settings" },
+  },
+  {
+    test: /\b401\b|AuthenticationError|invalid.*api.?key|unauthori[sz]ed/i,
+    explain: {
+      title: "Key bị từ chối",
+      hint: "Key sai hoặc đã bị thu hồi. Kiểm tra key trong file cấu hình rồi bấm Thử lại.",
+      fix: "settings",
+    },
+  },
+  {
+    test: /\b402\b|BudgetExceeded|insufficient.*(credit|quota|fund)|payment required/i,
+    explain: {
+      title: "Tài khoản hết hạn mức",
+      hint: "Nạp thêm tiền hoặc đổi key ở nhà cung cấp rồi bấm Thử lại. Phần đã dịch được giữ lại.",
+      fix: "settings",
+    },
+  },
+  {
+    test: /\b429\b|RateLimit|rate.?limit|too many requests/i,
+    explain: {
+      title: "Nhà cung cấp đang giới hạn số lần gọi",
+      hint: "Đợi vài phút rồi bấm Thử lại. Phần đã dịch được giữ lại.",
+      fix: "retry",
+    },
+  },
+  {
+    test: /APIConnectionError|ConnectionError|connection (refused|reset|error)|timed? ?out|Timeout|network|getaddrinfo|name resolution|ENOTFOUND|ECONNREFUSED/i,
+    explain: { title: "Mất kết nối tới nhà cung cấp", hint: "Kiểm tra mạng rồi bấm Thử lại. Phần đã dịch được giữ lại.", fix: "retry" },
+  },
+  {
+    test: /không tìm thấy lõi|lõi dịch đã thoát bất ngờ|không chạy được lõi|No such file or directory|failed to spawn/i,
+    explain: { title: "Lõi dịch không chạy được", hint: "Kiểm tra lõi twinlex trong Cài đặt rồi bấm Thử lại.", fix: "core" },
+  },
 ];
 
-const CANCELLED: ErrorExplanation = { title: "Đã dừng", hint: "Bấm Thử lại để dịch tiếp; phần đã dịch được giữ lại nên không phải trả tiền lại.", fix: "retry" };
+const CANCELLED: ErrorExplanation = {
+  title: "Đã dừng",
+  hint: "Bấm Thử lại để dịch tiếp; phần đã dịch được giữ lại nên không phải trả tiền lại.",
+  fix: "retry",
+};
 const UNKNOWN: ErrorExplanation = { title: "Lỗi khi dịch", hint: "Xem nhật ký để biết chi tiết, rồi bấm Thử lại.", fix: "retry" };
 
 export function explainError(job: Pick<QueueJob, "phase" | "error">): ErrorExplanation {

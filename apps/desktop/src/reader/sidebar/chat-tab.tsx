@@ -1,6 +1,15 @@
-import { ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, MessagePrimitive, ThreadPrimitive, useAui, useAuiState, type ThreadMessage } from "@assistant-ui/react";
+import {
+  ActionBarPrimitive,
+  AssistantRuntimeProvider,
+  ComposerPrimitive,
+  MessagePrimitive,
+  type ThreadMessage,
+  ThreadPrimitive,
+  useAui,
+  useAuiState,
+} from "@assistant-ui/react";
 import { ArrowDown, Check, Copy, CornerDownRight, Send, X } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { type ComponentProps, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -13,7 +22,7 @@ import { chatMeta, MAX_MESSAGE_CHARS, messageSearch, SEARCH_TOOL, showQuote } fr
 import { useAppState, useDispatch } from "../../state/store";
 import type { AskScope } from "../../translate/assist";
 import type { ChatCitation } from "../../translate/sidecar";
-import { SafeMarkdown, type Citations } from "../safe-markdown";
+import { type Citations, SafeMarkdown } from "../safe-markdown";
 import { BookSearchCard, INDEX_ACTIVITY_PART, IndexProgressCard } from "./book-search-tool";
 import type { ChatThread } from "./chat-runtime";
 import { CitationActionsContext, CitationButton, UntranslatedCitations } from "./citation";
@@ -43,13 +52,18 @@ const explicitParts = {
   tools: { by_name: { [SEARCH_TOOL]: BookSearchCard }, Fallback: Nothing },
   data: { by_name: { [INDEX_ACTIVITY_PART]: IndexProgressCard }, Fallback: Nothing },
 } satisfies ComponentProps<typeof MessagePrimitive.Parts>["components"];
-const QUESTION_PARTS = { ...explicitParts, Text: ({ text }: { text: string }) => <>{text}</> } satisfies ComponentProps<typeof MessagePrimitive.Parts>["components"];
+const QUESTION_PARTS = { ...explicitParts, Text: ({ text }: { text: string }) => <>{text}</> } satisfies ComponentProps<
+  typeof MessagePrimitive.Parts
+>["components"];
 const ANSWER_PARTS = { ...explicitParts, Text: AnswerText } satisfies ComponentProps<typeof MessagePrimitive.Parts>["components"];
 
 /** What a message of the thread needs from the tab around it. */
 const ReaderContext = createContext<Reader | null>(null);
 
-const quoteInfo = (m: Pick<ThreadMessage, "role" | "metadata">) => ({ role: m.role === "user" ? ("user" as const) : ("assistant" as const), ...chatMeta(m.metadata.custom) });
+const quoteInfo = (m: Pick<ThreadMessage, "role" | "metadata">) => ({
+  role: m.role === "user" ? ("user" as const) : ("assistant" as const),
+  ...chatMeta(m.metadata.custom),
+});
 
 interface ChatTabProps {
   chat: ChatThread | null;
@@ -141,12 +155,18 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
               <ThreadPrimitive.Empty>
                 <div className="flex flex-col gap-2">
                   <PanelNote>
-                    Hỏi về nội dung bài. "Đoạn này": câu trả lời dựa trên đoạn gốc, bản dịch và bảng thuật ngữ; bôi chọn chữ trên trang rồi bấm Hỏi để hỏi về đoạn đó. "Cả sách":
-                    trợ lý tìm trong cả cuốn sách, kể cả chương chưa dịch, và ghi trang cho từng ý.
+                    Hỏi về nội dung bài. "Đoạn này": câu trả lời dựa trên đoạn gốc, bản dịch và bảng thuật ngữ; bôi chọn chữ trên trang rồi
+                    bấm Hỏi để hỏi về đoạn đó. "Cả sách": trợ lý tìm trong cả cuốn sách, kể cả chương chưa dịch, và ghi trang cho từng ý.
                   </PanelNote>
                   <div className="flex flex-col gap-1.5" role="group" aria-label="Gợi ý câu hỏi">
                     {SUGGESTIONS.map((s) => (
-                      <button key={s} type="button" className="rounded-lg bg-background px-3 py-2 text-left text-sm text-muted-foreground shadow-sm hover:text-primary disabled:opacity-60" disabled={running} onClick={() => send(s)}>
+                      <button
+                        key={s}
+                        type="button"
+                        className="rounded-lg bg-background px-3 py-2 text-left text-sm text-muted-foreground shadow-sm hover:text-primary disabled:opacity-60"
+                        disabled={running}
+                        onClick={() => send(s)}
+                      >
                         {s}
                       </button>
                     ))}
@@ -158,7 +178,13 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
           </div>
         </ThreadPrimitive.Viewport>
         <ThreadPrimitive.ScrollToBottom
-          render={<Button variant="secondary" size="icon-sm" className="absolute bottom-4 left-1/2 -translate-x-1/2 border-border bg-background text-foreground hover:bg-muted disabled:pointer-events-none disabled:opacity-0" />}
+          render={
+            <Button
+              variant="secondary"
+              size="icon-sm"
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 border-border bg-background text-foreground hover:bg-muted disabled:pointer-events-none disabled:opacity-0"
+            />
+          }
         >
           <ArrowDown />
           <span className="sr-only">Cuộn xuống cuối</span>
@@ -183,7 +209,14 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
             <span className="line-clamp-2 flex-1" title={chatContext.quote}>
               {chatContext.quote}
             </span>
-            <Button type="button" variant="ghost" size="icon-xs" onClick={() => dispatch({ type: "set_chat_context", context: null })} aria-label="Bỏ trích dẫn" title="Bỏ trích dẫn">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => dispatch({ type: "set_chat_context", context: null })}
+              aria-label="Bỏ trích dẫn"
+              title="Bỏ trích dẫn"
+            >
               <X />
             </Button>
           </div>
@@ -212,7 +245,13 @@ function ChatPanel({ chat }: { chat: ChatThread }) {
               submitMode="enter"
               cancelOnEscape={false}
               maxLength={MAX_MESSAGE_CHARS}
-              render={<InputGroupTextarea rows={3} placeholder={scope === "book" ? "Hỏi về cả cuốn sách…" : chatContext ? "Hỏi về phần đã chọn…" : "Hỏi về bài này…"} aria-label="Câu hỏi" />}
+              render={
+                <InputGroupTextarea
+                  rows={3}
+                  placeholder={scope === "book" ? "Hỏi về cả cuốn sách…" : chatContext ? "Hỏi về phần đã chọn…" : "Hỏi về bài này…"}
+                  aria-label="Câu hỏi"
+                />
+              }
             />
             <InputGroupAddon align="block-end">
               {/* A plain submit button (not the composer's own Send): the form's onSubmit attaches the quote card and the model */}
@@ -281,7 +320,12 @@ function Answer() {
   const hasText = useAuiState((s) => s.message.content.some((p) => p.type === "text" && p.text.length > 0));
   const hasCards = useAuiState((s) => s.message.content.some((p) => p.type === "tool-call" || p.type === "data"));
   const running = status?.type === "running";
-  const error = status?.type === "incomplete" && status.reason === "error" ? (typeof status.error === "string" && status.error ? status.error : "Trợ lý báo lỗi.") : null;
+  const error =
+    status?.type === "incomplete" && status.reason === "error"
+      ? typeof status.error === "string" && status.error
+        ? status.error
+        : "Trợ lý báo lỗi."
+      : null;
   const citations = useCitations();
   const markers = useMemo<Citations | undefined>(() => {
     if (!citations.length) return undefined;

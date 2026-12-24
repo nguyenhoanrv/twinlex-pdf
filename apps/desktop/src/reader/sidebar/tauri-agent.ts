@@ -1,12 +1,32 @@
 // The AG-UI agent behind the Ask AI tab: a thin Observable over the existing `ask()` (which listens before it asks, sends Stop safely
 // more than once and reports a request that could not start) and `pump()` (the 90-second silence clock, reset by every event).
 // It never calls `invoke`/`listen` itself. The assistant-ui runtime of one document drives it.
-import { AbstractAgent, EventType, type BaseEvent, type Message, type RunAgentInput, type RunFinishedEvent, type RunStartedEvent, type StepFinishedEvent, type TextMessageEndEvent, type ToolCallEndEvent } from "@ag-ui/client";
+import {
+  AbstractAgent,
+  type BaseEvent,
+  EventType,
+  type Message,
+  type RunAgentInput,
+  type RunFinishedEvent,
+  type RunStartedEvent,
+  type StepFinishedEvent,
+  type TextMessageEndEvent,
+  type ToolCallEndEvent,
+} from "@ag-ui/client";
 import { Observable } from "rxjs";
 import { z } from "zod";
 import { pump, SILENCE_TIMEOUT_MS } from "../../state/answer";
-import { bookSearchOf, chatMeta, citationsOf, llmMessages, MAX_SELECTION, SEARCH_TOOL, type LlmEntry } from "../../state/chat";
-import { ask as realAsk, isFinal, localRunError, STOPPED_CODE, type AskHandle, type AskRequest, type AskScope, type AssistEvent } from "../../translate/assist";
+import { bookSearchOf, chatMeta, citationsOf, type LlmEntry, llmMessages, MAX_SELECTION, SEARCH_TOOL } from "../../state/chat";
+import {
+  type AskHandle,
+  type AskRequest,
+  type AskScope,
+  type AssistEvent,
+  isFinal,
+  localRunError,
+  ask as realAsk,
+  STOPPED_CODE,
+} from "../../translate/assist";
 
 export type AskFn = (request: AskRequest) => AskHandle;
 
@@ -36,7 +56,10 @@ function textOf(message: Message): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content
-    .filter((p): p is { type: "text"; text: string } => !!p && typeof p === "object" && (p as { type?: unknown }).type === "text" && typeof (p as { text?: unknown }).text === "string")
+    .filter(
+      (p): p is { type: "text"; text: string } =>
+        !!p && typeof p === "object" && (p as { type?: unknown }).type === "text" && typeof (p as { text?: unknown }).text === "string",
+    )
     .map((p) => p.text)
     .join("\n\n");
 }
@@ -62,7 +85,12 @@ export function historyFor(messages: readonly Message[], failed: ReadonlySet<str
       const search = call ? bookSearchOf(toolResults.get(call.id)) : null;
       if (search) citations = citationsOf(search);
     }
-    entries.push({ role: m.role, content: textOf(m), ...(m.role === "user" && meta.quote ? { quote: meta.quote } : {}), ...(m.role === "assistant" && citations?.length ? { citations } : {}) });
+    entries.push({
+      role: m.role,
+      content: textOf(m),
+      ...(m.role === "user" && meta.quote ? { quote: meta.quote } : {}),
+      ...(m.role === "assistant" && citations?.length ? { citations } : {}),
+    });
   }
   return llmMessages(entries);
 }
@@ -84,7 +112,9 @@ export function askRequestOf(outDir: string, input: RunAgentInput, failed?: Read
 }
 
 const textMessageId = (e: AssistEvent): string | null =>
-  e.type === EventType.TEXT_MESSAGE_START || e.type === EventType.TEXT_MESSAGE_CONTENT || e.type === EventType.TEXT_MESSAGE_END ? e.messageId : null;
+  e.type === EventType.TEXT_MESSAGE_START || e.type === EventType.TEXT_MESSAGE_CONTENT || e.type === EventType.TEXT_MESSAGE_END
+    ? e.messageId
+    : null;
 
 export class TauriAgent extends AbstractAgent {
   private active: { cancel(): void; fail(message: string): void } | null = null;
@@ -158,7 +188,12 @@ export class TauriAgent extends AbstractAgent {
               const close: StepFinishedEvent = { type: EventType.STEP_FINISHED, stepName };
               subscriber.next(close);
             }
-            const cancelled: RunFinishedEvent = { type: EventType.RUN_FINISHED, threadId: input.threadId, runId: input.runId, outcome: { type: "cancelled" } };
+            const cancelled: RunFinishedEvent = {
+              type: EventType.RUN_FINISHED,
+              threadId: input.threadId,
+              runId: input.runId,
+              outcome: { type: "cancelled" },
+            };
             return end(cancelled);
           }
           if (isFinal(action)) return end(action);

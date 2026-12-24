@@ -9,7 +9,17 @@ import { docTitle, readAt } from "./library-model";
  * document (the reader reopens at the current page). In windows ≤900px the row scrolls horizontally within itself instead of pushing
  * the grid wider than the screen.
  */
-export function ContinueRow({ items, loader, now, onOpen }: { items: readonly RecentView[]; loader: CoverLoader; now: Date; onOpen(pdf: string): void }) {
+export function ContinueRow({
+  items,
+  loader,
+  now,
+  onOpen,
+}: {
+  items: readonly RecentView[];
+  loader: CoverLoader;
+  now: Date;
+  onOpen(pdf: string): void;
+}) {
   if (!items.length) return null;
   return (
     <section aria-labelledby="continue-h" className="min-w-0">

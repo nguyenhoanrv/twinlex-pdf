@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NoteCard, type HighlightTools } from "./note-card";
+import { type HighlightTools, NoteCard } from "./note-card";
 
 afterEach(() => {
   cleanup();
@@ -66,13 +66,25 @@ describe("NoteCard cho vùng chọn", () => {
 
 describe("NoteCard cho highlight đã có", () => {
   it("ghi chú markdown mở ra dạng đã render, không lộ dấu **; bấm Sửa ghi chú mới hiện ô nhập với nguyên văn", async () => {
-    render(<NoteCard anchor={anchor} quote="BERT" color="yellow" initial={"**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ"} tools={tools()} onSave={() => null} onClose={vi.fn()} />);
+    render(
+      <NoteCard
+        anchor={anchor}
+        quote="BERT"
+        color="yellow"
+        initial={"**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ"}
+        tools={tools()}
+        onSave={() => null}
+        onClose={vi.fn()}
+      />,
+    );
     const view = await screen.findByTestId("note-view");
     expect(view.querySelector("strong")?.textContent).toBe("Hiểu nhanh:");
     expect(view.textContent).not.toContain("**");
     expect(screen.queryByLabelText("Nội dung ghi chú")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sửa ghi chú" }));
-    expect((screen.getByLabelText("Nội dung ghi chú") as HTMLTextAreaElement).value).toBe("**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ");
+    expect((screen.getByLabelText("Nội dung ghi chú") as HTMLTextAreaElement).value).toBe(
+      "**Hiểu nhanh:** *Knowledge area* là nhóm tác vụ",
+    );
     expect(screen.queryByTestId("note-view")).toBeNull();
   });
 
@@ -85,10 +97,25 @@ describe("NoteCard cho highlight đã có", () => {
   it("đổi màu áp ngay qua onColor; ghi chú chưa đổi thì không lưu được; Cmd+Enter lưu chữ mới", async () => {
     const onSave = vi.fn(async () => null);
     const onColor = vi.fn();
-    render(<NoteCard anchor={anchor} quote="BERT" color="blue" initial="cũ" tools={tools()} onColor={onColor} onSave={onSave} onClose={vi.fn()} />);
+    render(
+      <NoteCard
+        anchor={anchor}
+        quote="BERT"
+        color="blue"
+        initial="cũ"
+        tools={tools()}
+        onColor={onColor}
+        onSave={onSave}
+        onClose={vi.fn()}
+      />,
+    );
     const card = await screen.findByRole("dialog", { name: "Highlight" });
     const group = within(card).getByRole("group", { name: "Màu highlight" });
-    expect(within(group).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Ý chính (vàng)", "Cần xem lại (xanh dương)", "Dịch sai (đỏ)", "Ghi nhớ (xanh lá)"]);
+    expect(
+      within(group)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Ý chính (vàng)", "Cần xem lại (xanh dương)", "Dịch sai (đỏ)", "Ghi nhớ (xanh lá)"]);
     expect(screen.getByRole("button", { name: "Cần xem lại (xanh dương)" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Ghi nhớ (xanh lá)" }));
     expect(onColor).toHaveBeenCalledWith("green");
@@ -115,7 +142,16 @@ describe("NoteCard cho highlight đã có", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bỏ highlight" }));
     for (const fn of [t.onCopy, t.onExplain, t.onAsk, t.onOpenNotes, t.onRemove]) expect(fn).toHaveBeenCalledTimes(1);
     const onEdit = vi.fn();
-    rerender(<NoteCard anchor={anchor} quote="BERT" color="yellow" tools={{ ...t, edit: { blocked: "Lõi đang dịch", onEdit } }} onSave={() => null} onClose={vi.fn()} />);
+    rerender(
+      <NoteCard
+        anchor={anchor}
+        quote="BERT"
+        color="yellow"
+        tools={{ ...t, edit: { blocked: "Lõi đang dịch", onEdit } }}
+        onSave={() => null}
+        onClose={vi.fn()}
+      />,
+    );
     const edit = screen.getByRole("button", { name: "Sửa bản dịch" }) as HTMLButtonElement;
     expect(edit.disabled).toBe(true);
     expect(edit.title).toBe("Lõi đang dịch");
@@ -133,7 +169,15 @@ describe("NoteCard cho highlight đã có", () => {
   });
 
   it("cửa sổ ≤560px: thẻ là ngăn kéo từ đáy, mang pt-ui", async () => {
-    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("559"), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes("559"),
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
     render(<NoteCard anchor={anchor} quote="BERT" color="yellow" tools={tools()} onSave={() => null} onClose={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Bỏ highlight" })).toBeTruthy();
     expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull();

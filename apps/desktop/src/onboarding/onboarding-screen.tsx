@@ -1,8 +1,9 @@
 // Welcome screen: two steps (configure and test the model in the app, optionally trial-translate one page). Shown
 // automatically at startup when the model configuration, key or core is missing (`useOnboarding`); can be reopened from Settings
 // ("Hướng dẫn cài đặt").
-import { useState } from "react";
+
 import { cn } from "cn";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress, ProgressLabel } from "@/components/ui/progress";
@@ -46,8 +47,19 @@ function StepBar({ step }: { step: number }) {
     <ol className="grid grid-cols-2 gap-2" aria-label="Các bước cài đặt">
       {STEPS.map((title, i) => (
         <li key={title} aria-current={i === step ? "step" : undefined}>
-          <Progress value={i <= step ? 100 : 0} className={cn("flex-col-reverse gap-1.5", i < step && "[&_[data-slot=progress-indicator]]:bg-emerald-600")}>
-            <ProgressLabel className={i === step ? "text-[13px] font-semibold text-foreground" : i < step ? "text-[13px] font-semibold text-emerald-700 dark:text-emerald-400" : "text-[13px] font-semibold text-muted-foreground"}>
+          <Progress
+            value={i <= step ? 100 : 0}
+            className={cn("flex-col-reverse gap-1.5", i < step && "[&_[data-slot=progress-indicator]]:bg-emerald-600")}
+          >
+            <ProgressLabel
+              className={
+                i === step
+                  ? "text-[13px] font-semibold text-foreground"
+                  : i < step
+                    ? "text-[13px] font-semibold text-emerald-700 dark:text-emerald-400"
+                    : "text-[13px] font-semibold text-muted-foreground"
+              }
+            >
               {i + 1}. {title}
             </ProgressLabel>
           </Progress>
@@ -57,7 +69,13 @@ function StepBar({ step }: { step: number }) {
   );
 }
 
-export function OnboardingScreen({ controller, services = appOnboardingServices, modelServices = appModelServices, catalogTimeoutMs, onClose }: Props) {
+export function OnboardingScreen({
+  controller,
+  services = appOnboardingServices,
+  modelServices = appModelServices,
+  catalogTimeoutMs,
+  onClose,
+}: Props) {
   const { state, dispatch, changeSettings } = controller;
   const [step, setStep] = useState(0);
   const [connection, setConnection] = useState<ConnectionCheck | null>(null);
@@ -100,13 +118,16 @@ export function OnboardingScreen({ controller, services = appOnboardingServices,
     <main className="h-screen overflow-y-auto bg-background" aria-label="Cài đặt lần đầu">
       <div className="mx-auto grid max-w-[640px] gap-5 px-5 py-10">
         <div className="grid justify-items-start gap-2">
-          <span className="mb-2 grid size-10 place-items-center rounded-[11px] bg-primary text-sm font-bold text-primary-foreground" aria-hidden>
+          <span
+            className="mb-2 grid size-10 place-items-center rounded-[11px] bg-primary text-sm font-bold text-primary-foreground"
+            aria-hidden
+          >
             VI
           </span>
           <h1 className="text-2xl leading-tight font-bold tracking-tight">Chào mừng tới Twinlex PDF</h1>
           <p className="max-w-[60ch] text-base leading-relaxed text-muted-foreground">
-            Hai bước ngắn để dịch bài báo đầu tiên. Key của bạn chỉ nằm trên máy này, trong file cấu hình riêng của ứng dụng, và không được gửi đi đâu khác ngoài nhà cung
-            cấp model.
+            Hai bước ngắn để dịch bài báo đầu tiên. Key của bạn chỉ nằm trên máy này, trong file cấu hình riêng của ứng dụng, và không được
+            gửi đi đâu khác ngoài nhà cung cấp model.
           </p>
         </div>
         <StepBar step={step} />
@@ -122,7 +143,15 @@ export function OnboardingScreen({ controller, services = appOnboardingServices,
               catalogTimeoutMs={catalogTimeoutMs}
             />
           )}
-          {step === 1 && <StepTrial controller={controller} services={services} priceKnown={connection?.price_known ?? null} onBusy={setTrialBusy} onOpened={onClose} />}
+          {step === 1 && (
+            <StepTrial
+              controller={controller}
+              services={services}
+              priceKnown={connection?.price_known ?? null}
+              onBusy={setTrialBusy}
+              onOpened={onClose}
+            />
+          )}
         </Card>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ParagraphMap } from "../pdf/parmap";
 import guardCases from "../../../../packages/contracts/fixtures/override-guard-cases.json";
+import { ParagraphMap } from "../pdf/parmap";
 import { editProblem, numberDiff, REASON_NUMBERS, REASON_TOKENS, sameSourceCount } from "../state/edits";
 import type { ParagraphRecord } from "../translate/sidecar";
 import { EditParagraphDialog, explainProblem } from "./edit-paragraph-dialog";
@@ -25,7 +25,17 @@ const p: ParagraphRecord = {
 };
 
 function open(over: Partial<Parameters<typeof EditParagraphDialog>[0]> = {}) {
-  const props = { paragraph: p, label: "Trang 2 · đoạn 4", current: null, rejected: null, locked: null, onSave: vi.fn(() => null), onRestore: vi.fn(), onClose: vi.fn(), ...over };
+  const props = {
+    paragraph: p,
+    label: "Trang 2 · đoạn 4",
+    current: null,
+    rejected: null,
+    locked: null,
+    onSave: vi.fn(() => null),
+    onRestore: vi.fn(),
+    onClose: vi.fn(),
+    ...over,
+  };
   render(<EditParagraphDialog {...props} />);
   const save = screen.getByRole("button", { name: "Lưu chỗ sửa" }) as HTMLButtonElement;
   return { props, save };
@@ -40,7 +50,11 @@ describe("EditParagraphDialog", () => {
     expect(save.disabled).toBe(true); // nothing changed yet
     // tags show as chips right inside the edit box (no separate preview block any more); the raw string is still the value
     expect(screen.getByRole("textbox", { name: "Bản dịch" })).toBeTruthy();
-    expect([...document.querySelectorAll(".cm-token")].map((c) => (c as HTMLElement).dataset.token)).toEqual(["{v1}", "<style id='2'>", "</style>"]);
+    expect([...document.querySelectorAll(".cm-token")].map((c) => (c as HTMLElement).dataset.token)).toEqual([
+      "{v1}",
+      "<style id='2'>",
+      "</style>",
+    ]);
     expect(screen.queryByLabelText("Xem trước")).toBeNull();
     expect(screen.getByLabelText("Placeholder và thẻ phải giữ").querySelectorAll("code")).toHaveLength(3);
     expect(screen.queryByRole("button", { name: "Về bản máy dịch" })).toBeNull();
@@ -119,7 +133,18 @@ describe("EditParagraphDialog", () => {
 
   it("có onRebuild: Lưu và dựng lại lưu, đóng rồi dựng lại; Lưu chỗ sửa không dựng lại mà báo onSaved; Cmd+Enter là Lưu và dựng lại", async () => {
     const onRebuild = vi.fn();
-    const props = { paragraph: p, label: "Trang 2 · đoạn 4", current: null, rejected: null, locked: null, onSave: vi.fn(() => null), onSaved: vi.fn(), onRestore: vi.fn(), onClose: vi.fn(), onRebuild };
+    const props = {
+      paragraph: p,
+      label: "Trang 2 · đoạn 4",
+      current: null,
+      rejected: null,
+      locked: null,
+      onSave: vi.fn(() => null),
+      onSaved: vi.fn(),
+      onRestore: vi.fn(),
+      onClose: vi.fn(),
+      onRebuild,
+    };
     const valid = "Giá trị {v1} bằng 3,5 <style id='2'>đây</style>";
     render(<EditParagraphDialog {...props} />);
     const both = screen.getByRole("button", { name: "Lưu và dựng lại" }) as HTMLButtonElement;
@@ -141,7 +166,19 @@ describe("EditParagraphDialog", () => {
   it("Lưu và dựng lại: lưu hỏng thì không dựng lại và giữ hộp thoại", async () => {
     const onRebuild = vi.fn();
     const onClose = vi.fn();
-    render(<EditParagraphDialog paragraph={p} label="Trang 2 · đoạn 4" current={null} rejected={null} locked={null} onSave={() => "Không lưu được bản sửa."} onRestore={vi.fn()} onClose={onClose} onRebuild={onRebuild} />);
+    render(
+      <EditParagraphDialog
+        paragraph={p}
+        label="Trang 2 · đoạn 4"
+        current={null}
+        rejected={null}
+        locked={null}
+        onSave={() => "Không lưu được bản sửa."}
+        onRestore={vi.fn()}
+        onClose={onClose}
+        onRebuild={onRebuild}
+      />,
+    );
     typeInEditor("Giá trị {v1} bằng 3,5 <style id='2'>đây</style>");
     fireEvent.click(screen.getByRole("button", { name: "Lưu và dựng lại" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Không lưu được");
@@ -152,7 +189,12 @@ describe("EditParagraphDialog", () => {
   it("còn đoạn khác cùng chữ nguồn: cảnh báo chúng sẽ đổi theo; không có thì không cảnh báo", () => {
     const twin = { ...p, id: "p9-01-abcdef", page: 9 };
     const other = { ...p, id: "p3-01-ffffff", source_key: "k2" };
-    const map = new ParagraphMap({ version: 1, source_pdf: "a.pdf", run_started_at: "t", paragraphs: [p, twin, other, { ...twin, id: "p12-01-abcdef" }] });
+    const map = new ParagraphMap({
+      version: 1,
+      source_pdf: "a.pdf",
+      run_started_at: "t",
+      paragraphs: [p, twin, other, { ...twin, id: "p12-01-abcdef" }],
+    });
     expect(sameSourceCount(map, p)).toBe(2);
     expect(sameSourceCount(map, other)).toBe(0);
     expect(sameSourceCount(null, p)).toBe(0);
@@ -262,14 +304,23 @@ describe("EditParagraphDialog", () => {
 
   it("giải thích lý do bằng lời người đọc", () => {
     expect(explainProblem(REASON_TOKENS, { missing: ["{v1}"], extra: ["{v2}"] })).toContain("đang thiếu {v1}; có thêm {v2}");
-    expect(explainProblem(REASON_NUMBERS, { missing: [], extra: [] }, { missing: ["3.5", "10"], extra: [] })).toContain("Thiếu các số 3.5, 10 có trong bản gốc");
-    expect(explainProblem(REASON_NUMBERS, { missing: [], extra: [] }, { missing: [], extra: ["7"] })).toContain("Có thêm số 7 không có trong bản gốc");
+    expect(explainProblem(REASON_NUMBERS, { missing: [], extra: [] }, { missing: ["3.5", "10"], extra: [] })).toContain(
+      "Thiếu các số 3.5, 10 có trong bản gốc",
+    );
+    expect(explainProblem(REASON_NUMBERS, { missing: [], extra: [] }, { missing: [], extra: ["7"] })).toContain(
+      "Có thêm số 7 không có trong bản gốc",
+    );
     expect(explainProblem("lý do lạ", { missing: [], extra: [] })).toBe("lý do lạ");
   });
 });
 
 describe("kiểm số ngay khi gõ, cùng luật chốt chặn của lõi", () => {
-  const numbered: ParagraphRecord = { ...p, src_text: "Năm 2019 x có 3.5", src_raw: "Năm 2019 <style id='3'>x</style> có 3.5 {v1}", dst_raw: "Năm 2019 <style id='3'>x</style> có 3,5 {v1}" };
+  const numbered: ParagraphRecord = {
+    ...p,
+    src_text: "Năm 2019 x có 3.5",
+    src_raw: "Năm 2019 <style id='3'>x</style> có 3.5 {v1}",
+    dst_raw: "Năm 2019 <style id='3'>x</style> có 3,5 {v1}",
+  };
 
   it("thiếu số: nêu đúng số như bản gốc viết, không cho lưu", () => {
     const { save } = open({ paragraph: numbered });

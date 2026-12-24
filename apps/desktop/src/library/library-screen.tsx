@@ -4,14 +4,25 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { LogSnapshot } from "../shell/log-dialog";
 import type { Controller } from "../state/controller";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
-import type { LogSnapshot } from "../shell/log-dialog";
 import { addRecent, baseName, listRecents, type RecentEntry, type RecentView } from "../translate/client";
 import { ContinueRow } from "./continue-row";
 import { covers as appCovers, type Cover, type CoverLoader } from "./doc-cover";
 import { DocGrid } from "./doc-grid";
-import { byOpened, continueReading, docTitle, docView, FILTERS, matchesFilter, matchesQuery, monthTiles, type DocView, type LibraryFilter } from "./library-model";
+import {
+  byOpened,
+  continueReading,
+  type DocView,
+  docTitle,
+  docView,
+  FILTERS,
+  type LibraryFilter,
+  matchesFilter,
+  matchesQuery,
+  monthTiles,
+} from "./library-model";
 import { QueueList } from "./queue-list";
 import { SummaryTiles } from "./summary-tiles";
 
@@ -33,7 +44,17 @@ export interface LibraryScreenProps {
 const entryOf = ({ pdf_exists: _p, outputs_exist: _o, ...entry }: RecentView): RecentEntry => entry;
 
 /** Library screen: filter and search, monthly summary tiles, Continue reading, the three-step queue, the document grid with covers. */
-export function LibraryScreen({ controller, onTranslate, onTranslateMany, onSettings, onShowLog, onStats, covers = appCovers, toasts = appToasts, now = () => new Date() }: LibraryScreenProps) {
+export function LibraryScreen({
+  controller,
+  onTranslate,
+  onTranslateMany,
+  onSettings,
+  onShowLog,
+  onStats,
+  covers = appCovers,
+  toasts = appToasts,
+  now = () => new Date(),
+}: LibraryScreenProps) {
   const { state, dispatch } = controller;
   const { recents, queue, runStats } = state;
   const [filter, setFilter] = useState<LibraryFilter>("all");
@@ -120,7 +141,13 @@ export function LibraryScreen({ controller, onTranslate, onTranslateMany, onSett
               ))}
             </ToggleGroup>
             <InputGroup className="w-60 max-[760px]:w-full">
-              <InputGroupInput type="search" placeholder="Tìm bài hoặc tác giả" aria-label="Tìm bài hoặc tác giả" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <InputGroupInput
+                type="search"
+                placeholder="Tìm bài hoặc tác giả"
+                aria-label="Tìm bài hoặc tác giả"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
               <InputGroupAddon>
                 <Search />
               </InputGroupAddon>
@@ -146,10 +173,17 @@ export function LibraryScreen({ controller, onTranslate, onTranslateMany, onSett
 
         <section aria-labelledby="docs-h">
           <h2 id="docs-h" className="mb-2 flex items-baseline gap-2 text-[15px] font-semibold">
-            Tài liệu<span className="font-medium text-muted-foreground">{filter === "all" && !query.trim() ? docs.length : `${shown.length}/${docs.length}`}</span>
+            Tài liệu
+            <span className="font-medium text-muted-foreground">
+              {filter === "all" && !query.trim() ? docs.length : `${shown.length}/${docs.length}`}
+            </span>
           </h2>
           {onTranslateMany && selected.size > 0 && (
-            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2" role="region" aria-label="Các bài đã chọn">
+            <div
+              className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2"
+              role="region"
+              aria-label="Các bài đã chọn"
+            >
               <span className="mr-auto text-sm font-medium">Đã chọn {selected.size} bài</span>
               <Button size="sm" onClick={() => onTranslateMany([...selected])}>
                 Dịch…
@@ -177,7 +211,10 @@ export function LibraryScreen({ controller, onTranslate, onTranslateMany, onSett
                   <FileText className="size-[22px]" />
                 </EmptyMedia>
                 <EmptyTitle>Thư viện còn trống</EmptyTitle>
-                <EmptyDescription>Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF. Thả nhiều file thì chúng được thêm vào Thư viện; mỗi bài được dịch qua hộp thoại Dịch.</EmptyDescription>
+                <EmptyDescription>
+                  Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF. Thả nhiều file thì chúng được thêm vào Thư viện; mỗi bài được dịch qua hộp thoại
+                  Dịch.
+                </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button onClick={() => void controller.pickPdf()}>
@@ -190,7 +227,9 @@ export function LibraryScreen({ controller, onTranslate, onTranslateMany, onSett
             <Empty className="border-[1.5px] border-dashed border-border py-12">
               <EmptyHeader>
                 <EmptyTitle>Không có tài liệu phù hợp</EmptyTitle>
-                <EmptyDescription>{query.trim() ? `Không có bài nào khớp “${query.trim()}”.` : "Không có bài nào ở trạng thái này."}</EmptyDescription>
+                <EmptyDescription>
+                  {query.trim() ? `Không có bài nào khớp “${query.trim()}”.` : "Không có bài nào ở trạng thái này."}
+                </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
                 <Button variant="outline" onClick={clearFilters}>

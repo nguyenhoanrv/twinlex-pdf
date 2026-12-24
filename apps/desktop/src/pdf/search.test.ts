@@ -15,7 +15,8 @@ function fakePane(pages: string[][]) {
   const pane = {
     eventBus: {
       on: (name: string, fn: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
-      dispatch: (name: string, e: { type?: string; findPrevious?: boolean; matchDiacritics?: boolean }) => dispatched.push({ name, type: e.type, findPrevious: e.findPrevious, matchDiacritics: e.matchDiacritics }),
+      dispatch: (name: string, e: { type?: string; findPrevious?: boolean; matchDiacritics?: boolean }) =>
+        dispatched.push({ name, type: e.type, findPrevious: e.findPrevious, matchDiacritics: e.matchDiacritics }),
     },
     findController,
     doc,

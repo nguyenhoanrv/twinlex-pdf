@@ -178,7 +178,16 @@ export class Search {
   private dispatch(pane: SearchPane, type: "" | "again", query: string, findPrevious: boolean): void {
     const target = this.panes[pane];
     if (!target.doc) return;
-    target.eventBus.dispatch("find", { source: target, type, query, caseSensitive: false, entireWord: false, highlightAll: true, findPrevious, matchDiacritics: pane === "right" });
+    target.eventBus.dispatch("find", {
+      source: target,
+      type,
+      query,
+      caseSensitive: false,
+      entireWord: false,
+      highlightAll: true,
+      findPrevious,
+      matchDiacritics: pane === "right",
+    });
   }
 
   /** Start a new search for `query` in `pane`; clear highlighting in the other pane. */

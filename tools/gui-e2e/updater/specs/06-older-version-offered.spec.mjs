@@ -1,4 +1,4 @@
-import { checkForUpdate, sha, textAppears, bodyText } from "../helpers.mjs";
+import { bodyText, checkForUpdate, sha, textAppears } from "../helpers.mjs";
 
 describe("a manifest offering an older version", () => {
   it("is not an update: the app says it is up to date and installs nothing", async () => {

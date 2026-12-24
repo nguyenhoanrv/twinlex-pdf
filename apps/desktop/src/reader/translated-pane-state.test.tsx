@@ -2,9 +2,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { QueueJob } from "../state/queue";
-import { initialState, type AppState } from "../state/store";
+import { type AppState, initialState } from "../state/store";
 import type { TranslateResult } from "../translate/client";
-import { TranslatedPaneState, translatedPaneViewOf, type TranslatedPaneView } from "./translated-pane-state";
+import { TranslatedPaneState, type TranslatedPaneView, translatedPaneViewOf } from "./translated-pane-state";
 
 afterEach(cleanup);
 
@@ -31,7 +31,12 @@ const job = (patch: Partial<QueueJob> = {}): QueueJob => ({
   ...patch,
 });
 
-const doc = (jobs: QueueJob[], patch: Partial<AppState> = {}): AppState => ({ ...initialState, doc: { path: "/d/a.pdf" }, queue: { jobs }, ...patch });
+const doc = (jobs: QueueJob[], patch: Partial<AppState> = {}): AppState => ({
+  ...initialState,
+  doc: { path: "/d/a.pdf" },
+  queue: { jobs },
+  ...patch,
+});
 
 describe("translatedPaneViewOf", () => {
   it("đủ bốn trạng thái khi chưa có bản dịch", () => {
@@ -40,7 +45,11 @@ describe("translatedPaneViewOf", () => {
     expect(translatedPaneViewOf(doc([running]))).toEqual({ kind: "running", job: running });
     const other = job({ id: "j0", pdf: "/d/b.pdf" });
     const waiting = job({ id: "j2", phase: "waiting", stage: null });
-    expect(translatedPaneViewOf(doc([other, job({ id: "j3", pdf: "/d/c.pdf", phase: "waiting" }), waiting]))).toEqual({ kind: "waiting", job: waiting, position: 2 });
+    expect(translatedPaneViewOf(doc([other, job({ id: "j3", pdf: "/d/c.pdf", phase: "waiting" }), waiting]))).toEqual({
+      kind: "waiting",
+      job: waiting,
+      position: 2,
+    });
     const failed = job({ phase: "error", error: { message: "RateLimitError 429", logPath: null, tail: [] } });
     expect(translatedPaneViewOf(doc([failed]))).toEqual({ kind: "error", job: failed });
   });
@@ -82,7 +91,10 @@ describe("TranslatedPaneState", () => {
   });
 
   it("lỗi: nguyên nhân dễ hiểu, Thử lại đúng job, Mở Cài đặt, Xem nhật ký khi có nhật ký", () => {
-    const failed = job({ phase: "error", error: { message: "litellm.RateLimitError: 429 Too Many Requests", logPath: "/d/a-vi/run.log", tail: ["dòng cuối"] } });
+    const failed = job({
+      phase: "error",
+      error: { message: "litellm.RateLimitError: 429 Too Many Requests", logPath: "/d/a-vi/run.log", tail: ["dòng cuối"] },
+    });
     const h = show({ kind: "error", job: failed });
     expect(screen.getByRole("alert").textContent).toContain("Nhà cung cấp đang giới hạn số lần gọi");
     fireEvent.click(screen.getByRole("button", { name: /Thử lại/ }));

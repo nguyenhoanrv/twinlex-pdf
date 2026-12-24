@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
+
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import type { AppState, Settings } from "../state/store";
@@ -24,9 +25,34 @@ const anthropic: ProviderInfo = {
   live_only: false,
 };
 /** Configured in the app: the env file is the managed file. */
-const settings: Settings = { envFile: MANAGED, model: "anthropic/claude-haiku-4-5", corePath: null, pages: "", noReview: false, ignoreCache: false, theme: "system", provider: "anthropic", apiBase: null };
-const ok: EnvCheck = { status: "ok", message: null, model: "anthropic/claude-haiku-4-5", fileModel: null, reviewModel: null, glossaryModel: null, customApiBase: false, missing: [], keyVarsPresent: ["ANTHROPIC_API_KEY"], unverified: [] };
-const info: CoreInfo = { command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" }, version: "0.9.0", skipped: [] };
+const settings: Settings = {
+  envFile: MANAGED,
+  model: "anthropic/claude-haiku-4-5",
+  corePath: null,
+  pages: "",
+  noReview: false,
+  ignoreCache: false,
+  theme: "system",
+  provider: "anthropic",
+  apiBase: null,
+};
+const ok: EnvCheck = {
+  status: "ok",
+  message: null,
+  model: "anthropic/claude-haiku-4-5",
+  fileModel: null,
+  reviewModel: null,
+  glossaryModel: null,
+  customApiBase: false,
+  missing: [],
+  keyVarsPresent: ["ANTHROPIC_API_KEY"],
+  unverified: [],
+};
+const info: CoreInfo = {
+  command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" },
+  version: "0.9.0",
+  skipped: [],
+};
 
 function fakeServices(over: Partial<SettingsServices> = {}): SettingsServices {
   return { pickFile: vi.fn(async () => null), checkCore: vi.fn(async () => info), copyText: vi.fn(async () => undefined), ...over };
@@ -34,7 +60,12 @@ function fakeServices(over: Partial<SettingsServices> = {}): SettingsServices {
 
 function fakeModelServices(): ModelServices {
   return {
-    fetchCatalog: vi.fn(async (req: CatalogRequest) => ({ providers: [anthropic], provider: req.provider ?? null, models: req.provider ? [] : null, source: req.provider ? ("registry" as const) : null })),
+    fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
+      providers: [anthropic],
+      provider: req.provider ?? null,
+      models: req.provider ? [] : null,
+      source: req.provider ? ("registry" as const) : null,
+    })),
     save: vi.fn(async () => ({ path: MANAGED })),
     clearKey: vi.fn(async () => ({ path: MANAGED })),
     checkEnv: vi.fn(async () => ok),
@@ -48,7 +79,15 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
   const modelServices = fakeModelServices();
   const all = { ...settings, ...over.settings };
   const ui = (open: boolean) => (
-    <SettingsDialog open={open} settings={all} core={over.core ?? { status: "ok", info }} services={services} modelConfig={config} modelServices={modelServices} {...props} />
+    <SettingsDialog
+      open={open}
+      settings={all}
+      core={over.core ?? { status: "ok", info }}
+      services={services}
+      modelConfig={config}
+      modelServices={modelServices}
+      {...props}
+    />
   );
   const utils = render(ui(true));
   return { ...props, services, modelServices, rerender: (open: boolean) => utils.rerender(ui(open)) };

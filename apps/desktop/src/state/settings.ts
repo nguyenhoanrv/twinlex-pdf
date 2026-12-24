@@ -89,7 +89,10 @@ export interface ModelContext {
 
 /** A path compared as the operating system would: `\` and `/` alike, no repeated or trailing separator, Windows drive paths case-insensitive. */
 export function normalizePath(path: string): string {
-  let p = path.trim().replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  let p = path
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/\/{2,}/g, "/");
   if (p.length > 1) p = p.replace(/\/+$/, "");
   return /^[A-Za-z]:(\/|$)/.test(p) ? p.toLowerCase() : p;
 }
@@ -112,7 +115,8 @@ export function isLegacyEnvFile(envFile: string | null, managedPath: string | nu
   return !!envFile && !isAppMode(envFile, managedPath);
 }
 
-export const LEGACY_ENV_NOTICE = "Ứng dụng giờ tự giữ key và không dùng file .env bạn chọn trước đây nữa (file đó không bị đọc hay thay đổi). Hãy nhập key một lần.";
+export const LEGACY_ENV_NOTICE =
+  "Ứng dụng giờ tự giữ key và không dùng file .env bạn chọn trước đây nữa (file đó không bị đọc hay thay đổi). Hãy nhập key một lần.";
 
 /** Messages shown in Settings: errors block translation, warnings do not. */
 export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null, context: ModelContext): SettingsNotice[] {
@@ -128,16 +132,23 @@ export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null
   if (provider?.needs_base_url && !settings.apiBase?.trim()) return [{ level: "error", text: `Chưa nhập base URL cho ${provider.label}.` }];
   if (!check) return [];
   if (check.status === "no_file" || check.status === "not_found") {
-    return [{ level: "error", text: "Cấu hình model của ứng dụng chưa được lưu (file key chưa có hoặc đã bị xóa). Nhập lại key rồi bấm Lưu." }];
+    return [
+      { level: "error", text: "Cấu hình model của ứng dụng chưa được lưu (file key chưa có hoặc đã bị xóa). Nhập lại key rồi bấm Lưu." },
+    ];
   }
-  if (check.status === "unreadable" || check.status === "invalid_model") return [{ level: "error", text: check.message ?? "Cấu hình model của ứng dụng chưa dùng được." }];
+  if (check.status === "unreadable" || check.status === "invalid_model")
+    return [{ level: "error", text: check.message ?? "Cấu hình model của ứng dụng chưa dùng được." }];
   const present = check.keyVarsPresent ?? [];
-  if (provider?.requires_key && !present.includes(provider.key_var)) return [{ level: "error", text: `Chưa lưu key ${provider.key_var} cho ${provider.label}.` }];
+  if (provider?.requires_key && !present.includes(provider.key_var))
+    return [{ level: "error", text: `Chưa lưu key ${provider.key_var} cho ${provider.label}.` }];
   if (check.status === "missing_key") {
     const parts = check.missing.map((m) => `${m.keyVar} cho model ${m.model}`);
     return [{ level: "error", text: `Chưa lưu key ${parts.join("; ")}.` }];
   }
-  return check.unverified.map((model) => ({ level: "warning" as const, text: `Không biết biến key của nhà cung cấp trong model ${model}; LiteLLM sẽ tự kiểm khi dịch.` }));
+  return check.unverified.map((model) => ({
+    level: "warning" as const,
+    text: `Không biết biến key của nhà cung cấp trong model ${model}; LiteLLM sẽ tự kiểm khi dịch.`,
+  }));
 }
 
 /** Why translation cannot start, or null if it can. */

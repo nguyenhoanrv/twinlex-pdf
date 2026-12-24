@@ -1,21 +1,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Copy, MessageSquare, PanelRight, Pencil, Sparkles, StickyNote, Trash2 } from "lucide-react";
-import { Controller, useForm, useWatch } from "react-hook-form";
 import { useId, useState } from "react";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { keyHint } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { MAX_NOTE } from "../../state/notes";
-import { SafeMarkdown } from "../safe-markdown";
 import type { HighlightColor } from "../../translate/sidecar";
+import { SafeMarkdown } from "../safe-markdown";
 import type { AnchorRect } from "./anchor";
 import { FloatingCard } from "./floating";
 import { HIGHLIGHT_META, meaningOf } from "./highlight-colors";
 import type { Gate } from "./selection-bar";
-import { keyHint } from "@/lib/platform";
 
 /** Actions on an existing highlight (the card opens when a highlight on the page is clicked). */
 export interface HighlightTools {
@@ -57,7 +57,10 @@ const noteSchema = z.object({ note: z.string().max(MAX_NOTE, `Ghi chú dài tố
 export function NoteCard({ anchor, quote, color: initialColor, initial = "", tools, onColor, onSave, onClose }: Props) {
   const [color, setColor] = useState(initialColor);
   const textId = useId();
-  const { control, handleSubmit, setError, clearErrors, formState } = useForm({ resolver: zodResolver(noteSchema), defaultValues: { note: initial } });
+  const { control, handleSubmit, setError, clearErrors, formState } = useForm({
+    resolver: zodResolver(noteSchema),
+    defaultValues: { note: initial },
+  });
   const note = useWatch({ control, name: "note" });
   const existing = !!tools;
   // An existing highlight that already has a note opens as rendered text (notes are markdown, often AI-written), edited on request;
@@ -112,8 +115,17 @@ export function NoteCard({ anchor, quote, color: initialColor, initial = "", too
           }}
         >
           {HIGHLIGHT_META.map((m) => (
-            <ToggleGroupItem key={m.color} value={m.color} aria-label={`${m.meaning} (${m.name})`} title={m.meaning} className="size-7 min-w-7 p-0">
-              <span aria-hidden className={cn("size-4 rounded-full ring-1 ring-foreground/20", m.swatch, m.color === color && "ring-2 ring-foreground/60")} />
+            <ToggleGroupItem
+              key={m.color}
+              value={m.color}
+              aria-label={`${m.meaning} (${m.name})`}
+              title={m.meaning}
+              className="size-7 min-w-7 p-0"
+            >
+              <span
+                aria-hidden
+                className={cn("size-4 rounded-full ring-1 ring-foreground/20", m.swatch, m.color === color && "ring-2 ring-foreground/60")}
+              />
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
@@ -134,7 +146,13 @@ export function NoteCard({ anchor, quote, color: initialColor, initial = "", too
             Hỏi
           </Button>
           {tools.edit && (
-            <Button variant="outline" size="xs" onClick={tools.edit.onEdit} disabled={tools.edit.blocked !== null} title={tools.edit.blocked ?? "Sửa bản dịch của đoạn này"}>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={tools.edit.onEdit}
+              disabled={tools.edit.blocked !== null}
+              title={tools.edit.blocked ?? "Sửa bản dịch của đoạn này"}
+            >
               <Pencil />
               Sửa bản dịch
             </Button>

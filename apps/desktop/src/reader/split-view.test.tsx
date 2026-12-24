@@ -110,5 +110,4 @@ describe("xem riêng một bên", () => {
     expect(toggleSolo("src", "src")).toBeNull();
     expect(toggleSolo("src", "dst")).toBe("dst");
   });
-
 });

@@ -44,19 +44,35 @@ afterEach(() => {
 describe("ThemeProvider", () => {
   it("đặt và bỏ class dark theo light, dark và system", () => {
     fakeSystemTheme(true);
-    const { rerender, getByTestId } = render(<ThemeProvider theme="dark"><Probe /></ThemeProvider>);
+    const { rerender, getByTestId } = render(
+      <ThemeProvider theme="dark">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(isDark()).toBe(true);
     expect(getByTestId("resolved").textContent).toBe("dark");
-    rerender(<ThemeProvider theme="light"><Probe /></ThemeProvider>);
+    rerender(
+      <ThemeProvider theme="light">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(isDark()).toBe(false);
     expect(getByTestId("resolved").textContent).toBe("light");
-    rerender(<ThemeProvider theme="system"><Probe /></ThemeProvider>);
+    rerender(
+      <ThemeProvider theme="system">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(isDark()).toBe(true);
   });
 
   it("khi là system thì theo matchMedia lúc hệ thống đổi chủ đề", () => {
     const system = fakeSystemTheme(false);
-    render(<ThemeProvider theme="system"><Probe /></ThemeProvider>);
+    render(
+      <ThemeProvider theme="system">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(isDark()).toBe(false);
     system.set(true);
     expect(isDark()).toBe(true);
@@ -66,20 +82,36 @@ describe("ThemeProvider", () => {
 
   it("chỉ nghe prefers-color-scheme khi là system", () => {
     const system = fakeSystemTheme(false);
-    const { rerender } = render(<ThemeProvider theme="light"><Probe /></ThemeProvider>);
+    const { rerender } = render(
+      <ThemeProvider theme="light">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(system.listeners.size).toBe(0);
     system.set(true);
     expect(isDark()).toBe(false);
-    rerender(<ThemeProvider theme="system"><Probe /></ThemeProvider>);
+    rerender(
+      <ThemeProvider theme="system">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(system.listeners.size).toBe(1);
     expect(isDark()).toBe(true);
-    rerender(<ThemeProvider theme="dark"><Probe /></ThemeProvider>);
+    rerender(
+      <ThemeProvider theme="dark">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(system.listeners.size).toBe(0);
   });
 
   it("ghi bản sao chủ đề vào localStorage để lần khởi động sau áp trước lần vẽ đầu", () => {
     fakeSystemTheme(false);
-    render(<ThemeProvider theme="dark"><Probe /></ThemeProvider>);
+    render(
+      <ThemeProvider theme="dark">
+        <Probe />
+      </ThemeProvider>,
+    );
     expect(readStoredTheme()).toBe("dark");
     cleanup();
     document.documentElement.classList.remove("dark");
@@ -106,7 +138,13 @@ describe("bản sao chủ đề trong localStorage", () => {
     expect(readStoredTheme()).toBe("system");
     applyStoredTheme();
     expect(isDark()).toBe(true);
-    expect(() => render(<ThemeProvider theme="light"><Probe /></ThemeProvider>)).not.toThrow();
+    expect(() =>
+      render(
+        <ThemeProvider theme="light">
+          <Probe />
+        </ThemeProvider>,
+      ),
+    ).not.toThrow();
     expect(isDark()).toBe(false);
   });
 });

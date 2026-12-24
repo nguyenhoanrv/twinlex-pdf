@@ -1,11 +1,13 @@
 import { copyFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openTranslatedSample } from "../helpers/reader.mjs";
 import { findFiles } from "../helpers/files.mjs";
+import { openTranslatedSample } from "../helpers/reader.mjs";
 
 // The notes fixtures of the Rust tests: a version 1 file (highlights without a colour) and a file of a version this app does not know yet.
-const FIXTURES = process.env.TWINLEX_E2E_FIXTURES ?? join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "apps", "desktop", "src-tauri", "tests", "fixtures", "sidecar-versions");
+const FIXTURES =
+  process.env.TWINLEX_E2E_FIXTURES ??
+  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "apps", "desktop", "src-tauri", "tests", "fixtures", "sidecar-versions");
 
 async function reopenFromLibrary() {
   await browser.refresh(); // back to the library: opening the document again reads notes.json from disk

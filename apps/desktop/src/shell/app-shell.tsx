@@ -1,28 +1,28 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { chapterOf } from "../pdf/chapters";
-import { has } from "../pdf/page-set";
-import type { Reader } from "../pdf/reader";
-import { LibraryScreen } from "../library/library-screen";
-import { useJobToasts } from "../library/use-job-toasts";
-import { ReaderScreen } from "../reader/reader-screen";
-import { ChatRuntimeHost, type ChatThread } from "../reader/sidebar/chat-runtime";
-import { StatsScreen } from "../stats/stats-screen";
-import type { Controller } from "../state/controller";
-import { onAppMenu } from "../translate/client";
-import { useAppUpdateContext } from "../update/update-context";
-import { DispatchContext, docJob, docWaiting, StateContext } from "../state/store";
-import { toasts } from "../state/toasts";
 import { useAppDialogs } from "../dialogs/app-dialogs";
 import { useEditDialogs } from "../dialogs/edit-dialogs";
 import { useBookPlan } from "../dialogs/use-book-plan";
+import { LibraryScreen } from "../library/library-screen";
+import { useJobToasts } from "../library/use-job-toasts";
+import { chapterOf } from "../pdf/chapters";
+import { has } from "../pdf/page-set";
+import type { Reader } from "../pdf/reader";
+import { ReaderScreen } from "../reader/reader-screen";
+import { ChatRuntimeHost, type ChatThread } from "../reader/sidebar/chat-runtime";
+import { type Solo, toggleSolo } from "../reader/split-view";
 import { useReading } from "../reader/use-reading";
-import { toggleSolo, type Solo } from "../reader/split-view";
+import type { Controller } from "../state/controller";
+import { DispatchContext, docJob, docWaiting, StateContext } from "../state/store";
+import { toasts } from "../state/toasts";
+import { StatsScreen } from "../stats/stats-screen";
+import { onAppMenu } from "../translate/client";
+import { useAppUpdateContext } from "../update/update-context";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
 import { escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { linkOffReason, StatusButton, statusOf } from "./status-button";
-import { LibraryTitleBar, ReaderTitleBar, type NarrowPane } from "./title-bar";
+import { LibraryTitleBar, type NarrowPane, ReaderTitleBar } from "./title-bar";
 import { useNoticeToasts } from "./use-notice-toasts";
 
 /** The screen currently shown; App picks it from state. */
@@ -104,7 +104,17 @@ function useAppMenu(openSettings: () => void, checkUpdates?: () => Promise<void>
 }
 
 /** Application shell: title bar, current screen, dialogs, notification toasts, shortcuts, Focus mode, drag and drop. */
-export function AppShell({ controller, screen, onStats, onOnboarding }: { controller: Controller; screen: Screen; onStats?(open: boolean): void; onOnboarding?(): void }) {
+export function AppShell({
+  controller,
+  screen,
+  onStats,
+  onOnboarding,
+}: {
+  controller: Controller;
+  screen: Screen;
+  onStats?(open: boolean): void;
+  onOnboarding?(): void;
+}) {
   const { state, dispatch } = controller;
   const [reader, setReader] = useState<Reader | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -143,7 +153,13 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
   useEffect(() => {
     reader?.overlay.setTranslatedPages(
       partial ? translatedPages : null,
-      partial ? { titleOf: (page) => chapterOf(bookChapters, page)?.title ?? null, queued: (page) => has(queuedPages, page), onTranslate: (page) => openOptions(page) } : null,
+      partial
+        ? {
+            titleOf: (page) => chapterOf(bookChapters, page)?.title ?? null,
+            queued: (page) => has(queuedPages, page),
+            onTranslate: (page) => openOptions(page),
+          }
+        : null,
     );
   }, [reader, partial, translatedPages, queuedPages, bookChapters]);
 
@@ -224,7 +240,14 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
       <DispatchContext.Provider value={dispatch}>
         <div className="flex h-full flex-col overflow-clip" data-app-shell>
           {/* One chat runtime per open translation, outside the sidebar: an answer keeps streaming while the tab is hidden, and a document change unmounts it */}
-          {controller.chat && <ChatRuntimeHost key={controller.chat.outDir} store={controller.chat} assistDown={reading.assistDown} onThread={setChatThread} />}
+          {controller.chat && (
+            <ChatRuntimeHost
+              key={controller.chat.outDir}
+              store={controller.chat}
+              assistDown={reading.assistDown}
+              onThread={setChatThread}
+            />
+          )}
           {inReader && !focus && (
             <ReaderTitleBar
               onLibrary={controller.closeDoc}
@@ -247,10 +270,21 @@ export function AppShell({ controller, screen, onStats, onOnboarding }: { contro
               }
             />
           )}
-          {screen === "library" && <LibraryTitleBar onOpen={() => void controller.pickPdf()} onStats={onStats && (() => onStats(true))} onSettings={openSettings} />}
+          {screen === "library" && (
+            <LibraryTitleBar
+              onOpen={() => void controller.pickPdf()}
+              onStats={onStats && (() => onStats(true))}
+              onSettings={openSettings}
+            />
+          )}
           {screen === "stats" && <LibraryTitleBar onSettings={openSettings} />}
           {screen === "stats" ? (
-            <StatsScreen stats={state.runStats} recents={state.recents} onLibrary={() => onStats?.(false)} onOpen={() => void controller.pickPdf()} />
+            <StatsScreen
+              stats={state.runStats}
+              recents={state.recents}
+              onLibrary={() => onStats?.(false)}
+              onOpen={() => void controller.pickPdf()}
+            />
           ) : inReader ? (
             <ReaderScreen
               controller={controller}

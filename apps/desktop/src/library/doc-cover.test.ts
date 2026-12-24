@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/plugin-fs", () => ({ stat: vi.fn(), readFile: vi.fn() }));
 vi.mock("@tauri-apps/plugin-store", () => ({ load: vi.fn() }));
 
-import { createCoverLoader, MAX_COVER_BYTES, type CoverDeps, type FailedCovers } from "./doc-cover";
+import { type CoverDeps, createCoverLoader, type FailedCovers, MAX_COVER_BYTES } from "./doc-cover";
 
 afterEach(() => vi.useRealTimers());
 

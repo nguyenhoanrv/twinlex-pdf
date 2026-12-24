@@ -1,24 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
+import type { PreselectScope } from "../dialogs/translate-dialog";
 import type { RejectedClick } from "../pdf/overlay";
-import type { LogSnapshot } from "../shell/log-dialog";
 import type { Reader } from "../pdf/reader";
-import type { Controller } from "../state/controller";
-import { editsLocked } from "../state/store";
+import type { LogSnapshot } from "../shell/log-dialog";
 import { PageBar } from "../shell/page-bar";
 import type { NarrowPane } from "../shell/title-bar";
+import type { Controller } from "../state/controller";
+import { editsLocked } from "../state/store";
 import { openExported } from "../translate/client";
-import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
-import { FocusExit } from "./focus-exit";
-import type { PreselectScope } from "../dialogs/translate-dialog";
 import { ExplainCard } from "./floating/explain-card";
 import { NoteCard } from "./floating/note-card";
 import { SelectionBar } from "./floating/selection-bar";
-import type { useReading } from "./use-reading";
+import { FocusExit } from "./focus-exit";
 import { Panes } from "./panes";
-import type { Solo } from "./split-view";
+import { discardOverride, RejectedCard } from "./rejected-card";
 import type { ChatThread } from "./sidebar/chat-runtime";
 import { Sidebar } from "./sidebar/sidebar";
-import { discardOverride, RejectedCard } from "./rejected-card";
+import type { Solo } from "./split-view";
+import type { useReading } from "./use-reading";
 
 /** Below this window width the rejected-paragraph card becomes a bottom drawer (the 560 px breakpoint listed in shell/app-shell.tsx). */
 const COMPACT_QUERY = "(max-width: 559.98px)";
@@ -50,7 +50,25 @@ interface Props {
 }
 
 /** Reader screen below the title bar: sidebar, two panes, floating page bar, and the floating bar on a selection (a click on a paragraph selects it). */
-export function ReaderScreen({ controller, reader, onReader, reading, chat, focus, onExitFocus, narrow, pane, onPane, solo, onSolo, onTranslate, onTranslatePage, onOpenSettings, onShowLog, onOpenReview }: Props) {
+export function ReaderScreen({
+  controller,
+  reader,
+  onReader,
+  reading,
+  chat,
+  focus,
+  onExitFocus,
+  narrow,
+  pane,
+  onPane,
+  solo,
+  onSolo,
+  onTranslate,
+  onTranslatePage,
+  onOpenSettings,
+  onShowLog,
+  onOpenReview,
+}: Props) {
   const { state } = controller;
   const latest = useRef(state);
   latest.current = state;
@@ -58,7 +76,9 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
   const [rejectedAt, setRejectedAt] = useState<(RejectedClick & { compact: boolean }) | null>(null);
   useEffect(() => {
     if (!reader) return;
-    return reader.overlay.onRejectedClick((click) => setRejectedAt({ ...click, compact: typeof window.matchMedia === "function" && window.matchMedia(COMPACT_QUERY).matches }));
+    return reader.overlay.onRejectedClick((click) =>
+      setRejectedAt({ ...click, compact: typeof window.matchMedia === "function" && window.matchMedia(COMPACT_QUERY).matches }),
+    );
   }, [reader]);
   const rejectedReason = rejectedAt ? (reading.rejected.get(rejectedAt.id) ?? null) : null;
   // the paragraph is no longer rejected (edit dropped, rebuild finished) or the document changed: close the card
@@ -125,11 +145,22 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
             onExplain: reading.toolbar.explain,
             onAsk: reading.toolbar.ask,
           }}
-          edit={reading.selectionEditable ? { blocked: locked ? LOCKED : (overridesBroken ?? reading.selectionEditBlocked), onEdit: reading.toolbar.edit } : undefined}
+          edit={
+            reading.selectionEditable
+              ? { blocked: locked ? LOCKED : (overridesBroken ?? reading.selectionEditBlocked), onEdit: reading.toolbar.edit }
+              : undefined
+          }
         />
       )}
       {composing?.kind === "selection" && (
-        <NoteCard key="new" anchor={composing.anchor} quote={composing.selection.text} color={composing.color} onSave={reading.saveComposed} onClose={reading.closeComposer} />
+        <NoteCard
+          key="new"
+          anchor={composing.anchor}
+          quote={composing.selection.text}
+          color={composing.color}
+          onSave={reading.saveComposed}
+          onClose={reading.closeComposer}
+        />
       )}
       {composing?.kind === "highlight" && composedHighlight && highlightActions && (
         <NoteCard
@@ -166,7 +197,13 @@ export function ReaderScreen({ controller, reader, onReader, reading, chat, focu
           }}
           onDiscard={() => {
             setRejectedAt(null);
-            if (controller.overrides) discardOverride(controller.overrides, rejectedAt.id, () => editsLocked(latest.current), state.translation?.result.out_dir ?? null);
+            if (controller.overrides)
+              discardOverride(
+                controller.overrides,
+                rejectedAt.id,
+                () => editsLocked(latest.current),
+                state.translation?.result.out_dir ?? null,
+              );
           }}
         />
       )}

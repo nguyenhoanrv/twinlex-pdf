@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { useReducer, type Dispatch } from "react";
+import { type Dispatch, useReducer } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/plugin-fs", () => ({ readTextFile: vi.fn(async () => "source,target\r\n") }));
@@ -8,7 +8,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn() }));
 vi.mock("../../library/doc-cover", () => ({ CANVAS_MAX_BYTES: 1 << 25, COVER_TIMEOUT_MS: 15_000, covers: { peek: () => undefined } }));
 
 import { NotesStore } from "../../state/notes";
-import { DispatchContext, initialState, reducer, StateContext, type Action, type AppState } from "../../state/store";
+import { type Action, type AppState, DispatchContext, initialState, reducer, StateContext } from "../../state/store";
 import { settle } from "../../test/fake-assist";
 import type { Highlight } from "../../translate/sidecar";
 import { Sidebar, type SidebarProps } from "./sidebar";
@@ -66,18 +66,39 @@ const show = async (start: Partial<AppState> = {}, props: Partial<SidebarProps> 
   await act(() => settle());
 };
 
-const hl = (id: string): Highlight => ({ id, paragraph_id: "p", side: "dst", page: 1, color: "yellow", rects: [], text: "t", offset: 0, created_at: "" });
+const hl = (id: string): Highlight => ({
+  id,
+  paragraph_id: "p",
+  side: "dst",
+  page: 1,
+  color: "yellow",
+  rects: [],
+  text: "t",
+  offset: 0,
+  created_at: "",
+});
 
 describe("thanh bên", () => {
   it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trên tab Ghi chú; mở sẵn khi cửa sổ rộng", async () => {
     stubWidth(1400);
-    const notes = new NotesStore("/a/b-vi", () => undefined, { load: async () => ({ version: 2, highlights: [hl("a"), hl("b")] }), save: async () => undefined });
+    const notes = new NotesStore("/a/b-vi", () => undefined, {
+      load: async () => ({ version: 2, highlights: [hl("a"), hl("b")] }),
+      save: async () => undefined,
+    });
     await notes.load();
     await show({ translation: translationOf() }, { notes });
     const rail = screen.getByRole("tablist", { name: "Công cụ" });
     expect(rail.getAttribute("aria-orientation")).toBe("vertical");
     const tabs = within(rail).getAllByRole("tab");
-    expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual(["Mục lục", "Tìm trong tài liệu", "Ảnh các trang", "Thông tin bản dịch", "Thuật ngữ", "Highlight và ghi chú, 2 mục", "Hỏi AI"]);
+    expect(tabs.map((t) => t.getAttribute("aria-label"))).toEqual([
+      "Mục lục",
+      "Tìm trong tài liệu",
+      "Ảnh các trang",
+      "Thông tin bản dịch",
+      "Thuật ngữ",
+      "Highlight và ghi chú, 2 mục",
+      "Hỏi AI",
+    ]);
     expect(tabs[5].textContent).toContain("2");
     // the divider sits between the Reading group and the Working group
     expect(tabs[2].nextElementSibling?.getAttribute("aria-hidden")).toBe("true");

@@ -5,12 +5,12 @@ import type { NarrowPane } from "../shell/title-bar";
 import type { QueueJob } from "../state/queue";
 import { useAppState, useDispatch } from "../state/store";
 import { baseName } from "../translate/client";
-import { translationTag } from "./use-reading";
-import { PaneHead, translationDetail } from "./pane-head";
 import { sourceLangOf } from "../translate/source-lang";
+import { PaneHead, translationDetail } from "./pane-head";
 import { announceResume, resumePageOf, usePageReport } from "./resume-reading";
-import { SplitView, toggleSolo, type Solo } from "./split-view";
+import { type Solo, SplitView, toggleSolo } from "./split-view";
 import { TranslatedPaneState, translatedPaneViewOf } from "./translated-pane-state";
+import { translationTag } from "./use-reading";
 
 interface Props {
   onReader: (reader: Reader | null) => void;
@@ -36,7 +36,20 @@ interface Props {
  * Two panes (original and translation) with synchronized scrolling, each with a header. Without a translation the translation pane
  * shows the status (not translated, translating, queued, failed).
  */
-export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = false, onReportPage, onTranslate, onRetry, onOpenSettings, onShowLog }: Props) {
+export function Panes({
+  onReader,
+  narrow,
+  pane,
+  onPane,
+  solo,
+  onSolo,
+  focus = false,
+  onReportPage,
+  onTranslate,
+  onRetry,
+  onOpenSettings,
+  onShowLog,
+}: Props) {
   const state = useAppState();
   const { doc, translation, recents } = state;
   const dispatch = useDispatch();
@@ -166,18 +179,32 @@ export function Panes({ onReader, narrow, pane, onPane, solo, onSolo, focus = fa
 
   usePageReport(mounted, sourceReady, onReportPage);
 
-  const detailOf = (side: NarrowPane) => (side === "src" ? (doc ? baseName(doc.path) : null) : translation ? translationDetail(translation.result.model, translation.date) : null);
+  const detailOf = (side: NarrowPane) =>
+    side === "src" ? (doc ? baseName(doc.path) : null) : translation ? translationDetail(translation.result.model, translation.date) : null;
 
   const soloOf = (side: NarrowPane) => ({ active: solo === side, onToggle: () => onSolo(toggleSolo(solo, side)) });
 
   const section = (side: NarrowPane, ref: React.RefObject<HTMLDivElement | null>, label: string) => (
     <section className="group/pane flex h-full min-w-0 flex-col bg-desk" aria-label={label} inert={oneShown && shown !== side}>
-      <PaneHead side={side} single={single} detail={detailOf(side)} focus={focus} solo={single ? undefined : soloOf(side)} sourceLang={sourceLangOf(translation?.result)} />
+      <PaneHead
+        side={side}
+        single={single}
+        detail={detailOf(side)}
+        focus={focus}
+        solo={single ? undefined : soloOf(side)}
+        sourceLang={sourceLangOf(translation?.result)}
+      />
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 overflow-auto" data-pane-scroll={side} ref={ref} />
         {side === "dst" && paneView && (
           <div className="absolute inset-0 overflow-auto bg-desk">
-            <TranslatedPaneState view={paneView} onTranslate={onTranslate} onRetry={onRetry} onOpenSettings={onOpenSettings} onShowLog={onShowLog} />
+            <TranslatedPaneState
+              view={paneView}
+              onTranslate={onTranslate}
+              onRetry={onRetry}
+              onOpenSettings={onOpenSettings}
+              onShowLog={onShowLog}
+            />
           </div>
         )}
       </div>

@@ -1,6 +1,6 @@
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
-import { useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { type ReactNode, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,16 +11,17 @@ import { ShortcutsDialog } from "../shell/shortcuts-dialog";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import { isAppMode, isLegacyEnvFile } from "../state/settings";
 import type { AppState, Settings } from "../state/store";
+import { type CoreInfo, type CoreSource, coreInfo, type ModelConfigPath } from "../translate/client";
 import { UpdateSettingsRow } from "../update/update-settings-row";
-import { coreInfo, type CoreInfo, type CoreSource, type ModelConfigPath } from "../translate/client";
-import { ModelSettings, useModelForm, type ModelValues, type ModelWrite } from "./model-settings";
+import { ModelSettings, type ModelValues, type ModelWrite, useModelForm } from "./model-settings";
 import { appModelServices, type ModelServices } from "./use-model-catalog";
 
 /**
  * Editable Settings fields; applied to the app when "Lưu cài đặt" is pressed. The model fields are only there when the model configuration was
  * written by this Save (`envFile` is then the managed file Rust just wrote).
  */
-export type SettingsDraft = Pick<Settings, "corePath" | "noReview" | "theme"> & Partial<Pick<Settings, "envFile" | "model" | "provider" | "apiBase">>;
+export type SettingsDraft = Pick<Settings, "corePath" | "noReview" | "theme"> &
+  Partial<Pick<Settings, "envFile" | "model" | "provider" | "apiBase">>;
 
 /** What the Settings dialog does to the machine besides the model configuration (tests replace it with a fake). */
 export interface SettingsServices {
@@ -75,7 +76,9 @@ const THEMES: readonly { value: Settings["theme"]; label: string }[] = [
 const draftOf = (s: Settings): SettingsDraft => ({ corePath: s.corePath, noReview: s.noReview, theme: s.theme });
 /** The model form's start: the saved model configuration; an older user's own env file starts empty (its model may be any provider's). */
 const modelValuesOf = (s: Settings, managed: ModelConfigPath | null): ModelValues =>
-  isAppMode(s.envFile, managed?.path) ? { provider: s.provider, model: s.model, apiBase: s.apiBase } : { provider: null, model: "", apiBase: null };
+  isAppMode(s.envFile, managed?.path)
+    ? { provider: s.provider, model: s.model, apiBase: s.apiBase }
+    : { provider: null, model: "", apiBase: null };
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type CoreView = AppState["core"];
@@ -195,7 +198,9 @@ export function SettingsDialog({
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         <DialogHeader className="border-b p-4 pr-12">
           <DialogTitle>Cài đặt</DialogTitle>
-          <DialogDescription>Key được lưu trong file riêng của ứng dụng trên máy này; model và nhà cung cấp nằm trong cài đặt.</DialogDescription>
+          <DialogDescription>
+            Key được lưu trong file riêng của ứng dụng trên máy này; model và nhà cung cấp nằm trong cài đặt.
+          </DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-4" data-testid="settings-body">
           <Section title="Kết nối">
@@ -214,7 +219,9 @@ export function SettingsDialog({
                       <span className="text-xs text-muted-foreground">
                         {SOURCE_LABELS[coreView.info.command.source]} · {coreView.info.version}
                       </span>
-                      {coreView.info.skipped.length > 0 && <span className="text-xs text-muted-foreground">Đã bỏ qua: {coreView.info.skipped.join("; ")}</span>}
+                      {coreView.info.skipped.length > 0 && (
+                        <span className="text-xs text-muted-foreground">Đã bỏ qua: {coreView.info.skipped.join("; ")}</span>
+                      )}
                     </>
                   ) : (
                     <span className="truncate text-xs text-muted-foreground">{draft.corePath ?? "Tự tìm"}</span>
@@ -242,13 +249,21 @@ export function SettingsDialog({
                     Về tự tìm
                   </Button>
                 )}
-                <Button type="button" variant="outline" size="sm" disabled={coreView.status === "checking"} onClick={() => recheckCore(draft.corePath ?? null)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={coreView.status === "checking"}
+                  onClick={() => recheckCore(draft.corePath ?? null)}
+                >
                   Kiểm tra lại
                 </Button>
               </div>
               {coreView.status === "missing" && (
                 <div className="grid gap-2 px-3 py-2.5" role="alert">
-                  <span className="text-sm">Bạn vẫn đọc được PDF, nhưng chưa dịch được. Cài lõi bằng lệnh sau rồi bấm Kiểm tra lại, hoặc chọn đường dẫn tới lõi:</span>
+                  <span className="text-sm">
+                    Bạn vẫn đọc được PDF, nhưng chưa dịch được. Cài lõi bằng lệnh sau rồi bấm Kiểm tra lại, hoặc chọn đường dẫn tới lõi:
+                  </span>
                   <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{INSTALL_COMMAND}</code>
                   <div className="flex items-center gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={copyInstall}>

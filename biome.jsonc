@@ -6,8 +6,8 @@
     "includes": ["{apps,packages,tools}/**/*.{ts,tsx,mjs,css}", "!packages/contracts/gen", "!apps/desktop/src/components/ui"]
   },
   "css": { "parser": { "tailwindDirectives": true } },
-  "formatter": { "enabled": false },
-  "assist": { "enabled": false },
+  // Same line length as ruff in packages/core.
+  "formatter": { "indentStyle": "space", "lineWidth": 140 },
   "linter": {
     // Named here because Biome stops detecting them from package.json once `rules` below is set.
     "domains": { "react": "recommended", "test": "recommended" },

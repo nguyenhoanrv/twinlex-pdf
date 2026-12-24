@@ -16,8 +16,8 @@
 // - Finished, failed or cancelled jobs stay in the list for the user to see until removed. The queue is not kept after the app quits.
 import { parseSpec, toSpec, union } from "../pdf/page-set";
 import type { RetranslateMode, Stage, TranslateEvent, TranslateResult } from "../translate/client";
-import type { SourceChoice } from "../translate/source-lang";
 import type { Estimate, EstimateStep } from "../translate/estimate";
+import type { SourceChoice } from "../translate/source-lang";
 
 export type JobKind = "translate" | "rebuild" | "append";
 export type JobPhase = "waiting" | "starting" | "running" | "cancelling" | "done" | "error" | "cancelled";
@@ -122,10 +122,12 @@ export const nextJob = (q: QueueState): QueueJob | null => (activeJob(q) ? null 
 export const pendingFor = (q: QueueState, pdf: string): QueueJob | null => q.jobs.find((j) => j.pdf === pdf && isPending(j)) ?? null;
 
 /** Pending or running job of `pdf` that "Dựng lại" can merge into (normal translation or rebuild; not an append job). */
-export const pendingNonAppendFor = (q: QueueState, pdf: string): QueueJob | null => q.jobs.find((j) => j.pdf === pdf && isPending(j) && j.kind !== "append") ?? null;
+export const pendingNonAppendFor = (q: QueueState, pdf: string): QueueJob | null =>
+  q.jobs.find((j) => j.pdf === pdf && isPending(j) && j.kind !== "append") ?? null;
 
 /** Pending or running job of `pdf` with its own page range (append, or a normal translation carrying `pages`). */
-export const pendingPagesFor = (q: QueueState, pdf: string): QueueJob[] => q.jobs.filter((j) => j.pdf === pdf && isPending(j) && j.pages !== null);
+export const pendingPagesFor = (q: QueueState, pdf: string): QueueJob[] =>
+  q.jobs.filter((j) => j.pdf === pdf && isPending(j) && j.pages !== null);
 
 /** Two append requests can share one run unless both translate already translated pages again, in different modes: the pages of a plain
  * append are all untranslated, so the mode of the other request does not touch them. */
@@ -133,7 +135,9 @@ const sameRetranslate = (a: RetranslateMode | null | undefined, b: RetranslateMo
 
 /** Pending append job of `pdf` (not running yet: more pages can still be merged into it); with `retranslate`, only one whose mode fits. */
 export const waitingAppendFor = (q: QueueState, pdf: string, retranslate: RetranslateMode | null = null): QueueJob | null =>
-  q.jobs.find((j) => j.pdf === pdf && j.kind === "append" && j.phase === "waiting" && sameRetranslate(j.options.retranslate, retranslate)) ?? null;
+  q.jobs.find(
+    (j) => j.pdf === pdf && j.kind === "append" && j.phase === "waiting" && sameRetranslate(j.options.retranslate, retranslate),
+  ) ?? null;
 
 /** What will happen to an append request for `pdf`: merged into the pending append job, or queued as a new job. */
 export const appendPlan = (q: QueueState, pdf: string, retranslate: RetranslateMode | null = null): "merge" | "queue" =>
@@ -171,7 +175,12 @@ const add = (x: number | null, y: number | null): number | null => (x === null |
 /** Estimate of two append jobs merged into one (two disjoint page sets); null when either is missing. */
 export function mergeEstimates(a: Estimate | null, b: Estimate | null): Estimate | null {
   if (!a || !b) return null;
-  const steps = a.steps && b.steps ? (Object.fromEntries(Object.keys(a.steps).map((k) => [k, add(a.steps![k as EstimateStep], b.steps![k as EstimateStep])])) as Estimate["steps"]) : null;
+  const steps =
+    a.steps && b.steps
+      ? (Object.fromEntries(
+          Object.keys(a.steps).map((k) => [k, add(a.steps![k as EstimateStep], b.steps![k as EstimateStep])]),
+        ) as Estimate["steps"])
+      : null;
   return {
     pages: a.pages + b.pages,
     chars: a.chars + b.chars,
@@ -215,7 +224,8 @@ function finish(j: QueueJob, code: number | null, cancelled: boolean): QueueJob 
   const base = { ...j, stderr: tail };
   if (j.outcome?.kind === "done" && code === 0) return { ...base, phase: "done", percent: 100, result: j.outcome.result };
   if (cancelled) return { ...base, phase: "cancelled" };
-  if (j.outcome?.kind === "error") return { ...base, phase: "error", error: { message: j.outcome.message, logPath: j.outcome.logPath, tail } };
+  if (j.outcome?.kind === "error")
+    return { ...base, phase: "error", error: { message: j.outcome.message, logPath: j.outcome.logPath, tail } };
   const how = code === null ? "bị tín hiệu hệ thống dừng" : `mã ${code}`;
   return { ...base, phase: "error", error: { message: `Lõi dịch đã thoát bất ngờ (${how}).`, logPath: null, tail } };
 }
@@ -241,7 +251,11 @@ function applyEvent(j: QueueJob, e: TranslateEvent, now: number): QueueJob {
         costUsd: costAfter(j.costUsd, e.cost_usd),
       };
     case "done":
-      return { ...j, outcome: { kind: "done", result: e.result }, costUsd: typeof e.result.cost_usd === "number" ? e.result.cost_usd : null };
+      return {
+        ...j,
+        outcome: { kind: "done", result: e.result },
+        costUsd: typeof e.result.cost_usd === "number" ? e.result.cost_usd : null,
+      };
     case "error":
       return e.cancelled ? j : { ...j, outcome: { kind: "error", message: e.message, logPath: e.log_path } };
     default:
@@ -273,7 +287,13 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
         const total = Math.max(a.numPages, waiting.numPages ?? 0);
         const merged = toSpec(union(parseSpec(waiting.pages, total), parseSpec(a.pages, total)), total) ?? `1-${total}`;
         const retranslate = waiting.options.retranslate ?? a.options.retranslate ?? null;
-        return update(q, waiting.id, (j) => ({ ...j, pages: merged, numPages: total, options: { ...j.options, retranslate }, estimate: mergeEstimates(j.estimate, a.estimate ?? null) }));
+        return update(q, waiting.id, (j) => ({
+          ...j,
+          pages: merged,
+          numPages: total,
+          options: { ...j.options, retranslate },
+          estimate: mergeEstimates(j.estimate, a.estimate ?? null),
+        }));
       }
       const jobs = q.jobs.filter((j) => j.pdf !== a.pdf || isPending(j));
       return { jobs: trimFinished([...jobs, newJob(a, "append", a.pages, a.numPages)]) };
@@ -290,7 +310,13 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
     case "retry": {
       const j = a.job;
       if (!isFinishedPhase(j.phase) || j.phase === "done") return q;
-      const again: Enqueue = { id: a.id, pdf: j.pdf, outDir: j.outDir, options: { ...j.options, ignoreCache: false }, estimate: j.estimate };
+      const again: Enqueue = {
+        id: a.id,
+        pdf: j.pdf,
+        outDir: j.outDir,
+        options: { ...j.options, ignoreCache: false },
+        estimate: j.estimate,
+      };
       if (j.kind === "translate") return queueReducer(q, { type: "add", ...again, pages: j.pages });
       if (j.kind === "rebuild") return queueReducer(q, { type: "rebuild", ...again });
       if (j.pages === null || j.numPages === null) return q;
@@ -299,7 +325,9 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
     case "remove":
       return update(q, a.id, (j) => (isActivePhase(j.phase) ? j : null));
     case "cancel":
-      return update(q, a.id, (j) => (j.phase === "waiting" ? null : j.phase === "starting" || j.phase === "running" ? { ...j, phase: "cancelling" } : j));
+      return update(q, a.id, (j) =>
+        j.phase === "waiting" ? null : j.phase === "starting" || j.phase === "running" ? { ...j, phase: "cancelling" } : j,
+      );
     case "starting": {
       if (activeJob(q)) return q;
       return update(q, a.id, (j) => (j.phase === "waiting" ? { ...j, phase: "starting", startedAt: a.now ?? Date.now() } : j));

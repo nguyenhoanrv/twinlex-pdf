@@ -7,7 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { editProblem, numberDiff, REASON_EMPTY, REASON_NUMBERS, REASON_TOKENS, tokenDiff, tokensOf, type OverrideEntry } from "../state/edits";
+import {
+  editProblem,
+  numberDiff,
+  type OverrideEntry,
+  REASON_EMPTY,
+  REASON_NUMBERS,
+  REASON_TOKENS,
+  tokenDiff,
+  tokensOf,
+} from "../state/edits";
 import type { ParagraphRecord } from "../translate/sidecar";
 import { TokenEditor, type TokenEditorHandle, tokenLabel } from "./token-editor";
 
@@ -36,7 +45,11 @@ interface Props {
 const list = (xs: string[]) => xs.join(", ");
 
 /** Reader-facing explanation of the guard's reason, with the placeholders/tags and digits that are missing or extra. */
-export function explainProblem(problem: string, tokens: { missing: string[]; extra: string[] }, numbers: { missing: string[]; extra: string[] } = { missing: [], extra: [] }): string {
+export function explainProblem(
+  problem: string,
+  tokens: { missing: string[]; extra: string[] },
+  numbers: { missing: string[]; extra: string[] } = { missing: [], extra: [] },
+): string {
   if (problem === REASON_EMPTY) return "Bản dịch đang trống. Gõ nội dung hoặc bấm Hủy để giữ bản cũ.";
   if (problem === REASON_TOKENS) {
     const parts: string[] = [];
@@ -46,8 +59,12 @@ export function explainProblem(problem: string, tokens: { missing: string[]; ext
   }
   if (problem === REASON_NUMBERS) {
     const parts: string[] = [];
-    if (numbers.missing.length) parts.push(`Thiếu ${numbers.missing.length > 1 ? "các số" : "số"} ${list(numbers.missing)} có trong bản gốc`);
-    if (numbers.extra.length) parts.push(`${parts.length ? "có" : "Có"} thêm ${numbers.extra.length > 1 ? "các số" : "số"} ${list(numbers.extra)} không có trong bản gốc`);
+    if (numbers.missing.length)
+      parts.push(`Thiếu ${numbers.missing.length > 1 ? "các số" : "số"} ${list(numbers.missing)} có trong bản gốc`);
+    if (numbers.extra.length)
+      parts.push(
+        `${parts.length ? "có" : "Có"} thêm ${numbers.extra.length > 1 ? "các số" : "số"} ${list(numbers.extra)} không có trong bản gốc`,
+      );
     return `${parts.join("; ") || "Các chữ số khác bản gốc"}. Giữ nguyên các con số để lõi nhận chỗ sửa (đổi dấu thập phân hay dấu hàng nghìn, như 3.5 thành 3,5, thì được).`;
   }
   return problem;
@@ -59,10 +76,25 @@ const textSchema = z.object({ text: z.string() });
  * Edit translation dialog: read-only source text on the left, edit box for the raw translated text on the right (placeholders and tags are chips, a row of buttons re-inserts deleted tags).
  * Checks while typing with exactly the core's guard; Save edit, Save and rebuild, Revert to machine translation, Cancel.
  */
-export function EditParagraphDialog({ paragraph, label, current, rejected, locked, sameSource = 0, onSave, onSaved, onRestore, onClose, onRebuild }: Props) {
+export function EditParagraphDialog({
+  paragraph,
+  label,
+  current,
+  rejected,
+  locked,
+  sameSource = 0,
+  onSave,
+  onSaved,
+  onRestore,
+  onClose,
+  onRebuild,
+}: Props) {
   // CodeMirror normalizes line breaks to \n; compare "unchanged" on the same normalized form.
   const initial = (current?.translation ?? paragraph.dst_raw).replace(/\r\n?/g, "\n");
-  const { control, handleSubmit, setError, clearErrors, formState } = useForm({ resolver: zodResolver(textSchema), defaultValues: { text: initial } });
+  const { control, handleSubmit, setError, clearErrors, formState } = useForm({
+    resolver: zodResolver(textSchema),
+    defaultValues: { text: initial },
+  });
   const text = useWatch({ control, name: "text" });
   const editor = useRef<TokenEditorHandle>(null);
   const problem = editProblem(paragraph.src_raw, text);
@@ -117,7 +149,11 @@ export function EditParagraphDialog({ paragraph, label, current, rejected, locke
           <div className="grid gap-4 p-4 md:grid-cols-2">
             <section className="flex min-w-0 flex-col gap-2">
               <h3 className="text-sm font-medium">Bản gốc</h3>
-              <p className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap" role="group" aria-label="Chữ gốc (chỉ đọc)">
+              <p
+                className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap"
+                role="group"
+                aria-label="Chữ gốc (chỉ đọc)"
+              >
                 {paragraph.src_text || "(không có chữ gốc)"}
               </p>
             </section>
@@ -134,7 +170,16 @@ export function EditParagraphDialog({ paragraph, label, current, rejected, locke
                       <span className="text-xs text-muted-foreground">Giữ nguyên:</span>
                       {required.map((t) =>
                         tokens.missing.includes(t) ? (
-                          <Button key={t} type="button" variant="destructive" size="xs" onClick={() => insert(t)} disabled={!!locked} aria-label={`${t} +`} title={`Đã bị xóa. Bấm để chèn lại ${t} vào chỗ con trỏ.`}>
+                          <Button
+                            key={t}
+                            type="button"
+                            variant="destructive"
+                            size="xs"
+                            onClick={() => insert(t)}
+                            disabled={!!locked}
+                            aria-label={`${t} +`}
+                            title={`Đã bị xóa. Bấm để chèn lại ${t} vào chỗ con trỏ.`}
+                          >
                             {tokenLabel(t)} +
                           </Button>
                         ) : (
@@ -205,11 +250,22 @@ export function EditParagraphDialog({ paragraph, label, current, rejected, locke
             <Button type="button" variant="outline" onClick={onClose}>
               Hủy
             </Button>
-            <Button type="button" variant={onRebuild ? "outline" : "default"} onClick={() => void save(false)()} disabled={!canSave} title={why ?? "Lưu, để sửa thêm đoạn khác rồi dựng lại một lần"}>
+            <Button
+              type="button"
+              variant={onRebuild ? "outline" : "default"}
+              onClick={() => void save(false)()}
+              disabled={!canSave}
+              title={why ?? "Lưu, để sửa thêm đoạn khác rồi dựng lại một lần"}
+            >
               Lưu chỗ sửa
             </Button>
             {onRebuild && (
-              <Button type="button" onClick={() => void save(true)()} disabled={!canSave} title={why ?? "Lưu rồi dựng lại PDF ngay (Cmd+Enter)"}>
+              <Button
+                type="button"
+                onClick={() => void save(true)()}
+                disabled={!canSave}
+                title={why ?? "Lưu rồi dựng lại PDF ngay (Cmd+Enter)"}
+              >
                 Lưu và dựng lại
               </Button>
             )}

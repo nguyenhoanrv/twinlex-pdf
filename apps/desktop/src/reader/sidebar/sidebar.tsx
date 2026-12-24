@@ -1,12 +1,14 @@
-import { BarChart3, Highlighter, Languages, LayoutGrid, List, Search as SearchIcon, Sparkles, type LucideIcon } from "lucide-react";
+import { BarChart3, Highlighter, Languages, LayoutGrid, List, type LucideIcon, Search as SearchIcon, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { keyHint } from "@/lib/platform";
+import type { PreselectScope } from "../../dialogs/translate-dialog";
 import type { Reader } from "../../pdf/reader";
 import type { UserGlossaryStore } from "../../state/edits";
 import type { NotesStore } from "../../state/notes";
-import { useAppState, useDispatch, type SidebarTab } from "../../state/store";
+import { type SidebarTab, useAppState, useDispatch } from "../../state/store";
 import type { ExportReport } from "../../translate/client";
 import type { ReviewEntry } from "../../translate/sidecar";
 import type { ChatThread } from "./chat-runtime";
@@ -14,11 +16,9 @@ import { ChatTab } from "./chat-tab";
 import { GlossaryTab } from "./glossary-tab";
 import { NotesTab, useNotes } from "./notes-tab";
 import { OutlineTab } from "./outline-tab";
-import { PagesTab, type PageMarks } from "./pages-tab";
+import { type PageMarks, PagesTab } from "./pages-tab";
 import { checkItems, ReportTab, useReview } from "./report-tab";
 import { SearchTab } from "./search-tab";
-import { keyHint } from "@/lib/platform";
-import type { PreselectScope } from "../../dialogs/translate-dialog";
 
 interface TabDef {
   id: SidebarTab;
@@ -137,7 +137,12 @@ export function Sidebar(props: SidebarProps) {
       onValueChange={(tab) => dispatch({ type: "set_sidebar", tab: tab as SidebarTab })}
       className="flex h-full min-h-0 flex-row gap-0 bg-sidebar text-sidebar-foreground"
     >
-      <TabsList variant="line" activateOnFocus aria-label="Công cụ" className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3">
+      <TabsList
+        variant="line"
+        activateOnFocus
+        aria-label="Công cụ"
+        className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3"
+      >
         {READ_TABS.map((t) => (
           <RailTab key={t.id} tab={t} />
         ))}
@@ -157,13 +162,27 @@ export function Sidebar(props: SidebarProps) {
           <PagesTab reader={reader} side={props.pagesSide} marks={marks} onTranslatePage={(page) => props.onTranslatePage(page, "page")} />
         </TabsContent>
         <TabsContent value="report" className="flex min-h-0 flex-col">
-          <ReportTab reader={reader} map={map} rejected={rejected} review={review} onTranslate={props.onTranslate} onRetry={props.onRetry} onOpenReview={props.onOpenReview} />
+          <ReportTab
+            reader={reader}
+            map={map}
+            rejected={rejected}
+            review={review}
+            onTranslate={props.onTranslate}
+            onRetry={props.onRetry}
+            onOpenReview={props.onOpenReview}
+          />
         </TabsContent>
         <TabsContent value="glossary" className="flex min-h-0 flex-col">
           <GlossaryTab store={props.glossary} />
         </TabsContent>
         <TabsContent value="notes" className="flex min-h-0 flex-col">
-          <NotesTab store={notes} reader={reader} onEditNote={props.onEditNote} onExport={props.onExport} onOpenExported={props.onOpenExported} />
+          <NotesTab
+            store={notes}
+            reader={reader}
+            onEditNote={props.onEditNote}
+            onExport={props.onExport}
+            onOpenExported={props.onOpenExported}
+          />
         </TabsContent>
         <TabsContent value="chat" className="flex min-h-0 flex-col">
           <ChatTab chat={props.chat} reader={reader} onTranslatePage={props.onTranslatePage} />
@@ -175,7 +194,12 @@ export function Sidebar(props: SidebarProps) {
   if (overlay)
     return (
       <Sheet open onOpenChange={(open) => !open && dispatch({ type: "set_sidebar", open: false })}>
-        <SheetContent side="left" showCloseButton={false} className="w-auto max-w-[calc(100vw-24px)] gap-0 bg-sidebar p-0 sm:max-w-none" aria-label="Thanh bên">
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          className="w-auto max-w-[calc(100vw-24px)] gap-0 bg-sidebar p-0 sm:max-w-none"
+          aria-label="Thanh bên"
+        >
           <SheetTitle className="sr-only">Thanh bên</SheetTitle>
           {body}
         </SheetContent>
@@ -203,7 +227,10 @@ function RailTab({ tab, badge = null }: { tab: TabDef; badge?: number | null }) 
       >
         <Icon aria-hidden />
         {badge !== null && (
-          <span className="absolute top-0.5 right-0.5 h-[18px] min-w-[18px] rounded-full bg-primary px-1 text-[11px] leading-[18px] font-semibold text-primary-foreground" aria-hidden>
+          <span
+            className="absolute top-0.5 right-0.5 h-[18px] min-w-[18px] rounded-full bg-primary px-1 text-[11px] leading-[18px] font-semibold text-primary-foreground"
+            aria-hidden
+          >
             {badge}
           </span>
         )}

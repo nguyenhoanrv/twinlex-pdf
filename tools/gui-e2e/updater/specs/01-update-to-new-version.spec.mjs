@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { until, findFiles } from "../../helpers/files.mjs";
+import { findFiles, until } from "../../helpers/files.mjs";
 import { checkForUpdate, sha, textAppears, versionAfterRestart } from "../helpers.mjs";
 
 describe("update from t1 to t2", () => {

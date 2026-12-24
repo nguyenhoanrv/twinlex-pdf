@@ -29,7 +29,9 @@ describe("ảnh thu nhỏ của trang", () => {
 
   it("trang treo bị hủy khi quá hạn giờ, trang sau vẫn dựng", async () => {
     const render = vi.fn((_d: PDFDocumentProxy, page: number, signal: AbortSignal) =>
-      page === 1 ? new Promise<string>((_, reject) => signal.addEventListener("abort", () => reject(new Error("hủy")))) : Promise.resolve("blob:2"),
+      page === 1
+        ? new Promise<string>((_, reject) => signal.addEventListener("abort", () => reject(new Error("hủy"))))
+        : Promise.resolve("blob:2"),
     );
     const loader = createThumbLoader({ render, revoke: vi.fn(), timeoutMs: 5 });
     const d = doc("a");

@@ -2,13 +2,15 @@ import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { toLibrary } from "../helpers/app.mjs";
+import { until } from "../helpers/files.mjs";
 import { SLOW_STUB_BASE } from "../helpers/stub.mjs";
 import { coreProcesses, startTranslation } from "../helpers/translate.mjs";
-import { until } from "../helpers/files.mjs";
 
 const appProcesses = () => {
   try {
-    return execFileSync("pgrep", ["-f", "twinlex-e2e-launch|Twinlex.AppImage|/usr/bin/app"], { encoding: "utf8" }).split("\n").filter(Boolean);
+    return execFileSync("pgrep", ["-f", "twinlex-e2e-launch|Twinlex.AppImage|/usr/bin/app"], { encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
   } catch {
     return [];
   }

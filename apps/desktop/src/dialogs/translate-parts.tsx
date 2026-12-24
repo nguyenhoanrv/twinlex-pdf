@@ -8,19 +8,21 @@ import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatUsd } from "../library/library-model";
 import { formatDuration } from "../state/run-cost";
-import { settingsNotices, type ModelContext, type NoticeSettings } from "../state/settings";
+import { type ModelContext, type NoticeSettings, settingsNotices } from "../state/settings";
 import type { AppState, Settings } from "../state/store";
 import type { EnvCheck } from "../translate/client";
-import { ROUGH_NOTE, type Estimate } from "../translate/estimate";
-import { isSourceChoice, SOURCE_NAMES, type Detection, type SourceChoice, type SourceLang } from "../translate/source-lang";
+import { type Estimate, ROUGH_NOTE } from "../translate/estimate";
+import { type Detection, isSourceChoice, SOURCE_NAMES, type SourceChoice, type SourceLang } from "../translate/source-lang";
 
 /** The part of the estimate the three tiles need (the batch dialog adds several estimates into one). */
 export type EstimateView = Pick<Estimate, "pages" | "usd" | "seconds" | "rough" | "imagePages">;
 
 /** Estimated time, rounded to the minute. */
-export const estimateTime = (seconds: number): string => (seconds < 90 ? "dưới 2 phút" : `~${formatDuration(Math.round(seconds / 60) * 60)}`);
+export const estimateTime = (seconds: number): string =>
+  seconds < 90 ? "dưới 2 phút" : `~${formatDuration(Math.round(seconds / 60) * 60)}`;
 /** Estimated cost; null means the provider reported no price on the runs used as coefficients. */
-export const estimateCost = (usd: number | null): string => (usd === null ? "chưa biết giá" : usd < 0.01 ? "dưới 0,01 USD" : `~${formatUsd(usd)}`);
+export const estimateCost = (usd: number | null): string =>
+  usd === null ? "chưa biết giá" : usd < 0.01 ? "dưới 0,01 USD" : `~${formatUsd(usd)}`;
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -39,7 +41,11 @@ export function EstimateStats({ pages, estimate }: { pages: number | null; estim
   const busy = pages !== null && pages > 0 && estimate === null;
   const time = pages === null || pages === 0 ? "—" : estimate ? estimateTime(estimate.seconds) : "…";
   const cost = pages === null || pages === 0 ? "—" : estimate ? estimateCost(estimate.usd) : "…";
-  const notes = [busy ? "Đang đếm chữ để ước tính…" : null, estimate?.rough ? `Đây là ${ROUGH_NOTE}.` : null, estimate?.imagePages ? `Có ${estimate.imagePages} trang ảnh, tính thô.` : null].filter(Boolean);
+  const notes = [
+    busy ? "Đang đếm chữ để ước tính…" : null,
+    estimate?.rough ? `Đây là ${ROUGH_NOTE}.` : null,
+    estimate?.imagePages ? `Có ${estimate.imagePages} trang ảnh, tính thô.` : null,
+  ].filter(Boolean);
   return (
     <div className="grid gap-2" aria-live="polite">
       <div className="grid grid-cols-3 gap-2 max-[900px]:grid-cols-2" role="group" aria-label="Ước tính">
@@ -47,7 +53,11 @@ export function EstimateStats({ pages, estimate }: { pages: number | null; estim
         <Stat value={time} label="thời gian ước tính" />
         <Stat value={cost} label="chi phí ước tính" />
       </div>
-      {notes.length > 0 && <p className="text-xs text-muted-foreground" data-testid="estimate-note">{notes.join(" ")}</p>}
+      {notes.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-testid="estimate-note">
+          {notes.join(" ")}
+        </p>
+      )}
     </div>
   );
 }
@@ -64,7 +74,8 @@ export interface RunChoice {
 export const defaultChoice = (review: boolean): RunChoice => ({ review, fresh: false, sourceLang: "auto" });
 
 /** Source language used for the estimate: the user's manual choice, else what was guessed, else English. */
-export const effectiveSource = (choice: SourceChoice, detected: Detection | null): SourceLang => (choice !== "auto" ? choice : (detected?.lang ?? "en"));
+export const effectiveSource = (choice: SourceChoice, detected: Detection | null): SourceLang =>
+  choice !== "auto" ? choice : (detected?.lang ?? "en");
 
 /** Line saying what the source language is taken to be and why, for the dialog's language field. */
 export function sourceLangLine(choice: SourceChoice, detected: Detection | null, locked: SourceLang | null): string {
@@ -80,7 +91,19 @@ export function sourceLangLine(choice: SourceChoice, detected: Detection | null,
  * Source language field: a status line and three options Tự nhận / Tiếng Anh / Tiếng Nhật (Auto-detect / English / Japanese). `locked` is the language of the existing translation (append and rebuild
  * always use it): only the line is shown, no choice. The core detects again at run time and the core's result is final.
  */
-export function SourceLangField({ choice, detected, locked = null, line, onChange }: { choice: SourceChoice; detected: Detection | null; locked?: SourceLang | null; line?: string; onChange(next: SourceChoice): void }) {
+export function SourceLangField({
+  choice,
+  detected,
+  locked = null,
+  line,
+  onChange,
+}: {
+  choice: SourceChoice;
+  detected: Detection | null;
+  locked?: SourceLang | null;
+  line?: string;
+  onChange(next: SourceChoice): void;
+}) {
   return (
     <Field data-testid="source-lang">
       <FieldLabel>Ngôn ngữ nguồn</FieldLabel>
@@ -142,7 +165,9 @@ export function RunSwitches({
         <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor="run-new-sentences">Dịch lại bằng câu mới</FieldLabel>
-            <FieldDescription>Gửi lại các đoạn của trang dịch lại cho model. Tắt thì dàn lại trang bằng câu đã lưu, gần như không tốn tiền.</FieldDescription>
+            <FieldDescription>
+              Gửi lại các đoạn của trang dịch lại cho model. Tắt thì dàn lại trang bằng câu đã lưu, gần như không tốn tiền.
+            </FieldDescription>
           </FieldContent>
           <Switch id="run-new-sentences" checked={newSentences.checked} onCheckedChange={newSentences.onChange} />
         </Field>
@@ -152,7 +177,12 @@ export function RunSwitches({
 }
 
 /** Why translation cannot start (core missing, config file or key missing, invalid model syntax), or null. `context` names the managed model file. */
-export function startBlocker(settings: NoticeSettings, envCheck: EnvCheck | null, core: AppState["core"], context: ModelContext): string | null {
+export function startBlocker(
+  settings: NoticeSettings,
+  envCheck: EnvCheck | null,
+  core: AppState["core"],
+  context: ModelContext,
+): string | null {
   if (core.status === "missing") return "Chưa tìm thấy lõi dịch twinlex. Cài lõi hoặc chọn đường dẫn tới lõi trong Cài đặt.";
   return settingsNotices(settings, envCheck, context).find((n) => n.level === "error")?.text ?? null;
 }
@@ -177,11 +207,15 @@ export function QueueAlert({ many = false }: { many?: boolean }) {
   return (
     <Alert>
       <Clock />
-      <AlertDescription>{many ? "Một tài liệu khác đang dịch. Các bài này sẽ vào hàng đợi và tự chạy khi tới lượt." : "Một tài liệu khác đang dịch. Tài liệu này sẽ vào hàng đợi và tự chạy khi tới lượt."}</AlertDescription>
+      <AlertDescription>
+        {many
+          ? "Một tài liệu khác đang dịch. Các bài này sẽ vào hàng đợi và tự chạy khi tới lượt."
+          : "Một tài liệu khác đang dịch. Tài liệu này sẽ vào hàng đợi và tự chạy khi tới lượt."}
+      </AlertDescription>
     </Alert>
   );
 }
 
 /** Model that will be used: the Settings model field, otherwise the model the core reports from the config file. */
-export const modelInUse = (settings: Pick<Settings, "model">, envCheck: EnvCheck | null): string | null => settings.model.trim() || envCheck?.model || null;
-
+export const modelInUse = (settings: Pick<Settings, "model">, envCheck: EnvCheck | null): string | null =>
+  settings.model.trim() || envCheck?.model || null;

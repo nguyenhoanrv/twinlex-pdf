@@ -51,7 +51,11 @@ describe("useAppUpdate", () => {
   });
 
   it("thiếu khóa manifest cho loại gói: thông báo thân thiện, không lỗi thô", async () => {
-    const { result } = setup(services(async () => Promise.reject(new Error("None of the fallback platforms `[\"linux-x86_64-deb\"]` were found in the response `platforms` object"))));
+    const { result } = setup(
+      services(async () =>
+        Promise.reject(new Error('None of the fallback platforms `["linux-x86_64-deb"]` were found in the response `platforms` object')),
+      ),
+    );
     await act(() => result.current.check());
     expect(result.current.state).toMatchObject({ kind: "error", message: expect.stringContaining("trang Releases") });
   });
@@ -76,7 +80,10 @@ describe("useAppUpdate", () => {
   it("kiểm ngầm thấy bản mới: gọi onAvailable, không mở hộp thoại", async () => {
     const { handle } = fake();
     const onAvailable = vi.fn();
-    const { result } = setup(services(async () => handle), { onAvailable });
+    const { result } = setup(
+      services(async () => handle),
+      { onAvailable },
+    );
     await act(() => result.current.check({ silent: true }));
     expect(onAvailable).toHaveBeenCalledWith("0.2.0", expect.any(Function));
     expect(result.current.dialogOpen).toBe(false);
@@ -91,7 +98,10 @@ describe("useAppUpdate", () => {
   it("cài: tải, ghi nốt dữ liệu, cài rồi mở lại theo đúng thứ tự", async () => {
     const { handle, calls } = fake();
     const flush = vi.fn(async () => void calls.push("flush"));
-    const { result } = setup(services(async () => handle, calls), { flush });
+    const { result } = setup(
+      services(async () => handle, calls),
+      { flush },
+    );
     await act(() => result.current.check());
     await act(() => result.current.install());
     expect(calls).toEqual(["download", "flush", "install", "relaunch"]);
@@ -99,7 +109,10 @@ describe("useAppUpdate", () => {
 
   it("đang dịch thì không tải", async () => {
     const { handle } = fake();
-    const { result } = setup(services(async () => handle), { isBusy: () => true });
+    const { result } = setup(
+      services(async () => handle),
+      { isBusy: () => true },
+    );
     await act(() => result.current.check());
     await act(() => result.current.install());
     expect(handle.download).not.toHaveBeenCalled();
@@ -110,7 +123,10 @@ describe("useAppUpdate", () => {
     const { handle } = fake();
     let busy = false;
     (handle.download as ReturnType<typeof vi.fn>).mockImplementation(async () => void (busy = true));
-    const { result } = setup(services(async () => handle), { isBusy: () => busy });
+    const { result } = setup(
+      services(async () => handle),
+      { isBusy: () => busy },
+    );
     await act(() => result.current.check());
     await act(() => result.current.install());
     expect(handle.install).not.toHaveBeenCalled();

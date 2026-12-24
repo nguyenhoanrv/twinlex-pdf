@@ -1,7 +1,7 @@
-import { readingPage } from "./reading-page";
 import { Overlay } from "./overlay";
+import { readingPage } from "./reading-page";
 import { Search } from "./search";
-import { createSyncScroll, getPosition, setPosition, type SyncScroll } from "./sync-scroll";
+import { createSyncScroll, getPosition, type SyncScroll, setPosition } from "./sync-scroll";
 import { createPane, type PdfPane } from "./viewer";
 
 export interface ReaderSnapshot {
@@ -20,10 +20,11 @@ const ZOOM_STEP = 1.1;
 const BOTTOM_SLACK_PX = 2;
 
 /** Wait `n` frames (PDF.js layout settles after a document or scale change). */
-const frames = (n: number) => new Promise<void>((resolve) => {
-  const step = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => step(left - 1)));
-  step(n);
-});
+const frames = (n: number) =>
+  new Promise<void>((resolve) => {
+    const step = (left: number) => (left <= 0 ? resolve() : requestAnimationFrame(() => step(left - 1)));
+    step(n);
+  });
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 5;
 

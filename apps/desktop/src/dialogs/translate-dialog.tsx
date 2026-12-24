@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -8,16 +8,27 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { chapterOf, chapterSet, chapterStatus, type Chapter } from "../pdf/chapters";
-import { count, intersect, isEmpty, minus, toSpec, union, wholeDoc, type PageSet } from "../pdf/page-set";
+import { type Chapter, chapterOf, chapterSet, chapterStatus } from "../pdf/chapters";
+import { count, intersect, isEmpty, minus, type PageSet, toSpec, union, wholeDoc } from "../pdf/page-set";
+import type { ModelContext } from "../state/settings";
 import type { AppState, Settings, Translation } from "../state/store";
 import type { EnvCheck, RetranslateMode } from "../translate/client";
-import type { ModelContext } from "../state/settings";
-import { estimate as estimateOf, type Estimate } from "../translate/estimate";
+import { type Estimate, estimate as estimateOf } from "../translate/estimate";
 import type { RunRecord } from "../translate/sidecar";
-import { readPageInput } from "./page-input";
 import { sourceLangOf } from "../translate/source-lang";
-import { BlockerAlert, defaultChoice, effectiveSource, EstimateStats, modelInUse, QueueAlert, RunSwitches, SourceLangField, startBlocker, type RunChoice } from "./translate-parts";
+import { readPageInput } from "./page-input";
+import {
+  BlockerAlert,
+  defaultChoice,
+  EstimateStats,
+  effectiveSource,
+  modelInUse,
+  QueueAlert,
+  type RunChoice,
+  RunSwitches,
+  SourceLangField,
+  startBlocker,
+} from "./translate-parts";
 import type { BookView } from "./use-book-plan";
 
 /** What a preselected page selects: the chapter containing it, or the page alone. */
@@ -82,7 +93,23 @@ const pretty = (set: PageSet, numPages: number) => (toSpec(set, numPages) ?? "")
  * switches only apply to this run and are not saved to Settings.
  * The dialog's state is kept when it is closed temporarily to open Settings ("Đổi model…") and then comes back; for a new dialog the caller remounts the component.
  */
-export function TranslateDialog({ open, fileName, settings, envCheck, core, modelContext, history, translation, book, preselectPage = null, preselectScope = "chapter", queueBusy = false, onOpenSettings, onStart, onClose }: Props) {
+export function TranslateDialog({
+  open,
+  fileName,
+  settings,
+  envCheck,
+  core,
+  modelContext,
+  history,
+  translation,
+  book,
+  preselectPage = null,
+  preselectScope = "chapter",
+  queueBusy = false,
+  onOpenSettings,
+  onStart,
+  onClose,
+}: Props) {
   const { numPages, chapters, translated, queued, request, chars, version, detected } = book;
   // A translation without a paragraph map (it failed, or predates it) has no translation memory to splice pages into: it can only be
   // translated again as a whole, the old way.
@@ -115,12 +142,21 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
   const all = useMemo(() => flatten(chapters), [chapters]);
   const typed = useMemo(() => readPageInput(text, numPages), [text, numPages]);
   const done = useMemo(() => union(translated, queued), [translated, queued]);
-  const selection = useMemo(() => all.filter((c) => chosen.has(c.id)).reduce<PageSet>((acc, c) => union(acc, chapterSet(c)), typed.set), [all, chosen, typed.set]);
+  const selection = useMemo(
+    () => all.filter((c) => chosen.has(c.id)).reduce<PageSet>((acc, c) => union(acc, chapterSet(c)), typed.set),
+    [all, chosen, typed.set],
+  );
 
   // Nothing chosen: every page neither translated nor pending (the whole document on a first translation). Already translated pages are only translated again when chosen.
   const wholeFirst = !hasTranslation && isEmpty(selection) && isEmpty(queued);
-  const fresh = useMemo<PageSet>(() => (numPages ? minus(isEmpty(selection) ? wholeDoc(numPages) : selection, done) : []), [numPages, selection, done]);
-  const redo = useMemo<PageSet>(() => (hasTranslation ? minus(intersect(selection, translated), queued) : []), [hasTranslation, selection, translated, queued]);
+  const fresh = useMemo<PageSet>(
+    () => (numPages ? minus(isEmpty(selection) ? wholeDoc(numPages) : selection, done) : []),
+    [numPages, selection, done],
+  );
+  const redo = useMemo<PageSet>(
+    () => (hasTranslation ? minus(intersect(selection, translated), queued) : []),
+    [hasTranslation, selection, translated, queued],
+  );
   const pages = useMemo(() => (legacy ? translated : union(fresh, redo)), [legacy, translated, fresh, redo]);
   const mode: RetranslateMode | null = isEmpty(redo) ? null : newSentences ? "fresh" : "reuse";
 
@@ -133,7 +169,10 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
   const locked = translation && !legacy ? sourceLangOf(translation.result) : null;
   const sourceLang = locked ?? effectiveSource(choice.sourceLang, detected);
   const estimate = useMemo(
-    () => (numPages && !isEmpty(pages) ? estimateOf({ pages, chars, history, model, review: choice.review, sourceLang, freePages: mode === "reuse" ? redo : undefined }) : null),
+    () =>
+      numPages && !isEmpty(pages)
+        ? estimateOf({ pages, chars, history, model, review: choice.review, sourceLang, freePages: mode === "reuse" ? redo : undefined })
+        : null,
     // `version` changes when more character counts arrive
     [pages, redo, mode, chars, version, history, model, choice.review, numPages, sourceLang],
   );
@@ -231,8 +270,8 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
 
             {legacy && (
               <p className="text-sm text-muted-foreground" data-testid="translate-legacy">
-                Bản dịch này chưa có bản đồ đoạn nên không dịch thêm hay dịch lại từng trang được. Dịch lại cả phần đã dịch để có bản đồ đoạn, rồi
-                chọn trang như bình thường.
+                Bản dịch này chưa có bản đồ đoạn nên không dịch thêm hay dịch lại từng trang được. Dịch lại cả phần đã dịch để có bản đồ
+                đoạn, rồi chọn trang như bình thường.
               </p>
             )}
 
@@ -265,7 +304,11 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
                 ) : (
                   <FieldDescription id="translate-pages-help">
                     {chapters.length ? "Cộng thêm vào các chương đã chọn. " : ""}
-                    {hasTranslation ? "Gõ được cả trang đã dịch. Để trống là mọi trang chưa dịch." : isEmpty(queued) ? "Để trống là cả tài liệu." : "Để trống là mọi trang chưa dịch."}
+                    {hasTranslation
+                      ? "Gõ được cả trang đã dịch. Để trống là mọi trang chưa dịch."
+                      : isEmpty(queued)
+                        ? "Để trống là cả tài liệu."
+                        : "Để trống là mọi trang chưa dịch."}
                   </FieldDescription>
                 )}
                 {hasTranslation && !isEmpty(translated) && (
@@ -273,7 +316,13 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
                     <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => pick("")}>
                       Mọi trang chưa dịch
                     </Button>
-                    <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => pick(toSpec(translated, numPages) ?? "")}>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="h-auto p-0"
+                      onClick={() => pick(toSpec(translated, numPages) ?? "")}
+                    >
                       Mọi trang đã dịch
                     </Button>
                   </div>
@@ -293,7 +342,10 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
                     <p>
                       Dịch lại {count(redo)} trang: <span className="text-muted-foreground">{pretty(redo, numPages)}</span>
                     </p>
-                    <p className="text-xs text-muted-foreground">Trang dịch lại thay bản cũ. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp; ghi chú và đánh dấu trên các trang này có thể cần xem lại.</p>
+                    <p className="text-xs text-muted-foreground">
+                      Trang dịch lại thay bản cũ. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp; ghi chú và đánh dấu trên các trang này có thể
+                      cần xem lại.
+                    </p>
                   </>
                 )}
               </div>
@@ -304,12 +356,26 @@ export function TranslateDialog({ open, fileName, settings, envCheck, core, mode
               </p>
             )}
 
-            <SourceLangField choice={choice.sourceLang} detected={detected} locked={locked} onChange={(next) => setChoice({ ...choice, sourceLang: next })} />
-            <RunSwitches choice={choice} onChange={setChoice} showFresh={!hasTranslation} newSentences={isEmpty(redo) ? undefined : { checked: newSentences, onChange: setNewSentences }} />
+            <SourceLangField
+              choice={choice.sourceLang}
+              detected={detected}
+              locked={locked}
+              onChange={(next) => setChoice({ ...choice, sourceLang: next })}
+            />
+            <RunSwitches
+              choice={choice}
+              onChange={setChoice}
+              showFresh={!hasTranslation}
+              newSentences={isEmpty(redo) ? undefined : { checked: newSentences, onChange: setNewSentences }}
+            />
             <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>
             {queueBusy && <QueueAlert />}
             {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
-            {!numPages && <p className="text-sm text-muted-foreground" role="status">Đang đọc tài liệu…</p>}
+            {!numPages && (
+              <p className="text-sm text-muted-foreground" role="status">
+                Đang đọc tài liệu…
+              </p>
+            )}
           </div>
           <DialogFooter className="m-0 rounded-b-xl">
             <Button type="button" variant="ghost" className="sm:mr-auto" onClick={onOpenSettings}>

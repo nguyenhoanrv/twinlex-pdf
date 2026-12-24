@@ -1,7 +1,7 @@
 import { EventType } from "@ag-ui/core";
 import { describe, expect, it } from "vitest";
-import { ask, type AskTransport, type AssistEvent, type RawAssistEvent } from "./assist";
 import { delta, fakeAssist, finished, runStarted, settle, stoppedEvent, textEnd, textStart } from "../test/fake-assist";
+import { type AskTransport, type AssistEvent, ask, type RawAssistEvent } from "./assist";
 
 /** Transport whose `assist_ask` only returns when the test calls `release()` (like Rust waiting for the core to start). */
 function slowTransport() {
@@ -54,7 +54,14 @@ describe("ask: chỉ RUN_FINISHED và RUN_ERROR kết thúc câu hỏi", () => {
     let ended = false;
     const done = collect(handle, seen).then(() => (ended = true));
     await settle();
-    for (const e of [runStarted(), textStart(), { type: EventType.STEP_STARTED, stepName: "search_book" } as const, delta("đáp"), textEnd()]) a.emit(e);
+    for (const e of [
+      runStarted(),
+      textStart(),
+      { type: EventType.STEP_STARTED, stepName: "search_book" } as const,
+      delta("đáp"),
+      textEnd(),
+    ])
+      a.emit(e);
     await settle();
     expect(ended).toBe(false);
     expect(a.listeners()).toBe(1);

@@ -11,7 +11,12 @@ afterEach(() => {
 });
 
 const paragraph = { id: "p1-04", page: 1 } as ParagraphRecord;
-const target = { text: "We introduce a new language representation model called BERT", side: "src" as const, paragraph, anchor: { top: 300, bottom: 320, left: 100, right: 400 } };
+const target = {
+  text: "We introduce a new language representation model called BERT",
+  side: "src" as const,
+  paragraph,
+  anchor: { top: 300, bottom: 320, left: 100, right: 400 },
+};
 const usage = { prompt_tokens: 1, completion_tokens: 1, cost_usd: 0.0042 };
 
 function setup(over: Partial<Parameters<typeof ExplainCard>[0]> = {}) {
@@ -43,7 +48,15 @@ describe("ExplainCard", () => {
     const { a } = setup();
     await flush();
     expect(a.requests).toHaveLength(1);
-    expect(a.requests[0].request).toEqual({ mode: "explain", scope: "passage", model: "openai/gpt", outDir: "/d", selection: target.text, paragraphId: "p1-04", side: "src" });
+    expect(a.requests[0].request).toEqual({
+      mode: "explain",
+      scope: "passage",
+      model: "openai/gpt",
+      outDir: "/d",
+      selection: target.text,
+      paragraphId: "p1-04",
+      side: "src",
+    });
     expect(screen.getByRole("dialog", { name: "Giải thích" }).closest(".pt-ui")).not.toBeNull();
   });
 
@@ -202,7 +215,11 @@ describe("ExplainCard", () => {
   it("hiện câu trả lời của model an toàn (không HTML, không ảnh, không link)", async () => {
     const { a } = setup();
     await flush();
-    await stream(a, delta('<img src=x onerror="window.__pwned=1"> ![](http://x/y.png) [x](javascript:alert(1)) <script>window.__pwned=2</script>'), finished(usage));
+    await stream(
+      a,
+      delta('<img src=x onerror="window.__pwned=1"> ![](http://x/y.png) [x](javascript:alert(1)) <script>window.__pwned=2</script>'),
+      finished(usage),
+    );
     const body = screen.getByRole("dialog", { name: "Giải thích" });
     expect(body.querySelector("img, script, a, iframe")).toBeNull();
     expect(body.textContent).toContain("<img src=x onerror=");
@@ -216,7 +233,15 @@ describe("ExplainCard", () => {
   });
 
   it("cửa sổ ≤560px: thẻ là ngăn kéo từ đáy", async () => {
-    vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList);
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
     setup();
     await flush();
     expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull();

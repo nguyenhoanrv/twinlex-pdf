@@ -63,8 +63,16 @@ describe("filterLibrary", () => {
   });
 
   it("gõ không dấu, có dấu, hoa thường đều tìm thấy", () => {
-    for (const q of ["bai bao", "BÀI BÁO", "bài bao", "Bai Bao bert", "bert"]) expect(filterLibrary(list, q).map((e) => e.pdf), q).toEqual(["/a/Bài báo BERT.pdf"]);
-    for (const q of ["duong", "đường", "DUONG DI", "ngan nhat"]) expect(filterLibrary(list, q).map((e) => e.pdf), q).toEqual(["/a/Đường đi ngắn nhất.pdf"]);
+    for (const q of ["bai bao", "BÀI BÁO", "bài bao", "Bai Bao bert", "bert"])
+      expect(
+        filterLibrary(list, q).map((e) => e.pdf),
+        q,
+      ).toEqual(["/a/Bài báo BERT.pdf"]);
+    for (const q of ["duong", "đường", "DUONG DI", "ngan nhat"])
+      expect(
+        filterLibrary(list, q).map((e) => e.pdf),
+        q,
+      ).toEqual(["/a/Đường đi ngắn nhất.pdf"]);
   });
 
   it("chỉ tìm theo tên file, không theo thư mục", () => {
@@ -123,7 +131,10 @@ describe("LastPageSaver: nhớ trang đang đọc", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(saved).toEqual([["/a.pdf", 7]]);
     await saver.flush();
-    expect(saved).toEqual([["/a.pdf", 7], ["/b.pdf", 2]]);
+    expect(saved).toEqual([
+      ["/a.pdf", 7],
+      ["/b.pdf", 2],
+    ]);
     saver.report("/b.pdf", 0); // invalid page is dropped
     await saver.flush();
     expect(saved).toHaveLength(2);

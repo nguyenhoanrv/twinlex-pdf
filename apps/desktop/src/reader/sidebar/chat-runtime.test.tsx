@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from "@testing-library/react";
+
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatStore, EXPLAIN_QUESTION } from "../../state/chat";
+import { delta, type FakeAssist, fakeAssist, finished, runError, runStarted, settle, textEnd, textStart } from "../../test/fake-assist";
 import { memoryIO } from "../../test/memory-chat-io";
-import { delta, fakeAssist, finished, runError, runStarted, settle, textEnd, textStart, type FakeAssist } from "../../test/fake-assist";
 import { ChatRuntimeHost, type ChatThread } from "./chat-runtime";
 
 afterEach(cleanup);
@@ -39,7 +40,8 @@ const events = (a: FakeAssist, index = a.requests.length - 1) => {
   const id = `${a.requests[index].id}.answer`;
   return { start: [runStarted(), textStart(id)], text: (t: string) => delta(t, id), end: [textEnd(id), finished(usage)] };
 };
-const emitAll = (a: FakeAssist, list: Parameters<FakeAssist["emit"]>[0][], index?: number) => run(() => list.forEach((e) => a.emit(e, index)));
+const emitAll = (a: FakeAssist, list: Parameters<FakeAssist["emit"]>[0][], index?: number) =>
+  run(() => list.forEach((e) => a.emit(e, index)));
 
 /** The core's events of one full answer. */
 const answer = (a: FakeAssist, ...parts: string[]) => {
@@ -52,7 +54,8 @@ const partial = (a: FakeAssist, text: string) => {
   return emitAll(a, [...e.start, e.text(text)]);
 };
 
-const shown = (t: ChatThread) => t.runtime.thread.getState().messages.map((m) => [m.role, m.content.map((p) => (p.type === "text" ? p.text : p.type)).join("")]);
+const shown = (t: ChatThread) =>
+  t.runtime.thread.getState().messages.map((m) => [m.role, m.content.map((p) => (p.type === "text" ? p.text : p.type)).join("")]);
 const statusOf = (t: ChatThread, i: number) => t.runtime.thread.getState().messages[i]?.status;
 const saved = (disk: ReturnType<typeof memoryIO>, dir = "/d") => disk.files[dir]?.messages.map((m) => [m.role, m.content]);
 
@@ -60,7 +63,14 @@ describe("runtime chat của một sách", () => {
   it("gửi, stream, lưu câu hỏi và câu trả lời vào chat.json phiên bản 2", async () => {
     const { a, disk, store, thread } = await mount();
     await run(() => thread().send("Giải thích giúp", { quote: "self-attention", paragraphId: "p1-04", side: "src" }, " m "));
-    expect(a.requests[0].request).toMatchObject({ mode: "chat", model: "m", outDir: "/d", selection: "self-attention", paragraphId: "p1-04", side: "src" });
+    expect(a.requests[0].request).toMatchObject({
+      mode: "chat",
+      model: "m",
+      outDir: "/d",
+      selection: "self-attention",
+      paragraphId: "p1-04",
+      side: "src",
+    });
     expect(a.requests[0].request.messages).toEqual([{ role: "user", content: 'Trích đoạn: "self-attention"\n\nGiải thích giúp' }]);
     expect(thread().runtime.thread.getState().isRunning).toBe(true);
     await answer(a, "Cơ chế ", "chú ý.");
@@ -232,7 +242,10 @@ describe("runtime chat của một sách", () => {
   });
 
   it("Xóa lịch sử khi đang trả lời: câu đang chạy bị hủy và không được lưu, file trống", async () => {
-    const { a, disk, store, thread } = await mount("/d", memoryIO({ "/d": { version: 2, messages: [{ id: "1", role: "user", content: "cũ", created_at: "t" }] } }));
+    const { a, disk, store, thread } = await mount(
+      "/d",
+      memoryIO({ "/d": { version: 2, messages: [{ id: "1", role: "user", content: "cũ", created_at: "t" }] } }),
+    );
     await run(() => thread().send("hỏi", null, "m"));
     await partial(a, "dở");
     await run(() => thread().clear());
@@ -278,7 +291,17 @@ describe("runtime chat của một sách", () => {
         version: 2,
         messages: [
           { id: "1", role: "user", content: "Chương nào bàn về rate limiter?", created_at: "t" },
-          { id: "2", role: "assistant", content: "Chương 4 [1] và trang 51 [2], còn [3] không có.", scope: "book", citations: [{ n: 1, page: 12, paragraph_id: "p12-03", translated: true }, { n: 2, page: 51, translated: false }], created_at: "t" },
+          {
+            id: "2",
+            role: "assistant",
+            content: "Chương 4 [1] và trang 51 [2], còn [3] không có.",
+            scope: "book",
+            citations: [
+              { n: 1, page: 12, paragraph_id: "p12-03", translated: true },
+              { n: 2, page: 51, translated: false },
+            ],
+            created_at: "t",
+          },
         ],
       },
     });

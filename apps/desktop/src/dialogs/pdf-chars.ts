@@ -1,11 +1,11 @@
 // Character count of each page of a PDF that is not open (the Library's batch Translate dialog): read the file, open it with pdf.js, then count with the same counter as the open
 // document (`countPage`). Files that are too large are not read, like the Library's covers.
 import { readFile, stat } from "@tauri-apps/plugin-fs";
-import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
+import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { MAX_COVER_BYTES } from "../library/doc-cover";
 import { PDFJS_ASSETS } from "../pdf/pdfjs-assets";
-import { detectPages, NO_COUNTS, type Detection, type ScriptCounts } from "../translate/source-lang";
+import { type Detection, detectPages, NO_COUNTS, type ScriptCounts } from "../translate/source-lang";
 import { COUNT_CONCURRENCY, countPageText } from "./use-book-plan";
 
 export interface PdfChars {

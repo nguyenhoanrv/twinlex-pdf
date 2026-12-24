@@ -13,7 +13,7 @@ export type Rotation = 0 | 90 | 180 | 270;
 
 /** PDF.js display rotation (degrees, may be negative or ≥ 360) reduced to one of four values. */
 export function normalizeRotation(deg: number): Rotation {
-  const r = ((Math.round(deg / 90) * 90) % 360 + 360) % 360;
+  const r = (((Math.round(deg / 90) * 90) % 360) + 360) % 360;
   return r as Rotation;
 }
 
@@ -50,10 +50,12 @@ function boxFromPoints(a: [number, number], b: [number, number]): Box {
 }
 
 /** Box in the unrotated frame (map) → display frame. */
-export const rotateBox = (box: Box, rotation: Rotation): Box => boxFromPoints(rotatePoint(box[0], box[1], rotation), rotatePoint(box[2], box[3], rotation));
+export const rotateBox = (box: Box, rotation: Rotation): Box =>
+  boxFromPoints(rotatePoint(box[0], box[1], rotation), rotatePoint(box[2], box[3], rotation));
 
 /** Display-frame box → unrotated frame. */
-export const unrotateBox = (box: Box, rotation: Rotation): Box => boxFromPoints(unrotatePoint(box[0], box[1], rotation), unrotatePoint(box[2], box[3], rotation));
+export const unrotateBox = (box: Box, rotation: Rotation): Box =>
+  boxFromPoints(unrotatePoint(box[0], box[1], rotation), unrotatePoint(box[2], box[3], rotation));
 
 export const boxArea = (b: Box): number => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
 
@@ -61,7 +63,8 @@ export function intersectArea(a: Box, b: Box): number {
   return Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 }
 
-export const containsPoint = (b: Box, x: number, y: number, pad = 0): boolean => x >= b[0] - pad && x <= b[2] + pad && y >= b[1] - pad && y <= b[3] + pad;
+export const containsPoint = (b: Box, x: number, y: number, pad = 0): boolean =>
+  x >= b[0] - pad && x <= b[2] + pad && y >= b[1] - pad && y <= b[3] + pad;
 
 /**
  * Merge the rectangles of a selection: two rectangles on the same line (vertical overlap ≥ half of the shorter one)

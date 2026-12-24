@@ -36,7 +36,9 @@ describe("SafeMarkdown never renders model output as HTML", () => {
   });
 
   it("renders the supported markdown", () => {
-    const out = html("# Tiêu đề\n\nĐoạn có **đậm**, *nghiêng* và `mã`.\nDòng hai.\n\n- một\n- hai\n\n1. a\n2. b\n\n> trích\n\n```\ncode\n```");
+    const out = html(
+      "# Tiêu đề\n\nĐoạn có **đậm**, *nghiêng* và `mã`.\nDòng hai.\n\n- một\n- hai\n\n1. a\n2. b\n\n> trích\n\n```\ncode\n```",
+    );
     expect(out).toContain("<p><strong>Tiêu đề</strong></p>");
     expect(out).toContain("<strong>đậm</strong>");
     expect(out).toContain("<em>nghiêng</em>");
@@ -92,7 +94,7 @@ describe("SafeMarkdown never renders model output as HTML", () => {
   it("turns every heading level into a bold paragraph", () => {
     for (const level of [1, 2, 3, 4, 5, 6]) {
       const out = html(`${"#".repeat(level)} Giả dạng thông báo`);
-      expect(out).toBe('<div><p><strong>Giả dạng thông báo</strong></p></div>');
+      expect(out).toBe("<div><p><strong>Giả dạng thông báo</strong></p></div>");
     }
   });
 
@@ -119,4 +121,3 @@ describe("SafeMarkdown citation markers (opt-in)", () => {
     expect(cited("<cite>[1]</cite>")).toContain("&lt;cite&gt;");
   });
 });
-

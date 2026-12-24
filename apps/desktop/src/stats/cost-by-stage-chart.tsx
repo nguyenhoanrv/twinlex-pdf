@@ -1,6 +1,6 @@
-import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import { Sparkles } from "lucide-react";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
+import { Bar, BarChart, XAxis, YAxis } from "recharts";
+import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 import type { PassStats } from "../state/run-stats";
 import type { PassName } from "../translate/client";
 import { percent, usd } from "./stats-data";
@@ -22,13 +22,31 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
   return (
     <div className="flex flex-col gap-4">
       {total > 0 ? (
-        <ChartContainer config={config} className="aspect-auto h-10 w-full" aria-label={passes.map((p) => `${LABELS[p.pass]} ${percent(p.usd / total)}`).join(", ")}>
+        <ChartContainer
+          config={config}
+          className="aspect-auto h-10 w-full"
+          aria-label={passes.map((p) => `${LABELS[p.pass]} ${percent(p.usd / total)}`).join(", ")}
+        >
           <BarChart data={[row]} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} accessibilityLayer>
             <XAxis type="number" hide domain={[0, total]} />
             <YAxis type="category" hide />
-            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel formatter={(value, name) => <TooltipRow name={name as PassName} value={Number(value)} total={total} />} />} />
+            <ChartTooltip
+              cursor={false}
+              content={
+                <ChartTooltipContent
+                  hideLabel
+                  formatter={(value, name) => <TooltipRow name={name as PassName} value={Number(value)} total={total} />}
+                />
+              }
+            />
             {passes.map((p, i) => (
-              <Bar key={p.pass} dataKey={p.pass} stackId="pass" fill={`var(--color-${p.pass})`} radius={i === 0 ? [4, 0, 0, 4] : i === passes.length - 1 ? [0, 4, 4, 0] : 0} />
+              <Bar
+                key={p.pass}
+                dataKey={p.pass}
+                stackId="pass"
+                fill={`var(--color-${p.pass})`}
+                radius={i === 0 ? [4, 0, 0, 4] : i === passes.length - 1 ? [0, 4, 4, 0] : 0}
+              />
             ))}
           </BarChart>
         </ChartContainer>
@@ -50,8 +68,8 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
         <p className="flex gap-2 text-[13px] text-muted-foreground">
           <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
-            Lượt soát chiếm {percent(review.usd / total)} chi phí. Tắt lượt soát sẽ tiết kiệm khoảng {usd(review.usd)} trong khoảng này, nhưng các lỗi thuật ngữ và câu tối
-            nghĩa sẽ không được sửa.
+            Lượt soát chiếm {percent(review.usd / total)} chi phí. Tắt lượt soát sẽ tiết kiệm khoảng {usd(review.usd)} trong khoảng này,
+            nhưng các lỗi thuật ngữ và câu tối nghĩa sẽ không được sửa.
           </span>
         </p>
       )}

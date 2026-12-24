@@ -1,7 +1,7 @@
 // Explicit renderers of a whole-book answer's steps in the Ask AI thread: the core's `search_book` tool call (searching, then which pages
 // were read) and the progress of the book index while it is built (`ACTIVITY_SNAPSHOT` `book_index`, shown as a data part), with Stop.
 // Nothing here renders text from the tool result as markup: page numbers and counts only.
-import { useAui, useAuiState, type DataMessagePartProps, type ToolCallMessagePartProps } from "@assistant-ui/react";
+import { type DataMessagePartProps, type ToolCallMessagePartProps, useAui, useAuiState } from "@assistant-ui/react";
 import { BookOpen } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -58,7 +58,8 @@ export function progressText(raw: unknown): { label: string; percent: number | n
   if (!parsed.success || parsed.data.stage === "done") return null;
   const { stage, done, total } = parsed.data;
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : null;
-  if (stage === "download") return { label: `Đang tải model tìm kiếm (${Math.round(done / MB)}/${Math.round(total / MB)} MB, chỉ lần đầu)`, percent };
+  if (stage === "download")
+    return { label: `Đang tải model tìm kiếm (${Math.round(done / MB)}/${Math.round(total / MB)} MB, chỉ lần đầu)`, percent };
   if (stage === "index") return { label: `Đang lập chỉ mục sách (${done}/${total} đoạn, chỉ lần đầu)`, percent };
   return { label: "Đang chuẩn bị chỉ mục sách…", percent: null };
 }

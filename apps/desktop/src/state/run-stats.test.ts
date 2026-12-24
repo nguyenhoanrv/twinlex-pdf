@@ -31,7 +31,17 @@ describe("summarizeRuns", () => {
   it("tháng có dựng lại không làm mất tiền của tháng trước", () => {
     const s = summarizeRuns([
       run({ run_id: "t" }),
-      run({ run_id: "rb", kind: "rebuild", started_at: "2026-11-02T14:00:00+07:00", pages: "3-5", page_count: 3, usage: { glossary: zero, draft: pass(0.002, 1), review: zero }, cost_usd: 0.002, reviewed_items: 0, changed_items: 0 }),
+      run({
+        run_id: "rb",
+        kind: "rebuild",
+        started_at: "2026-11-02T14:00:00+07:00",
+        pages: "3-5",
+        page_count: 3,
+        usage: { glossary: zero, draft: pass(0.002, 1), review: zero },
+        cost_usd: 0.002,
+        reviewed_items: 0,
+        changed_items: 0,
+      }),
     ]);
     expect(s.months.map((m) => [m.month, m.runs, m.pages])).toEqual([
       ["2026-10", 1, 16],
@@ -46,9 +56,36 @@ describe("summarizeRuns", () => {
   it("lần lỗi và lần bị hủy được tính vào tiền đã tiêu nhưng không vào trang đã dịch", () => {
     const s = summarizeRuns([
       run({ pdf: "/a/sach.pdf", started_at: "2026-11-05T08:00:00+07:00", page_count: 22, cost_usd: 0.35 }),
-      run({ pdf: "/a/sach.pdf", kind: "append", status: "error", started_at: "2026-11-10T20:00:00+07:00", page_count: 20, cost_usd: 0.08, reviewed_items: 0, changed_items: 0 }),
-      run({ pdf: "/a/sach.pdf", kind: "append", status: "cancelled", started_at: "2026-11-10T21:00:00+07:00", page_count: 20, cost_usd: 0.01, reviewed_items: 0, changed_items: 0 }),
-      run({ pdf: "/a/sach.pdf", kind: "append", started_at: "2026-11-11T09:00:00+07:00", page_count: 20, cost_usd: 0.13, review_model: null, reviewed_items: 0, changed_items: 0 }),
+      run({
+        pdf: "/a/sach.pdf",
+        kind: "append",
+        status: "error",
+        started_at: "2026-11-10T20:00:00+07:00",
+        page_count: 20,
+        cost_usd: 0.08,
+        reviewed_items: 0,
+        changed_items: 0,
+      }),
+      run({
+        pdf: "/a/sach.pdf",
+        kind: "append",
+        status: "cancelled",
+        started_at: "2026-11-10T21:00:00+07:00",
+        page_count: 20,
+        cost_usd: 0.01,
+        reviewed_items: 0,
+        changed_items: 0,
+      }),
+      run({
+        pdf: "/a/sach.pdf",
+        kind: "append",
+        started_at: "2026-11-11T09:00:00+07:00",
+        page_count: 20,
+        cost_usd: 0.13,
+        review_model: null,
+        reviewed_items: 0,
+        changed_items: 0,
+      }),
     ]);
     expect(s.total).toMatchObject({ runs: 4, failedRuns: 2, pages: 42, unpricedRuns: 0 });
     expect(s.total.usd).toBeCloseTo(0.57, 9);
@@ -58,7 +95,14 @@ describe("summarizeRuns", () => {
   it("theo lượt và theo model; lần không biết giá được đếm riêng", () => {
     const s = summarizeRuns([
       run({}),
-      run({ model: "openai/gpt-4o", usage: { glossary: pass(null), draft: pass(null), review: zero }, cost_usd: null, page_count: 4, reviewed_items: 0, changed_items: 0 }),
+      run({
+        model: "openai/gpt-4o",
+        usage: { glossary: pass(null), draft: pass(null), review: zero },
+        cost_usd: null,
+        page_count: 4,
+        reviewed_items: 0,
+        changed_items: 0,
+      }),
     ]);
     expect(s.passes.map((p) => [p.pass, p.unpricedRuns, p.calls])).toEqual([
       ["glossary", 1, 20],

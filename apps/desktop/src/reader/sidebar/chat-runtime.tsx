@@ -4,9 +4,9 @@
 import type { AssistantRuntime } from "@assistant-ui/react";
 import { useAgUiRuntime } from "@assistant-ui/react-ag-ui";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { chatHistory, EXPLAIN_QUESTION, MAX_SELECTION, type ChatContext, type ChatMessageMeta, type ChatStore } from "../../state/chat";
+import { type ChatContext, type ChatMessageMeta, type ChatStore, chatHistory, EXPLAIN_QUESTION, MAX_SELECTION } from "../../state/chat";
 import type { AskScope } from "../../translate/assist";
-import { TauriAgent, type AskFn, type ChatRunConfig } from "./tauri-agent";
+import { type AskFn, type ChatRunConfig, TauriAgent } from "./tauri-agent";
 
 /** What the rest of the app can do with the chat of the open document. */
 export interface ChatThread {
@@ -80,7 +80,12 @@ export function ChatRuntimeHost({ store, assistDown, onThread, askFn }: Props) {
           off();
           thread.append({ parentId: question.id, role: "assistant", content: [{ type: "text", text: explanation }], startRun: false });
         });
-        thread.append({ role: "user", content: [{ type: "text", text: EXPLAIN_QUESTION }], metadata: { custom: { ...userMeta(context) } }, startRun: false });
+        thread.append({
+          role: "user",
+          content: [{ type: "text", text: EXPLAIN_QUESTION }],
+          metadata: { custom: { ...userMeta(context) } },
+          startRun: false,
+        });
         return true;
       },
       clear() {

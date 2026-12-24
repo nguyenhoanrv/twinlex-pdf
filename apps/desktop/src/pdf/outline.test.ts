@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import fixture from "./fixtures/titled-paragraphs.json";
+import { describe, expect, it, vi } from "vitest";
 import toc from "./fixtures/optimization-toc.json";
-import { headingsFromText, loadReaderOutline, outlineFromTitles, sectionDepth, type OutlineNode, type TextItemLike } from "./outline";
+import fixture from "./fixtures/titled-paragraphs.json";
+import { headingsFromText, loadReaderOutline, type OutlineNode, outlineFromTitles, sectionDepth, type TextItemLike } from "./outline";
 import { fromRanges } from "./page-set";
 import { ParagraphMap, parseParagraphMap } from "./parmap";
 
@@ -37,7 +37,14 @@ describe("outlineFromTitles", () => {
       ["Tóm tắt", 1, []],
       ["1 Giới thiệu", 2, []],
       ["2 Bối cảnh", 2, []],
-      ["3 Kiến trúc mô hình", 3, [["3.1 Chồng bộ mã hóa và giải mã", 3, []], ["3.2 Cơ chế chú ý", 4, [["3.2.1 Chú ý tích vô hướng có co giãn", 4, []]]]]],
+      [
+        "3 Kiến trúc mô hình",
+        3,
+        [
+          ["3.1 Chồng bộ mã hóa và giải mã", 3, []],
+          ["3.2 Cơ chế chú ý", 4, [["3.2.1 Chú ý tích vô hướng có co giãn", 4, []]]],
+        ],
+      ],
       ["4 Vì sao tự chú ý", 5, []],
       ["Tài liệu tham khảo", 6, []],
     ]);
@@ -95,7 +102,8 @@ function fakeDoc(outline: unknown[] | null, pages: Record<number, TextItemLike[]
 
 describe("loadReaderOutline", () => {
   it("PDF có outline sẵn (optimization.pdf): dùng outline đó, không tự tạo và không đọc chữ trang nào", async () => {
-    const raw = (nodes: OutlineNode[]): unknown[] => nodes.map((n) => ({ title: n.title, dest: n.page === null ? null : [n.page - 1], items: raw(n.children) }));
+    const raw = (nodes: OutlineNode[]): unknown[] =>
+      nodes.map((n) => ({ title: n.title, dest: n.page === null ? null : [n.page - 1], items: raw(n.children) }));
     const { doc, getPage } = fakeDoc(raw(toc.outline as OutlineNode[]), {}, toc.numPages);
     const got = await loadReaderOutline(null, doc, { map: map(), translated: null });
     expect(got.generated).toBe(false);

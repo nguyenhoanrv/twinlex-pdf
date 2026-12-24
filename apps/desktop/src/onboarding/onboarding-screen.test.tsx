@@ -1,27 +1,47 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
+import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { useReducer } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ProviderInfo } from "@twinlex/contracts/model-catalog";
 import type { ModelServices } from "../dialogs/use-model-catalog";
 import { onboardingNeeded } from "../state/controller";
 import { translateBlocker } from "../state/settings";
-import { initialState, reducer, type Action, type AppState, type Settings } from "../state/store";
+import { type Action, type AppState, initialState, reducer, type Settings } from "../state/store";
 import type { CatalogRequest, ConnectionCheck, CoreInfo, EnvCheck, TranslateResult } from "../translate/client";
+import { NO_DETECTION } from "../translate/source-lang";
 import { OnboardingScreen } from "./onboarding-screen";
 import type { OnboardingServices } from "./onboarding-services";
 import { useOnboarding } from "./use-onboarding";
-import { NO_DETECTION } from "../translate/source-lang";
 
 const invoke = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => undefined));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 afterEach(cleanup);
 
-const envOk: EnvCheck = { status: "ok", message: null, model: "openai/stub", fileModel: "openai/stub", reviewModel: null, glossaryModel: null, customApiBase: false, missing: [], keyVarsPresent: [], unverified: [] };
-const envNoKey: EnvCheck = { ...envOk, status: "missing_key", message: "File cấu hình không có OPENAI_API_KEY cho model openai/stub.", missing: [{ model: "openai/stub", keyVar: "OPENAI_API_KEY" }] };
+const envOk: EnvCheck = {
+  status: "ok",
+  message: null,
+  model: "openai/stub",
+  fileModel: "openai/stub",
+  reviewModel: null,
+  glossaryModel: null,
+  customApiBase: false,
+  missing: [],
+  keyVarsPresent: [],
+  unverified: [],
+};
+const envNoKey: EnvCheck = {
+  ...envOk,
+  status: "missing_key",
+  message: "File cấu hình không có OPENAI_API_KEY cho model openai/stub.",
+  missing: [{ model: "openai/stub", keyVar: "OPENAI_API_KEY" }],
+};
 const envNoFile: EnvCheck = { ...envOk, status: "no_file", message: "Chưa chọn file cấu hình." };
-const core: CoreInfo = { command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" }, version: "0.9.0", skipped: [] };
+const core: CoreInfo = {
+  command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" },
+  version: "0.9.0",
+  skipped: [],
+};
 const connOk: ConnectionCheck = { ok: true, model: "openai/stub", latency_s: 1.4, price_known: true, error: null };
 const MANAGED = "/home/u/.config/vn.twinlex/secrets/model.env";
 const anthropic: ProviderInfo = {
@@ -36,7 +56,12 @@ const anthropic: ProviderInfo = {
   live_only: false,
 };
 const envSaved: EnvCheck = { ...envOk, model: "anthropic/claude-haiku-4-5", keyVarsPresent: ["ANTHROPIC_API_KEY"] };
-const catalog = async (req: CatalogRequest) => ({ providers: [anthropic], provider: req.provider ?? null, models: req.provider ? [] : null, source: req.provider ? ("registry" as const) : null });
+const catalog = async (req: CatalogRequest) => ({
+  providers: [anthropic],
+  provider: req.provider ?? null,
+  models: req.provider ? [] : null,
+  source: req.provider ? ("registry" as const) : null,
+});
 
 function fakeModelServices(over: Partial<ModelServices> = {}): ModelServices {
   return {
@@ -90,7 +115,15 @@ function setup(state: AppState = loaded(), services = fakeServices(), modelServi
       openPdf: spies.openPdf,
       cancelJob: spies.cancelJob,
     };
-    return <OnboardingScreen controller={controller} services={services} modelServices={modelServices} catalogTimeoutMs={catalogTimeoutMs} onClose={spies.onClose} />;
+    return (
+      <OnboardingScreen
+        controller={controller}
+        services={services}
+        modelServices={modelServices}
+        catalogTimeoutMs={catalogTimeoutMs}
+        onClose={spies.onClose}
+      />
+    );
   }
   render(<Harness />);
   return { ...spies, services, modelServices, app };
@@ -123,7 +156,9 @@ describe("Màn chào tự hiện", () => {
   });
 
   it("tự hiện một lần lúc khởi động; Bỏ qua thì không hiện lại trong phiên; mở lại được", () => {
-    const { result, rerender } = renderHook((s: Parameters<typeof useOnboarding>[0]) => useOnboarding(s), { initialProps: { ...base, settingsLoaded: false } });
+    const { result, rerender } = renderHook((s: Parameters<typeof useOnboarding>[0]) => useOnboarding(s), {
+      initialProps: { ...base, settingsLoaded: false },
+    });
     expect(result.current.open).toBe(false);
     rerender({ ...base, envCheck: envNoKey });
     expect(result.current.open).toBe(true);
@@ -148,7 +183,11 @@ describe("Màn chào: các bước", () => {
     expect(screen.getByRole("progressbar", { name: "1. Cấu hình model" })).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "2. Dịch thử một trang (tùy chọn)" })).toBeTruthy();
     expect(screen.queryByRole("progressbar", { name: /Kiểm tra kết nối/ })).toBeNull();
-    expect(within(screen.getByRole("list", { name: "Các bước cài đặt" })).getAllByRole("listitem")[0].getAttribute("aria-current")).toBe("step");
+    expect(
+      within(screen.getByRole("list", { name: "Các bước cài đặt" }))
+        .getAllByRole("listitem")[0]
+        .getAttribute("aria-current"),
+    ).toBe("step");
     expect(screen.queryByRole("button", { name: "Quay lại" })).toBeNull();
     fireEvent.click(next("Bỏ qua, cấu hình sau"));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -200,7 +239,11 @@ describe("Màn chào: dịch thử", () => {
 
   it("lõi báo không biết giá model ở lần Lưu và kiểm tra thì ghi rõ", async () => {
     const modelServices = fakeModelServices({ checkConnection: vi.fn(async () => ({ ...connOk, price_known: false })) });
-    setup(loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false } }, { envFile: null, provider: null, model: "" }), fakeServices(), modelServices);
+    setup(
+      loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false } }, { envFile: null, provider: null, model: "" }),
+      fakeServices(),
+      modelServices,
+    );
     fireEvent.click(await screen.findByRole("combobox", { name: "Nhà cung cấp" }));
     const option = await screen.findByRole("option", { name: "Anthropic" });
     fireEvent.pointerDown(option, { pointerType: "mouse" });
@@ -255,7 +298,9 @@ describe("Màn chào: dịch thử", () => {
   });
 
   it("PDF đã có bản dịch thì không dịch thử, chỉ mở bài", async () => {
-    const services = fakeServices({ probe: vi.fn(async () => ({ result: doneResult, out_dir: "/docs/paper-vi", mono: "/docs/paper-vi/paper.vi.mono.pdf" })) });
+    const services = fakeServices({
+      probe: vi.fn(async () => ({ result: doneResult, out_dir: "/docs/paper-vi", mono: "/docs/paper-vi/paper.vi.mono.pdf" })),
+    });
     const { app, openPdf, onClose } = await toTrial(services);
     fireEvent.click(next("Chọn PDF…"));
     fireEvent.click(await screen.findByRole("button", { name: "Mở bài" }));
@@ -276,8 +321,10 @@ describe("Màn chào: dịch thử", () => {
 
 describe("Màn chào: cấu hình model trong ứng dụng", () => {
   /** A new user: no settings yet, Rust knows where the managed file goes. */
-  const newUser = (over: Partial<AppState> = {}) => loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false }, ...over }, { envFile: null, provider: null, model: "" });
-  const setupApp = (state: AppState, modelServices: ModelServices, services = fakeServices(), catalogTimeoutMs?: number) => setup(state, services, modelServices, catalogTimeoutMs);
+  const newUser = (over: Partial<AppState> = {}) =>
+    loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false }, ...over }, { envFile: null, provider: null, model: "" });
+  const setupApp = (state: AppState, modelServices: ModelServices, services = fakeServices(), catalogTimeoutMs?: number) =>
+    setup(state, services, modelServices, catalogTimeoutMs);
 
   async function chooseAnthropic() {
     fireEvent.click(await screen.findByRole("combobox", { name: "Nhà cung cấp" }));
@@ -298,7 +345,12 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     fireEvent.click(next("Lưu và kiểm tra"));
     await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
     expect(modelServices.save).toHaveBeenCalledWith({ keyVar: "ANTHROPIC_API_KEY", key: "sk-ant-0123456789" });
-    expect(changeSettings).toHaveBeenCalledWith({ envFile: MANAGED, provider: "anthropic", model: "anthropic/claude-haiku-4-5", apiBase: null });
+    expect(changeSettings).toHaveBeenCalledWith({
+      envFile: MANAGED,
+      provider: "anthropic",
+      model: "anthropic/claude-haiku-4-5",
+      apiBase: null,
+    });
     expect(app.state.modelConfig).toEqual({ path: MANAGED, exists: true });
     expect(app.state.envCheck).toEqual(envSaved);
     expect(JSON.stringify(app.state)).not.toContain("sk-ant-0123456789");
@@ -309,7 +361,11 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
   it("lõi thiếu: có nút chọn đường dẫn lõi; chọn xong thì cập nhật lõi và tải lại danh mục", async () => {
     const modelServices = fakeModelServices({ fetchCatalog: vi.fn(async () => Promise.reject("không có trên PATH")) });
     const services = fakeServices({ pickFile: vi.fn(async () => "/opt/bin/twinlex") });
-    const { changeSettings, app } = setupApp(newUser({ core: { status: "missing", error: "không có trên PATH" } }), modelServices, services);
+    const { changeSettings, app } = setupApp(
+      newUser({ core: { status: "missing", error: "không có trên PATH" } }),
+      modelServices,
+      services,
+    );
     vi.mocked(modelServices.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(await screen.findByRole("button", { name: "Chọn đường dẫn lõi…" }));
     await waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ corePath: "/opt/bin/twinlex" }));
@@ -332,7 +388,12 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
 
   it("catalog quá thời gian: báo lỗi, Tiếp tục khóa, Thử lại hoạt động; dùng đường lõi đã chọn", async () => {
     const modelServices = fakeModelServices({ fetchCatalog: vi.fn(() => new Promise<never>(() => undefined)) });
-    setupApp(loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false } }, { envFile: null, corePath: "/opt/twinlex" }), modelServices, fakeServices(), 30);
+    setupApp(
+      loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false } }, { envFile: null, corePath: "/opt/twinlex" }),
+      modelServices,
+      fakeServices(),
+      30,
+    );
     expect(await screen.findByText(/sau thời gian chờ/)).toBeTruthy();
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ corePath: "/opt/twinlex" });
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
@@ -354,7 +415,11 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     expect(screen.queryByRole("button", { name: /Chọn file .env|Tạo từ file mẫu/ })).toBeNull();
     expect(translateBlocker(state.settings, envOk, { managedPath: MANAGED })).toContain("không dùng file .env bạn chọn trước đây nữa");
     await act(async () => undefined);
-    const calls = JSON.stringify([vi.mocked(modelServices.checkEnv).mock.calls, vi.mocked(services.checkEnv).mock.calls, vi.mocked(modelServices.checkConnection).mock.calls]);
+    const calls = JSON.stringify([
+      vi.mocked(modelServices.checkEnv).mock.calls,
+      vi.mocked(services.checkEnv).mock.calls,
+      vi.mocked(modelServices.checkConnection).mock.calls,
+    ]);
     expect(calls).not.toContain(legacy);
   });
 });

@@ -48,7 +48,11 @@ export function scriptCounts(text: string): ScriptCounts {
   return { kana: count(text, KANA_RE), kanji: count(text, HAN_RE), latin: count(text, LATIN_RE) };
 }
 
-export const addCounts = (a: ScriptCounts, b: ScriptCounts): ScriptCounts => ({ kana: a.kana + b.kana, kanji: a.kanji + b.kanji, latin: a.latin + b.latin });
+export const addCounts = (a: ScriptCounts, b: ScriptCounts): ScriptCounts => ({
+  kana: a.kana + b.kana,
+  kanji: a.kanji + b.kanji,
+  latin: a.latin + b.latin,
+});
 
 export const lettersOf = (c: ScriptCounts): number => c.kana + c.kanji + c.latin;
 
@@ -80,4 +84,5 @@ export function detectPages(pages: readonly { chars: number; script: ScriptCount
 }
 
 /** Source language of a translation per `result.json`; a missing key (old output) means English. */
-export const sourceLangOf = (result: { source_lang?: unknown } | null | undefined): SourceLang => (result?.source_lang === "ja" ? "ja" : DEFAULT_SOURCE);
+export const sourceLangOf = (result: { source_lang?: unknown } | null | undefined): SourceLang =>
+  result?.source_lang === "ja" ? "ja" : DEFAULT_SOURCE;

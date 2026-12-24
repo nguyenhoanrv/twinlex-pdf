@@ -10,15 +10,15 @@ import type { ParagraphMap } from "../pdf/parmap";
 import {
   loadOverrides,
   loadUserGlossary,
-  saveOverrides,
-  saveUserGlossary,
   type OverrideItem,
   type OverridesFile,
   type ParagraphRecord,
   type RebuildBaseline,
+  saveOverrides,
+  saveUserGlossary,
   type UserTerm,
 } from "../translate/sidecar";
-import { SidecarList, type ListSnapshot } from "./sidecar-list";
+import { type ListSnapshot, SidecarList } from "./sidecar-list";
 
 // ---------- Guard (TS version of review.py: STRICT_RE, NUMBER_RE, SEPARATOR_RE, override_problem) ----------
 
@@ -44,7 +44,8 @@ export function tokenRanges(s: string): { from: number; to: number; text: string
 }
 
 // NFKC before counting digits, like the core's `override_problem`: full-width digits (４ in 「４章」) and normal ones (4 in "Chương 4") are the same.
-const digitsOf = (s: string): string[] => (s.replace(STRICT_RE, " ").normalize("NFKC").match(NUMBER_RE) ?? []).map((n) => n.replace(SEPARATOR_RE, ""));
+const digitsOf = (s: string): string[] =>
+  (s.replace(STRICT_RE, " ").normalize("NFKC").match(NUMBER_RE) ?? []).map((n) => n.replace(SEPARATOR_RE, ""));
 
 function sameMultiset(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -92,7 +93,8 @@ export function tokenDiff(source: string, text: string): { missing: string[]; ex
  * or thousands separators may change freely). Returns numbers exactly as written in the source text (missing) and in the edit (extra), to tell the user.
  */
 export function numberDiff(source: string, text: string): { missing: string[]; extra: string[] } {
-  const numbers = (s: string) => (s.replace(STRICT_RE, " ").normalize("NFKC").match(NUMBER_RE) ?? []).map((raw) => ({ raw, key: raw.replace(SEPARATOR_RE, "") }));
+  const numbers = (s: string) =>
+    (s.replace(STRICT_RE, " ").normalize("NFKC").match(NUMBER_RE) ?? []).map((raw) => ({ raw, key: raw.replace(SEPARATOR_RE, "") }));
   const left = new Map<string, string[]>();
   for (const n of numbers(source)) left.set(n.key, [...(left.get(n.key) ?? []), n.raw]);
   const extra: string[] = [];
@@ -154,7 +156,8 @@ export function setTerm(user: readonly UserTerm[], base: readonly GlossaryRow[],
 }
 
 /** Drop the user's row for a term: the table goes back to pass 0's translation (a term the user added disappears entirely). */
-export const removeTerm = (user: readonly UserTerm[], source: string): UserTerm[] => user.filter((u) => normTerm(u.source) !== normTerm(source));
+export const removeTerm = (user: readonly UserTerm[], source: string): UserTerm[] =>
+  user.filter((u) => normTerm(u.source) !== normTerm(source));
 
 /** Terms changed since the most recent successful run (`edits.changed_terms`): added, translation changed, or removed. */
 export function changedTerms(current: readonly UserTerm[], applied: readonly UserTerm[] | null): string[] {
@@ -201,7 +204,12 @@ export function sameSourceCount(map: ParagraphMap | null, paragraph: ParagraphRe
  * - just-restored paragraphs: paragraphs without an edit whose `dst_raw` differs from translation memory (the core does not write edits into memory);
  * - terms: `glossary-user.csv` against `glossary-user.applied.json`, exactly how the core picks the paragraphs to retranslate.
  */
-export function pendingChanges(map: ParagraphMap | null, overrides: readonly OverrideEntry[], user: readonly UserTerm[], baseline: RebuildBaseline | null): PendingChanges {
+export function pendingChanges(
+  map: ParagraphMap | null,
+  overrides: readonly OverrideEntry[],
+  user: readonly UserTerm[],
+  baseline: RebuildBaseline | null,
+): PendingChanges {
   const byKey = new Map<string, ParagraphRecord[]>();
   for (const p of map?.file.paragraphs ?? []) if (p.source_key) byKey.set(p.source_key, [...(byKey.get(p.source_key) ?? []), p]);
   const edited: string[] = [];
@@ -228,9 +236,14 @@ export function pendingChanges(map: ParagraphMap | null, overrides: readonly Ove
 }
 
 /** Edits the core rejected on the most recent run that are still in overrides.json (paragraph id → reason). */
-export function rejectedOverrides(rejected: readonly { id: string; reason: string }[] | undefined, overrides: readonly OverrideEntry[]): Map<string, string> {
+export function rejectedOverrides(
+  rejected: readonly { id: string; reason: string }[] | undefined,
+  overrides: readonly OverrideEntry[],
+): Map<string, string> {
   const ids = new Set(overrides.map((o) => o.id));
-  return new Map((rejected ?? []).filter((r) => r && typeof r.id === "string" && ids.has(r.id)).map((r) => [r.id, String(r.reason)] as const));
+  return new Map(
+    (rejected ?? []).filter((r) => r && typeof r.id === "string" && ids.has(r.id)).map((r) => [r.id, String(r.reason)] as const),
+  );
 }
 
 // ---------- Store ----------
@@ -251,7 +264,9 @@ export function sanitizeOverrides(raw: unknown): OverrideEntry[] {
   if (!items || typeof items !== "object") return [];
   return Object.entries(items).flatMap(([id, item]) => {
     const parsed = id ? overrideSchema.safeParse(item) : null;
-    return parsed?.success ? [{ id, source_key: parsed.data.source_key, src_text: parsed.data.src_text, translation: parsed.data.translation }] : [];
+    return parsed?.success
+      ? [{ id, source_key: parsed.data.source_key, src_text: parsed.data.src_text, translation: parsed.data.translation }]
+      : [];
   });
 }
 
@@ -269,7 +284,14 @@ export interface OverridesIO {
 export class OverridesStore extends SidecarList<OverrideEntry> {
   constructor(outDir: string, onError: (message: string) => void, io: OverridesIO = { load: loadOverrides, save: saveOverrides }) {
     super(
-      { outDir, label: "bản sửa (overrides.json)", load: io.load, save: (dir, items) => io.save(dir, overridesFile(items)), sanitize: sanitizeOverrides, onError },
+      {
+        outDir,
+        label: "bản sửa (overrides.json)",
+        load: io.load,
+        save: (dir, items) => io.save(dir, overridesFile(items)),
+        sanitize: sanitizeOverrides,
+        onError,
+      },
       { status: "loading", items: [], error: null } as ListSnapshot<OverrideEntry>,
     );
   }
@@ -327,7 +349,10 @@ export const sanitizeUserTerms = (raw: unknown): UserTerm[] =>
 /** Glossary terms the user edited or added (`glossary-user.csv`), bound to one `outDir`. */
 export class UserGlossaryStore extends SidecarList<UserTerm> {
   constructor(outDir: string, onError: (message: string) => void, io: UserGlossaryIO = { load: loadUserGlossary, save: saveUserGlossary }) {
-    super({ outDir, label: "thuật ngữ đã sửa (glossary-user.csv)", load: io.load, save: io.save, sanitize: sanitizeUserTerms, onError }, { status: "loading", items: [], error: null });
+    super(
+      { outDir, label: "thuật ngữ đã sửa (glossary-user.csv)", load: io.load, save: io.save, sanitize: sanitizeUserTerms, onError },
+      { status: "loading", items: [], error: null },
+    );
   }
 
   /** Set the translation of a term; returns false if the translation is empty or could not be saved. */
@@ -335,7 +360,9 @@ export class UserGlossaryStore extends SidecarList<UserTerm> {
     if (!setTerm(this.items, base, source, target)) return false;
     return this.apply((items) => {
       const next = setTerm(items, base, source, target);
-      return !next || (next.length === items.length && next.every((t, i) => t.source === items[i].source && t.target === items[i].target)) ? items : next;
+      return !next || (next.length === items.length && next.every((t, i) => t.source === items[i].source && t.target === items[i].target))
+        ? items
+        : next;
     });
   }
 

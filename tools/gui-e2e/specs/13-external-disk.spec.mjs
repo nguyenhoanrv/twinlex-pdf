@@ -1,6 +1,6 @@
 import { accessSync, constants, copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { toLibrary, dropFiles } from "../helpers/app.mjs";
+import { dropFiles, toLibrary } from "../helpers/app.mjs";
 import { SAMPLES } from "../helpers/translate.mjs";
 
 // A PDF on an external disk lives under /mnt, /media or /run/media: the fs scope of the app must allow reading it. The job makes
