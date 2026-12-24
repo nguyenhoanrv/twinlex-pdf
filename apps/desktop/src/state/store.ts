@@ -108,7 +108,7 @@ export const initialState: AppState = {
     model: "",
     corePath: null,
     pages: "",
-    noReview: false,
+    noReview: true,
     ignoreCache: false,
     theme: "system",
     provider: null,

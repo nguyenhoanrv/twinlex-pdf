@@ -24,7 +24,7 @@ class TranslateOptions:
     out_dir: Path | None = None
     glossary: Path | None = None  # an existing CSV: skip pass 0
     core: Path | None = None  # domain table; defaults to data/ai-vi.csv
-    review: bool = True
+    review: bool = True  # review every translated paragraph with a second LLM call; the glossary is always reviewed
     ocr: str = "auto"  # auto | force | skip
     # auto | overlay | babeldoc: image-only pages are redrawn with Apple Vision or RapidOCR (overlay) or go the old BabelDOC route
     image_mode: Literal["auto", "overlay", "babeldoc"] = "auto"

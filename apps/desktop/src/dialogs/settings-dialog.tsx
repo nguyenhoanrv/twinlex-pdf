@@ -281,7 +281,10 @@ export function SettingsDialog({
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor="settings-review">Soát lại bản dịch</FieldLabel>
-                <FieldDescription>Mặc định của hộp thoại Dịch: lượt biên tập thứ hai, chậm và tốn hơn, chính xác hơn.</FieldDescription>
+                <FieldDescription>
+                  Mặc định của hộp thoại Dịch: gọi model thêm một lượt để đọc lại từng đoạn. Chậm và tốn gần gấp đôi, thường chỉ sửa vài
+                  chỗ.
+                </FieldDescription>
               </FieldContent>
               <Switch id="settings-review" checked={!draft.noReview} onCheckedChange={(on) => patch({ noReview: !on })} />
             </Field>

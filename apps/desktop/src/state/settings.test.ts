@@ -122,7 +122,7 @@ describe("saved settings", () => {
     expect(initialState.settings.model).toBe("");
     expect(initialState.envCheck).toBeNull();
     const s = reducer(initialState, { type: "settings_loaded", settings: { model: "openai/x" } });
-    expect(s.settings).toMatchObject({ model: "openai/x", envFile: null, noReview: false });
+    expect(s.settings).toMatchObject({ model: "openai/x", envFile: null, noReview: true });
     expect(reducer(s, { type: "env_checked", check: okCheck }).envCheck).toBe(okCheck);
   });
 });

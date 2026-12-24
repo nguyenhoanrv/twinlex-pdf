@@ -245,9 +245,10 @@ def port_open(port: int) -> bool:
 
 
 def child_env() -> dict[str, str]:
-    """Only what the CLI needs: no TWINLEX_*, no provider keys, no LiteLLM settings from the shell."""
+    """Only what the CLI needs: no TWINLEX_* from the shell, no provider keys, no LiteLLM settings. Batches are not merged: which ones
+    share a call depends on timing, so the requests would differ from run to run."""
     return {"PATH": os.environ.get("PATH", ""), "HOME": str(Path.home()), "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir(),
-            "OPENAI_API_KEY": "stub"}
+            "OPENAI_API_KEY": "stub", "TWINLEX_MERGE_BATCHES": "1"}
 
 
 @contextlib.contextmanager

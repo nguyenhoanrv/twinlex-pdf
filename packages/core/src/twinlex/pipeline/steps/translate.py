@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from ... import edits, source_lang as _lang, splice
+from ... import edits, merge, source_lang as _lang, splice
 from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
 from ...events import Progress, cancel_requested
@@ -139,7 +139,8 @@ def babeldoc_run(
             "--qps",
             str(NO_QPS_LIMIT),
             "--pool-max-workers",
-            str(max(1, int(settings.qps))),
+            # enough requests waiting to be merged; the merger limits the LLM calls that run at once to the QPS
+            str(max(1, int(settings.qps)) * max(1, settings.merge_batches)),
             "--openai-compatible-base-url",
             proxy.base_url,
             "--openai-compatible-api-key",
@@ -304,6 +305,7 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
         glossary_terms=glossary_terms(ctx.glossary) if ja else None,
         reference_region=reference_region(ctx.source) if ja else None,
     )
+    state.merger = merge.BatchMerger(state.translate_batch, int(ctx.settings.qps), ctx.settings.merge_batches)
     ctx.state = state
     try:
         if ctx.image_pages:

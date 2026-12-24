@@ -30,7 +30,8 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 | `TWINLEX_REVIEW_MODEL`, `TWINLEX_GLOSSARY_MODEL` | The review pass and pass 0 can use a model other than the translation model. Pass 0 costs as many tokens as the translation pass, so a cheap model suits it |
 | `TWINLEX_API_BASE` | Your own OpenAI-compatible server (Ollama, LM Studio), used with `openai/<model name>` |
 | `TWINLEX_CUSTOM_API_KEY` | The key of that own server. Once `TWINLEX_API_BASE` (or `--api-base`) is set **and this variable is present, even empty**, the core sends exactly this value (a placeholder when empty) and never `OPENAI_API_KEY` or another provider's key, so a real key cannot reach an arbitrary URL. A `.env` without this variable behaves as before: the server receives `OPENAI_API_KEY`. The reader app always writes it for its "Other" provider |
-| `TWINLEX_QPS` | Default 8. Both limits the requests per second and decides how many translation requests run in parallel. On 429 errors from the provider, lower it to 4 |
+| `TWINLEX_QPS` | Default 8. Both limits the requests per second and decides how many translation calls run in parallel. On 429 errors from the provider, lower it to 4 |
+| `TWINLEX_MERGE_BATCHES` | Default 3: how many of BabelDOC's small batches may share one LLM call. Set 1 to send each batch on its own, for a model that skips paragraphs in longer requests |
 | `TWINLEX_WORKERS` | Default 16. Number of threads of pass 0 and number of contents pages translated at once |
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
@@ -46,7 +47,7 @@ The ones used most often. Positional: the PDF, then optional arguments for pdf2z
 | Option | Meaning |
 |---|---|
 | `--out DIR` | Output directory (default `<name>-vi/` next to the source file) |
-| `--no-review` | Turn the review pass off (both the glossary review and the translation review): faster and about half the cost |
+| `--no-review` | Do not review the translated paragraphs: faster and about half the cost. The glossary is still reviewed, because it takes only a call or two and a wrong term would be wrong everywhere |
 | `--glossary file.csv` | Use an existing glossary (`source,target,tgt_lng`), skipping pass 0 |
 | `--core file.csv` | Domain table used as a reference by pass 0 (default: the bundled AI/NLP table `packages/core/src/twinlex/data/ai-vi.csv`) |
 | `--pages 1-3,7` | Translate only some pages (syntax `1,3,5-8`, `5-` to the end, `-3` from page 1); pass 0 also extracts terms only from those pages. Page numbers outside the document are dropped; an empty `--pages` means the whole document, except with `--append`, where it is refused. A normal translation into a directory that already holds a translation made of several parts must cover every translated page; otherwise it fails and suggests `--append` (so the other parts do not turn back into English) |

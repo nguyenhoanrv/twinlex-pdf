@@ -16,7 +16,7 @@ The translation and layout engine is [pdf2zh_next](https://github.com/PDFMathTra
 (BabelDOC). What this project adds is the Vietnamese layer:
 
 - a glossary extracted and reviewed before translating;
-- a review pass over the translation;
+- an optional review pass over the translation;
 - a separate path for image-only pages (slides exported as images, photos, scans): the text is read by OCR (Apple
   Vision on macOS) and the translation is redrawn with the background colour, text colour, font and size taken from the
   image itself.

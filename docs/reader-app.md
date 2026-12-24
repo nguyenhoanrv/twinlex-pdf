@@ -32,7 +32,7 @@ on the title bar, or Cmd+,), and changes apply only when you click Save:
 - **Model**: used for both the translation pass and the review pass, passed through `--model`. It is required and kept,
   with the provider and the base URL, in `settings.json` (never a key). The review and glossary models cannot be set
   in the app: use the command line.
-- **Review**: when off, the app passes `--no-review`.
+- **Review**: off by default ([why](translation-runs.md#the-review-pass)); when off, the app passes `--no-review`.
 - **Core path**: to make the app run the repository's code instead of the bundled core; see
   [development.md](development.md#installing-a-local-build).
 

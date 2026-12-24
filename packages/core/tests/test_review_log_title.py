@@ -3,9 +3,8 @@ events, the runs ledger.
 
 uv run pytest -q packages/core/tests/test_review_log_title.py
 
-- the five places that write changed/rejected lines to review.jsonl (batch: reference kept verbatim, review accepted, review blocked by
-  the guard; single paragraph: blocked by the guard, accepted, including reference entries) all carry run_id and the source paragraph's
-  source_key; the single-paragraph route writes reason like the batch route;
+- the four places that write changed/rejected lines to review.jsonl (batch and single paragraph: review accepted, review blocked by the
+  guard) all carry run_id and the source paragraph's source_key; reference entries are answered verbatim without calling the LLM;
 - proxy_stats.reviewed_items and changed_items count per paragraph, the old fields keep their meaning;
 - ResumeStore: reused for the same fingerprint, dropped when it differs or on "translate again from scratch"; the proxy looks it up after
   edits and memory and writes new translations into it; pass 0 reuses the summary and extracted blocks without calling the LLM;
@@ -78,17 +77,16 @@ def log_lines(path: Path) -> list[dict]:
 
 def test_review_log(check, tmp_path: Path) -> None:
     tmp = tmp_path
-    print("== review.jsonl: năm chỗ ghi, run_id, source_key, reason")
+    print("== review.jsonl: bốn chỗ ghi, run_id, source_key, reason")
     log = tmp / "review.jsonl"
     body = "We train the model for 3 epochs with a batch size of 32 on the corpus."
     edited_ok = "Chúng tôi huấn luyện mô hình 3 epoch với lô cỡ 32 trên kho ngữ liệu."
     edited_bad = "Chúng tôi huấn luyện mô hình 4 epoch với lô cỡ 32 trên kho ngữ liệu."
     other = "This paragraph is reviewed and kept exactly as the draft by the reviewer."
-    # batch 1: reference entry (the draft translates it) + paragraph corrected by review + paragraph blocked by the guard (number changed)
+    # batch 1: reference entry (never sent to the LLM) + paragraph corrected by review + paragraph blocked by the guard (number changed)
     # + unchanged paragraph
     draft1 = json.dumps(
         [
-            {"id": 1, "output": "Bản dịch của mục tham khảo"},
             {"id": 2, "output": "Nháp 3 epoch lô 32 kho ngữ liệu."},
             {"id": 3, "output": "Nháp 3 epoch lô 32 đoạn ba."},
             {"id": 4, "output": "Đoạn bốn giữ nguyên như bản nháp của người dịch."},
@@ -97,20 +95,21 @@ def test_review_log(check, tmp_path: Path) -> None:
     )
     review1 = json.dumps(
         [
-            {"id": 1, "output": "x"},
             {"id": 2, "output": edited_ok},
             {"id": 3, "output": edited_bad},
             {"id": 4, "output": "Đoạn bốn giữ nguyên như bản nháp của người dịch."},
         ],
         ensure_ascii=False,
     )
-    # single paragraph: blocked by the guard, accepted, reference entry (no review pass call)
-    draft_llm = ScriptedLLM([draft1, "Nháp 3 epoch lô 32.", "Nháp 3 epoch lô 32 nữa.", "Bản dịch của mục tham khảo"])
+    # single paragraph: blocked by the guard, accepted, reference entry (no LLM call)
+    draft_llm = ScriptedLLM([draft1, "Nháp 3 epoch lô 32.", "Nháp 3 epoch lô 32 nữa."])
     review_llm = ScriptedLLM([review1, edited_bad, edited_ok])
     state = ProxyState(draft_llm, review_llm, review=True, log_path=log, run_id="run-a")
     b3 = body.replace("the corpus", "corpus three")
-    code, _ = state.handle(batch_request({1: REFERENCE, 2: body, 3: b3, 4: other}))
+    code, answer = state.handle(batch_request({1: REFERENCE, 2: body, 3: b3, 4: other}))
     check(code == 200, "lô soát trả lời 200")
+    outputs = {it["id"]: it["output"] for it in json.loads(answer["choices"][0]["message"]["content"])}
+    check(sorted(outputs) == [1, 2, 3, 4] and outputs[1] == REFERENCE, "mục tham khảo trong lô trả lại nguyên văn, các đoạn khác vẫn đủ")
     s1 = body + " Single."
     s2 = body + " Second single."
     for text in (s1, s2, REFERENCE):
@@ -119,7 +118,6 @@ def test_review_log(check, tmp_path: Path) -> None:
     check(bool(lines) and all(line.get("run_id") == "run-a" for line in lines), f"mọi dòng ({len(lines)}) có run_id")
     marked = [line for line in lines if line["status"] in ("changed", "rejected")]
     expect = {
-        ("changed", source_key(REFERENCE), "reference kept verbatim"),  # batch: reference
         ("changed", source_key(body), None),  # batch: review accepted
         ("rejected", source_key(b3), "numbers"),  # batch: blocked by the guard
         ("rejected", source_key(s1), "numbers"),  # single paragraph: blocked by the guard
@@ -128,25 +126,21 @@ def test_review_log(check, tmp_path: Path) -> None:
     got = {(m["status"], m.get("source_key"), m.get("reason")) for m in marked}
     check(
         expect <= got,
-        f"đủ năm chỗ ghi, mỗi dòng có source_key đúng của đoạn nguồn ({sorted(map(str, got - expect))} thừa, "
+        f"đủ bốn chỗ ghi, mỗi dòng có source_key đúng của đoạn nguồn ({sorted(map(str, got - expect))} thừa, "
         f"{sorted(map(str, expect - got))} thiếu)",
     )
-    single_ref = [m for m in marked if m.get("source_key") == source_key(REFERENCE)]
-    check(
-        len(single_ref) == 2 and all(m.get("reason") == "reference kept verbatim" for m in single_ref),
-        "đường một đoạn ghi reason cho mục tham khảo như đường theo lô",
-    )
+    check(not any(m.get("source_key") == source_key(REFERENCE) for m in marked), "mục tham khảo không dịch nên không có gì bị sửa")
     check(all(m.get("source_key") for m in marked), "mọi dòng changed và rejected có source_key")
     st = state.stats
     check(
-        st["reviewed"] == 4 and st["rejected"] == 1 and st["changed"] == 4,
+        st["reviewed"] == 3 and st["rejected"] == 1 and st["changed"] == 2 and st["reference"] == 2,
         f"bộ đếm cũ giữ nghĩa: reviewed, rejected theo request; changed theo đoạn ({st})",
     )
     check(
-        st["reviewed_items"] == 7 and st["changed_items"] == 4,
-        f"reviewed_items và changed_items đếm theo đoạn: 4 + 3 đoạn đã soát, 4 đoạn đổi ({st['reviewed_items']}, {st['changed_items']})",
+        st["reviewed_items"] == 5 and st["changed_items"] == 2,
+        f"reviewed_items và changed_items đếm theo đoạn: 3 + 2 đoạn đã soát, 2 đoạn đổi ({st['reviewed_items']}, {st['changed_items']})",
     )
-    check(review_llm.calls == 3, f"mục tham khảo một đoạn không gọi lượt soát ({review_llm.calls} lần gọi soát)")
+    check(draft_llm.calls == 3 and review_llm.calls == 3, f"mục tham khảo không gọi LLM ({draft_llm.calls} dịch, {review_llm.calls} soát)")
 
 
 def test_resume(check, tmp_path: Path) -> None:

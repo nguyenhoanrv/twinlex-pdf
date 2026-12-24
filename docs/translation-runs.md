@@ -123,6 +123,24 @@ pass 0 about 0.04 USD. With the old configuration (QPS 4, pass 0 sequential) the
 0.30 USD. Time depends on the provider's load; cost comes mostly from the translation and review passes, and
 `--no-review` almost halves it.
 
+These times are from before batches were merged into fewer calls.
+
+### The review pass
+
+The review pass reads every translated paragraph again with a second LLM call. Measured on 2026-12-24 with Claude Haiku
+5.5 without thinking, as a stand-in for a cheap model, QPS 6, the glossary made beforehand:
+
+| 16-page BERT paper | LLM calls | Input tokens | Output tokens | Translation time |
+|---|---|---|---|---|
+| Before, with review | 214 | 712,000 | 96,000 | 134 s |
+| Merged batches, with review | 91 | 399,000 | 98,000 | 95 s |
+| Merged batches, no review | 43 | 139,000 | 43,000 | 52 s |
+
+In two runs the review changed 43 paragraphs out of 726. 32 of them were references put back to English, which now
+happens without an LLM call. In a blind comparison of the other 11, the change was better in 6, worse in 1 and made no
+difference in 4. So it is off by default in the app, and worth turning on for a document where a single wrong sentence
+matters. Merging batches made no difference that the same comparison could tell from two runs of the old version.
+
 ### Time and memory on the machine
 
 What remains when the LLM answers at once, measured on 2026-12-24 with the fake LLM server on a 10-core Apple Silicon

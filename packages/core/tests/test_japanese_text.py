@@ -431,9 +431,10 @@ def test_polish(check) -> None:
     keep = FakeLLM(lambda m: json.dumps([{"id": 0, "output": "{v5} đủ."}], ensure_ascii=False))
     R.ProxyState(keep, review=False, source_lang="ja").handle(batch_request([{"id": 0, "input": "{v5}十分.", "layout_label": "text"}]))
     check(len(keep.seen) == 1, "đủ placeholder: không dịch lại")
-    en_llm = FakeLLM(lambda m: json.dumps([{"id": 0, "output": "Lost."}]))
-    R.ProxyState(en_llm, review=False, source_lang="en").handle(batch_request([{"id": 0, "input": "A {v5} b.", "layout_label": "text"}]))
-    check(len(en_llm.seen) == 1, "nguồn en: không dịch lại (đường tiếng Anh giữ nguyên)")
+    en_llm = FakeLLM(lambda m: json.dumps([{"id": 0, "output": "A {v5} b." if "LƯU Ý" in m[-1]["content"] else "Lost."}]))
+    en_state = R.ProxyState(en_llm, review=False, source_lang="en")
+    _, payload = en_state.handle(batch_request([{"id": 0, "input": "A {v5} b.", "layout_label": "text"}]))
+    check(len(en_llm.seen) == 2 and "A {v5} b." in payload["choices"][0]["message"]["content"], "nguồn en: cũng dịch lại một lần")
 
 
 def test_lookups(check, tmp_path: Path) -> None:

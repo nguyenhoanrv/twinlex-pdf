@@ -10,7 +10,9 @@ from ..context import RunContext
 
 def run(ctx: RunContext) -> None:
     """Pass 0: use the given glossary, reuse the previous one, or extract and review one from `ctx.source` (the PDF with a text layer).
-    Sets the CSV path on `ctx.glossary`."""
+    Sets the CSV path on `ctx.glossary`.
+
+    The table is reviewed even when `opts.review` is off: it costs a call or two, and a wrong term would be wrong in the whole document."""
     log, opts, settings, progress, result = ctx.progress.log, ctx.opts, ctx.settings, ctx.progress, ctx.result
     glossary = opts.glossary
     if glossary is None:
@@ -18,7 +20,7 @@ def run(ctx: RunContext) -> None:
         glossary_start = time.monotonic()
         core_csv = opts.core or core_table(opts.source_lang)
         model = cast(str, settings.glossary_model)  # Settings.from_env sets review_model and glossary_model (falls back to model)
-        expected = fingerprint(ctx.pdf, opts.pages, core_csv, model, opts.review, source_lang=opts.source_lang)
+        expected = fingerprint(ctx.pdf, opts.pages, core_csv, model, True, source_lang=opts.source_lang)
         result.glossary_report = str(glossary.with_suffix(".report.json"))
         if not opts.ignore_cache and not opts.appending and reusable_glossary(glossary, expected):
             log(f"== Lượt 0: dùng lại bảng thuật ngữ {glossary} (cùng PDF, trang, bảng ngành, model và phiên bản)")
@@ -34,7 +36,7 @@ def run(ctx: RunContext) -> None:
                 ctx.run.llms["glossary"],
                 core_csv=core_csv,
                 workers=settings.workers,
-                review=opts.review,
+                review=True,
                 log=log,
                 progress=progress.callback("glossary"),
                 pages=page_indexes,

@@ -148,7 +148,9 @@ export function RunSwitches({
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor="run-review">Soát lại bản dịch</FieldLabel>
-          <FieldDescription>Lượt soát thứ hai bắt lỗi thuật ngữ và câu tối nghĩa. Tắt thì nhanh và rẻ hơn.</FieldDescription>
+          <FieldDescription>
+            Gọi model thêm một lượt để đọc lại từng đoạn. Chậm và tốn gần gấp đôi, thường chỉ sửa vài chỗ.
+          </FieldDescription>
         </FieldContent>
         <Switch id="run-review" checked={choice.review} onCheckedChange={(review) => onChange({ ...choice, review })} />
       </Field>

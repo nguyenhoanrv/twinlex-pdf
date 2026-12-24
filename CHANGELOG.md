@@ -6,6 +6,9 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 ## [Chưa phát hành]
 
 - Dịch nhanh và nhẹ máy hơn nhiều: app chỉ dựng PDF một lần thay vì hai, nên phần xử lý trên máy còn khoảng một phần ba thời gian và RAM còn khoảng một phần tư đến một nửa. Bản dịch giữ nguyên. Thời gian chờ model trả lời không đổi, vì tùy nhà cung cấp. Trên macOS, lần dịch đầu sau khi cập nhật lưu thêm khoảng 180 MB để các lần sau khởi động nhanh hơn.
+- Gọi model ít hơn hẳn: các đoạn đang chờ được gộp vào chung một lượt gọi, và tài liệu tham khảo giữ nguyên văn mà không cần gửi đi. Nhờ vậy ít bị nhà cung cấp giới hạn, dịch nhanh và rẻ hơn.
+- **Soát lại bản dịch** giờ mặc định tắt, vì tốn gần gấp đôi thời gian và tiền mà thường chỉ sửa vài chỗ. Bật lại trong Cài đặt hoặc ngay ở hộp thoại Dịch. Bảng thuật ngữ vẫn luôn được soát.
+- Đoạn bị model bỏ sót công thức hoặc ký hiệu được hỏi lại một lần.
 - Sửa một đoạn rồi dựng lại, hoặc dịch thêm chương, trong sách dài nhanh hơn: app không còn xử lý lại các trang không đổi.
 - Khung của đoạn bên bản dịch ôm sát chữ thay vì thừa một khoảng trống bên phải và bên dưới. Áp dụng cho trang dịch mới hoặc dịch lại.
 - Vệt bôi chọn và highlight nằm đúng trên chữ. Trước đây càng xuống cuối trang càng lệch, có chỗ lệch gần một dòng. Highlight tự bôi từ trước vẫn giữ vị trí cũ; muốn khớp thì xóa và bôi lại.

@@ -11,6 +11,7 @@ twinlex's own variables:
   TWINLEX_GLOSSARY_MODEL model for pass 0 glossary extraction, a cheap model can be chosen (default = translation model)
   TWINLEX_API_BASE      base URL for a self-chosen OpenAI-compatible server
   TWINLEX_QPS           requests per second to the provider, also the number of translation requests run in parallel (default 8)
+  TWINLEX_MERGE_BATCHES how many of BabelDOC's batches may share one LLM call (default 3; 1 sends each batch on its own)
   TWINLEX_WORKERS       parallel threads for pass 0 glossary extraction and for the contents pages (default 16)
   TWINLEX_PROVIDER_SORT for OpenRouter models: pick providers by throughput (default), latency or price;
                               default lets OpenRouter split as before (see llm.provider_routing)
@@ -179,6 +180,7 @@ class Settings:
     api_base: str | None = None
     qps: float = 8.0
     workers: int = 16
+    merge_batches: int = 3
 
     @classmethod
     def from_env(cls, env_file: Path | None = None, **overrides) -> "Settings":
@@ -191,6 +193,7 @@ class Settings:
             api_base=os.environ.get("TWINLEX_API_BASE") or None,
             qps=float(os.environ.get("TWINLEX_QPS", "8")),
             workers=int(os.environ.get("TWINLEX_WORKERS", "16")),
+            merge_batches=int(os.environ.get("TWINLEX_MERGE_BATCHES", "3")),
         )
         for k, v in overrides.items():
             if v is not None:

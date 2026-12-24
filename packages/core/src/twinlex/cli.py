@@ -291,7 +291,7 @@ def _add_translate(sub) -> None:
     t.add_argument("--out", type=Path, help="thư mục đầu ra (mặc định <tên>-vi/ cạnh file gốc)")
     t.add_argument("--glossary", type=Path, help="CSV thuật ngữ đã có (source,target,tgt_lng); bỏ qua lượt 0")
     t.add_argument("--core", type=Path, help="CSV bảng ngành làm tham chiếu cho lượt 0 (mặc định bảng AI/NLP đi kèm)")
-    t.add_argument("--no-review", action="store_true", help="tắt lượt soát (nhanh hơn, rẻ hơn)")
+    t.add_argument("--no-review", action="store_true", help="tắt lượt soát từng đoạn (nhanh hơn, rẻ hơn); bảng thuật ngữ vẫn được soát")
     t.add_argument("--ocr", choices=["auto", "force", "skip"], default="auto", help="OCR cho PDF scan (mặc định tự phát hiện)")
     t.add_argument(
         "--source-lang",

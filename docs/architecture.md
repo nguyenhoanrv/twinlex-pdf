@@ -96,10 +96,13 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    version in the same directory reuses the previous table. It writes a CSV for pdf2zh_next's `--glossaries`;
    BabelDOC's own term extraction is turned off.
 3. **Review proxy** (`review.py`). pdf2zh_next only talks to an OpenAI-compatible endpoint, so an in-process proxy
-   receives BabelDOC's requests, gets the draft through LiteLLM (any provider), then runs an editor pass that checks
-   meaning, numbers, terms, and missing or extra sentences. A guard compares the review with the source paragraph
-   (placeholders, numbers, length ratio); if it fails, the draft is returned. Reference entries are returned verbatim
-   without calling the LLM.
+   receives BabelDOC's requests and gets the draft through LiteLLM (any provider). BabelDOC cuts its batches small while
+   each one carries about 1,700 tokens of rules, so batches that wait at the same time are merged, up to three into one
+   call (`merge.py`); a batch whose paragraphs are missing from the answer is sent again alone. Paragraphs that lost a
+   formula placeholder are asked again once. Reference entries are returned verbatim without calling the LLM. An
+   optional editor pass (off by default in the app, [`--no-review`](cli.md) on the command line) then checks meaning,
+   numbers, terms, and missing or extra sentences. A guard compares the review with the source paragraph (placeholders,
+   numbers, length ratio); if it fails, the draft is returned.
 4. **pdf2zh_next** translates and rebuilds the pages that have a text layer with the Vietnamese system prompt
    (`prompts/system-vi.txt`). The prompt has rules for scientific prose: keep the source's level of certainty (no
    dropping of hedges; "associated with" does not become causation), "we" becomes "chúng tôi" or "ta" depending on

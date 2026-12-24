@@ -13,9 +13,11 @@ import threading
 import time
 import unicodedata
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass, fields
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import regex
 
@@ -23,6 +25,9 @@ from .cjk import strip_cjk_spaces
 from .llm import LLM, LLMError
 from .memory import TranslationMemory, source_key
 from .polish import repair_ja_output
+
+if TYPE_CHECKING:
+    from .merge import BatchMerger
 
 REVIEW_PROMPT = """Bạn là biên tập viên bản dịch kỹ thuật Anh→Việt. Dưới đây là yêu cầu dịch gốc (gồm luật, glossary và đoạn nguồn) và bản dịch nháp.
 
@@ -416,6 +421,7 @@ class ProxyState:
         self.token = token
         self.resume = resume
         self.run_id = run_id
+        self.merger: BatchMerger | None = None  # set by the translate step: puts batches that wait together into one LLM call
         self.rejected: dict[str, str] = {}  # source_key -> reason the guard rejected the edit
         self._pending_reviews: dict[str, list[dict]] = {}  # source_key -> review lines not yet in the partial output (awaiting remember)
         self._replayed: set[str] = set()  # source_keys whose review lines from the partial output were rewritten in this run
@@ -462,6 +468,15 @@ class ProxyState:
                 return hit, "resume"
         return None
 
+    def _known(self, source: str) -> tuple[str, str] | None:
+        """The answer for a paragraph that needs no LLM call: what `lookup` finds, or the paragraph itself (origin "reference") when it is a
+        reference entry, which stays as in the source."""
+        hit = self.lookup(source_key(source), source.strip())
+        if hit is None and source.strip() and is_reference_entry(source, self.source_lang, self.reference_region):
+            self.remember(source, source.strip())
+            return source.strip(), "reference"
+        return hit
+
     def remember(self, source: str, final: str) -> None:
         key = source_key(source)
         self.memory.put(key, source.strip(), final)
@@ -502,9 +517,7 @@ class ProxyState:
 
     def bump(self, key: str, n: int = 1):
         with self.lock:
-            self.stats[key] = (
-                self.stats.get(key, 0) + n
-            )  # new keys (placeholder_retries) only appear when used, so the stats for an en source stay unchanged
+            self.stats[key] = self.stats.get(key, 0) + n  # new keys (placeholder_retries, reference) only appear when used
 
     def review_batch(self, request_text: str, draft: str, llm_request: str | None = None) -> tuple[str, str]:
         """Review a multi-paragraph JSON array. Returns (final JSON, status): kept | changed:N | rejected.
@@ -620,7 +633,7 @@ class ProxyState:
         draft, usage = self.llm.complete(
             llm_messages, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
         )
-        if self.source_lang == "ja" and kind and draft.strip():
+        if kind and draft.strip():
             draft, usage = self._restore_placeholders(llm_messages, req, kind, llm_request or request_text, draft, usage)
         final, status = draft, "passthrough"
         if self.review and draft.strip() and kind:
@@ -653,6 +666,9 @@ class ProxyState:
                 )
                 self.dump.flush()
         return final, status, usage
+
+    def translate_batch(self, messages: list[dict], req: dict, request_text: str) -> tuple[str, str, dict]:
+        return self._draft_and_review(messages, req, request_text, "batch")
 
     def _restore_placeholders(self, messages: list[dict], req: dict, kind: str, llm_text: str, draft: str, usage: dict) -> tuple[str, dict]:
         """The model sometimes drops {vN} placeholders (exponents, formulas, footnote marks, even the digits of "2.1"), and that text
@@ -758,13 +774,14 @@ class ProxyState:
 
     def _handle_single(self, messages: list[dict], req: dict, request_text: str) -> tuple[int, dict]:
         source = source_of_single(request_text)
-        hit = self.lookup(source_key(source), source.strip())
+        hit = self._known(source)
         zero = {"prompt_tokens": 0, "completion_tokens": 0}
         if hit:
             self.bump(hit[1])
             return self._answer(hit[0], hit[1], zero)
         self.bump("llm_items")
-        final, status, usage = self._draft_and_review(messages, req, request_text, "single")
+        with self.merger.slots if self.merger is not None else nullcontext():  # BabelDOC has more requests waiting than calls may run
+            final, status, usage = self._draft_and_review(messages, req, request_text, "single")
         self.remember(source, final)
         return self._answer(final, status, usage)
 
@@ -779,7 +796,7 @@ class ProxyState:
         _, items, _ = parts
         resolved: dict[str, str] = {}
         for it in items:
-            hit = self.lookup(source_key(str(it.get("input", ""))), str(it.get("input", "")).strip())
+            hit = self._known(str(it.get("input", "")))
             if hit:
                 resolved[str(it["id"])] = hit[0]
                 self.bump(hit[1])
@@ -793,7 +810,8 @@ class ProxyState:
         if resolved:  # replace the input array with the missing items, keeping ids to merge back
             sub_messages = _with_batch_items(messages, missing)
             sub_text = "\n\n".join(str(m.get("content", "")) for m in sub_messages)
-        final, status, usage = self._draft_and_review(sub_messages, req, sub_text, "batch")
+        translate = self.merger.submit if self.merger is not None else self.translate_batch
+        final, status, usage = translate(sub_messages, req, sub_text)
         final_items = parse_json_array(final)
         valid = bool(final_items) and all(isinstance(it, dict) and "id" in it and "output" in it for it in final_items)
         if valid and final_items:

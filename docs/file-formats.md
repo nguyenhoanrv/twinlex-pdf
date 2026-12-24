@@ -53,7 +53,9 @@ when a good translation already exists. A failed run therefore leaves no cost he
   and their own translation. Without them, `title` is the PDF metadata title if it differs from the file name and
   `title_vi` is `null`; without that either, both are `null`. No extra LLM call.
 - `proxy_stats` counts `reviewed` and `rejected` per request (batch), `changed`, `reviewed_items`, `changed_items` per
-  paragraph, and `resume` is the number of paragraphs taken back from the unfinished part.
+  paragraph, and `resume` is the number of paragraphs taken back from the unfinished part. `reference` (reference
+  entries kept as they are) and `placeholder_retries` (paragraphs asked again because a formula was missing) appear only
+  when they are not zero.
 - With image-only pages: `image_mode`, `image_pages` (page numbers from 1), `layout_warnings` (translated text that had
   to shrink by more than 70%, left its frame or overlaps another block), `image_unchanged` (blocks left in English,
   usually proper names) and the times `vision_s`, `render_s`.

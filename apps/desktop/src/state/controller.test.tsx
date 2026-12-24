@@ -444,14 +444,14 @@ describe("controller: lựa chọn của job, Thử lại, Hoàn tác", () => {
             { pdf: "/d/c.pdf", estimate: null },
             { pdf: "/d/b.pdf", estimate: null },
           ],
-          { review: false, fresh: false },
+          { review: true, fresh: false },
         )),
     );
     expect(added).toBe(2);
     expect(h.current.state.queue.jobs.map((j) => [j.pdf, j.pages, j.options.noReview])).toEqual([
-      ["/d/a.pdf", null, false],
-      ["/d/b.pdf", null, true],
-      ["/d/c.pdf", null, true],
+      ["/d/a.pdf", null, true],
+      ["/d/b.pdf", null, false],
+      ["/d/c.pdf", null, false],
     ]);
     expect(h.current.state.notice).toContain("Đã thêm 2 bài vào hàng đợi");
     expect(h.current.state.notice).toContain("1 bài đã có trong hàng đợi");
@@ -460,13 +460,13 @@ describe("controller: lựa chọn của job, Thử lại, Hoàn tác", () => {
   it("job dịch thường giữ lựa chọn lúc xếp hàng dù Cài đặt đổi sau đó", async () => {
     const { result: h } = await setup();
     await queueDocs(h, ["/d/a.pdf"]);
-    await act(async () => h.current.changeSettings({ pages: "9-10", model: "openai/gpt-4o", noReview: true, ignoreCache: true }));
+    await act(async () => h.current.changeSettings({ pages: "9-10", model: "openai/gpt-4o", noReview: false, ignoreCache: true }));
     await queueDocs(h, ["/d/b.pdf"]); // enqueued while a is running
-    await act(async () => h.current.changeSettings({ pages: "1-2", model: "openai/gpt-4o-mini", noReview: false, ignoreCache: false }));
+    await act(async () => h.current.changeSettings({ pages: "1-2", model: "openai/gpt-4o-mini", noReview: true, ignoreCache: false }));
     await finish(starts()[0].jobId, result("/d/a.pdf"));
-    expect(starts()[0].options).toMatchObject({ pages: null, model: "openai/stub", noReview: false, ignoreCache: false });
+    expect(starts()[0].options).toMatchObject({ pages: null, model: "openai/stub", noReview: true, ignoreCache: false });
     expect(starts()[1].input).toBe("/d/b.pdf");
-    expect(starts()[1].options).toMatchObject({ pages: "9-10", model: "openai/gpt-4o", noReview: true, ignoreCache: true, append: false });
+    expect(starts()[1].options).toMatchObject({ pages: "9-10", model: "openai/gpt-4o", noReview: false, ignoreCache: true, append: false });
   });
 
   it("Thử lại job lỗi: cùng loại, trang và model, không bỏ cache", async () => {
