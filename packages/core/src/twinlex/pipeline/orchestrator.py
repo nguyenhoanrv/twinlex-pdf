@@ -13,7 +13,7 @@ from .. import __version__, book as _book
 from ..babeldoc_tap import TAP_DIR
 from ..config import Settings, redact
 from ..contracts_io import RunResult, dump_result
-from ..events import Progress
+from ..events import Progress, raise_if_cancelled
 from ..llm import LLM, LLMError
 from ..memory import atomic_write_text
 from ..runs import Run, billing_of, usage_of
@@ -65,16 +65,19 @@ def _open_llms(ctx: RunContext) -> None:
 
 
 def translate_steps(ctx: RunContext) -> None:
-    """The steps of one translation, in order."""
+    """The steps of one translation, in order. A cancel stops the running step; if the step lost it, the next one does not start."""
     ctx.started_at = time.time()  # the map pass's IL file must be newer than this
     _open_llms(ctx)
     counts = detect.count_pages(ctx)
     detect.find_image_pages(ctx, counts)
     force_ocr = detect.read_image_pages(ctx)
     detect.ocr_scan(ctx, force_ocr)
+    raise_if_cancelled()
     glossary.run(ctx)
+    raise_if_cancelled()
     overrides = memory.run(ctx)
     translate.run(ctx, overrides)
+    raise_if_cancelled()
     if ctx.opts.toc and not ctx.image_pages:
         # scan: build pages from the OCRed PDF, whose deskewed (--deskew) image matches the text layer and BabelDOC's translation
         toc.run(
@@ -88,9 +91,11 @@ def translate_steps(ctx: RunContext) -> None:
         ctx.opts.figure_labels and not ctx.image_pages and ctx.source == ctx.pdf
     ):  # scanned PDF: each page is an image with an OCR text layer, there are no separate figures to read
         figures.run(ctx, ctx.translated_pdfs(ctx.name), ctx.selected)
+    raise_if_cancelled()
     translate.fail_on_untranslated(ctx)
     finalize.collect_outputs(ctx)
     records = paragraph_map.run(ctx)
+    raise_if_cancelled()  # last check: `finalize` puts the new translation memory in place of the old one
     finalize.run(ctx, records)
 
 

@@ -16,6 +16,7 @@ image-only pages, needing samples/ and macOS with Apple Vision):
   5. image-only PDF (slides) and a mixed document (2 BERT pages + 1 slide): the redraw route, all three stages ocr, glossary, translate,
      same page count and page size, result.json has image_pages;
   6. SIGTERM during the Vision text reading stage and during the image-page translation stage: exits with code 130, status cancelled.
+`test_cancel_survives_lost_interrupt`: the KeyboardInterrupt raised for SIGTERM is discarded by the code it lands in; the run still stops.
 `test_scan_full_run` uses the sample scan (OCR with RapidOCR, the first run needs network to download the model) and additionally checks
 the ocr stage events.
 The checks stop at the first error (`check.require`), like the old script.
@@ -34,6 +35,36 @@ import pytest
 from support.paths import CORE
 
 CLI = [sys.executable, "-m", "twinlex.cli", "translate"]
+
+# The CLI, with SIGTERM arriving inside a weakref callback right before the first call of a function: Python discards an exception raised
+# there. Importing a module runs such callbacks (importlib's module locks), and native modules discard exceptions the same way.
+LOST_INTERRUPT_CLI = """
+import importlib, os, signal, sys, weakref
+from twinlex import cli
+
+module, _, name = sys.argv.pop(1).rpartition(".")
+owner = importlib.import_module(module)
+original = getattr(owner, name)
+
+class Target:
+    pass
+
+def cancel(_ref):
+    os.kill(os.getpid(), signal.SIGTERM)
+    for _ in range(1000):  # the handler runs, and raises, between two instructions of this callback
+        pass
+
+def patched(*args, **kwargs):
+    setattr(owner, name, original)
+    target = Target()
+    ref = weakref.ref(target, cancel)
+    del target
+    print("interrupt lost before", name, file=sys.stderr, flush=True)  # not reached if the exception got out
+    return original(*args, **kwargs)
+
+setattr(owner, name, patched)
+cli.main()
+"""
 
 
 def descendants(pid: int) -> set[int]:
@@ -58,9 +89,11 @@ def alive(pid: int) -> bool:
     return True
 
 
-def spawn(api_base: str, pdf: Path, out: Path, extra: list[str], pages: str | None = "1-2") -> subprocess.Popen:
+def spawn(
+    api_base: str, pdf: Path, out: Path, extra: list[str], pages: str | None = "1-2", cli: list[str] = CLI, stderr=subprocess.DEVNULL
+) -> subprocess.Popen:
     cmd = [
-        *CLI,
+        *cli,
         str(pdf),
         *(["--pages", pages] if pages else []),
         "--out",
@@ -72,9 +105,7 @@ def spawn(api_base: str, pdf: Path, out: Path, extra: list[str], pages: str | No
         api_base,
         *extra,
     ]
-    return subprocess.Popen(
-        cmd, cwd=CORE, env={**os.environ, "OPENAI_API_KEY": "stub"}, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
-    )
+    return subprocess.Popen(cmd, cwd=CORE, env={**os.environ, "OPENAI_API_KEY": "stub"}, stdout=subprocess.PIPE, stderr=stderr, text=True)
 
 
 def read_events(proc: subprocess.Popen):
@@ -196,6 +227,37 @@ def test_text_runs(check, stub_llm, book, tmp_path):
     cancel_run(check, api_base, pdf, tmp_dir / "full", "glossary", ["--ignore-cache"], result_file="last-run.json")
     kept = json.loads((tmp_dir / "full" / "result.json").read_text(encoding="utf-8"))["status"]
     check.require(kept == "ok", "result.json của lần dịch tốt trước đó vẫn giữ nguyên status ok")
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.platform == "win32", reason="cần SIGTERM (Unix)")
+@pytest.mark.parametrize(
+    "before",
+    [
+        "twinlex.pipeline.steps.translate.build_pdf2zh_settings",  # imports pdf2zh_next: right after the glossary stage
+        "twinlex.babeldoc_child.install",  # inside the event loop, right before BabelDOC starts
+        "twinlex.pipeline.steps.toc.run",  # after BabelDOC
+    ],
+    ids=["import", "babeldoc", "toc"],
+)
+def test_cancel_survives_lost_interrupt(check, stub_llm, book, tmp_path, before):
+    out, stderr_path = tmp_path / "out", tmp_path / "stderr.txt"
+    with stderr_path.open("w") as stderr:
+        proc = spawn(
+            stub_llm().url,
+            book.pdf,
+            out,
+            ["--ignore-cache"],
+            cli=[sys.executable, "-c", LOST_INTERRUPT_CLI, before, "translate"],
+            stderr=stderr,
+        )
+        events = list(read_events(proc))
+        code = proc.wait(timeout=30)
+    check.require("interrupt lost before" in stderr_path.read_text(encoding="utf-8"), "KeyboardInterrupt đã bị nuốt đúng như kịch bản")
+    check(code == 130, f"thoát mã 130 (được {code})")
+    check(events[-1]["type"] == "error" and events[-1]["cancelled"], f"sự kiện cuối là lời hủy ({events[-1]['type']})")
+    written = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    check(written["status"] == "cancelled", f"result.json có status cancelled ({written['status']})")
 
 
 @pytest.mark.samples
