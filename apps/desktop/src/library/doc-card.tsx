@@ -19,7 +19,7 @@ export function StatusDot({ tone, label }: { tone: StatusTone; label: string }) 
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap", TEXT[tone])} data-tone={tone}>
       <span aria-hidden="true" className={cn("size-[7px] flex-none rounded-full", DOT[tone])} />
-      <span className="truncate">{label}</span>
+      <span className="truncate" title={label}>{label}</span>
     </span>
   );
 }
@@ -108,7 +108,7 @@ export function DocCard({ doc, loader, onOpen, onTranslate, onForget, onCover, s
   const meta = [r.total_pages ? `${r.total_pages} trang` : null, translated ? formatDate(r.date) : null].filter(Boolean).join(" · ");
   const reading = r.last_page !== null && r.total_pages ? r.last_page : null;
   return (
-    <li className="group/doc relative grid content-start gap-3" data-status={doc.status}>
+    <li className="group/doc relative grid grid-cols-1 content-start gap-3" data-status={doc.status}>
       <button
         type="button"
         className="grid gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default"
