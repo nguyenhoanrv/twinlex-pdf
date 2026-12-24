@@ -13,7 +13,7 @@ from .run_log import NOISY_LOGGERS
 from .steps.detect import _resume_fingerprint
 from .steps.figures import _figure_step
 from .steps.finalize import document_title
-from .steps.translate import babeldoc_cache_dir, build_pdf2zh_settings, run_pdf2zh
+from .steps.translate import build_pdf2zh_settings, run_pdf2zh
 
 __all__ = [
     "MEMORY_FILE",
@@ -31,7 +31,6 @@ __all__ = [
     "_resolve_source_lang",
     "_resume_fingerprint",
     "_run",
-    "babeldoc_cache_dir",
     "build_pdf2zh_settings",
     "document_title",
     "previous_ok",

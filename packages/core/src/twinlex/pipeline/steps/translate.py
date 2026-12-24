@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import multiprocessing
+import os
 import secrets
 import shutil
 import sys
@@ -11,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ... import edits, source_lang as _lang
+from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
 from ...events import Progress, cancel_requested
 from ...glossary import glossary_terms, reference_region
@@ -19,10 +21,8 @@ from ..context import REVIEW_FILE, RunContext, TranslateOptions
 from ..run_log import _LineHandler
 from . import figures, toc
 
-
-def babeldoc_cache_dir() -> Path:
-    """The `working/` folder BabelDOC uses when debug is on (fixed by the input file name)."""
-    return Path.home() / ".cache" / "babeldoc" / "working"
+# pdf2zh_next limits every request, also those the proxy answers from the translation memory. The proxy limits the calls to the provider.
+NO_QPS_LIMIT = 10_000
 
 
 def build_pdf2zh_settings(args: list[str]):
@@ -53,6 +53,13 @@ def use_safe_child_start_method() -> None:
         multiprocessing.set_start_method("forkserver", force=True)
 
 
+def let_children_return_memory() -> None:
+    """On macOS, make BabelDOC's child process give large freed blocks back at once. By default malloc keeps them for reuse, so the layout
+    model still counted for about 400 MB during the minutes spent waiting for the LLM. malloc reads this when a process starts."""
+    if sys.platform == "darwin":
+        os.environ.setdefault("MallocLargeCache", "0")
+
+
 async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: float = 0.0, span: float = 100.0) -> dict:
     """Runs `do_translate_async_stream`, turning `progress_update` into progress events. Returns the `finish` event.
 
@@ -61,6 +68,7 @@ async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: floa
     from pdf2zh_next.high_level import do_translate_async_stream
 
     use_safe_child_start_method()
+    let_children_return_memory()
     label = None
     high = 0.0
     last: tuple | None = None
@@ -105,6 +113,9 @@ def babeldoc_run(
 ) -> None:
     """Translates `job.source` with pdf2zh_next through the review proxy; the output lands in `job.out_dir` as `<source>.vi.mono.pdf`."""
     log = progress.log
+    tap = job.out_dir / TAP_DIR  # its presence asks babeldoc_tap for the data of the paragraph map
+    shutil.rmtree(tap, ignore_errors=True)
+    tap.mkdir(parents=True)
     with Proxy(state, port=opts.port) as proxy:
         if proxy.port != opts.port:
             log(f"   cổng {opts.port} bận, proxy dùng cổng {proxy.port} (cache dịch của BabelDOC sẽ không trúng)")
@@ -120,7 +131,9 @@ def babeldoc_run(
             "--output",
             str(job.out_dir),
             "--qps",
-            str(int(settings.qps)),
+            str(NO_QPS_LIMIT),
+            "--pool-max-workers",
+            str(max(1, int(settings.qps))),
             "--openai-compatible-base-url",
             proxy.base_url,
             "--openai-compatible-api-key",
@@ -213,8 +226,7 @@ def overlay(ctx: RunContext) -> None:
     if not ctx.text_pages:  # with text pages the translate stage was already reported in the BabelDOC step
         ctx.progress.stage("translate", "Dịch và vẽ lại trang ảnh")
     log(f"== Dịch {len(ctx.image_pages)} trang ảnh rồi vẽ lại (soát: {'bật' if opts.review else 'tắt'}, model: {settings.model})")
-    # this route calls the LLM directly (not through pdf2zh_next, which enforces --qps itself): limit the rate here, and keep only a few
-    # pages in flight so memory does not balloon
+    # drafts and reviews are both limited on this route; only a few pages are in flight so memory does not balloon
     for llm in (state.llm, state.review_llm):
         llm.min_interval = 1.0 / settings.qps if settings.qps > 0 else 0.0
     parallel = max(1, min(int(settings.qps), 4))

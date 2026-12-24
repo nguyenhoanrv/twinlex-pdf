@@ -8,11 +8,14 @@ pipeline.py ties the parts together; cli.py is the `twinlex` command.
 from importlib import resources
 from pathlib import Path
 
-from . import babeldoc_fonts
+from . import babeldoc_fonts, babeldoc_layout, babeldoc_tap
 
 __version__ = "0.1.0"
 
-babeldoc_fonts.install()  # at package level so BabelDOC child processes (spawn, re-importing twinlex) also get the trimmed font table
+# at package level so BabelDOC child processes (spawn, re-importing twinlex) are changed too
+babeldoc_fonts.install()  # trimmed font table
+babeldoc_layout.install()  # faster and lighter layout model
+babeldoc_tap.install()  # data of the paragraph map
 
 
 def resource_path(*parts: str) -> Path:

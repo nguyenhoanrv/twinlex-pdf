@@ -1,12 +1,12 @@
 """Paragraph map `paragraphs.json`: for each paragraph, its box on the source page, its box on the translated page, the source
 text and the translated text.
 
-Ordinary text paragraphs come from the IL files BabelDOC writes in debug mode (no BabelDOC code is imported):
+Ordinary text paragraphs come from the BabelDOC run that translates (`babeldoc_tap` leaves two files):
   - `translate_tracking.json`: each translation item has `input` (exactly the text the proxy received, the source of
     `source_key`), `output` and `pdf_unicode` (source text);
-  - `il_translated.json`: the paragraphs (`pdf_paragraph`) with the source `box`, `debug_id` and `unicode` (translated text);
-  - `typsetting.json`: the same paragraphs after the translation is typeset, `box` is the real box on the translated page.
-Tracking items are joined to IL paragraphs by `output == unicode` (same page first, then in order).
+  - `source-paragraphs.jsonl`: the paragraphs of each page with the source box, text and layout label.
+Tracking items are joined to paragraphs by their source text (see `_joined`). The box on the translated page is
+where the characters of the translation were really drawn (`drawn_text`).
 
 Coordinates are normalized to 0..1 relative to the page CropBox, origin at the top left.
 """
@@ -17,10 +17,15 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from . import __version__
+from .babeldoc_tap import SOURCES_FILE, TRACKING_FILE
 from .cjk import join_cjk, strip_cjk_spaces
 from .memory import atomic_write_text, source_key
+
+if TYPE_CHECKING:
+    import pymupdf  # loaded only where a PDF is read: the reading assistant uses this module too and starts faster without it
 
 FILE_NAME = "paragraphs.json"
 VERSION = 1
@@ -51,137 +56,128 @@ def normalize_box(box: dict | list, crop: dict) -> list[float]:
     return [clamp((x0 - crop["x"]) / w), clamp((crop["y2"] - y1) / h), clamp((x1 - crop["x"]) / w), clamp((crop["y2"] - y0) / h)]
 
 
+def _formulas(placeholders: list[dict]) -> dict[str, str]:
+    """Characters of each formula placeholder, by the N of its `{vN}`."""
+    return {str(p.get("id")): p.get("formula_chars", "") for p in placeholders if p.get("type") == "formula"}
+
+
 def clean_translation(output: str, placeholders: list[dict]) -> str:
     """Readable translated text: `<style>` tags removed, `{vN}` replaced with the original formula characters."""
-    formulas = {str(p.get("id")): p.get("formula_chars", "") for p in placeholders if p.get("type") == "formula"}
+    formulas = _formulas(placeholders)
     text = STYLE_TAG_RE.sub("", output)
     text = PLACEHOLDER_RE.sub(lambda m: formulas.get(m.group(1), ""), text)
     return re.sub(r"[ \t]+", " ", text).strip()
 
 
-def _char_boxes(node, out: list) -> None:
-    """Boxes of every character (`char_unicode` with `box`) in a typeset paragraph, walking recursively through lines and
-    same-style groups."""
-    if isinstance(node, dict):
-        if "char_unicode" in node and isinstance(node.get("box"), dict):
-            out.append(node["box"])
-        else:
-            for v in node.values():
-                if isinstance(v, (dict, list)):
-                    _char_boxes(v, out)
-    elif isinstance(node, list):
-        for v in node:
-            _char_boxes(v, out)
-
-
-def typeset_box(paragraph: dict) -> dict:
-    """Real box of the translated text: union of the paragraph box and the box of each typeset character. Small paragraphs
-    (labels inside figures) have a paragraph box thinner than the text, so using only the paragraph box would make the highlight
-    and the click area a narrow strip."""
-    box = paragraph["box"]
-    chars: list = []
-    _char_boxes(paragraph.get("pdf_paragraph_composition"), chars)
-    if not chars:
-        return box
-    return {
-        "x": min([box["x"], *(c["x"] for c in chars)]),
-        "y": min([box["y"], *(c["y"] for c in chars)]),
-        "x2": max([box["x2"], *(c["x2"] for c in chars)]),
-        "y2": max([box["y2"], *(c["y2"] for c in chars)]),
-    }
-
-
-def _load(work_dir: Path, name: str, started_at: float) -> dict:
+def _load(work_dir: Path, name: str, decode=json.loads):
     path = work_dir / name
     try:
-        if path.stat().st_mtime < started_at:
-            raise ILError(f"{name} cũ hơn lần chạy này")
-        return json.loads(path.read_text(encoding="utf-8"))
+        return decode(path.read_text(encoding="utf-8"))
     except OSError as e:
         raise ILError(f"không đọc được {name}: {e}") from e
     except ValueError as e:
         raise ILError(f"{name} không phải JSON: {e}") from e
 
 
-def tracking_pairs(work_dir: Path, started_at: float = 0.0) -> list[tuple[str, str]]:
+def tracking_pairs(work_dir: Path) -> list[tuple[str, str]]:
     """(source text the proxy received, translation) of every translation item in the BabelDOC pass. Used to fill in the
     translation memory when part of the translation comes from BabelDOC's cache (on a cache hit the proxy never sees the request,
     so it cannot record it)."""
-    tracking = _load(work_dir, "translate_tracking.json", started_at)
+    tracking = _load(work_dir, TRACKING_FILE)
     try:
-        return [
-            (str(p["input"]), str(p["output"]))
-            for kind in ("page", "cross_page", "cross_column")
-            for pg in tracking.get(kind, [])
-            for p in pg["paragraph"]
-        ]
-    except (KeyError, TypeError) as e:
-        raise ILError(f"cấu trúc translate_tracking.json đã đổi ({type(e).__name__}: {e})") from e
+        return [(str(p["input"]), str(p["output"])) for _, p in _tracking_items(tracking)]
+    except (AttributeError, KeyError, TypeError) as e:
+        raise ILError(f"cấu trúc {TRACKING_FILE} đã đổi ({type(e).__name__}: {e})") from e
 
 
-def read_il_paragraphs(work_dir: Path, started_at: float = 0.0) -> list[dict]:
-    """The `kind: "body"` paragraphs from the working folder of a BabelDOC pass run with debug. Raises ILError when files are
-    missing or their structure changed."""
-    tracking = _load(work_dir, "translate_tracking.json", started_at)
-    il = _load(work_dir, "il_translated.json", started_at)
+def _tracking_items(tracking: dict) -> list[tuple[int, dict]]:
+    """(position of the page among the translated pages, translation item)."""
+    pages = [(pi, pg) for kind in ("page", "cross_page", "cross_column") for pi, pg in enumerate(tracking.get(kind, []))]
+    return [(pi, p) for pi, pg in pages for p in pg["paragraph"]]
+
+
+def _drawn_boxes(page: "pymupdf.Page", found: list[tuple[dict, dict]], crop: dict) -> list[list[float]]:
+    """Box of each translated paragraph on the output page (`found`: source paragraph, translation item). A paragraph that cannot be
+    found there keeps its source box."""
+    from .drawn_text import PageText, Wanted
+    from .paragraph_retouch import to_box, to_rect
+
+    boxes = [normalize_box(p["box"], crop) for p, _ in found]
+    text = PageText(page)
+
+    def wanted(box: list[float], item: dict) -> Wanted:
+        formulas = _formulas(item.get("placeholders") or [])
+        parts = PLACEHOLDER_RE.split(STYLE_TAG_RE.sub("", str(item["output"])))
+        return Wanted(to_rect(page, box), parts[0::2], [len("".join(formulas.get(i, "").split())) for i in parts[1::2]])
+
+    jobs = [wanted(box, item) for box, (_, item) in zip(boxes, found)]
+    for i in sorted(range(len(jobs)), key=lambda i: -sum(map(len, jobs[i].texts))):  # long texts first: a short one also occurs inside them
+        drawn = text.locate(jobs[i])
+        if drawn is not None:
+            boxes[i] = to_box(page, drawn)
+    return boxes
+
+
+def _joined(pages: list[dict], tracking: dict) -> list[list[tuple[dict, dict]]]:
+    """For each page, its translated paragraphs in BabelDOC's order, each with its translation item. Paragraphs without an item (label
+    inside a figure, number) were not translated and are left out."""
+    items = _tracking_items(tracking)
+    by_text: dict[str, list[int]] = collections.defaultdict(list)
+    for i, (_, item) in enumerate(items):
+        by_text[item["pdf_unicode"]].append(i)
+    chosen: dict[tuple[int, int], int] = {}
+    for pi, page in enumerate(pages):
+        for n, p in enumerate(page["paragraphs"]):
+            candidates = by_text.get(p["text"], [])
+            if candidates:
+                chosen[pi, n] = min(candidates, key=lambda i: items[i][0] != pi)  # same page first, then in order
+                candidates.remove(chosen[pi, n])
+    # BabelDOC reorders the characters of some paragraphs with superscripts just before translating them
+    by_characters = {(items[i][0], _characters(items[i][1]["pdf_unicode"])): i for left in by_text.values() for i in left}
+    for pi, page in enumerate(pages):
+        for n, p in enumerate(page["paragraphs"]):
+            if (pi, n) not in chosen and (i := by_characters.pop((pi, _characters(p["text"])), None)) is not None:
+                chosen[pi, n] = i
+    return [[(p, items[chosen[pi, n]][1]) for n, p in enumerate(page["paragraphs"]) if (pi, n) in chosen] for pi, page in enumerate(pages)]
+
+
+def _characters(text: str) -> str:
+    return "".join(sorted("".join(text.split())))
+
+
+def read_paragraphs(work_dir: Path, translated: Path) -> list[dict]:
+    """The `kind: "body"` paragraphs of a BabelDOC run, from the files `babeldoc_tap` left in `work_dir` and the translated PDF. Raises
+    ILError when files are missing or their structure changed."""
+    import pymupdf
+
+    tracking = _load(work_dir, TRACKING_FILE)
+    pages = _load(work_dir, SOURCES_FILE, lambda text: [json.loads(line) for line in text.splitlines()])
+    records: list[dict] = []
     try:
-        typeset = _load(work_dir, "typsetting.json", started_at)
-    except ILError:
-        typeset = {"page": []}  # typeset boxes missing: use the source box for both sides
-    try:
-        items = [
-            (kind, pi, p)
-            for kind in ("page", "cross_page", "cross_column")
-            for pi, pg in enumerate(tracking.get(kind, []))
-            for p in pg["paragraph"]
-        ]
-        by_output: dict[str, list[list]] = collections.defaultdict(list)
-        for kind, pi, p in items:
-            by_output[p["output"]].append([pi, p, False])  # False: not used yet
-        dst_boxes = {
-            (pi, p["debug_id"]): typeset_box(p) for pi, pg in enumerate(typeset["page"]) for p in pg["pdf_paragraph"] if p.get("debug_id")
-        }
-        records: list[dict] = []
-        for pi, pg in enumerate(il["page"]):
-            crop = pg["cropbox"]["box"]
-            page_no = int(pg.get("page_number", pi)) + 1  # the IL holds only translated pages: the array position is not the page number
-            index = 0
-            for p in pg["pdf_paragraph"]:
-                if not p.get("debug_id") or p.get("unicode") not in by_output:
-                    continue  # untranslated paragraph (label inside a figure, number)
-                candidates = [c for c in by_output[p["unicode"]] if not c[2]]
-                if not candidates:
-                    continue
-                chosen = next((c for c in candidates if c[0] == pi), candidates[0])
-                chosen[2] = True
-                item = chosen[1]
-                index += 1
-                src_text = strip_cjk_spaces(
-                    " ".join(str(item.get("pdf_unicode", "")).split())
-                )  # Japanese: spaces at line breaks are not part of the text
-                records.append(
-                    {
-                        "id": paragraph_id(page_no, index, src_text),
-                        "page": page_no,
-                        "kind": "body",
-                        "layout_label": p.get(
-                            "layout_label"
-                        ),  # BabelDOC layout label: "title" (paper title, section heading), "text", "caption"...
-                        "src_box": normalize_box(p["box"], crop),
-                        "dst_boxes": [
-                            normalize_box(dst_boxes[(pi, p["debug_id"])] if (pi, p["debug_id"]) in dst_boxes else p["box"], crop)
-                        ],
-                        "src_text": src_text,
-                        "dst_text": clean_translation(p["unicode"], item.get("placeholders") or []),
-                        "source_key": source_key(str(item.get("input", ""))),
-                        "src_raw": str(
-                            item.get("input", "")
-                        ).strip(),  # source text exactly as the proxy received it (with placeholders), for manual edits and guard checks
-                        "dst_raw": str(p["unicode"]).strip(),  # translation with placeholders: the text the app's edit box shows
-                    }
-                )
-    except (KeyError, TypeError, IndexError) as e:
-        raise ILError(f"cấu trúc IL của BabelDOC đã đổi ({type(e).__name__}: {e})") from e
+        with pymupdf.open(str(translated)) as doc:
+            for page, found in zip(pages, _joined(pages, tracking)):
+                page_no = int(page["page"]) + 1  # only translated pages are listed: the position is not the page number
+                for index, ((p, item), drawn) in enumerate(zip(found, _drawn_boxes(doc[page_no - 1], found, page["crop"])), start=1):
+                    # Japanese: spaces at line breaks are not part of the text
+                    src_text = strip_cjk_spaces(" ".join(str(item["pdf_unicode"]).split()))
+                    records.append(
+                        {
+                            "id": paragraph_id(page_no, index, src_text),
+                            "page": page_no,
+                            "kind": "body",
+                            "layout_label": p["layout_label"],  # BabelDOC layout label: "title" (paper title, section heading), "text"...
+                            "src_box": normalize_box(p["box"], page["crop"]),
+                            "dst_boxes": [drawn],
+                            "src_text": src_text,
+                            "dst_text": clean_translation(item["output"], item.get("placeholders") or []),
+                            "source_key": source_key(str(item["input"])),
+                            # source text exactly as the proxy received it (with placeholders), for manual edits and guard checks
+                            "src_raw": str(item["input"]).strip(),
+                            "dst_raw": str(item["output"]).strip(),  # translation with placeholders: the text the app's edit box shows
+                        }
+                    )
+    except (AttributeError, KeyError, TypeError, IndexError) as e:
+        raise ILError(f"cấu trúc dữ liệu đoạn của BabelDOC đã đổi ({type(e).__name__}: {e})") from e
     return records
 
 

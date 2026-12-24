@@ -1,6 +1,7 @@
-"""The translation children start by forkserver on Linux and keep the platform's own default elsewhere."""
+"""How the translation children start: by forkserver on Linux, and on macOS with a malloc that gives freed memory back."""
 
 import multiprocessing
+import os
 
 import pytest
 
@@ -26,3 +27,13 @@ def test_other_platforms_keep_their_default(monkeypatch, started, platform):
     monkeypatch.setattr(translate.sys, "platform", platform)
     translate.use_safe_child_start_method()
     assert started == []
+
+
+@pytest.mark.parametrize(("platform", "before", "after"), [("darwin", None, "0"), ("darwin", "1", "1"), ("linux", None, None)])
+def test_children_return_freed_memory_on_macos(monkeypatch, platform, before, after):
+    monkeypatch.setattr(translate.sys, "platform", platform)
+    monkeypatch.setenv("MallocLargeCache", before or "")
+    if before is None:
+        monkeypatch.delenv("MallocLargeCache")
+    translate.let_children_return_memory()
+    assert os.environ.get("MallocLargeCache") == after

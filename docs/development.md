@@ -104,6 +104,8 @@ seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
 | `test_japanese_text.py` | Japanese sources: prompt, glossary, guard, proxy |
 | `test_glossary_trim.py` | Page selection and reference trimming of pass 0 |
 | `test_babeldoc_fonts.py` | The trimmed BabelDOC font table |
+| `test_after_import.py`, `test_babeldoc_layout.py`, `test_babeldoc_tap.py` | The other changes to BabelDOC: import hook, layout model, data of the paragraph map |
+| `test_drawn_text.py` | Finding translated paragraphs in the finished PDF |
 | `test_imagepage_*.py` | Image-only pages: OCR, layout, translation, redraw |
 | `test_ocr_rapid.py`, `test_deskew_box.py` | OCR of scanned pages with RapidOCR, straightening |
 | `tools/build-core/checks/test_ssim_shim.py` | The reduced `structural_similarity` of the bundled core |

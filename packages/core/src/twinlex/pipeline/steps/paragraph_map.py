@@ -1,67 +1,28 @@
-"""Paragraph map (`paragraphs.json`): a side pass that takes BabelDOC's IL, plus rows of contents pages, image pages and figure labels."""
+"""Paragraph map (`paragraphs.json`): the paragraphs of the BabelDOC run, plus rows of contents pages, image pages and figure labels."""
 
-import dataclasses
 import shutil
 import time
-import uuid
+from pathlib import Path
 
 from ... import parmap
-from ...events import Progress
+from ...babeldoc_tap import TAP_DIR
 from ...memory import source_key
 from ..context import RunContext
 from . import retouch
-from .translate import BabeldocPass, babeldoc_cache_dir, babeldoc_run
 
 
-class _QuietProgress(Progress):
-    """Progress for the side pass (building the paragraph map): emits no progress events and prints no log, so the main pass's progress bar
-    does not run again."""
-
-    def __init__(self):
-        super().__init__(jsonl=False)
-
-    def log(self, message: object = "") -> None:
-        pass
-
-
-def map_pass(ctx: RunContext, pages: str | None) -> list[dict]:
-    """Side pass that builds the paragraph map: reruns BabelDOC with debug to get the IL. Every answer comes from the proxy's translation
-    memory (no LLM cost).
-
-    Debug draws extra boxes and debug text on the output PDF, so this pass runs on a copy of the PDF with its own name and a temporary
-    output folder: it does not touch the main output, and BabelDOC's working folder (named after the file) does not mix with other runs."""
-    assert ctx.glossary is not None and ctx.state is not None
-    state, opts = ctx.state, ctx.opts
-    work = ctx.out_dir / ".map-work"
-    stem = f"{ctx.name}.map-{uuid.uuid4().hex[:8]}"
-    babel_dir = babeldoc_cache_dir() / stem
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    copy = work / f"{stem}.pdf"
-    shutil.copyfile(ctx.source, copy)
-    llm_before = state.stats["llm_items"]
-    state.replay = True
-    try:
-        babeldoc_run(
-            BabeldocPass(copy, work, ctx.flags, pages),
-            ctx.settings,
-            dataclasses.replace(opts, extra_args=[*opts.extra_args, "--debug"]),
-            ctx.glossary,
-            state,
-            _QuietProgress(),
-        )
-        records = parmap.read_il_paragraphs(babel_dir, ctx.started_at)
-        for src, out in parmap.tracking_pairs(
-            babel_dir, ctx.started_at
-        ):  # translations BabelDOC took from its cache never went through the proxy: add them so the memory is complete
-            if state.memory.get(source_key(src)) is None:
-                state.remember(src, out)
-        state.memory.save()
-    finally:
-        state.replay = False
-        shutil.rmtree(work, ignore_errors=True)
-        shutil.rmtree(babel_dir, ignore_errors=True)
-    ctx.result.paragraph_map_llm_items = state.stats["llm_items"] - llm_before
+def _body_paragraphs(ctx: RunContext) -> list[dict]:
+    """The paragraphs BabelDOC translated, from what the translation run left in the tap folder and the PDF it wrote."""
+    assert ctx.state is not None
+    state, folder = ctx.state, ctx.out_dir / TAP_DIR
+    [translated] = map(Path, ctx.result.outputs or [])
+    records = parmap.read_paragraphs(folder, translated)
+    for src, out in parmap.tracking_pairs(folder):
+        # translations BabelDOC took from its cache never went through the proxy: add them so the memory is complete
+        if state.memory.get(source_key(src)) is None:
+            state.remember(src, out)
+    state.memory.save()
+    ctx.result.paragraph_map_llm_items = 0
     return records
 
 
@@ -96,17 +57,12 @@ def run(ctx: RunContext) -> list[dict]:
     image_pages = ctx.image_pages
     text_pages = ctx.text_pages if image_pages else None  # dense image pages went to the OCR route: text pages are no longer split out
     map_start = time.monotonic()
-    pages = ctx.opts.pages
-    if image_pages and text_pages:
-        from ...imagepage import pages_spec
-
-        pages = pages_spec(text_pages)
     try:
         records: list[dict] = []
-        if not image_pages or text_pages:  # all image pages means there is no BabelDOC IL
-            log("== Bản đồ đoạn: chạy lượt phụ lấy IL của BabelDOC (không gọi LLM)")
+        if not image_pages or text_pages:  # all image pages means BabelDOC did not run
+            log("== Bản đồ đoạn")
             ctx.progress.progress("translate", 100.0, message="Dựng bản đồ đoạn")
-            records = map_pass(ctx, pages)
+            records = _body_paragraphs(ctx)
         records = _merge_rows(ctx, records)
         records = retouch.run(ctx, records)  # edits the output PDFs: the map must carry the boxes of what is finally drawn
         path = parmap.write_map(out_dir, ctx.pdf.name, records, ctx.started_at)
@@ -118,5 +74,7 @@ def run(ctx: RunContext) -> list[dict]:
         result.paragraph_map_error = str(e)
         log(f"   cảnh báo: không dựng được bản đồ đoạn: {e}")
         records = []
+    finally:
+        shutil.rmtree(out_dir / TAP_DIR, ignore_errors=True)
     ctx.timing["map_s"] = round(time.monotonic() - map_start, 1)
     return records

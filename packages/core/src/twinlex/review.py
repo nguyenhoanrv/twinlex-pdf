@@ -374,7 +374,7 @@ class ProxyState:
     """Proxy state: models, translation memory, user edits and counters.
 
     `lookup(key)` is the single lookup for every path (BabelDOC, image pages, contents pages): user edits (`overrides`) always win;
-    translation memory is used only when `replay` is on (rebuild and the paragraph-map pass); only otherwise is the LLM called. When
+    translation memory is used only when `replay` is on (rebuild); only otherwise is the LLM called. When
     `token` is not None, every request must carry `Authorization: Bearer <token>`.
 
     `resume` (ResumeStore) is the partial output of a previous run with the same fingerprint that failed or was cancelled: it is looked up

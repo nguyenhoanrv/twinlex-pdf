@@ -119,6 +119,11 @@ translation, plus `SourceHanSansJP-Regular` and `-Bold` (11.5 MB more) for Japan
 Those symbols and Chinese characters are always drawn with Source Han Sans, even inside serif paragraphs. This also
 applies when running from the repository; details in `packages/core/src/twinlex/babeldoc_fonts.py`.
 
+BabelDOC itself is not forked. Three modules change it right after it is imported, also in the child process where
+pdf2zh_next runs it (`after_import.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster and lighter layout
+model, same answers) and `babeldoc_tap.py` (data of the paragraph map). They rely on details of the pinned BabelDOC
+version, so check them, with the golden comparison, whenever that version changes.
+
 ## Desktop layout
 
 The web UI (`apps/desktop/src/`) and the Rust shell (`apps/desktop/src-tauri/src/`) are mapped directory by directory in

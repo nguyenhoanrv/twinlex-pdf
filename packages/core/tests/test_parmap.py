@@ -3,11 +3,11 @@
   uv run pytest -q packages/core/tests/test_parmap.py                  # the whole suite
   uv run pytest -q packages/core/tests/test_parmap.py -m "not slow"    # skip the real pipeline runs
 
-Parts 1 to 4 run with self-built IL and a fake LLM, no network needed: box normalization, matching translation entries to IL paragraphs
-(repeated text, paragraphs spanning columns, CropBox offset from the origin), old or restructured IL files, the translation memory (atomic
+Parts 1 to 4 run with self-built data and a fake LLM, no network needed: box normalization, matching translation entries to paragraphs
+(repeated text, paragraphs spanning columns, CropBox offset from the origin), missing or restructured files, the translation memory (atomic
 write, broken file), lookup by override, memory, sub-batches, proxy tokens. Part 5 runs the real pipeline on the first 2 pages of the test
 books (synthetic, and BERT when samples/ is present) through the LLM stub: the map has every paragraph, each paragraph lies inside its page,
-the source text matches the PDF's text inside the box, the map pass does not call the LLM, no temporary directory remains, the output has
+the source text matches the PDF's text inside the box, no temporary directory remains, the output has
 no `*.debug.*` file or debug text.
 """
 
@@ -20,7 +20,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import uuid
 from pathlib import Path
 
 import pytest
@@ -42,35 +41,33 @@ def raises(fn, exc) -> bool:
     return False
 
 
-# ---------- self-built IL ----------
+# ---------- self-built data of a BabelDOC run ----------
 def box(x0, y0, x1, y1):
     return {"x": x0, "y": y0, "x2": x1, "y2": y1}
 
 
-def write_il(d: Path, pages: list[dict], tracking: dict, typeset: bool = True) -> None:
-    """pages: [{"crop": box, "paragraphs": [(debug_id, unicode, box, typeset_box)]}]"""
-    il = {
-        "page": [
-            {
-                "cropbox": {"box": p["crop"]},
-                "pdf_paragraph": [{"debug_id": did, "unicode": uni, "box": b} for did, uni, b, _ in p["paragraphs"]],
-            }
-            for p in pages
-        ]
-    }
-    (d / "il_translated.json").write_text(json.dumps(il), encoding="utf-8")
+def write_run(d: Path, pages: list[dict], tracking: dict) -> Path:
+    """What `babeldoc_tap` leaves behind, and the translated PDF. pages: [{"crop": box, "paragraphs": [(source text, box, drawn text)]}],
+    plus "page" when the position is not the page index. Returns the PDF."""
+    import pymupdf
+
+    lines = []
+    doc = pymupdf.open()
+    for position, p in enumerate(pages):
+        number = p.get("page", position)
+        paragraphs = [{"box": b, "text": text, "layout_label": "text"} for text, b, _ in p["paragraphs"]]
+        lines.append(json.dumps({"page": number, "crop": p["crop"], "paragraphs": paragraphs}))
+        crop = p["crop"]
+        while len(doc) <= number:
+            page = doc.new_page(width=crop["x2"] - crop["x"], height=crop["y2"] - crop["y"])
+        for _, b, drawn in p["paragraphs"]:
+            if drawn:  # first line at the top left corner of the source box, as BabelDOC draws
+                page.insert_text((b["x"] - crop["x"], crop["y2"] - b["y2"] + 10), drawn, fontsize=10, fontname="helv")
+    (d / "source-paragraphs.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (d / "translate_tracking.json").write_text(json.dumps(tracking), encoding="utf-8")
-    if typeset:
-        ts = {
-            "page": [
-                {
-                    "cropbox": {"box": p["crop"]},
-                    "pdf_paragraph": [{"debug_id": did, "unicode": uni, "box": tb} for did, uni, _, tb in p["paragraphs"]],
-                }
-                for p in pages
-            ]
-        }
-        (d / "typsetting.json").write_text(json.dumps(ts), encoding="utf-8")
+    pdf = d / "translated.pdf"
+    doc.save(str(pdf))
+    return pdf
 
 
 def item(inp, out, plain, placeholders=None):
@@ -106,26 +103,24 @@ def test_helpers(check):
     )
 
 
-def test_il(check, tmp_path):
-    tmp = tmp_path
-    d = tmp / "il1"
+def test_run_paragraphs(check, tmp_path):
+    d = tmp_path / "run"
     d.mkdir()
     pages = [
         {
             "crop": CROP,
             "paragraphs": [
-                ("A1", "[VI] Xin chào", box(60, 700, 300, 780), box(60, 705, 300, 780)),
-                ("A2", "[VI] Bảng 1", box(60, 600, 300, 650), box(60, 600, 300, 650)),
-                ("A3", "[VI] Bảng 1", box(60, 500, 300, 550), box(60, 500, 300, 550)),  # same translated text, different source
-                ("A4", "E", box(60, 400, 70, 410), box(60, 400, 70, 410)),  # untranslated label
-                (None, "chữ không có mã", box(0, 0, 1, 1), box(0, 0, 1, 1)),
+                ("Hello", box(60, 700, 300, 780), "[VI] Xin chao"),
+                ("Table 1", box(60, 600, 300, 650), "[VI] Bang 1"),
+                ("Table 1", box(60, 500, 300, 550), "[VI] Bang 1"),  # the same text twice on a page
+                ("E", box(60, 400, 70, 410), "E"),  # label that was not translated
             ],
         },
         {
             "crop": CROP,
             "paragraphs": [
-                ("B1", "[VI] đoạn đầu vắt trang", box(60, 100, 300, 150), box(60, 100, 300, 150)),
-                ("B2", "[VI] Xin chào", box(60, 700, 300, 780), box(60, 700, 300, 780)),  # same translation as on page 1, other source
+                ("tail of para", box(60, 100, 300, 150), "[VI] doan vat trang"),
+                ("Hello", box(60, 700, 300, 780), "[VI] Chao lai"),  # same source text as on page 1, translated again
             ],
         },
     ]
@@ -133,147 +128,112 @@ def test_il(check, tmp_path):
         "page": [
             {
                 "paragraph": [
-                    item("Hello", "[VI] Xin chào", "Hello"),
-                    item("Table 1", "[VI] Bảng 1", "Table 1 (first)"),
-                    item("Table 1b", "[VI] Bảng 1", "Table 1 (second)"),
+                    item("Hello", "[VI] Xin chao", "Hello"),
+                    item("Table 1", "[VI] Bang 1", "Table 1"),
+                    item("Table 1", "[VI] Bang 1", "Table 1"),
                 ]
             },
-            {"paragraph": [item("Hello again", "[VI] Xin chào", "Hello again")]},
+            {"paragraph": [item("Hello", "[VI] Chao lai", "Hello")]},
         ],
-        "cross_page": [{"paragraph": []}, {"paragraph": [item("tail of para", "[VI] đoạn đầu vắt trang", "tail of para")]}],
+        "cross_page": [{"paragraph": []}, {"paragraph": [item("tail of para", "[VI] doan vat trang", "tail of para")]}],
         "cross_column": [],
     }
-    write_il(d, pages, tracking)
-    recs = parmap.read_il_paragraphs(d, 0.0)
-    check(len(recs) == 5, f"5 đoạn đã dịch (không tính nhãn và đoạn không mã), có {len(recs)}")
-    by = {r["id"]: r for r in recs}
-    check(len(by) == len(recs), "mọi mã đoạn khác nhau")
+    pdf = write_run(d, pages, tracking)
+    recs = parmap.read_paragraphs(d, pdf)
+    check(len(recs) == 5, f"5 đoạn đã dịch (không tính nhãn), có {len(recs)}")
+    check(len({r["id"] for r in recs}) == len(recs), "mọi mã đoạn khác nhau")
     first = recs[0]
     check(
-        first["page"] == 1 and first["kind"] == "body" and first["src_text"] == "Hello" and first["dst_text"] == "[VI] Xin chào",
-        "đoạn đầu: trang, loại, chữ gốc và chữ dịch",
+        (first["page"], first["kind"], first["src_text"], first["dst_text"], first["layout_label"])
+        == (1, "body", "Hello", "[VI] Xin chao", "text"),
+        "đoạn đầu: trang, loại, chữ gốc, chữ dịch, nhãn bố cục",
     )
     check(first["source_key"] == source_key("Hello"), "source_key là hash của `input`")
+    x0, y0, x1, y1 = first["dst_boxes"][0]
+    check(first["src_box"] == [0.1, 0.025, 0.5, 0.125], "khung gốc lấy từ BabelDOC")
     check(
-        first["src_box"] == [0.1, 0.025, 0.5, 0.125] and first["dst_boxes"] == [[0.1, 0.025, 0.5, 0.11875]],
-        "khung gốc lấy từ IL, khung dịch lấy từ typsetting",
+        abs(x0 - 0.1) < 0.005 and abs(y0 - 0.025) < 0.005 and x1 < 0.25 and y1 < 0.05, f"khung dịch ôm chữ đã vẽ ({first['dst_boxes'][0]})"
     )
-    tables = [r for r in recs if r["dst_text"] == "[VI] Bảng 1"]
+    tables = [r["dst_boxes"][0][1] for r in recs if r["src_text"] == "Table 1"]
     check(
-        [t["src_text"] for t in tables] == ["Table 1 (first)", "Table 1 (second)"],
-        "hai đoạn cùng chữ dịch được nối theo thứ tự với hai nguồn khác nhau",
+        abs(tables[0] - 150 / 800) < 0.005 and abs(tables[1] - 250 / 800) < 0.005,
+        f"chữ dịch lặp trên một trang: mỗi đoạn lấy đúng chỗ của mình ({tables})",
     )
     check(
-        [r["src_text"] for r in recs if r["page"] == 2] == ["Hello again", "tail of para"]
-        or {r["src_text"] for r in recs if r["page"] == 2} == {"Hello again", "tail of para"},
-        "đoạn trang 2 nối đúng với mục cùng trang, kể cả mục khai trong cross_page",
+        [(r["src_text"], r["dst_text"]) for r in recs if r["page"] == 2]
+        == [("tail of para", "[VI] doan vat trang"), ("Hello", "[VI] Chao lai")],
+        "trang 2: mục trong cross_page nối đúng, chữ gốc trùng trang 1 vẫn lấy bản dịch của trang 2",
     )
-    b2 = next(r for r in recs if r["page"] == 2 and r["dst_text"] == "[VI] Xin chào")
-    check(b2["src_text"] == "Hello again", "chữ dịch trùng với trang 1 vẫn lấy mục của trang 2 (ưu tiên cùng trang)")
-    check(all(r["id"].startswith(f"p{r['page']}-") for r in recs), "mã đoạn bắt đầu bằng số trang")
+    pairs = parmap.tracking_pairs(d)
+    check(("Hello", "[VI] Chao lai") in pairs and len(pairs) == 5, "tracking_pairs trả (chữ nguồn, bản dịch) của mọi mục kể cả cross_page")
 
-    pairs = parmap.tracking_pairs(d, 0.0)
-    check(("Hello", "[VI] Xin chào") in pairs and len(pairs) == 5, "tracking_pairs trả (chữ nguồn, bản dịch) của mọi mục kể cả cross_page")
-    check(raises(lambda: parmap.tracking_pairs(d, time.time() + 100), parmap.ILError), "tracking_pairs từ chối file cũ")
 
-    # small label: when the paragraph box is thinner than the laid-out text, the translation box is widened to the character boxes
-    tiny = tmp / "il-tiny"
-    tiny.mkdir()
-    pg = [{"crop": CROP, "paragraphs": [("T1", "[VI] Nhãn", box(100, 500, 140, 502), box(100, 500, 140, 502))]}]
-    write_il(tiny, pg, {"page": [{"paragraph": [item("Label", "[VI] Nhãn", "Label")]}], "cross_page": [], "cross_column": []})
-    ts = json.loads((tiny / "typsetting.json").read_text(encoding="utf-8"))
-    ts["page"][0]["pdf_paragraph"][0]["pdf_paragraph_composition"] = [
-        {
-            "pdf_line": {
-                "pdf_character": [
-                    {"char_unicode": "N", "box": box(100, 495, 108, 506)},
-                    {"char_unicode": "h", "box": box(108, 495, 120, 506)},
-                ]
-            }
-        },
-        {"pdf_character": {"char_unicode": "ã", "box": box(120, 495, 128, 506)}},
-        {"pdf_same_style_unicode_characters": {"unicode": "n"}},
-    ]
-    (tiny / "typsetting.json").write_text(json.dumps(ts), encoding="utf-8")
-    rec = parmap.read_il_paragraphs(tiny, 0.0)[0]
-    check(
-        rec["src_box"] == [0.16667, 0.3725, 0.23333, 0.375] and rec["dst_boxes"] == [[0.16667, 0.3675, 0.23333, 0.38125]],
-        f"nhãn nhỏ: khung dịch nới theo ký tự đã xếp ({rec['dst_boxes']})",
-    )
-    check(
-        parmap.typeset_box({"box": box(1, 2, 3, 4)}) == box(1, 2, 3, 4)
-        and parmap.typeset_box({"box": box(1, 2, 3, 4), "pdf_paragraph_composition": "không phải danh sách"}) == box(1, 2, 3, 4),
-        "không có ký tự hoặc composition lạ thì giữ khung đoạn",
-    )
+def test_join_after_babeldoc_reorders_characters(check):
+    def pages(*texts):
+        return [{"paragraphs": [{"text": t} for t in page]} for page in texts]
 
-    # no typsetting: use the original box for both sides
-    d2 = tmp / "il2"
-    d2.mkdir()
-    write_il(d2, pages, tracking, typeset=False)
-    r2 = parmap.read_il_paragraphs(d2, 0.0)
-    check(len(r2) == 5 and r2[0]["dst_boxes"] == [r2[0]["src_box"]], "thiếu typsetting.json thì khung dịch bằng khung gốc")
+    def tracked(*texts):
+        return {"page": [{"paragraph": [item(t, "vi " + t, t) for t in page]} for page in texts]}
 
-    # IL older than this run
-    check(raises(lambda: parmap.read_il_paragraphs(d, time.time() + 100), parmap.ILError), "file IL cũ hơn mốc bắt đầu bị từ chối")
-    # missing file
-    empty = tmp / "il-empty"
-    empty.mkdir()
-    check(raises(lambda: parmap.read_il_paragraphs(empty, 0.0), parmap.ILError), "thiếu file IL báo ILError")
-    # broken JSON
-    bad = tmp / "il-bad"
-    shutil.copytree(d, bad)
-    (bad / "il_translated.json").write_text("{không phải json", encoding="utf-8")
-    check(raises(lambda: parmap.read_il_paragraphs(bad, 0.0), parmap.ILError), "JSON hỏng báo ILError")
-    # changed structure
-    moved = tmp / "il-moved"
-    shutil.copytree(d, moved)
-    (moved / "il_translated.json").write_text(json.dumps({"pages": []}), encoding="utf-8")
-    check(raises(lambda: parmap.read_il_paragraphs(moved, 0.0), parmap.ILError), "IL đổi cấu trúc báo ILError chứ không ném KeyError")
-    # translated text with no tracking entry: the paragraph is dropped, nothing breaks
-    only = tmp / "il-none"
-    only.mkdir()
-    write_il(only, pages, {"page": [{"paragraph": []}], "cross_page": [], "cross_column": []})
-    check(parmap.read_il_paragraphs(only, 0.0) == [], "không có mục theo dõi nào thì bản đồ rỗng, không lỗi")
-    # CropBox offset from the origin
-    off = tmp / "il-off"
-    off.mkdir()
-    write_il(
-        off,
-        [{"crop": box(100, 100, 300, 500), "paragraphs": [("Z", "[VI] a", box(110, 110, 210, 210), box(110, 110, 210, 210))]}],
-        {"page": [{"paragraph": [item("a", "[VI] a", "a")]}], "cross_page": [], "cross_column": []},
+    joined = parmap._joined(pages(["5 vol. 25, no. 1, 2001", "0.12"], ["0.12"]), tracked(["5 vol. 25, 2001 1, no."], ["0.21"]))
+    check([p["text"] for p, _ in joined[0]] == ["5 vol. 25, no. 1, 2001"], "cùng chữ khác thứ tự trên cùng trang vẫn nối được")
+    joined = parmap._joined(pages(["0.12", "0.21"]), tracked(["0.21"]))
+    check([p["text"] for p, _ in joined[0]] == ["0.21"], "đoạn không dịch không lấy mục của đoạn khác có cùng tập chữ")
+
+
+def one_paragraph(d: Path, source: str, output: str, placeholders=None, crop=CROP, drawn="", at=None, **page) -> dict:
+    """The record of a run with a single paragraph."""
+    d.mkdir()
+    at = at or box(60, 700, 300, 780)
+    tracking = {"page": [{"paragraph": [item(source, output, source, placeholders)]}], "cross_page": [], "cross_column": []}
+    pdf = write_run(d, [{"crop": crop, "paragraphs": [(source, at, drawn)], **page}], tracking)
+    [record] = parmap.read_paragraphs(d, pdf)
+    return record
+
+
+def test_run_paragraph_cases(check, tmp_path):
+    rec = one_paragraph(tmp_path / "lost", "a", "[VI] a")
+    check(rec["dst_boxes"] == [rec["src_box"]], "không thấy chữ dịch trong PDF thì khung dịch bằng khung gốc")
+    rec = one_paragraph(
+        tmp_path / "off", "a", "[VI] chu dich", crop=box(100, 100, 300, 500), drawn="[VI] chu dich", at=box(110, 110, 210, 210)
     )
-    check(parmap.read_il_paragraphs(off, 0.0)[0]["src_box"] == [0.05, 0.725, 0.55, 0.975], "CropBox lệch gốc được tính đúng")
-    # tracking entry with a formula placeholder
-    pl = tmp / "il-ph"
-    pl.mkdir()
-    out = "[VI] {v1}<style id='2'>Giá trị</style> {v2}"
-    write_il(
-        pl,
-        [{"crop": CROP, "paragraphs": [("P", out, box(0, 0, 100, 100), box(0, 0, 100, 100))]}],
-        {
-            "page": [
-                {
-                    "paragraph": [
-                        item(
-                            "{v1}<style id='2'>Value</style> {v2}",
-                            out,
-                            "• Value ]",
-                            [{"type": "formula", "id": 1, "formula_chars": "•"}, {"type": "formula", "id": 2, "formula_chars": "]"}],
-                        )
-                    ]
-                }
-            ],
-            "cross_page": [],
-            "cross_column": [],
-        },
-    )
-    rec = parmap.read_il_paragraphs(pl, 0.0)[0]
+    check(rec["src_box"] == [0.05, 0.725, 0.55, 0.975], "CropBox lệch gốc được tính đúng")
+    check(abs(rec["dst_boxes"][0][0] - 0.05) < 0.01 and abs(rec["dst_boxes"][0][1] - 0.725) < 0.01, "khung dịch cùng hệ với khung gốc")
+    rec = one_paragraph(tmp_path / "third", "a", "[VI] trang ba", drawn="[VI] trang ba", page=2)
+    check(rec["page"] == 3 and rec["dst_boxes"] != [rec["src_box"]], "chỉ dịch trang 3: số trang là 3, tìm chữ trên đúng trang đó")
+
+    marks = [{"type": "formula", "id": 1, "formula_chars": "x+y"}, {"type": "formula", "id": 2, "formula_chars": "]"}]
+    source = "{v1}<style id='2'>Value</style> {v2}"
+    rec = one_paragraph(tmp_path / "marks", source, "[VI] {v1}<style id='2'>Gia tri</style> {v2}", marks, drawn="[VI] x+yGia tri ]")
     check(
-        rec["dst_text"] == "[VI] •Giá trị ]"
-        and rec["src_text"] == "• Value ]"
-        and rec["source_key"] == source_key("{v1}<style id='2'>Value</style> {v2}"),
-        "chữ dịch sạch, chữ gốc đọc được, source_key theo chữ có placeholder",
+        rec["dst_text"] == "[VI] x+yGia tri ]" and rec["source_key"] == source_key(source) and rec["src_raw"] == source,
+        "chữ dịch sạch, source_key và src_raw theo chữ có placeholder",
     )
+    check(0.2 < rec["dst_boxes"][0][2] < 0.3, f"khung dịch gồm cả công thức ở cuối ({rec['dst_boxes'][0]})")
+
+
+def test_run_data_errors(check, tmp_path):
+    good = tmp_path / "good"
+    good.mkdir()
+    tracking = {"page": [{"paragraph": [item("a", "b", "a")]}], "cross_page": [], "cross_column": []}
+    pdf = write_run(good, [{"crop": CROP, "paragraphs": [("a", box(0, 0, 9, 9), "b")]}], tracking)
+
+    def fails(change) -> bool:
+        bad = tmp_path / "bad"
+        shutil.rmtree(bad, ignore_errors=True)
+        shutil.copytree(good, bad)
+        change(bad)
+        return raises(lambda: parmap.read_paragraphs(bad, pdf), parmap.ILError)
+
+    for name in ("source-paragraphs.jsonl", "translate_tracking.json"):
+        check(fails(lambda d, n=name: (d / n).unlink()), f"thiếu {name} báo ILError")
+        check(fails(lambda d, n=name: (d / n).write_text("{không phải json", encoding="utf-8")), f"{name} hỏng báo ILError")
+    check(
+        fails(lambda d: (d / "source-paragraphs.jsonl").write_text('{"pages": []}\n', encoding="utf-8")),
+        "dữ liệu đổi cấu trúc báo ILError chứ không ném KeyError",
+    )
+    (good / "translate_tracking.json").write_text('{"page": [{"paragraph": []}]}', encoding="utf-8")
+    check(parmap.read_paragraphs(good, pdf) == [], "không có mục theo dõi nào thì bản đồ rỗng, không lỗi")
 
 
 def test_rows_and_files(check, tmp_path):
@@ -680,13 +640,6 @@ def test_proxy_token(check):
 
 
 # ---------- real pipeline through the stub ----------
-WORK_CACHE = Path.home() / ".cache" / "babeldoc" / "working"
-
-
-def work_dirs() -> set[str]:
-    return set(p.name for p in WORK_CACHE.iterdir()) if WORK_CACHE.is_dir() else set()
-
-
 def translate_cli(api_base: str, pdf: Path, out: Path, *extra: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "OPENAI_API_KEY": "stub"}
     return subprocess.run(
@@ -731,9 +684,7 @@ def test_pipeline_map(check, stub_llm, book, tmp_path, label, extra):
     )
     check(
         result.get("paragraph_map_llm_items") == 0,
-        f"[{label}] lượt lấy bản đồ không gọi LLM (llm_items={result.get('paragraph_map_llm_items')})"
-        if extra
-        else f"[{label}] lượt lấy bản đồ không gọi LLM ({result.get('paragraph_map_llm_items')})",
+        f"[{label}] lấy bản đồ không gọi LLM ({result.get('paragraph_map_llm_items')})",
     )
     names = sorted(p.name for p in out.iterdir())
     check(
@@ -784,14 +735,11 @@ def test_pipeline_map(check, stub_llm, book, tmp_path, label, extra):
 
 @pytest.mark.slow
 def test_pages_from_three(check, stub_llm, book, tmp_path):
-    """Translate from page 3: the IL holds only the selected pages, the page number must be 3, not 1."""
+    """Translate from page 3: BabelDOC lists only the selected pages, the page number must be 3, not 1."""
     import pymupdf
 
     out = tmp_path / f"{book.stem}-vi"
-    # A file name of its own: the map pass names its BabelDOC working dir `<stem>.map-<id>` in the machine-wide
-    # ~/.cache/babeldoc/working, so the last check can tell this run's dir from those of runs going on at the same time.
-    pdf = tmp_path / f"pages-from-three-{uuid.uuid4().hex[:8]}.pdf"
-    shutil.copyfile(book.pdf, pdf)
+    pdf = book.pdf
     proc = translate_cli(stub_llm().url, pdf, out, "--pages", "3", "--no-review", "--no-toc", "--ignore-cache")
     recs = (parmap.read_map(out) or {"paragraphs": []})["paragraphs"]
     check(
@@ -812,10 +760,6 @@ def test_pages_from_three(check, stub_llm, book, tmp_path):
             if want and not (have & want):
                 bad += 1
     check(bad <= max(1, len(recs) // 20), f"--pages 3: chữ gốc khớp chữ trang 3 trong khung ({len(recs) - bad}/{len(recs)})")
-    check(
-        not any(n.startswith(f"{pdf.stem}.map-") for n in work_dirs()),
-        "không còn thư mục làm việc của lượt lấy bản đồ trong ~/.cache/babeldoc/working",
-    )
 
 
 @pytest.mark.slow

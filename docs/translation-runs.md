@@ -122,8 +122,18 @@ pass 0 about 0.04 USD. With the old configuration (QPS 4, pass 0 sequential) the
 0.30 USD. Time depends on the provider's load; cost comes mostly from the translation and review passes, and
 `--no-review` almost halves it.
 
-The paragraph map adds a secondary BabelDOC run: see [file-formats.md](file-formats.md#how-the-paragraph-map-is-built)
-for its time and disk cost.
+### Time and memory on the machine
+
+What remains when the LLM answers at once, measured on 2026-12-24 with the fake LLM server on a 10-core Apple Silicon
+Mac (whole run, `--ignore-cache`; peak memory of all processes together):
+
+| Document | Time | Peak memory |
+|---|---|---|
+| BERT, 16 pages | 35 s | 1.2 GB |
+| First 60 pages of a 634-page book | 61 s | 1.9 GB |
+
+The layout model is loaded once per run and released before the long wait for the LLM. On macOS its compiled form is kept
+between runs ([file-formats.md](file-formats.md)).
 
 Costs come from the price the provider returns with each call; for providers that report no price and models
 LiteLLM has no price table for, the cost is `null`.

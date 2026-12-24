@@ -5,6 +5,8 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+- Dịch nhanh và nhẹ máy hơn nhiều: app chỉ dựng PDF một lần thay vì hai, nên phần xử lý trên máy còn khoảng một phần ba thời gian và RAM còn khoảng một phần tư đến một nửa. Bản dịch giữ nguyên. Thời gian chờ model trả lời không đổi, vì tùy nhà cung cấp. Trên macOS, lần dịch đầu sau khi cập nhật lưu thêm khoảng 180 MB để các lần sau khởi động nhanh hơn.
+- Khung của đoạn bên bản dịch ôm sát chữ thay vì thừa một khoảng trống bên phải và bên dưới. Áp dụng cho trang dịch mới hoặc dịch lại.
 - Vệt bôi chọn và highlight nằm đúng trên chữ. Trước đây càng xuống cuối trang càng lệch, có chỗ lệch gần một dòng. Highlight tự bôi từ trước vẫn giữ vị trí cũ; muốn khớp thì xóa và bôi lại.
 - Nút **Đoạn này | Cả sách** ở Hỏi AI và **Bản dịch | Bản gốc** ở ô Tìm hiện rõ bên đang chọn, ở cả nền sáng và nền tối.
 

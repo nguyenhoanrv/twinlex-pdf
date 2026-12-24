@@ -44,8 +44,8 @@
     [
      0.4251,
      0.13,
-     0.5744,
-     0.1553
+     0.5636,
+     0.1413
     ]
    ],
    "src_text": "Anonymous Authors",
@@ -69,8 +69,8 @@
     [
      0.1798,
      0.1674,
-     0.821,
-     0.2468
+     0.813,
+     0.2331
     ]
    ],
    "src_text": "We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute.",
@@ -119,8 +119,8 @@
     [
      0.1178,
      0.3422,
-     0.4899,
-     0.4463
+     0.4693,
+     0.4393
     ]
    ],
    "src_text": "Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text.",
@@ -144,8 +144,8 @@
     [
      0.1177,
      0.4628,
-     0.4902,
-     0.5314
+     0.4568,
+     0.532
     ]
    ],
    "src_text": "Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page.",
@@ -194,8 +194,8 @@
     [
      0.1177,
      0.5994,
-     0.4902,
-     0.6652
+     0.4742,
+     0.6546
     ]
    ],
    "src_text": "Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:",
@@ -219,8 +219,8 @@
     [
      0.1177,
      0.7273,
-     0.4902,
-     0.8136
+     0.4746,
+     0.7965
     ]
    ],
    "src_text": "Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves.",
@@ -269,8 +269,8 @@
     [
      0.51,
      0.3003,
-     0.8728,
-     0.3477
+     0.858,
+     0.3416
     ]
    ],
    "src_text": "The router keeps latency ≤ 2 s per page, uses α = 0.5 and β ≈ 0.01, and every route k ∈ K is checked → logged.",
@@ -294,8 +294,8 @@
     [
      0.51,
      0.3734,
-     0.8822,
-     0.4569
+     0.8601,
+     0.4565
     ]
    ],
    "src_text": "Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model.",
@@ -319,8 +319,8 @@
     [
      0.1178,
      0.1143,
-     0.8819,
-     0.1474
+     0.8515,
+     0.1401
     ]
    ],
    "src_text": "The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.",
@@ -344,8 +344,8 @@
     [
      0.1177,
      0.2021,
-     0.8822,
-     0.2352
+     0.8385,
+     0.2294
     ]
    ],
    "src_text": "We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.",
@@ -369,8 +369,8 @@
     [
      0.1177,
      0.2898,
-     0.882,
-     0.3381
+     0.8615,
+     0.3311
     ]
    ],
    "src_text": "Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.",

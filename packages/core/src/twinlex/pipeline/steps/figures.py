@@ -33,7 +33,7 @@ def run(ctx: RunContext, outputs: list[Path], page_indexes: list[int] | None) ->
             result.figures = {"found": 0, "drawn": []}
             return
         log(f"== Chữ trong hình: {len(figures)} hình dạng ảnh, đọc bằng OCR rồi dịch")
-        for llm in (state.llm, state.review_llm):  # calls the LLM directly, not through pdf2zh_next which enforces --qps itself
+        for llm in (state.llm, state.review_llm):  # drafts and reviews are both limited on this route
             llm.min_interval = 1.0 / settings.qps if settings.qps > 0 else 0.0
         translator = PageTranslator(
             state,

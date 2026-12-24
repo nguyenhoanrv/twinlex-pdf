@@ -26,17 +26,10 @@ text, and for bold text with the Bold variant) and before `GoNotoKurrent` in the
 their fonts: Noto Sans/Serif come before JP in "normal" and have glyphs for Vietnamese; symbols still fall through to Source Han as
 before.
 
-pdf2zh_next runs BabelDOC in a `multiprocessing` child process (spawn), and the child re-imports `twinlex`, so `install()` is
-called from `twinlex/__init__.py`: it only installs a small finder and does not load BabelDOC, so commands that do not use
-BabelDOC are not slowed down. This relies on the main module importing `twinlex` (true for `python -m twinlex.cli` and
-the `twinlex` command); when the pipeline is called from `python -c` or a REPL, the spawned child does not re-run the main
-module and gets the untrimmed font tables.
+`install()` is called from `twinlex/__init__.py` so the BabelDOC child process gets the trimmed tables too; see after_import.py.
 """
 
-from __future__ import annotations
-
-import importlib.abc
-import sys
+from .after_import import after_import
 
 METADATA_MODULE = "babeldoc.assets.embedding_assets_metadata"
 KEEP_FONTS = (
@@ -88,38 +81,6 @@ def trim_font_tables(module) -> None:
                 )
 
 
-class _TrimmingLoader(importlib.abc.Loader):
-    def __init__(self, inner):
-        self.inner = inner
-
-    def create_module(self, spec):
-        return self.inner.create_module(spec)
-
-    def exec_module(self, module):
-        self.inner.exec_module(module)
-        trim_font_tables(module)
-
-
-class _TrimAfterImport(importlib.abc.MetaPathFinder):
-    """Find the metadata module through the remaining finders and wrap its loader, so the tables are trimmed as soon as the module
-    finishes executing."""
-
-    def find_spec(self, fullname, path, target=None):
-        if fullname != METADATA_MODULE:
-            return None
-        for finder in sys.meta_path:
-            if finder is self or not hasattr(finder, "find_spec"):
-                continue
-            spec = finder.find_spec(fullname, path, target)
-            if spec is not None and spec.loader is not None:
-                spec.loader = _TrimmingLoader(spec.loader)
-                return spec
-        return None
-
-
 def install() -> None:
-    """Trim right away if BabelDOC has already loaded the font tables, otherwise install a finder that trims them on load."""
-    if METADATA_MODULE in sys.modules:
-        trim_font_tables(sys.modules[METADATA_MODULE])
-    elif not any(isinstance(f, _TrimAfterImport) for f in sys.meta_path):
-        sys.meta_path.insert(0, _TrimAfterImport())
+    """Trim the font tables as soon as BabelDOC loads them (right away if it already has)."""
+    after_import(METADATA_MODULE, trim_font_tables)

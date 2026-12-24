@@ -307,38 +307,26 @@ def test_title(check, tmp_path: Path) -> None:
     check(document_title(same, []) == {"title": None, "title_vi": None}, "metadata trùng tên file và không có title: cả hai null")
 
     print("== layout_label trong paragraphs.json")
-    work = tmp / "il"
+    work = tmp / "run"
     work.mkdir()
-    crop = {"x": 0, "y": 0, "x2": 600, "y2": 800}
-    pdf_pars = [
-        {"debug_id": "d1", "unicode": "VI tên bài", "box": {"x": 50, "y": 700, "x2": 550, "y2": 760}, "layout_label": "title"},
-        {"debug_id": "d2", "unicode": "VI thân bài", "box": {"x": 50, "y": 400, "x2": 550, "y2": 600}, "layout_label": "text"},
-        {"debug_id": "d3", "unicode": "VI không nhãn", "box": {"x": 50, "y": 100, "x2": 550, "y2": 200}},
+    paragraphs = [
+        {"box": {"x": 50, "y": 700, "x2": 550, "y2": 760}, "text": "Title", "layout_label": "title"},
+        {"box": {"x": 50, "y": 400, "x2": 550, "y2": 600}, "text": "Body", "layout_label": "text"},
+        {"box": {"x": 50, "y": 100, "x2": 550, "y2": 200}, "text": "Plain", "layout_label": None},
     ]
-    (work / "il_translated.json").write_text(
-        json.dumps({"page": [{"cropbox": {"box": crop}, "pdf_paragraph": pdf_pars}]}), encoding="utf-8"
-    )
-    tracking = {
-        "page": [
-            {
-                "paragraph": [
-                    {"input": "Title", "output": "VI tên bài", "pdf_unicode": "Title"},
-                    {"input": "Body", "output": "VI thân bài", "pdf_unicode": "Body"},
-                    {"input": "Plain", "output": "VI không nhãn", "pdf_unicode": "Plain"},
-                ]
-            }
-        ]
-    }
-    (work / "translate_tracking.json").write_text(json.dumps(tracking), encoding="utf-8")
-    records = parmap.read_il_paragraphs(work)
+    page = {"page": 0, "crop": {"x": 0, "y": 0, "x2": 600, "y2": 800}, "paragraphs": paragraphs}
+    (work / "source-paragraphs.jsonl").write_text(json.dumps(page), encoding="utf-8")
+    tracked = [{"input": t, "output": f"VI {t}", "pdf_unicode": t} for t in ("Title", "Body", "Plain")]
+    (work / "translate_tracking.json").write_text(json.dumps({"page": [{"paragraph": tracked}]}), encoding="utf-8")
+    records = parmap.read_paragraphs(work, same)
     check(
         [r["layout_label"] for r in records] == ["title", "text", None],
-        f"mỗi đoạn có layout_label của IL, null khi IL không có ({[r['layout_label'] for r in records]})",
+        f"mỗi đoạn có layout_label của BabelDOC, null khi không có ({[r['layout_label'] for r in records]})",
     )
     rows = parmap.records_from_rows(
         "toc", [{"page": 0, "box": [10, 10, 100, 20], "page_w": 600, "page_h": 800, "src": "a", "dst": "b", "source_key": "k"}]
     )
-    check(rows[0]["layout_label"] is None, "đoạn mục lục và trang ảnh (không từ IL) có layout_label null")
+    check(rows[0]["layout_label"] is None, "đoạn mục lục và trang ảnh (không từ BabelDOC) có layout_label null")
 
 
 def test_events_and_ledger(check, tmp_path: Path) -> None:

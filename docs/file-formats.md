@@ -117,10 +117,15 @@ to 64 MB (8 MB for the others).
 
 #### How the paragraph map is built
 
-A secondary BabelDOC run in debug mode produces it (debug mode draws debug frames into the PDF, so its output is not
-used as the result). The secondary run takes every answer from the translation memory, so it does not call the LLM. It
-adds about half the time of a normal BabelDOC run (BERT, 16 pages: about 20 to 50 s) and about 1 GB of temporary
-writes into `~/.cache/babeldoc/working/` (deleted when done), measured on 2026-11-21.
+It comes from the same BabelDOC run that translates (`babeldoc_tap.py`), through a temporary folder `.map-work` in the
+output directory that is deleted at the end:
+
+- `translate_tracking.json`, written by BabelDOC: what each paragraph sent to the translator and got back;
+- `source-paragraphs.jsonl`: source box, text and layout label of each paragraph. After the translated PDF is saved,
+  the pages are parsed again a few at a time, up to the translation stage, with the layout the model already found.
+
+`dst_boxes` is where the characters of the translation are in the finished PDF (`drawn_text.py`); a paragraph that is not
+found there keeps its source box. For BERT (16 pages) the map adds about 2 s, measured on 2026-12-24.
 
 ### `translations.json`
 
@@ -184,6 +189,7 @@ Checklist when raising a version: add the `upgrade` step for the old version, ad
 | `translate --progress-json` stdout | [`progress-event.schema.json`](../packages/contracts/schema/progress-event.schema.json) (one line) | Progress events; see [cli.md](cli.md#--progress-json) |
 | `assist --stdio` stdin | [`assist-request.schema.json`](../packages/contracts/schema/assist-request.schema.json) (one line) | Requests to the reading assistant (`scope` `passage` or `book`; `pdf` filled by Rust for `book`); see [cli.md](cli.md#assist) |
 | `assist --stdio` stdout | [`assist-event.schema.json`](../packages/contracts/schema/assist-event.schema.json) (one line) | Events of the reading assistant: AG-UI events in an `{id, event}` envelope; see [cli.md](cli.md#assist) |
+| `~/.cache/twinlex/coreml` | | macOS only: BabelDOC's layout model as compiled by Core ML (about 180 MB), written by the first translation. Deleting it only makes the next one start about 5 s later |
 | `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (about 31 MB) |
 | `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `embed_model.py`. Without network, download both files from that Release by hand and put them here |
 | `~/.cache/pdf2zh_next/cache.v1.db` | | pdf2zh_next's machine-wide translation cache. A cache hit bypasses the review proxy, so tests and golden runs use `--ignore-cache` |

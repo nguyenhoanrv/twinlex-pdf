@@ -3,12 +3,14 @@
 import dataclasses
 import json
 import logging
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import cast
 
 from .. import __version__, book as _book
+from ..babeldoc_tap import TAP_DIR
 from ..config import Settings, redact
 from ..contracts_io import RunResult, dump_result
 from ..events import Progress
@@ -55,8 +57,8 @@ def _open_llms(ctx: RunContext) -> None:
     settings = ctx.settings
     # pass 0 limits its own rate. Settings.from_env sets review_model and glossary_model (falls back to model)
     llm = LLM(cast(str, settings.glossary_model), qps=settings.qps, api_base=settings.api_base)
-    # pdf2zh_next already enforces --qps on its side, the proxy adds no limit (each request needs 2 calls: draft and review)
-    draft_llm = LLM(settings.model, qps=0, api_base=settings.api_base)
+    # --qps counts drafts: each one is followed by its review, which adds no limit of its own
+    draft_llm = LLM(settings.model, qps=settings.qps, api_base=settings.api_base)
     review_llm = LLM(cast(str, settings.review_model), qps=0, api_base=settings.api_base)
     ctx.run.llms = {"glossary": llm, "draft": draft_llm, "review": review_llm}
     ctx.progress.set_cost_source(ctx.run.cost)  # every event from here on carries the money spent by these three LLMs
@@ -122,6 +124,7 @@ def _write_result(result: RunResult, out_dir: Path, start: float) -> None:
 def _finish(ctx: RunContext, file_handler: logging.FileHandler, saved_level: int) -> None:
     """The `finally` part of `_run`: money spent, partial work, close the log, write result.json, prune the old review log."""
     log, out_dir, run, result = ctx.progress.log, ctx.out_dir, ctx.run, ctx.result
+    shutil.rmtree(out_dir / TAP_DIR, ignore_errors=True)  # still there after a failed or cancelled run
     (out_dir / MEMORY_TMP).unlink(missing_ok=True)  # the memory's working copy; partial work for a rerun lives in run.resume
     if "usage" not in result and run.llms:  # a failed or cancelled run still records the money spent
         result.usage, result.cost_usd = usage_of(run.llms)
