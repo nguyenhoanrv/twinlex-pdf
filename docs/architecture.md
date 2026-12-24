@@ -133,9 +133,9 @@ Those symbols and Chinese characters are always drawn with Source Han Sans, even
 applies when running from the repository; details in `packages/core/src/twinlex/babeldoc_fonts.py`.
 
 BabelDOC itself is not forked. Three modules change it right after it is imported, also in the child process where
-pdf2zh_next runs it (`after_import.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster and lighter layout
-model, same answers) and `babeldoc_tap.py` (data of the paragraph map). They rely on details of the pinned BabelDOC
-version, so check them, with the golden comparison, whenever that version changes.
+pdf2zh_next runs it (`after_import.py`, `babeldoc_child.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster
+and lighter layout model, same answers) and `babeldoc_tap.py` (data of the paragraph map). They rely on details of the
+pinned BabelDOC version, so check them, with the golden comparison, whenever that version changes.
 
 ## Desktop layout
 

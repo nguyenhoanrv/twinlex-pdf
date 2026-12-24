@@ -1,10 +1,15 @@
-"""How the translation children start: by forkserver on Linux, and on macOS with a malloc that gives freed memory back."""
+"""How the translation children start: by forkserver on Linux, on macOS with a malloc that gives freed memory back, and always with the
+changes to BabelDOC installed."""
 
+import json
 import multiprocessing
 import os
+import subprocess
+import sys
 
 import pytest
 
+from support.books import synthetic_book
 from twinlex.pipeline.steps import translate
 
 
@@ -37,3 +42,19 @@ def test_children_return_freed_memory_on_macos(monkeypatch, platform, before, af
         monkeypatch.delenv("MallocLargeCache")
     translate.let_children_return_memory()
     assert os.environ.get("MallocLargeCache") == after
+
+
+@pytest.mark.slow
+def test_child_has_the_babeldoc_changes_whatever_the_main_program(stub_llm, tmp_path):
+    """The main program is `python -c`, which a spawned child does not run again: the child must import `twinlex` by itself. Without that
+    BabelDOC runs unchanged there, and the paragraph map has no data."""
+    out = tmp_path / "out"
+    code = "from twinlex.cli import main; main()"
+    args = ["translate", str(synthetic_book(tmp_path).pdf), "--pages", "1", "--out", str(out)]
+    args += ["--model", "openai/stub", "--api-base", stub_llm().url, "--env-file", os.devnull]
+    env = {**os.environ, "OPENAI_API_KEY": "stub"}
+    run = subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, env=env, cwd=tmp_path)
+    assert run.returncode == 0, run.stderr[-2000:]
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    assert not result.get("paragraph_map_error")
+    assert json.loads((out / "paragraphs.json").read_text(encoding="utf-8"))["paragraphs"]
