@@ -20,7 +20,8 @@ from .after_import import after_import
 
 LAYOUT_MODULE = "babeldoc.docvision.doclayout"
 RUN_MODULE = "babeldoc.format.pdf.high_level"
-CACHE_ROOT = Path("~/.cache/twinlex/coreml").expanduser()
+# expanded at use: `import twinlex` must work where there is no home directory (Windows with an empty environment)
+CACHE_ROOT = Path("~/.cache/twinlex/coreml")
 MONITOR_INTERVAL_S = 1.0
 
 log = logging.getLogger(__name__)
@@ -60,13 +61,14 @@ def _coreml_session(module, owner):
         return module.onnxruntime.InferenceSession(model, providers=[("CoreMLExecutionProvider", options), "CPUExecutionProvider"])
 
     # Core ML's own key does not depend on the weights: one folder per version of the packages that decide the model
-    cache = CACHE_ROOT / f"babeldoc-{babeldoc.__version__}-onnxruntime-{module.onnxruntime.__version__}"
+    root = CACHE_ROOT.expanduser()
+    cache = root / f"babeldoc-{babeldoc.__version__}-onnxruntime-{module.onnxruntime.__version__}"
     ready = cache / "ready"  # written last: without it the folder may hold half a model from a killed run
     try:
-        CACHE_ROOT.mkdir(parents=True, exist_ok=True)
-        with FileLock(CACHE_ROOT / ".lock"):
+        root.mkdir(parents=True, exist_ok=True)
+        with FileLock(root / ".lock"):
             if not ready.is_file():
-                for old in CACHE_ROOT.glob("babeldoc-*"):  # this folder, and those of earlier versions
+                for old in root.glob("babeldoc-*"):  # this folder, and those of earlier versions
                     shutil.rmtree(old, ignore_errors=True)
                 cache.mkdir()
             session = create({"ModelCacheDirectory": str(cache)})
