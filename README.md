@@ -5,7 +5,7 @@ tables). It runs on your machine with your own LLM API key (bring your own key):
 
 See it in 86 seconds (Vietnamese captions, music only):
 
-https://github.com/user-attachments/assets/3fb4a770-4db5-460b-8ed1-dcb86ab1093d
+https://github.com/user-attachments/assets/1ad9f0d6-534a-492b-893a-d27fcc9a2f26
 
 <sub>The translation and the answers in the video were prepared in advance and the progress bar is sped up.
 Paper shown: Christensen et al., [Direct Measurements of Smartphone Screen-Time](https://doi.org/10.1371/journal.pone.0165331),
