@@ -12,13 +12,10 @@
     "test": { "cache": false },
     // cargo test compiles the app, which embeds the built frontend (frontendDist).
     "@twinlex/desktop#test": { "dependsOn": ["build"], "cache": false },
-    // Not a real dependency, an ordering: the core's shards take most of the CPU for ~11 minutes, and vitest run next
-    // to them hits its 5 s test timeout. Desktop tests (~1-2 min) go first. Core alone: `--filter=@twinlex/core --only`.
-    "@twinlex/core#test": { "dependsOn": ["@twinlex/desktop#test"], "cache": false },
     "test:ci": { "cache": false },
     // packages/contracts: writes the generated types into other packages (core, desktop), so never cached. No task
     // depends on it: the generated code is committed, and CI runs `gen -- --check` in the desktop job.
     "gen": { "cache": false },
-    "test:full": { "cache": false }
+    "test:release": { "cache": false }
   }
 }

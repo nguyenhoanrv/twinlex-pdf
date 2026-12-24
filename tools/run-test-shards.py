@@ -1,48 +1,38 @@
-"""Run the Python test suite as the shards declared in packages/core/tests/shards.toml.
+"""Run one shard of the core's Python tests, as each CI job does. The shards are declared in packages/core/tests/shards.toml.
 
-  uv run python tools/run-test-shards.py                    # dev layout: every shard at once, then the summary
-  uv run python tools/run-test-shards.py ci                 # the CI layout, all at once
-  uv run python tools/run-test-shards.py ci --shard edits -- -v --durations=20   # one shard, output streamed (a CI job)
-  python3 tools/run-test-shards.py ci --list                # shard names as JSON (the CI job matrix)
+  uv run python tools/run-test-shards.py --shard edits -- -v --durations=20   # one shard; arguments after `--` go to pytest
+  python3 tools/run-test-shards.py --list                                     # shard names as JSON (the CI job matrix)
+  python3 tools/run-test-shards.py --needed-since COMMIT                      # true or false: do the shards have to run again
 
-Arguments after `--` go to every pytest shard. Before running `rest` (alone or with the others) the script collects
-the full suite and every pytest shard, and stops unless each test is in exactly one shard. Running all shards prints
-each shard's result as it finishes, then the per-file check totals summed over the shards; logs stay in a temporary
-directory. Exit status is non-zero if any shard fails. Stdlib only, so `--list` runs without the project environment.
+There is no command that runs every shard at once: each one starts the whole translation pipeline many times, and
+several side by side overload a dev machine. Before running `rest` the script collects the full suite and every pytest
+shard, and stops unless each test is in exactly one shard.
+
+`--needed-since` compares HEAD with a commit whose tests passed. It prints `false` only when every changed file is listed as
+unrelated in shards.toml; an unknown commit counts as a change. Stdlib only, so it runs without the project environment.
 """
 from __future__ import annotations
 
 import argparse
 import collections
 import json
-import re
 import subprocess
 import sys
-import tempfile
-import time
 import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SHARDS_FILE = REPO / "packages" / "core" / "tests" / "shards.toml"
 PYTEST = ["-m", "pytest"]
-CHECK_LINE = re.compile(r"^(\S+\.py)\s+(\d+) ok /\s+(\d+)$")  # a row of the plugin's "lượt kiểm (check)" section
-RESULT_LINE = re.compile(r"\d+ (passed|failed|errors?|skipped|deselected)\b")
 
 
-def load(layout: str) -> tuple[list[str], dict[str, list[str]]]:
-    """(pytest args of the layout, shard name -> arguments for the core's Python); `rest` deselects every listed test."""
-    config = tomllib.loads(SHARDS_FILE.read_text(encoding="utf-8")).get(layout)
-    if config is None:
-        sys.exit(f"{SHARDS_FILE.name} has no layout [{layout}]")
-    base = [*PYTEST, *config.get("pytest-args", [])]
+def shard_commands(config: dict) -> tuple[list[str], dict[str, list[str]]]:
+    """(pytest command of the full suite, shard name -> arguments for the core's Python); `rest` deselects every listed test."""
+    base = [*PYTEST, *config["pytest-args"]]
     shards: dict[str, list[str]] = {}
-    for shard in config.get("shards", []):
-        if "command" in shard:
-            shards[shard["name"]] = list(shard["command"])
-        else:
-            shards[shard["name"]] = [*base, *shard["tests"]]
-    listed = [test for shard in config.get("shards", []) for test in shard.get("tests", [])]
+    for shard in config["shards"]:
+        shards[shard["name"]] = list(shard["command"]) if "command" in shard else [*base, *shard["tests"]]
+    listed = [test for shard in config["shards"] for test in shard.get("tests", [])]
     shards["rest"] = [*base, *(f"--deselect={test}" for test in listed)]
     return base, shards
 
@@ -70,68 +60,51 @@ def verify(base: list[str], shards: dict[str, list[str]]) -> None:
     print(f"shards cover the suite: {sum(runs.values())} tests in {len(ids)} pytest shards, {len(full)} collected", flush=True)
 
 
-def run_all(shards: dict[str, list[str]]) -> int:
-    logs = Path(tempfile.mkdtemp(prefix="twinlex-shards-"))
-    start = time.monotonic()
-    procs: dict[str, subprocess.Popen] = {}
-    failed: list[str] = []
-    try:
-        for name, argv in shards.items():
-            with open(logs / f"{name}.log", "w", encoding="utf-8") as log:
-                procs[name] = subprocess.Popen([sys.executable, *argv], cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
-        pending = dict(procs)
-        while pending:
-            time.sleep(1)
-            for name, proc in [(n, p) for n, p in pending.items() if p.poll() is not None]:
-                del pending[name]
-                lines = (logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()
-                result = next((line.strip(" =") for line in reversed(lines) if RESULT_LINE.search(line)), (lines or [""])[-1])
-                print(f"{'ok  ' if proc.returncode == 0 else 'FAIL'} {name:<24} {time.monotonic() - start:5.0f} s  {result}", flush=True)
-                if proc.returncode != 0:
-                    failed.append(name)
-    finally:
-        for proc in procs.values():  # interrupted: leave no shard running
-            if proc.poll() is None:
-                proc.terminate()
-                proc.wait()
-    totals: dict[str, list[int]] = {}
-    for name in shards:
-        for m in filter(None, map(CHECK_LINE.match, (logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines())):
-            row = totals.setdefault(m[1], [0, 0])
-            row[0], row[1] = row[0] + int(m[2]), row[1] + int(m[3])
-    width = max([len(name) for name in totals] + [4])
-    print("\nchecks per file, all shards:")
-    for name, (ok, run) in sorted(totals.items()):
-        print(f"  {name:<{width}}  {ok:>5} ok / {run:>5}")
-    print(f"  {'tổng':<{width}}  {sum(r[0] for r in totals.values()):>5} ok / {sum(r[1] for r in totals.values()):>5}")
-    print(f"\n{len(shards) - len(failed)}/{len(shards)} shards ok in {time.monotonic() - start:.0f} s; logs in {logs}")
-    for name in failed:
-        tail = (logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
-        print(f"\n--- {name}: last lines of {logs / f'{name}.log'} ---", *tail, sep="\n")
-    return 1 if failed else 0
+def matches(path: str, names: list[str]) -> bool:
+    return any(path.startswith(name) if name.endswith("/") else path == name for name in names)
+
+
+def related_files(paths: list[str], config: dict) -> list[str]:
+    """The changed files that can change a test result of the core."""
+    return [p for p in paths if matches(p, config["related"]) or not matches(p, config["unrelated"])]
+
+
+def needed_since(commit: str, config: dict) -> bool:
+    # --no-renames: a file moved out of the core shows up under its old path too
+    diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", commit, "HEAD", "--"], cwd=REPO, capture_output=True, text=True)
+    if diff.returncode != 0:
+        print(f"cannot compare with {commit}: {diff.stderr.strip()}", file=sys.stderr)
+        return True
+    changed = [p for p in diff.stdout.split("\0") if p]
+    related = related_files(changed, config)
+    print(f"{len(changed)} files changed since {commit}, {len(related)} related to the core: {related[:20]}", file=sys.stderr)
+    return bool(related)
 
 
 def main() -> int:
     argv = sys.argv[1:]
     cut = argv.index("--") if "--" in argv else len(argv)
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("layout", nargs="?", default="dev", help="layout in shards.toml (default: dev)")
-    parser.add_argument("--shard", help="run only this shard, its output streamed")
-    parser.add_argument("--list", action="store_true", help="print the shard names as a JSON list and exit")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--shard", help="run this shard, its output streamed")
+    action.add_argument("--list", action="store_true", help="print the shard names as a JSON list")
+    action.add_argument("--needed-since", metavar="COMMIT", help="print true when a file the core's tests read changed since COMMIT, else false")
     args, extra = parser.parse_args(argv[:cut]), argv[cut + 1:]
-    base, shards = load(args.layout)
+    with SHARDS_FILE.open("rb") as f:
+        config = tomllib.load(f)
+    if args.needed_since:
+        print("true" if needed_since(args.needed_since, config) else "false")
+        return 0
+    base, shards = shard_commands(config)
     if args.list:
         print(json.dumps(list(shards)))
         return 0
-    if args.shard and args.shard not in shards:
-        sys.exit(f"no shard {args.shard!r} in layout {args.layout}: {', '.join(shards)}")
-    if args.shard in (None, "rest"):
+    if args.shard not in shards:
+        sys.exit(f"no shard {args.shard!r}: {', '.join(shards)}")
+    if args.shard == "rest":
         verify(base, shards)
-    if args.shard:
-        command = shards[args.shard] + (extra if is_pytest(shards[args.shard]) else [])
-        return subprocess.run([sys.executable, *command], cwd=REPO).returncode
-    # Concurrent pytest sessions must not race on .pytest_cache.
-    return run_all({name: [*argv, "-p", "no:cacheprovider", *extra] if is_pytest(argv) else argv for name, argv in shards.items()})
+    command = shards[args.shard]
+    return subprocess.run([sys.executable, *command, *(extra if is_pytest(command) else [])], cwd=REPO).returncode
 
 
 if __name__ == "__main__":

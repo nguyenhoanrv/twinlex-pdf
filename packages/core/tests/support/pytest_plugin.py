@@ -33,6 +33,8 @@ Markers: `samples` (needs samples/), `macos` (skipped automatically off macOS), 
 Environment: like the baseline run, every test starts without `*_API_KEY`, `TWINLEX_*`, `LITELLM_*`,
 `ANTHROPIC_*`, `OPENAI_*` and `OPENROUTER_*` variables. Change the environment, PATH or cwd only through `monkeypatch`.
 Build subprocess environments inside the test (not at import time) so they see the cleaned environment.
+`LITELLM_LOCAL_MODEL_COST_MAP` is set for the whole session: LiteLLM otherwise downloads its price table at every import, which
+costs about 0.5 s per CLI process and makes the tests depend on the network.
 On macOS the session also puts support/cpu-provider on PYTHONPATH, so spawned CLI processes run the layout model on
 onnxruntime's CPU provider like Linux (set TWINLEX_TEST_COREML=1 to keep CoreML).
 """
@@ -57,17 +59,22 @@ from support.books import Book, bert_book, synthetic_book
 from support.paths import SAMPLES, STUB, SUPPORT
 
 _ENV_PREFIXES = ("TWINLEX_", "LITELLM_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_")
+_LOCAL_PRICES = "LITELLM_LOCAL_MODEL_COST_MAP"
 _STUB_START_TIMEOUT_S = 90  # a cold machine (CI) imports litellm and twinlex slowly
 _TOTALS: dict[str, list[int]] = {}  # test file -> [checks run, checks passed]
 
 
 # ---------- environment ----------
+def pytest_configure() -> None:
+    os.environ[_LOCAL_PRICES] = "true"  # before collection: some test modules import litellm at the top
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _clean_env() -> Iterator[None]:
     keep_coreml = bool(os.environ.get("TWINLEX_TEST_COREML"))  # read before the prefix sweep below removes it
     with pytest.MonkeyPatch.context() as mp:
         for name in list(os.environ):
-            if name.endswith("_API_KEY") or name.startswith(_ENV_PREFIXES):
+            if name != _LOCAL_PRICES and (name.endswith("_API_KEY") or name.startswith(_ENV_PREFIXES)):
                 mp.delenv(name)
         if sys.platform == "darwin" and not keep_coreml:
             # CLI processes spawned by the tests run the layout model on the CPU provider; see support/cpu-provider/sitecustomize.py.

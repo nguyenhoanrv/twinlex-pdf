@@ -7,8 +7,8 @@
   "scripts": {
     "lint": "uv run ruff check . && uv run ruff format --check .",
     "typecheck": "uv run pyright",
-    "test": "uv run python ../../tools/run-test-shards.py",
-    "test:ci": "uv run python ../../tools/run-test-shards.py ci",
-    "test:full": "uv run --directory ../.. pytest"
+    "test": "uv run --directory ../.. pytest -q -m \"not slow and not samples and not macos\"",
+    "test:ci": "uv run python ../../tools/run-test-shards.py",
+    "test:release": "uv run --directory ../.. pytest -m \"samples or macos\" && uv run python ../../tools/golden/golden.py compare"
   }
 }

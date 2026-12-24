@@ -7,16 +7,20 @@ uv run pytest -q packages/core/tests/test_catalog.py
 - every suggested model has a price found by the registry's own key, none is a speech/image/embedding/guard model, and each provider's
   default model is among its suggestions (OpenRouter excepted: its models come from the live list);
 - the command works with the network closed and with LiteLLM's remote table switched off by the command itself.
+
+Two tests start the real command; the others call `catalog.build` directly, because a start costs over a second (LiteLLM).
 """
 
 import json
 import os
 import subprocess
 import sys
+from unittest import mock
 
 import pytest
 
 from support.paths import CORE
+from twinlex import catalog
 from twinlex.catalog import NOT_CHAT_RE
 from twinlex.config import CUSTOM_KEY_VAR, DEFAULT_MODEL
 from twinlex.contracts.model_catalog import ModelCatalog
@@ -45,6 +49,11 @@ def one_line(proc: subprocess.CompletedProcess) -> dict:
     return json.loads(lines[0])
 
 
+def build(provider: str) -> dict:
+    with mock.patch.dict(os.environ):  # the catalog sets a LiteLLM variable
+        return catalog.build(provider)
+
+
 def test_provider_table(check):
     out = one_line(run_catalog())
     ModelCatalog.model_validate(out)
@@ -71,9 +80,14 @@ def test_provider_table(check):
     )
 
 
+def test_command_prints_the_registry_offline(check):
+    out = one_line(run_catalog("--provider", "openai"))
+    check(out == build("openai") and len(out["models"]) > 0, f"lệnh in đúng danh sách của bảng giá đi kèm ({len(out['models'])} model)")
+
+
 @pytest.mark.parametrize("provider", PRICED)
 def test_registry_models(provider, check):
-    out = one_line(run_catalog("--provider", provider))
+    out = build(provider)
     ModelCatalog.model_validate(out)
     models = out["models"]
     ids = [m["id"] for m in models]
@@ -97,7 +111,7 @@ def test_registry_models(provider, check):
 
 @pytest.mark.parametrize("provider", ["openrouter", "other"])
 def test_live_only_providers_have_no_registry_models(provider, check):
-    out = one_line(run_catalog("--provider", provider))
+    out = build(provider)
     check(out["models"] == [] and out["source"] == "registry", f"{provider}: bảng giá không đủ, cần danh sách trực tiếp")
 
 

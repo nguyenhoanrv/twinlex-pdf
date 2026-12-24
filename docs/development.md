@@ -29,17 +29,13 @@ shell (CI sets it), or run `npx turbo telemetry disable` once for the machine. R
 ## Turbo commands
 
 ```bash
-npx turbo run lint typecheck test                                  # every package: Biome, tsc, ruff, pyright, vitest, cargo test, then pytest (parallel shards)
+npx turbo run lint typecheck test                            # every package: Biome, tsc, ruff, pyright, vitest, cargo test, the core's quick tests
 npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
 npx turbo run typecheck test --filter=@twinlex/desktop       # app only (builds the UI before cargo test)
-npx turbo run test --filter=@twinlex/core --only             # core only, like uv run python tools/run-test-shards.py
-npm run test:full --workspace @twinlex/core                  # core, uv run pytest sequentially at the repository root
+npx turbo run test --filter=@twinlex/core                    # the core's quick tests only
 ```
 
-`turbo.json` makes the desktop tests run before the core tests. This is an ordering, not a real dependency: the core's
-shards take almost all the CPU for about 11 minutes, and vitest running next to them exceeds its 5-second test timeout.
-That is why running the core alone needs `--only`; otherwise turbo pulls in the desktop tests. Test tasks are never
-cached.
+Test tasks are never cached.
 
 ## Python tests
 
@@ -48,37 +44,50 @@ tests cost no API: they start the fake LLM server (`packages/core/tests/support/
 needed. Pipeline tests run on synthetic PDFs from `tools/golden/fixtures/`; cases that need `samples/` or macOS skip
 themselves with a reason.
 
+### Three tiers
+
+| When | What | Where |
+|---|---|---|
+| While changing code | Quick tests: no translation pipeline, one process, under a minute | Your machine |
+| Every push to `main` and every pull request | Every scenario on synthetic documents, plus the Linux golden | CI |
+| Before a release | What CI cannot run: the variants on real documents (`samples`), Apple Vision, the macOS golden. One after another, so expect tens of minutes | The owner's Mac |
+
 ```bash
-uv run python tools/run-test-shards.py            # the whole suite, split into shards run at once (about 11-12 minutes instead of 50)
-uv run pytest -q                                  # the whole suite, sequentially in one process
-uv run pytest -q -m "not samples and not macos"   # as in CI, sequentially
-uv run pytest -q packages/core/tests/test_progress_json.py      # --progress-json: a full run and a cancel midway
-uv run python tools/golden/golden.py compare      # golden of this platform, run on its own (see below)
+npm test --workspace @twinlex/core                   # quick tests
+npm run test:release --workspace @twinlex/core       # before a release
+uv run pytest -q "packages/core/tests/test_rebuild.py::test_rebuild_by_page[synthetic]"   # the scenario of the code you changed
 ```
+
+A pipeline scenario starts the whole translation several times and uses several cores, so run the one you need and leave the
+full set to CI: running them side by side overloads a laptop. `uv run pytest -q -m "not samples and not macos"` runs
+the pytest part of CI in one process.
 
 Markers (root `pyproject.toml`):
 
-- `samples`: needs the real documents in `samples/`, which is gitignored and exists only on the owner's machine. These
-  tests run only there, and at the final acceptance; CI has pipeline tests on synthetic fixtures instead.
-- `macos`: needs Apple Vision. These run only on a Mac; CI does not run them because macOS minutes of a private
-  repository cost 10 times as much.
-- `slow`: runs the full BabelDOC pipeline. It marks every pipeline test, so it is not used to filter CI.
+- `slow`: starts the full BabelDOC pipeline. The quick tests are the ones without any of these three markers, so a new
+  test that translates a document needs this one.
+- `samples`: needs the real documents in `samples/`, which is gitignored and exists only on the owner's machine.
+- `macos`: needs Apple Vision.
 
 `samples/` holds, for example, `samples/bert/bert.pdf` (the `bert` variants) and `samples/scan/`.
 
+A test that only looks at a message or an exit code should call the function behind the command (`check_connection`,
+`catalog.build`) and leave one case to the real command: every start of the CLI that reaches LiteLLM takes over a second.
+
 ### Shards
 
-The shards are declared in `packages/core/tests/shards.toml`, which has two layouts:
+CI runs one job per shard. The shards are declared in `packages/core/tests/shards.toml`, and the job list is read from
+`run-test-shards.py --list`. The last shard, `rest`, is every test not listed, so a new test always runs somewhere; before
+it runs, the script checks with `--collect-only` that each test is in exactly one shard. Shards are balanced on measured
+durations. The `protect-main` ruleset requires the jobs by name, so a change to the shard names needs the ruleset changed too.
 
-- `dev` (default): everything, including the `samples` and macOS tests, all shards at once on the dev machine.
-- `ci`: what runs without `samples/` and Apple Vision, one shard per CI job (`run-test-shards.py ci --shard <name>`),
-  including the Linux golden. The CI job list is read from `run-test-shards.py ci --list`, so a shard added to the file
-  becomes a job.
+```bash
+uv run python tools/run-test-shards.py --shard rebuild -- --durations=20   # one shard, as its CI job runs it
+```
 
-The last shard of each layout, `rest`, is every test not listed, so a new test always runs somewhere. Before it runs,
-the script checks with `--collect-only` that each test is in exactly one shard. It prints the result of each shard and
-the total number of checks per file over all shards. Shards are balanced on measured durations so that every CI job
-stays under 15 minutes; the resulting layout is in `packages/core/tests/shards.toml`.
+The jobs skip their steps when no file the core's tests read has changed since the last commit of `main` with a green CI
+run, for example after a change to the app or to the docs. The files that do not count are the `unrelated` list in
+`shards.toml`; everything else does.
 
 On macOS, the CLI processes the tests spawn run the layout model with onnxruntime's CPU provider, like Linux (about 7
 seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
@@ -123,13 +132,11 @@ uv run python tools/golden/golden.py compare   # exit 0 = same as tools/golden/b
 uv run python tools/golden/golden.py record    # overwrite the baseline (only for an intended change)
 ```
 
-- `baseline-darwin` holds all five fixtures and is checked on the dev machine; `baseline-linux` holds `text`, `toc` and
-  `ja` (no image pages, which Linux reads with RapidOCR) and is checked in CI as a shard of the `ci` layout.
+- `baseline-darwin` holds all five fixtures and is checked on the owner's Mac by `test:release`; `baseline-linux` holds `text`, `toc` and
+  `ja` (no image pages, which Linux reads with RapidOCR) and is checked in CI as a shard.
 - Golden on darwin always runs CoreML (it builds its own environment for the child process, without the CPU-provider
   switch of the tests).
-- Run it on its own, not next to the shards: when the machine is busy, the image pages of `slides` finish in a
-  different order, the keys of `imagepage-cache.json` come out in another order, and golden reports a difference. That
-  is why golden is not a shard of the `dev` layout.
+- Run it on its own, not next to other tests: it starts the translation pipeline many times.
 - Before committing a baseline, run `uv run python tools/check-no-personal-data.py` (CI runs it in the golden job).
 
 ## Desktop tests
@@ -318,8 +325,8 @@ owner may bypass it only when merging a pull request.
 - Work on a short branch (`feat/…`, `fix/…`, `docs/…`, `chore/…`), push it, open a pull request. The pull request title is
   the commit message: a conventional-commit prefix and Vietnamese text (see Conventions). Squash merge.
 - Keep a branch to one change and merge it soon; do not keep long-lived branches.
-- To release: in a pull request set the same version in `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml`
-  and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users. After it is merged, tag the merge commit
+- To release: run `npm run test:release --workspace @twinlex/core` on the Mac (see Three tiers), then in a pull request set
+  the same version in `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users. After it is merged, tag the merge commit
   `vX.Y.Z` and push the tag. The build refuses a commit that has no green `ci` run (the push of the merge commit to `main`
   provides it; if it is missing, start `ci` by hand on that commit and push the tag again). It checks that the tag, both
   versions and the changelog agree, builds the draft Release,

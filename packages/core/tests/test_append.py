@@ -10,15 +10,14 @@ document with a contents page inside the new part, and a document mixed with ima
   - pending edits (paragraph edit, glossary term): glossary-user.applied.json is unchanged, the edits still count as pending;
   - rejected: empty --pages, all pages already translated, a different book's PDF, a translation without memory, a plain translation missing
     already-translated pages, mismatched book_rev;
-  - failed request, cancel (SIGTERM): every old file is intact, no temporary directory remains; a leftover temporary directory is cleaned
-    up.
+  - a leftover temporary directory is cleaned up.
+An append that fails or is cancelled midway is in test_runs_ledger.py.
 """
 
 import hashlib
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -33,7 +32,7 @@ from twinlex.memory import TranslationMemory
 
 
 def make_cli(api_base: str):
-    def cli(pdf: Path, out: Path, *extra: str, api_base: str = api_base, wait: bool = True):
+    def cli(pdf: Path, out: Path, *extra: str):
         env = {**os.environ, "OPENAI_API_KEY": "stub"}
         cmd = [
             sys.executable,
@@ -52,9 +51,7 @@ def make_cli(api_base: str):
             os.devnull,
             *extra,
         ]
-        if wait:
-            return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=CORE)
-        return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, cwd=CORE)
+        return subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=CORE)
 
     return cli
 
@@ -123,7 +120,7 @@ def tag(tmp_path) -> Tag:
 def test_book(check, stub_llm, book, tag, tmp_path):
     import pymupdf
 
-    stub, failing = stub_llm(log=True, tag_file=tag.path, terms=book.stub_terms), stub_llm(fail401=True)
+    stub = stub_llm(log=True, tag_file=tag.path, terms=book.stub_terms)
     log, cli, tmp = stub.log, make_cli(stub.url), tmp_path
     pdf = book.pdf
     out = tmp / f"{book.stem}-vi"
@@ -327,32 +324,8 @@ def test_book(check, stub_llm, book, tag, tmp_path):
     refused(["--append", "--pages", "5"], "bản đồ đoạn", "bản dịch thiếu bản đồ đoạn", out_arg=old_book)
     refused(["--append", "--pages", "5"], "chưa có bản dịch", "thư mục chưa có bản dịch", out_arg=tmp / "khong-co")
 
-    print("== request lỗi và hủy")
-    snap = snapshot(out)
-    proc = cli(pdf, out, "--append", "--pages", "5-6", "--no-toc", api_base=failing.url)
-    check(
-        proc.returncode != 0 and snapshot(out) == snap and not leftovers(out),
-        f"stub trả lỗi thì dịch thêm hỏng và mọi file cũ còn nguyên (mã {proc.returncode})",
-    )
-    check(
-        (out / "last-run.json").is_file() and json.loads((out / "last-run.json").read_text(encoding="utf-8"))["status"] == "error",
-        "lần hỏng ghi last-run.json",
-    )
-    tag.set("ZGAMMA")
-    p = cli(pdf, out, "--append", "--pages", "5-6", "--no-toc", "--progress-json", wait=False)
-    seen = False
-    for line in p.stdout:
-        ev = json.loads(line)
-        if ev["type"] == "progress" and ev["stage"] == "translate" and ev["percent"] > 5:
-            seen = True
-            p.send_signal(signal.SIGTERM)
-            break
-    code = p.wait(timeout=60)
-    check(seen and code == 130, f"hủy giữa lúc dịch thêm thoát mã 130 (mã {code})")
-    check(snapshot(out) == snap and not leftovers(out), "sau khi hủy, mọi file cũ còn nguyên và không còn thư mục tạm")
-    check(json.loads((out / "last-run.json").read_text(encoding="utf-8"))["status"] == "cancelled", "last-run.json ghi cancelled")
-
     print("== thêm phần thứ ba")
+    tag.set("ZGAMMA")
     proc = cli(pdf, out, "--append", "--pages", "5-6,9", "--no-toc")
     res = result_of(out)
     check(

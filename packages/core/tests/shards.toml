@@ -1,65 +1,46 @@
-# Shards of the Python test suite, read by tools/run-test-shards.py (dev machine: all shards at once) and by
-# .github/workflows/ci.yml (one CI job per shard). Node ids are relative to the repository root.
+# Shards of the core's Python tests in CI, read by tools/run-test-shards.py: one job per shard (.github/workflows/ci.yml).
+# On a dev machine run pytest directly, see docs/development.md. Node ids are relative to the repository root.
 #
-# A shard either lists node ids (`tests`, the slow scenarios, which each call the CLI 10-25 times in a row and cannot
-# be split without changing what they check) or runs a `command` with the core's Python.
-# Every layout also gets a last shard, `rest`: the whole suite with `--deselect` of every node id listed here, so a
+# A shard either lists node ids (`tests`, the slow scenarios, which each call the CLI several times in a row and cannot be
+# split without changing what they check) or runs a `command` with the core's Python.
+# The last shard, `rest`, is added by the script: the whole suite with `--deselect` of every node id listed here, so a
 # new test always runs somewhere. Before `rest` runs, the script collects the full suite and every shard and fails if
 # a test is missing or would run twice (--deselect matches by prefix).
 #
 # Balance shards on measured durations; a test left out of the lists only makes `rest` longer, it is never skipped.
+# The ruleset protect-main requires each job by its shard's name: adding, renaming or removing a shard also needs that
+# ruleset changed, otherwise pull requests wait for a job that never comes.
 
-# Dev machine: everything, including the `samples` (bert) variants and the macOS (Apple Vision) tests. Golden is not a
-# dev shard: under the load of the other shards the image pages of `slides` finish in a different order and the keys of
-# imagepage-cache.json come out reordered, which golden reports as a difference. Run it alone (golden.py compare).
-[dev]
-pytest-args = []
-
-[[dev.shards]]
-name = "edits-bert"
-tests = ["packages/core/tests/test_rebuild.py::test_edits_and_glossary[bert]"]
-
-[[dev.shards]]
-name = "edits-synthetic"
-tests = [
-    "packages/core/tests/test_rebuild.py::test_edits_and_glossary[synthetic]",
-    "packages/core/tests/test_rebuild.py::test_toc_rows",
-]
-
-[[dev.shards]]
-name = "bert-rebuild-ledger"
-tests = [
-    "packages/core/tests/test_rebuild.py::test_rebuild_by_page[bert]",
-    "packages/core/tests/test_runs_ledger.py::test_book_ledger[bert]",
-]
-
-[[dev.shards]]
-name = "append-ledger"
-tests = [
-    "packages/core/tests/test_append.py::test_book[bert]",
-    "packages/core/tests/test_runs_ledger.py::test_book_ledger[synthetic]",
-    "packages/core/tests/test_append.py::test_toc_page_in_new_part[bert]",
-]
-
-[[dev.shards]]
-name = "rebuild-append-progress"
-tests = [
-    "packages/core/tests/test_rebuild.py::test_rebuild_by_page[synthetic]",
-    "packages/core/tests/test_append.py::test_book[synthetic]",
-    "packages/core/tests/test_rebuild.py::test_image_pages",
-    "packages/core/tests/test_progress_json.py::test_text_runs",
-    "packages/core/tests/test_progress_json.py::test_image_runs",
-]
-
-# CI (ubuntu-latest, 2 vCPU): what runs without samples/ and Apple Vision, one shard per job.
-[ci]
+# What runs without samples/ and Apple Vision (ubuntu-latest, 2 vCPU).
 pytest-args = ["-m", "not samples and not macos"]
 
-[[ci.shards]]
-name = "edits"
-tests = ["packages/core/tests/test_rebuild.py::test_edits_and_glossary[synthetic]"]
+# Files that no test of the core reads: a change to these alone does not run the shards again. A name ending in "/" is a
+# folder. Anything not listed counts as related, so a new folder is tested until it is added here.
+unrelated = [
+    "apps/",
+    "docs/",
+    "plans/",
+    ".github/ISSUE_TEMPLATE/",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "CHANGELOG.md",
+    "CODE_OF_CONDUCT.md",
+    "CONTRIBUTING.md",
+    "LICENSE",
+    "README.md",
+    "SECURITY.md",
+    "biome.jsonc",
+]
+# Exceptions inside the folders above: files the tests do read. Add one when a test starts reading such a file.
+related = ["apps/desktop/src/translate/fixtures/"]
 
-[[ci.shards]]
+[[shards]]
+name = "edits"
+tests = [
+    "packages/core/tests/test_rebuild.py::test_edits_and_glossary[synthetic]",
+    "packages/core/tests/test_append.py::test_book[synthetic]",
+]
+
+[[shards]]
 name = "ledger"
 tests = [
     "packages/core/tests/test_runs_ledger.py::test_book_ledger[synthetic]",
@@ -67,14 +48,15 @@ tests = [
     "packages/core/tests/test_parmap.py::test_pipeline_map",
 ]
 
-[[ci.shards]]
+[[shards]]
 name = "rebuild"
 tests = [
     "packages/core/tests/test_rebuild.py::test_rebuild_by_page[synthetic]",
     "packages/core/tests/test_rebuild.py::test_toc_rows",
+    "packages/core/tests/test_retranslate.py",
     "packages/core/tests/test_assist.py",
 ]
 
-[[ci.shards]]
+[[shards]]
 name = "golden"
 command = ["tools/golden/golden.py", "compare"]  # tools/golden/baseline-linux on the runner

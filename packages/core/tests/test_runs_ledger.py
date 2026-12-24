@@ -12,8 +12,10 @@ translated in steps (synthetic, and BERT when samples/ is present):
   - review.jsonl: every line has run_id; rebuilds (full and per page) and appends add to the old log; a plain translation drops the old
     version's lines only once it finishes, and a plain re-translation that fails midway leaves result.json and review.jsonl of the good
     translation intact;
+  - an append that fails or is cancelled midway leaves every file of the good translation intact and no temporary directory;
   - cancel an append midway then run again with the same fingerprint: finished paragraphs and glossary blocks do not call the LLM again
-    (llm_items + resume equals llm_items of one full run, no glossary extraction request), the partial state is deleted when done.
+    (they come from the partial state, the run handles as many paragraphs as one full run, no glossary extraction request), the partial
+    state is deleted when done.
 """
 
 import json
@@ -28,6 +30,7 @@ from pathlib import Path
 import pytest
 
 from support.paths import CORE
+from test_append import leftovers, snapshot
 from twinlex import edits, parmap
 
 EXTRACT_MARKER = "Output ONLY a valid JSON array of objects"
@@ -228,12 +231,15 @@ def test_book_ledger(check, stub_llm, book, tmp_path):
     ids.append(res["run_id"])
     check(res["run_ids"] == ids and review_lines(out)[: len(before)] == before, "dựng lại theo trang nối run_ids, giữ review.jsonl")
     check(book.title in (res.get("title") or ""), "title còn sau khi dựng lại theo trang")
-    good = result_of(out)
+    files = snapshot(out)
 
     print("== dịch thêm hỏng giữa chừng (stub trả 401 sau 3 request)")
     code, events, err = run(out, "--append", "--pages", "5-6", api_base=failing.url)
     failed = result_of(out, "last-run.json")
-    check(code != 0 and result_of(out) == good, f"dịch thêm hỏng, result.json cũ còn nguyên (mã {code})")
+    check(
+        code != 0 and snapshot(out) == files and not leftovers(out),
+        f"dịch thêm hỏng: mọi file cũ còn nguyên, không còn thư mục tạm (mã {code}, {leftovers(out)})",
+    )
     e = check_ledger_line("lỗi", out, "append", "error", failed, 5)
     check(
         e.get("usage", {}).get("glossary", {}).get("calls", 0) > 0 and (e.get("cost_usd") or 0) > 0,
@@ -284,7 +290,7 @@ def test_book_ledger(check, stub_llm, book, tmp_path):
         done > 0 and bool(saved.get("chunks")) and saved.get("summary"),
         f"phần dở dang giữ {done} đoạn, {len(saved.get('chunks', {}))} khối thuật ngữ và tóm tắt",
     )
-    check(result_of(out) == good, "hủy không đụng result.json")
+    check(snapshot(out) == files and not leftovers(out), f"hủy: mọi file cũ còn nguyên, không còn thư mục tạm ({leftovers(out)})")
 
     n0 = len(stub_requests(log))
     code, events, err = run(out, "--append", "--pages", "5-6", "--no-review")
@@ -292,13 +298,21 @@ def test_book_ledger(check, stub_llm, book, tmp_path):
     res = result_of(out)
     stats = res["proxy_stats"]
     extract = sum(EXTRACT_MARKER in r for r in stub_requests(log)[n0:])
+    # A paragraph that occurs twice is answered from memory when its first copy is done, else it goes to the LLM too: which one happens
+    # depends on timing, so compare the paragraphs handled in total, not the LLM's share alone.
+    handled = {name: st["llm_items"] + st["memory"] + st["resume"] for name, st in (("resumed", stats), ("full", ref["proxy_stats"]))}
     check(
-        stats["resume"] > 0 and stats["llm_items"] + stats["resume"] == ref["proxy_stats"]["llm_items"],
-        f"số đoạn gọi LLM giảm đúng bằng phần đã xong: {stats['llm_items']} + {stats['resume']} dùng lại = "
-        f"{ref['proxy_stats']['llm_items']} của lần trọn vẹn",
+        stats["resume"] >= done and stats["llm_items"] < ref["proxy_stats"]["llm_items"],
+        f"đoạn đã xong không gọi LLM lại: {stats['resume']} lượt dùng lại của {done} đoạn, {stats['llm_items']} đoạn gọi LLM "
+        f"(lần trọn vẹn {ref['proxy_stats']['llm_items']})",
     )
+    check(handled["resumed"] == handled["full"], f"không sót đoạn nào so với lần trọn vẹn ({handled})")
     check(extract == 0, f"không rút lại khối thuật ngữ nào ({extract} request rút, lần trọn vẹn {ref_extract})")
     check(not partial.exists(), "chạy xong thì phần dở dang bị xóa")
+    check(
+        res["pages"] == "1-6" and [s["pages"] for s in res["segments"]] == ["1-2", "3-4", "5-6"] and "first_run" in res,
+        f"dịch thêm sau hai lần dựng lại: pages 1-6, ba segments ({res['pages']}, {[s['pages'] for s in res['segments']]})",
+    )
     check_costs("dịch tiếp", events, res)
     check_ledger_line("dịch tiếp", out, "append", "ok", res, 7)
     ids.append(res["run_id"])

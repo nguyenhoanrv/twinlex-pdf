@@ -10,8 +10,7 @@ in [docs/file-formats.md](../../docs/file-formats.md), the pipeline in
 
 ```sh
 uv run twinlex translate paper.pdf     # from the repository root
-uv run python tools/run-test-shards.py       # tests (packages/core/tests), as concurrent shards
-uv run pytest                                # the same tests, one sequential session
+npm test --workspace @twinlex/core           # the quick tests (packages/core/tests), under a minute
 npm run lint --workspace @twinlex/core       # ruff check + ruff format --check (config in pyproject.toml)
 npm run typecheck --workspace @twinlex/core  # pyright
 ```

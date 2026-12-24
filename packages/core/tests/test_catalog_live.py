@@ -7,6 +7,9 @@ uv run pytest -q packages/core/tests/test_catalog_live.py
 - the result matches the contract; models the price table does not know carry null prices, embedding models are kept and labelled;
 - errors: a missing key or base URL, a base URL without `/v1`, a server that answers 401 with the key, one that does not speak the
   OpenAI model-list format, one that is not there: exit code 1 with a clear message, and the key never reaches stdout or stderr.
+
+The command turns every `CatalogError` into exit code 1 and a line on stderr; two error cases start the real command to check
+that, the others look at the error itself.
 """
 
 import json
@@ -16,8 +19,12 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
+
+import pytest
 
 from support.paths import CORE
+from twinlex import catalog
 from twinlex.contracts.model_catalog import ModelCatalog
 
 CUSTOM = "custom-key-LIVETEST-0123456789"
@@ -36,6 +43,12 @@ def run_live(provider: str, config: Path | None, *args: str) -> subprocess.Compl
     if config is not None:
         cmd += ["--env-file", str(config)]
     return subprocess.run(cmd, capture_output=True, text=True, env=clean, cwd=CORE, timeout=180)
+
+
+def live_error(provider: str, base_url: str | None = None, **env: str) -> str:
+    with mock.patch.dict(os.environ, env), pytest.raises(catalog.CatalogError) as caught:
+        catalog.build(provider, live=True, base_url=base_url)
+    return str(caught.value)
 
 
 class Fixed(BaseHTTPRequestHandler):
@@ -97,28 +110,31 @@ def test_other_without_key_sends_no_authorization(check, stub_llm, tmp_path):
     )
 
 
-def test_errors(check, stub_llm, tmp_path):
+def test_command_reports_errors_without_the_key(check, tmp_path):
     config = config_file(tmp_path, f"OPENAI_API_KEY={OPENAI}", f"TWINLEX_CUSTOM_API_KEY={CUSTOM}")
-    proc = run_live("other", config)
-    check(proc.returncode == 1 and "base URL" in proc.stderr and not proc.stdout.strip(), "thiếu base URL: lỗi rõ")
     proc = run_live("anthropic", config_file(tmp_path, "TWINLEX_CUSTOM_API_KEY=x"))
-    check(proc.returncode == 1 and "ANTHROPIC_API_KEY" in proc.stderr, "thiếu key của provider: nói rõ biến nào")
-    proc = run_live("anthropic", None)
-    check(proc.returncode == 1 and "ANTHROPIC_API_KEY" in proc.stderr, "không có --env-file: cũng báo thiếu key")
-    stub = stub_llm()
-    proc = run_live("other", config, "--base-url", stub.url.removesuffix("/v1"))
-    check(proc.returncode == 1 and "404" in proc.stderr, f"base URL thiếu /v1: báo mã 404 ({proc.stderr[:120]})")
-
+    check(
+        proc.returncode == 1 and "ANTHROPIC_API_KEY" in proc.stderr and not proc.stdout.strip(),
+        "thiếu key của provider: nói rõ biến nào, stdout trống",
+    )
     server, url = fixed_server(401, {"error": {"message": f"Incorrect API key provided: {CUSTOM}"}})
     proc = run_live("other", config, "--base-url", url)
     check(proc.returncode == 1 and "401" in proc.stderr, "máy chủ trả 401: lỗi")
     check(CUSTOM not in proc.stdout + proc.stderr and "***" in proc.stderr, "key trong thông báo lỗi bị che")
     server.shutdown()
 
+
+def test_errors(check, stub_llm):
+    key = {"TWINLEX_CUSTOM_API_KEY": CUSTOM}
+    check("base URL" in live_error("other", **key), "thiếu base URL: lỗi rõ")
+    check("ANTHROPIC_API_KEY" in live_error("anthropic"), "không có key nào: cũng báo thiếu key")
+    message = live_error("other", stub_llm().url.removesuffix("/v1"), **key)
+    check("404" in message, f"base URL thiếu /v1: báo mã 404 ({message[:120]})")
+
     server, url = fixed_server(200, {"hello": "world"})
-    proc = run_live("other", config, "--base-url", url)
-    check(proc.returncode == 1 and "OpenAI" in proc.stderr, f"phản hồi không phải danh sách model: lỗi rõ ({proc.stderr[:120]})")
+    message = live_error("other", url, **key)
+    check("OpenAI" in message, f"phản hồi không phải danh sách model: lỗi rõ ({message[:120]})")
     server.shutdown()
 
-    proc = run_live("other", config, "--base-url", "http://127.0.0.1:1")
-    check(proc.returncode == 1 and bool(proc.stderr.strip()) and CUSTOM not in proc.stderr, "không kết nối được: lỗi, không lộ key")
+    message = live_error("other", "http://127.0.0.1:1", **key)
+    check(bool(message.strip()) and CUSTOM not in message, "không kết nối được: lỗi, không lộ key")

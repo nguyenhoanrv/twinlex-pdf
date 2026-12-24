@@ -556,8 +556,9 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     check(SECRET not in c.stderr and "testsecretkey" not in c.stderr, "stderr không chứa key")
     check(c.proc.returncode == 0, f"đóng stdin thì thoát mã 0 (được {c.proc.returncode})")
 
+    # the remaining processes start together: each takes a second or more to import LiteLLM
+    nk, c2, c3, c4 = Client(None, clear_keys=True), Client(base, env), Client(base, env), Client(base, env)
     print("== thiếu key")
-    nk = Client(None, clear_keys=True)
     check(nk.wait_for(lambda e: e.get("type") == "ready", 30) is not None, "khởi động được dù chưa có key")
     nk.send(
         {
@@ -632,7 +633,6 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     )
 
     print("== vòng đời tiến trình")
-    c2 = Client(base, env)
     c2.wait_for(lambda e: e.get("type") == "ready", 30)
     t0 = time.monotonic()
     c2.proc.stdin.close()
@@ -641,7 +641,6 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     except subprocess.TimeoutExpired:
         code = None
     check(code == 0 and time.monotonic() - t0 < 3, f"stdin đóng (EOF) thì thoát mã 0 trong 3 giây (mã {code})")
-    c3 = Client(base, env)
     c3.wait_for(lambda e: e.get("type") == "ready", 30)
     c3.send(
         {
@@ -660,7 +659,6 @@ def test_assist(check, stub_llm, tmp_path: Path) -> None:
     except subprocess.TimeoutExpired:
         code = None
     check(code == 0, f"SIGTERM giữa lúc đang trả lời thì thoát êm (mã {code})")
-    c4 = Client(base, env)
     c4.wait_for(lambda e: e.get("type") == "ready", 30)
     c4.send(
         {

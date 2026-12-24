@@ -1,7 +1,8 @@
 # Checks on every pull request and every push to main, on Ubuntu. There is no path filter: the ruleset protect-main requires
 # each job below by name, so a workflow that did not start (docs-only change) would leave the PR waiting for them forever.
-# - core: one job per shard of the [ci] layout in packages/core/tests/shards.toml (the core's pytest except `samples` and
-#   `macos`, split so every job stays under 15 minutes; Linux golden is one shard), with the personal-data check in the golden job.
+# Instead the core jobs start and skip their steps when no file the core's tests read has changed (see the shards job).
+# - core: one job per shard of packages/core/tests/shards.toml (the core's pytest except `samples` and `macos`; Linux golden
+#   is one shard), with the personal-data check in the golden job.
 # - desktop: Biome lint and format check of the TS packages and tools/, typecheck, UI tests, UI build, Rust tests, the tests of packages/contracts, and a check that the code generated from the schemas
 #   matches the committed files (`gen -- --check`). This job has uv because the Rust tests call the repo's core through `uv run`, and because
 #   `gen` runs datamodel-code-generator (the `codegen` uv group). The core's lint (ruff) and typecheck (pyright) also run here,
@@ -31,13 +32,34 @@ jobs:
   shards:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # gh run list
     outputs:
       names: ${{ steps.list.outputs.names }}
+      core: ${{ steps.changes.outputs.core }}
     steps:
       - uses: actions/checkout@v7
 
       - id: list
-        run: echo "names=$(python3 tools/run-test-shards.py ci --list)" >> "$GITHUB_OUTPUT"
+        run: echo "names=$(python3 tools/run-test-shards.py --list)" >> "$GITHUB_OUTPUT"
+
+      # Compared with the last commit of main whose ci run passed, not with the previous push: a push that failed or was cancelled
+      # halfway must not hide its changes behind a later docs-only push. A run started by hand always tests everything.
+      - id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          core=true
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
+            passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success \
+              --limit 1 --json headSha --jq '.[0].headSha // ""') || passed=""
+            if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed"; then
+              core=$(python3 tools/run-test-shards.py --needed-since "$passed")
+            fi
+          fi
+          echo "run the core tests: $core"
+          echo "core=$core" >> "$GITHUB_OUTPUT"
 
   core:
     needs: shards
@@ -51,17 +73,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Nothing to test
+        if: needs.shards.outputs.core != 'true'
+        run: echo "No file the core's tests read has changed since the last green run on main, see the shards job."
+
       - uses: astral-sh/setup-uv@v10.4.0  # same version as build.yml
+        if: needs.shards.outputs.core == 'true'
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
       - name: Set up the Python environment
+        if: needs.shards.outputs.core == 'true'
         run: uv sync --frozen
 
       # BabelDOC's fonts, layout model, cmaps and tiktoken (about 500 MB) and the RapidOCR models (31 MB). Not cached:
       # ~/.cache/babeldoc/working (the working directory) or ~/.cache/pdf2zh_next (the translation cache, which would make tests bypass the review proxy).
       - uses: actions/cache@v6
+        if: needs.shards.outputs.core == 'true'
         with:
           path: |
             ~/.cache/babeldoc/models
@@ -75,31 +104,37 @@ jobs:
       # Download all models when the cache is empty (does nothing when it is already there): BabelDOC's font test runs in a network-blocked directory,
       # so it would FAIL with a cold cache, and the RapidOCR test would skip without the models.
       - name: Warm up BabelDOC and RapidOCR models
+        if: needs.shards.outputs.core == 'true'
         run: |
           uv run python -c "from babeldoc.assets.assets import warmup; warmup()"
           uv run python -c "from twinlex import ocr_rapid; ocr_rapid._engine()"
 
       # No npm cache here: only turbo is installed, and a cache sharing its key with the desktop job would be saved without the desktop's packages.
       - uses: actions/setup-node@v7
+        if: needs.shards.outputs.core == 'true'
         with:
           node-version: 22
 
       # Only turbo (a root devDependency); the core has no npm packages.
       - name: Install turbo
+        if: needs.shards.outputs.core == 'true'
         run: npm ci --workspace @twinlex/core --include-workspace-root
 
       - name: Configure the runner
+        if: needs.shards.outputs.core == 'true'
         run: nproc; free -m
 
-      # packages/core's test:ci script calls tools/run-test-shards.py ci; after the first `--` come that script's arguments.
+      # packages/core's test:ci script calls tools/run-test-shards.py; after the first `--` come that script's arguments.
       - name: Test the core (${{ matrix.shard }})
+        if: needs.shards.outputs.core == 'true'
         run: >-
           npx turbo run test:ci --filter=@twinlex/core --log-order=stream --log-prefix=none
           -- --shard "${{ matrix.shard }}" -- -v --durations=20
 
+      # Also when the tests are skipped: it reads generated files of the app. Stdlib only.
       - name: Block personal data in test data
         if: matrix.shard == 'golden'
-        run: uv run python tools/check-no-personal-data.py
+        run: python3 tools/check-no-personal-data.py
 
   desktop:
     runs-on: ubuntu-latest

@@ -6,6 +6,8 @@ uv run pytest -q packages/core/tests/test_check_command.py
 - provider that reports no price (and LiteLLM has no price table for it): price_known false;
 - authentication error containing the key: ok false, error has the key redacted, the key appears in neither stdout nor stderr, exit code 1;
 - missing config file, missing key, cannot connect: ok false with a reason.
+
+The first and the third case start the real command; the others call `check_connection`, whose report the command prints as is.
 """
 
 import json
@@ -14,8 +16,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from unittest import mock
 
 from support.paths import CORE
+from twinlex.cli import check_connection
 
 KEY = "sk-checkcmd-SECRET-0123456789abcdef"
 KEYS = {"ok", "model", "latency_s", "price_known", "error"}
@@ -40,6 +44,11 @@ def run_check(env: Path, *extra: str) -> tuple[int, list[str], str]:
     return proc.returncode, [line for line in proc.stdout.splitlines() if line.strip()], proc.stderr
 
 
+def report_of(env: Path) -> dict:
+    with mock.patch.dict(os.environ):  # check_connection loads the file into the environment
+        return check_connection(env, None)
+
+
 def test_check_command(check, stub_llm, tmp_path):
     priced, no_cost, failing = stub_llm(), stub_llm(no_cost=True), stub_llm(fail401=True)
     tmp = tmp_path
@@ -59,39 +68,34 @@ def test_check_command(check, stub_llm, tmp_path):
         "có latency_s, nhà cung cấp báo giá nên price_known true",
     )
     check(KEY not in "".join(out) + err, "không in key")
-    code, out, _ = run_check(good, "--model", "openai/stub-khac")
-    check(code == 0 and json.loads(out[0])["model"] == "openai/stub-khac", "--model thay model của file")
 
     print("== không biết giá")
     nocost = env_file(tmp, "nocost.env", [*base, f"TWINLEX_API_BASE={no_cost.url}"])
-    code, out, _ = run_check(nocost)
-    report = json.loads(out[0])
-    check(code == 0 and report["ok"] is True and report["price_known"] is False, f"price_known false khi không có giá ({report})")
+    report = report_of(nocost)
+    check(report["ok"] is True and report["price_known"] is False, f"price_known false khi không có giá ({report})")
 
     print("== lỗi")
     bad = env_file(tmp, "bad.env", [*base, f"TWINLEX_API_BASE={failing.url}"])
-    code, out, err = run_check(bad)
+    code, out, err = run_check(bad, "--model", "openai/stub-khac")
     report = json.loads(out[0]) if len(out) == 1 else {}
     check(
         code == 1 and report.get("ok") is False and bool(report.get("error")) and report.get("latency_s") is None,
         f"lỗi xác thực: ok false, có error, mã 1 ({str(report)[:160]})",
     )
+    check(report.get("model") == "openai/stub-khac", "--model thay model của file")
     check(KEY not in "".join(out) + err and "***" in report.get("error", ""), "key trong thông báo lỗi của nhà cung cấp đã bị che")
-    code, out, _ = run_check(tmp / "khong-co.env")
-    report = json.loads(out[0])
-    check(code == 1 and report["ok"] is False and "khong-co.env" in report["error"], f"thiếu file cấu hình: báo rõ ({report['error']})")
+    report = report_of(tmp / "khong-co.env")
+    check(report["ok"] is False and "khong-co.env" in report["error"], f"thiếu file cấu hình: báo rõ ({report['error']})")
     nokey = env_file(tmp, "nokey.env", ["TWINLEX_MODEL=openrouter/deepseek/deepseek-chat", "OPENROUTER_API_KEY=DIEN-KEY"])
-    code, out, _ = run_check(nokey)
-    report = json.loads(out[0])
+    report = report_of(nokey)
     check(
-        code == 1 and report["ok"] is False and "thiếu key" in report["error"] and report["model"] == "openrouter/deepseek/deepseek-chat",
+        report["ok"] is False and "thiếu key" in report["error"] and report["model"] == "openrouter/deepseek/deepseek-chat",
         f"thiếu key: báo rõ ({report})",
     )
     closed = env_file(tmp, "closed.env", [*base, "TWINLEX_API_BASE=http://127.0.0.1:1/v1"])
     started = time.monotonic()
-    code, out, _ = run_check(closed)
-    report = json.loads(out[0])
+    report = report_of(closed)
     check(
-        code == 1 and report["ok"] is False and bool(report["error"]),
+        report["ok"] is False and bool(report["error"]),
         f"không kết nối được: ok false sau {time.monotonic() - started:.0f} s",
     )

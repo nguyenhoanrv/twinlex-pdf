@@ -8,15 +8,16 @@ uv run pytest -q packages/core/tests/test_custom_endpoint_key.py
 - an old `.env` without the new variable behaves as before: the endpoint receives `OPENAI_API_KEY`.
 """
 
-import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
 from support.paths import CORE, FIXTURES
+from twinlex.cli import check_connection
 
 CANARY = "sk-openai-CANARY-0123456789abcdef"
 CUSTOM = "custom-key-ENDPOINT-0123456789"
@@ -33,16 +34,9 @@ def clean_env() -> dict:
     return {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith(("TWINLEX_", "LITELLM_"))}
 
 
-def run_check(config: Path) -> tuple[int, dict]:
-    proc = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "check", "--env-file", str(config)],
-        capture_output=True,
-        text=True,
-        env=clean_env(),
-        cwd=CORE,
-        timeout=120,
-    )
-    return proc.returncode, json.loads(proc.stdout.splitlines()[0])
+def report_of(config: Path) -> dict:
+    with mock.patch.dict(os.environ):  # check_connection loads the file into the environment
+        return check_connection(config, None)
 
 
 def endpoint_lines(stub_url: str, *extra: str) -> list[str]:
@@ -51,19 +45,19 @@ def endpoint_lines(stub_url: str, *extra: str) -> list[str]:
 
 def test_check_sends_only_the_custom_key(check, stub_llm, tmp_path):
     stub = stub_llm(log=True)
-    code, report = run_check(config_file(tmp_path, "empty-key.txt", *endpoint_lines(stub.url, "TWINLEX_CUSTOM_API_KEY=")))
-    check(code == 0 and report["ok"] is True, f"không key: kiểm kết nối đạt ({report})")
+    report = report_of(config_file(tmp_path, "empty-key.txt", *endpoint_lines(stub.url, "TWINLEX_CUSTOM_API_KEY=")))
+    check(report["ok"] is True, f"không key: kiểm kết nối đạt ({report})")
     check(stub.auths() == ["Bearer no-key"], f"không key: gửi giá trị giữ chỗ, không phải key OpenAI ({stub.auths()})")
 
     stub = stub_llm(log=True)
-    code, report = run_check(config_file(tmp_path, "real-key.txt", *endpoint_lines(stub.url, f"TWINLEX_CUSTOM_API_KEY={CUSTOM}")))
-    check(code == 0 and report["ok"] is True and stub.auths() == [f"Bearer {CUSTOM}"], f"có key riêng: gửi đúng key đó ({stub.auths()})")
+    report = report_of(config_file(tmp_path, "real-key.txt", *endpoint_lines(stub.url, f"TWINLEX_CUSTOM_API_KEY={CUSTOM}")))
+    check(report["ok"] is True and stub.auths() == [f"Bearer {CUSTOM}"], f"có key riêng: gửi đúng key đó ({stub.auths()})")
     check(CANARY not in "".join(stub.auths()), "key OpenAI không bao giờ tới endpoint tự chọn")
 
     stub = stub_llm(log=True)
-    code, report = run_check(config_file(tmp_path, "old-style.txt", *endpoint_lines(stub.url)))
+    report = report_of(config_file(tmp_path, "old-style.txt", *endpoint_lines(stub.url)))
     check(
-        code == 0 and stub.auths() == [f"Bearer {CANARY}"],
+        report["ok"] is True and stub.auths() == [f"Bearer {CANARY}"],
         f"file .env cũ không có biến mới: hành vi cũ, dùng OPENAI_API_KEY ({stub.auths()})",
     )
 

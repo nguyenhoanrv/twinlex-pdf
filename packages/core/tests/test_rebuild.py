@@ -9,8 +9,8 @@ with a contents page:
     the map;
   - edit one contents row then rebuild: the row keeps the edited text, still no LLM call;
   - an edit that loses a placeholder or changes a number is rejected by the guard, with a reason in result.json;
-  - glossary edit: `llm_items` equals exactly the number of memory entries whose source text contains the term; rebuilding again with no
-    change gives 0; changing it again or deleting the term counts again;
+  - glossary edit: `llm_items` equals exactly the number of memory entries whose source text contains the term (which terms count as
+    changed, also after another edit or a deletion, is in the cases shared with the app);
   - a plain "Translate again" with --ignore-cache: paragraph and glossary edits are still there;
   - cancel or fail during a rebuild: the old version is intact, no temporary directory remains;
   - rebuild with no translation or memory yet: a clear error, nothing touched;
@@ -178,8 +178,8 @@ def test_edits_and_glossary(check, stub_llm, book, tmp_path):
         "result.json trỏ về thư mục thật, không còn đường dẫn thư mục tạm",
     )
     check(
-        "first_run" in res and res["first_run"]["cost_usd"] == base["cost_usd"] and res["first_run"]["model"] == base["model"],
-        "first_run giữ thông tin lần dịch đầu",
+        list(res["first_run"].items()) == [(k, base[k]) for k in FIRST_RUN_KEYS if k in base],
+        "first_run là các khóa của lần dịch đầu, cùng giá trị và thứ tự",
     )
     check(res["pages"] == "1-3", "dựng lại dùng lại --pages của lần dịch trước")
     check("SUATAY" in pdf_text(mono), "chữ đã sửa nằm trong PDF dịch")
@@ -258,37 +258,16 @@ def test_edits_and_glossary(check, stub_llm, book, tmp_path):
         "bảng do lượt 0 sinh ra không bị ghi đè",
     )
     check(stub_count(log) > n, "đoạn bị ảnh hưởng thật sự đi tới LLM")
-    n = stub_count(log)
-    proc = cli(pdf, out, "--rebuild")
-    res = result_of(out)
-    check(
-        res["proxy_stats"]["llm_items"] == 0 and stub_count(log) == n and "glossary_terms_changed" not in res,
-        "dựng lại lần nữa không đổi gì thì không gọi LLM",
-    )
-    check(
-        list(res["first_run"].items()) == [(k, base[k]) for k in FIRST_RUN_KEYS if k in base],
-        "dựng lại không đổi gì: first_run vẫn là các khóa của lần dịch đầu, cùng giá trị và thứ tự",
-    )
-    write_user_glossary(out, [(term, "hai chiều thật")])
-    proc = cli(pdf, out, "--rebuild")
-    res = result_of(out)
-    check(
-        res["proxy_stats"]["llm_items"] == affected - overridden_hit,
-        f"đổi bản dịch thuật ngữ tiếp thì tính lại ({res['proxy_stats']['llm_items']})",
-    )
-    write_user_glossary(out, [])
-    proc = cli(pdf, out, "--rebuild")
-    res = result_of(out)
-    check(
-        res["proxy_stats"]["llm_items"] == affected - overridden_hit
-        and not (out / book.out_name("glossary.effective.csv")).exists()
-        or res["proxy_stats"]["llm_items"] == affected - overridden_hit,
-        "xóa thuật ngữ khỏi bảng người dùng cũng làm dịch lại các đoạn chứa nó",
-    )
-    write_user_glossary(out, [(term, "hai hướng")])
-    cli(pdf, out, "--rebuild")
 
     print("== Dịch lại thường với --ignore-cache và model khác")
+    # a plain pass has no memory to check beforehand: the proxy's guard also rejects the broken edit
+    write_overrides(
+        out,
+        {
+            target["id"]: {"source_key": target["source_key"], "src_text": "", "translation": edited},
+            with_ph["id"]: {"source_key": with_ph["source_key"], "src_text": "", "translation": broken},
+        },
+    )
     proc = cli(pdf, out, "--pages", "1-3", "--no-toc", "--ignore-cache", "--model", "openai/stub-khac")
     res = result_of(out)
     check(proc.returncode == 0 and res["model"] == "openai/stub-khac", f"dịch lại xong với model khác (mã {proc.returncode})")
@@ -303,17 +282,6 @@ def test_edits_and_glossary(check, stub_llm, book, tmp_path):
         json.loads((out / edits.OVERRIDES_FILE).read_text(encoding="utf-8"))["items"][target["id"]]["translation"] == edited,
         "overrides.json không bị ghi đè",
     )
-
-    # a plain pass has no memory to check beforehand: the proxy's guard also rejects the broken edit
-    write_overrides(
-        out,
-        {
-            target["id"]: {"source_key": target["source_key"], "src_text": "", "translation": edited},
-            with_ph["id"]: {"source_key": with_ph["source_key"], "src_text": "", "translation": broken},
-        },
-    )
-    proc = cli(pdf, out, "--pages", "1-3", "--no-toc", "--ignore-cache")
-    res = result_of(out)
     reasons = {r["id"]: r["reason"] for r in res.get("override_rejected", [])}
     check(
         proc.returncode == 0 and with_ph["id"] in reasons and target["id"] not in reasons and "SUATAY" in pdf_text(mono),
@@ -322,9 +290,8 @@ def test_edits_and_glossary(check, stub_llm, book, tmp_path):
     write_overrides(out, {target["id"]: {"source_key": target["source_key"], "src_text": target["src_text"], "translation": edited}})
 
     print("== có chỗ sửa thì cache BabelDOC không được che chỗ sửa")
-    # setup: one plain translation with the model openai/stub-khac (this run's memory and glossary carry that model); after that, with the
-    # same model and without --ignore-cache, the BabelDOC cache would hit unless it is bypassed
-    cli(pdf, out, "--pages", "1-3", "--no-toc", "--ignore-cache", "--model", "openai/stub-khac")
+    # the memory and the glossary now carry the model openai/stub-khac: with the same model and without --ignore-cache, the BabelDOC
+    # cache would hit unless it is bypassed
     n = stub_count(log)
     mem_items_before = len(json.loads((out / "translations.json").read_text(encoding="utf-8"))["items"])
     glossary_failed_before = json.loads((out / book.out_name("glossary.report.json")).read_text(encoding="utf-8")).get("failed_calls")
@@ -719,8 +686,6 @@ def test_rebuild_by_page(check, stub_llm, book, tmp_path):
         bool(edits.load_applied(out)) and edits.changed_terms(edits.load_user_glossary(out), edits.load_applied(out)) == [],
         "thuật ngữ đã được ghi nhận là áp",
     )
-    proc = run("--rebuild")
-    check(result_of(out).get("rebuilt_pages") == "", "dựng lại lần nữa: không còn gì")
 
     # paragraph map lost: rebuild every translated page, as before
     (out / "paragraphs.json").unlink()
@@ -736,39 +701,6 @@ def test_rebuild_by_page(check, stub_llm, book, tmp_path):
         parmap.read_map(out) is not None and parmap.read_map(out)["book_rev"] == res["book_rev"], "bản đồ mới cùng book_rev với result.json"
     )
     check(len(res["segments"]) == 2, "segments vẫn hai phần")
-
-    # append then rebuild: first_run and segments are correct
-    tag("ZTHETA")
-    check(run("--append", "--pages", "5-6", "--no-toc").returncode == 0, "dịch thêm trang 5–6")
-    res = result_of(out)
-    check(
-        len(res["segments"]) == 3 and res["pages"] == "1-6" and res["first_run"]["model"] == base["first_run"]["model"],
-        "ba phần sau khi thêm",
-    )
-    write_overrides(
-        out,
-        edit(
-            next(
-                r
-                for r in parmap.read_map(out)["paragraphs"]
-                if r["page"] == 5
-                and r["kind"] == "body"
-                and len(r["src_raw"]) > 150
-                and "{v" not in r["src_raw"]
-                and r["dst_raw"].startswith("[VI]")
-            ),
-            "[SUATAYE]",
-        ),
-    )
-    proc = run("--rebuild")
-    res = result_of(out)
-    check(
-        proc.returncode == 0
-        and len(res["segments"]) == 3
-        and res["pages"] == "1-6"
-        and "SUATAYE" in "".join(page_text(mono, i) for i in range(4, 6)),
-        "dựng lại sau khi thêm: segments và pages đúng, chữ sửa ở trang 5",
-    )
     shutil.rmtree(out, ignore_errors=True)
 
 
