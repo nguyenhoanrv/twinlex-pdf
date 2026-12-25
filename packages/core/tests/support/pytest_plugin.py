@@ -25,8 +25,8 @@ Fixture API (tests must use these instead of spawning the stub or hard-coding po
       Mark such tests `@pytest.mark.samples` so `-m "not samples"` deselects them.
 
   book
-      Document of the pipeline scenarios, parametrized: `synthetic` (a 10-page paper built from
-      tools/golden/fixtures/text.pdf, runs everywhere) and `bert` (samples/bert/bert.pdf, marked `samples`). See
+      Document of the pipeline scenarios: `synthetic` (a 10-page paper built from tools/golden/fixtures/text.pdf, runs
+      everywhere). A test with `@on_the_real_book_too` also runs on `bert` (samples/bert/bert.pdf, marked `samples`). See
       packages/core/tests/support/books.py for the per-document constants (file stem, title, terms, thresholds).
 
 Markers: `samples` (needs samples/), `macos` (skipped automatically off macOS), `slow` (runs BabelDOC).
@@ -301,7 +301,7 @@ def sample():
     return get
 
 
-@pytest.fixture(scope="session", params=["synthetic", pytest.param("bert", marks=pytest.mark.samples)])
+@pytest.fixture(scope="session", params=["synthetic"])
 def book(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory, sample) -> Book:
     if request.param == "bert":
         return bert_book(sample("bert/bert.pdf"))

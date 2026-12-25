@@ -6,7 +6,7 @@
 Parts 1 to 4 run with self-built data and a fake LLM, no network needed: box normalization, matching translation entries to paragraphs
 (repeated text, paragraphs spanning columns, CropBox offset from the origin), missing or restructured files, the translation memory (atomic
 write, broken file), lookup by override, memory, sub-batches, proxy tokens. Part 5 runs the real pipeline on the first 2 pages of the test
-books (synthetic, and BERT when samples/ is present) through the LLM stub: the map has every paragraph, each paragraph lies inside its page,
+book (synthetic) through the LLM stub: the map has every paragraph, each paragraph lies inside its page,
 the source text matches the PDF's text inside the box, no temporary directory remains, the output has
 no `*.debug.*` file or debug text.
 """
