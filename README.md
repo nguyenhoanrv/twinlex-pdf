@@ -1,7 +1,9 @@
 # Twinlex PDF
 
-**Read English and Japanese PDFs in Vietnamese, side by side with the original.** The layout stays as it was: two
-columns, formulas, figures and tables. Runs on macOS, Windows and Linux.
+**English** · [Tiếng Việt](README.vi.md)
+
+**Read English and Japanese PDFs in Vietnamese, side by side with the original.** The translation keeps the original
+layout, including two columns, formulas, figures and tables. Available for macOS, Windows and Linux.
 
 **[⬇ Download the latest version](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest)** · [Install](#install) · [Getting started](#getting-started) · [Command line](#command-line) · [Development](#development)
 
@@ -15,22 +17,22 @@ PLOS ONE 2016, CC BY 4.0. Music: "Happy Beats / Business Moves Vol. 1" by [Sasch
 
 ## Features
 
-- **Side-by-side reading**: original and translation scroll together, with contents, search, highlights and notes.
-- **Keeps the layout**: the translated PDF looks like the original.
-- **Consistent terms**: a glossary is extracted before translating, and you can edit it.
-- **Fix what you don't like**: edit any paragraph and rebuild the PDF.
+- **Side-by-side reading**: the original and the translation scroll together, with contents, search, highlights and notes.
+- **Original layout**: the translated PDF looks like the source.
+- **Consistent terminology**: a glossary is built before translating, and you can edit it.
+- **Editable translation**: change any paragraph and rebuild the PDF.
 - **Long books**: translate a few chapters now and the rest later.
-- **Scans and slides**: pages that are only images are read with OCR and translated too.
-- **Ask AI**: ask about a paragraph or the whole book, with answers that cite page numbers.
-- **Private**: no Twinlex account and no Twinlex server. Your text goes straight to the AI provider you choose.
+- **Scans and slides**: image-only pages are read with OCR and translated too.
+- **Ask AI**: ask about a paragraph or the whole book, and get answers that cite page numbers.
+- **Private**: no Twinlex account and no Twinlex server. Your text goes directly to the AI provider you choose.
 
-**What you need:** the app is free, but the translation is done by an AI service that you bring yourself: an **API key**
-(pay per use) or a **plan you already have**, such as ChatGPT or Claude.
+The app is free. Translation runs on an AI service of your choice, so you need either an **API key** (billed by usage) or
+a **plan you already have**, such as ChatGPT or Claude.
 
 ## Install
 
 Download the file for your computer from the [latest release](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest).
-You don't need to install Python or anything else.
+No Python or other tools are required.
 
 | Your computer | File to download |
 |---|---|
@@ -39,17 +41,17 @@ You don't need to install Python or anything else.
 | Ubuntu or Debian, x86_64 | `…_amd64.deb` |
 | Other Linux, x86_64 | `…_amd64.AppImage` |
 
-The installers are not signed, so your system warns you the first time. This is expected.
+The installers are not code-signed, so your system shows a warning the first time. This is expected.
 
 ### macOS
 
 1. Open the `.dmg` and drag **Twinlex PDF** into **Applications**.
-2. Open the app. macOS says it cannot be opened.
-3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway**, then confirm **Open**. You only do
-   this once.
+2. Open the app. macOS will say it cannot be opened.
+3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway**, then confirm with **Open**. You
+   only need to do this once.
 
 <details>
-<summary>Or use one terminal command instead of step 3</summary>
+<summary>Alternative: one terminal command instead of step 3</summary>
 
 ```bash
 xattr -dr com.apple.quarantine "/Applications/Twinlex PDF.app"
@@ -62,10 +64,10 @@ xattr -dr com.apple.quarantine "/Applications/Twinlex PDF.app"
 1. Run the `…_x64-setup.exe` file.
 2. When "Windows protected your PC" appears, click **More info**, then **Run anyway**.
 
-No administrator rights are needed: the app is installed for your account only.
+The app is installed for your account only, so no administrator rights are needed.
 
 <details>
-<summary>Or skip the warning with PowerShell</summary>
+<summary>Alternative: skip the warning with PowerShell</summary>
 
 Run this before opening the installer (adjust the folder if needed):
 
@@ -77,7 +79,7 @@ Unblock-File "$HOME\Downloads\Twinlex.PDF_*_x64-setup.exe"
 
 ### Linux
 
-Needs glibc 2.35 or newer and WebKitGTK 4.1 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later).
+Requires glibc 2.35 or newer and WebKitGTK 4.1 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later).
 
 **Ubuntu / Debian (`.deb`)**
 
@@ -85,7 +87,7 @@ Needs glibc 2.35 or newer and WebKitGTK 4.1 (Ubuntu 22.04 or later, Debian 12, F
 sudo apt install ./Twinlex.PDF_*_amd64.deb
 ```
 
-The `.deb` does not update itself. To update, download the new one and install it again.
+The `.deb` package does not update itself. To update, download the new version and install it again.
 
 **Any distribution (`.AppImage`)**
 
@@ -101,41 +103,42 @@ chmod +x Twinlex.PDF_*_amd64.AppImage
   `--appimage-extract-and-run` to the command.
 - The AppImage updates itself only while the file is writable. An unpacked `squashfs-root` folder never updates itself.
 - Blank window (seen on some Wayland and NVIDIA setups): start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
-- The Linux builds are new: tested in virtual machines and automated runs, not yet on every desktop.
+- The Linux builds are new. They have been tested in virtual machines and automated runs, but not on every desktop.
 
 </details>
 
 ## Getting started
 
-The app's interface is in Vietnamese, so the button names below are written as you will see them.
+The app's interface is in Vietnamese, so button names are shown below exactly as they appear.
 
-1. **Connect an AI service.** The welcome screen asks you to choose a plan you already have or an API key, then a
-   provider and a model. Sign in or paste your key, then click **Lưu và kiểm tra** (save and test).
-2. **Open a PDF.** Click **Mở PDF**, or drag a file into the window.
-3. **Translate.** Click **Dịch…**, pick chapters or pages (or nothing, for the whole document), check the estimated time
-   and cost, and start.
+1. **Connect an AI service.** On the welcome screen, choose a plan you already have or an API key, then a provider and a
+   model. Sign in or paste your key, then click **Lưu và kiểm tra** (Save and check).
+2. **Open a PDF.** Click **Mở PDF** (Open PDF), or drag a file into the window.
+3. **Translate.** Click **Dịch…** (Translate) and choose chapters or pages, or leave the selection empty to translate the
+   whole document. Check the estimated time and cost, then start.
 4. **Read.** The original and the translation appear side by side.
 
-Everything else about the app (settings, editing, highlights, shortcuts) is in [docs/reader-app.md](docs/reader-app.md).
+For settings, editing, highlights and shortcuts, see [docs/reader-app.md](docs/reader-app.md).
 
 ## Status
 
-Early stage. Tested on two academic papers (Attention Is All You Need, BERT) and a sample scan; real scanned books have
-not been tried.
+Early stage. Tested on two academic papers (Attention Is All You Need, BERT) and a sample scan, but not yet on real
+scanned books.
 
-- Image-only pages (slides exported as images, photos) on macOS are redrawn with Apple Vision: in a blind evaluation
-  9/9 slide pages beat the OCR + BabelDOC path, at about 0.56 to 0.77 times the LLM cost and the same time (3 pages take
-  about 45 to 75 s). Slanted text is drawn straight, and characters outside the Noto fonts become boxes.
-- Scanned book pages dense with small text still go through the OCR path, because the redraw path lost on 3/4 pages
-  (blind evaluation of 2026-11-20).
-- Of the account sign-ins, only Claude and ChatGPT (briefly) have been tried with real accounts; the others have only
-  been tested against a fake server.
-- Line breaks in the middle of words and shrunken text in some paragraphs are limitations of BabelDOC (Noto Serif is
-  wider than Times, and it breaks lines per character); prompts cannot fix them.
+- On macOS, image-only pages (slides exported as images, photos) are redrawn using Apple Vision. In a blind evaluation,
+  all 9 slide pages came out better than through the OCR + BabelDOC path, at about 0.56 to 0.77 times the LLM cost and in
+  the same time (about 45 to 75 s for 3 pages). Slanted text is drawn straight, and characters missing from the Noto
+  fonts appear as boxes.
+- Scanned book pages dense with small text still use the OCR path, because redrawing did worse on 3 of 4 pages (blind
+  evaluation of 2026-11-20).
+- Among account sign-ins, only Claude and ChatGPT (briefly) have been tried with real accounts. The others have only been
+  tested against a fake server.
+- Some paragraphs have shrunken text or line breaks in the middle of words. These come from BabelDOC (Noto Serif is wider
+  than Times, and lines break between characters), and prompts cannot fix them.
 
 ---
 
-The sections below are for using the command line and working on the code.
+The rest of this page is for command-line users and developers.
 
 ## Command line
 
@@ -152,7 +155,7 @@ Or run it inside the source tree with `uv run twinlex ...`.
 
 The core calls every model provider through a second executable, `twinlex-gateway`, which this install does not include.
 Build it once in the source tree (needs Node and [Bun](https://bun.com/); see
-[docs/development.md](docs/development.md#setup)), and outside the source tree say where it is:
+[docs/development.md](docs/development.md#setup)). Outside the source tree, tell the core where it is:
 
 ```bash
 npm install && npm run build --workspace @twinlex/gateway

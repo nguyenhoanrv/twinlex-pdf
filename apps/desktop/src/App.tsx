@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { readStoredTheme, ThemeProvider } from "./components/theme-provider";
 import { Toaster } from "./components/ui/sonner";
 import { OnboardingScreen } from "./onboarding/onboarding-screen";
 import { useOnboarding } from "./onboarding/use-onboarding";
 import { AppShell, type Screen } from "./shell/app-shell";
 import { useController } from "./state/controller";
-import { activeJob } from "./state/queue";
+import { activeJob, waitingCount } from "./state/queue";
 import { UpdateProvider } from "./update/update-context";
+import { showUpdateNews } from "./update/update-toasts";
+import { useResumeDoc } from "./update/use-resume-doc";
 
 /** Picks the screen from state: with no document open it is the Library (or Stats when the user opens it); once one is open it is the Reader. */
 function App() {
@@ -26,14 +27,17 @@ function App() {
   const onboarding = useOnboarding(state);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const resumeAfterUpdate = useResumeDoc(state, controller.openPdf);
   return (
     <ThemeProvider theme={theme}>
       <UpdateProvider
-        isBusy={() => !!activeJob(stateRef.current.queue)}
+        busy={!!activeJob(state.queue) || waitingCount(state.queue) > 0}
         flush={controller.flushAll}
+        currentDoc={() => stateRef.current.doc?.path ?? null}
+        onResume={resumeAfterUpdate}
+        onNews={showUpdateNews}
         // A dev run is its own app (see tauri.dev.conf.json) and must not update itself to a release.
         startupDelayMs={import.meta.env.DEV ? null : undefined}
-        onAvailable={(version, open) => toast(`Có bản mới ${version}`, { action: { label: "Xem", onClick: open } })}
       >
         {onboarding.open ? (
           <OnboardingScreen controller={controller} onClose={onboarding.close} />

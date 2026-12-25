@@ -1,29 +1,69 @@
-//! Whether this install can update itself in place. macOS and Windows always can. On Linux only an AppImage can: the updater
-//! replaces the AppImage file named by `APPIMAGE`, so it must really be running from one. A `.deb`/`.rpm` install would need root
-//! (`pkexec dpkg -i`) and the release manifest has no key for it, and a directory extracted from an AppImage has no `APPIMAGE`, where
-//! the plugin would overwrite the running executable itself. The webview calls `updates_supported` before every update check.
+//! Whether this install can update itself in place, asked by the webview (`update_support`) before every update check.
+//!
+//! Windows always can. On Linux only an AppImage can: the updater replaces the AppImage file named by `APPIMAGE`, so it must really be
+//! running from one. A `.deb`/`.rpm` install would need root (`pkexec dpkg -i`) and the release manifest has no key for it, and a directory
+//! extracted from an AppImage has no `APPIMAGE`, where the plugin would overwrite the running executable itself. On macOS an app opened
+//! from the mounted `.dmg`, or moved by Gatekeeper to a random read-only place (App Translocation), cannot be replaced: say so before a download
+//! of hundreds of MB, not after it.
 
 use std::path::Path;
 
-/// `bundle_type` is the packaging the binary was built for (`None` when unknown); `appimage` is the value of `APPIMAGE`.
-pub fn supported(linux: bool, bundle_is_appimage: bool, appimage: Option<&Path>) -> bool {
-    if !linux {
-        return true;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateSupport {
+    Supported,
+    /// The package is updated by downloading and installing a new one by hand.
+    NotSelfUpdating,
+    /// macOS: running from the disk image; the app must be moved to Applications first.
+    MoveToApplications,
+}
+
+/// `bundle_is_appimage`: the binary was packaged as an AppImage; `appimage` is the value of `APPIMAGE`.
+fn linux_support(bundle_is_appimage: bool, appimage: Option<&Path>) -> UpdateSupport {
+    let runs_from_appimage = appimage.is_some_and(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("AppImage")));
+    if bundle_is_appimage && runs_from_appimage {
+        UpdateSupport::Supported
+    } else {
+        UpdateSupport::NotSelfUpdating
     }
-    bundle_is_appimage
-        && appimage.is_some_and(|p| {
-            p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("AppImage"))
-        })
+}
+
+fn macos_support(exe: &Path, read_only: bool) -> UpdateSupport {
+    if read_only || exe.components().any(|c| c.as_os_str() == "AppTranslocation") {
+        UpdateSupport::MoveToApplications
+    } else {
+        UpdateSupport::Supported
+    }
+}
+
+/// `path` lies on a file system mounted read-only (a mounted `.dmg` does). Unknown counts as writable: the install itself reports the failure.
+#[cfg(unix)]
+fn on_read_only_volume(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut info = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` is a valid C string and `info` is only read after statvfs reports success, which means it was filled in.
+    unsafe { libc::statvfs(path.as_ptr(), info.as_mut_ptr()) == 0 && info.assume_init().f_flag & libc::ST_RDONLY != 0 }
+}
+
+#[cfg(not(unix))]
+fn on_read_only_volume(_path: &Path) -> bool {
+    false
 }
 
 #[tauri::command]
-pub fn updates_supported() -> bool {
-    let appimage = std::env::var_os("APPIMAGE");
-    supported(
-        cfg!(target_os = "linux"),
-        matches!(tauri::utils::platform::bundle_type(), Some(tauri::utils::config::BundleType::AppImage)),
-        appimage.as_deref().map(Path::new),
-    )
+pub fn update_support() -> UpdateSupport {
+    if cfg!(target_os = "linux") {
+        let appimage = std::env::var_os("APPIMAGE");
+        let bundled = matches!(tauri::utils::platform::bundle_type(), Some(tauri::utils::config::BundleType::AppImage));
+        linux_support(bundled, appimage.as_deref().map(Path::new))
+    } else if cfg!(target_os = "macos") {
+        std::env::current_exe().map_or(UpdateSupport::Supported, |exe| macos_support(&exe, on_read_only_volume(&exe)))
+    } else {
+        UpdateSupport::Supported
+    }
 }
 
 #[cfg(test)]
@@ -37,8 +77,28 @@ mod tests {
     }
 
     #[test]
-    fn other_platforms_always_update() {
-        assert!(supported(false, false, None));
+    fn macos_needs_a_writable_place() {
+        let installed = Path::new("/Applications/Twinlex PDF.app/Contents/MacOS/app");
+        assert_eq!(macos_support(installed, false), UpdateSupport::Supported);
+        assert_eq!(macos_support(installed, true), UpdateSupport::MoveToApplications, "mở thẳng từ .dmg");
+        let moved = Path::new("/private/var/folders/x/T/AppTranslocation/1A2B/d/Twinlex PDF.app/Contents/MacOS/app");
+        assert_eq!(macos_support(moved, false), UpdateSupport::MoveToApplications);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_read_only_volume_is_recognized() {
+        assert!(on_read_only_volume(Path::new("/System")), "ổ hệ thống luôn chỉ đọc");
+        assert!(!on_read_only_volume(&std::env::temp_dir()));
+        assert!(!on_read_only_volume(Path::new("/khong/co")), "không rõ thì coi như ghi được");
+    }
+
+    #[test]
+    fn the_webview_gets_the_names_it_expects() {
+        let name = |s: UpdateSupport| serde_json::to_value(s).unwrap();
+        assert_eq!(name(UpdateSupport::Supported), "supported");
+        assert_eq!(name(UpdateSupport::NotSelfUpdating), "notSelfUpdating");
+        assert_eq!(name(UpdateSupport::MoveToApplications), "moveToApplications");
     }
 
     #[test]
@@ -46,14 +106,14 @@ mod tests {
         let dir = scratch("appimage");
         let image = dir.join("Twinlex.PDF_0.1.2_amd64.AppImage");
         std::fs::write(&image, b"x").unwrap();
-        assert!(supported(true, true, Some(&image)));
-        assert!(!supported(true, true, None), "APPIMAGE chưa đặt: bản đã giải nén hoặc chạy thẳng binary");
-        assert!(!supported(true, false, Some(&image)), "bản .deb/.rpm hoặc binary dựng thường");
-        assert!(!supported(true, true, Some(&dir.join("không-có.AppImage"))), "tệp không tồn tại");
+        assert_eq!(linux_support(true, Some(&image)), UpdateSupport::Supported);
+        assert_eq!(linux_support(true, None), UpdateSupport::NotSelfUpdating, "APPIMAGE chưa đặt: bản đã giải nén hoặc chạy thẳng binary");
+        assert_eq!(linux_support(false, Some(&image)), UpdateSupport::NotSelfUpdating, "bản .deb/.rpm hoặc binary dựng thường");
+        assert_eq!(linux_support(true, Some(&dir.join("không-có.AppImage"))), UpdateSupport::NotSelfUpdating, "tệp không tồn tại");
         let other = dir.join("tep.bin");
         std::fs::write(&other, b"x").unwrap();
-        assert!(!supported(true, true, Some(&other)), "không đuôi .AppImage");
-        assert!(!supported(true, true, Some(&dir)), "thư mục");
+        assert_eq!(linux_support(true, Some(&other)), UpdateSupport::NotSelfUpdating, "không đuôi .AppImage");
+        assert_eq!(linux_support(true, Some(&dir)), UpdateSupport::NotSelfUpdating, "thư mục");
         let _ = std::fs::remove_dir_all(dir);
     }
 

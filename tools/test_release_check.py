@@ -78,3 +78,17 @@ def test_arm64_is_required_only_when_asked_for():
     assets = ASSETS + ["Twinlex.PDF_0.1.2_aarch64.AppImage", "Twinlex.PDF_0.1.2_aarch64.AppImage.sig", "Twinlex.PDF_0.1.2_arm64.deb"]
     keys = ("darwin-aarch64", "windows-x86_64", "linux-x86_64-appimage", "linux-aarch64-appimage")
     assert run(assets=assets, keys=keys, arm64=True)[0] == []
+
+
+def test_each_entry_gets_the_size_of_its_file():
+    platforms = {
+        "darwin-aarch64": {"signature": "s", "url": f"https://api.github.com/repos/{REPO}/releases/assets/11"},
+        "linux-x86_64-appimage": {"signature": "s", "url": f"https://github.com/{REPO}/releases/download/{TAG}/Twinlex%20PDF.AppImage"},
+        "windows-x86_64": {"signature": "s", "url": "https://example.test/khac.exe"},
+    }
+    assets = [{"name": "a.app.tar.gz", "id": 11, "size": 340}, {"name": "Twinlex PDF.AppImage", "id": 12, "size": 447}, {"name": "cu.exe", "id": 13}]
+    added = release_check.add_sizes({"platforms": platforms}, assets)
+    assert platforms["darwin-aarch64"]["size"] == 340 and platforms["linux-x86_64-appimage"]["size"] == 447
+    assert "size" not in platforms["windows-x86_64"]
+    assert len(added) == 2
+    assert release_check.add_sizes({"platforms": platforms}, assets) == []
