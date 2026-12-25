@@ -92,3 +92,23 @@ def test_each_entry_gets_the_size_of_its_file():
     assert "size" not in platforms["windows-x86_64"]
     assert len(added) == 2
     assert release_check.add_sizes({"platforms": platforms}, assets) == []
+
+
+def test_api_addresses_become_public_download_addresses():
+    api = f"https://api.github.com/repos/{REPO}/releases/assets"
+    public = f"https://github.com/{REPO}/releases/download/{TAG}"
+    platforms = {
+        "darwin-aarch64": {"signature": "s", "url": f"{api}/11"},
+        "windows-x86_64": {"signature": "s", "url": f"{public}/setup.exe"},
+    }
+    assets = [{"name": "Twinlex PDF.app.tar.gz", "id": 11}]
+    problems, fixed = release_check.use_public_urls({"platforms": platforms}, assets, REPO, TAG)
+    assert problems == [] and len(fixed) == 1
+    assert platforms["darwin-aarch64"] == {"signature": "s", "url": f"{public}/Twinlex%20PDF.app.tar.gz"}
+    assert platforms["windows-x86_64"]["url"] == f"{public}/setup.exe"
+
+
+def test_an_api_address_with_no_asset_behind_it_is_a_problem():
+    platforms = {"darwin-aarch64": {"signature": "s", "url": f"https://api.github.com/repos/{REPO}/releases/assets/99"}}
+    problems, fixed = release_check.use_public_urls({"platforms": platforms}, [], REPO, TAG)
+    assert fixed == [] and any("99" in p for p in problems)

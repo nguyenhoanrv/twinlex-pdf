@@ -10,6 +10,9 @@ so `latest.json` may hold `linux-x86_64-appimage` (and `linux-aarch64-appimage` 
 generic key such as `linux-x86_64` would send `.deb` installs into an update they cannot finish. A missing AppImage key is
 rebuilt from the `.sig` asset of the Release, because two build jobs writing the manifest at once can lose one entry.
 
+Every download address is the public one (`github.com/.../releases/download/TAG/FILE`). `tauri-action` writes the API address
+(`api.github.com/.../releases/assets/ID`), which GitHub limits to 60 requests an hour per IP address without a login: the app then gets a 403.
+
 Each entry also gets the `size` of its file in bytes, which the app shows before the user starts the download (the updater ignores it).
 """
 import argparse
@@ -63,11 +66,31 @@ def check(assets: list[str], manifest: dict, repo: str, tag: str, arm64: bool, s
     return problems, {**manifest, "platforms": platforms}, fixed
 
 
+def use_public_urls(manifest: dict, assets: list[dict], repo: str, tag: str) -> tuple[list[str], list[str]]:
+    """Rewrites every API address in the manifest to the public download address; returns (problems, what was corrected).
+
+    The address is built from the tag and the file name: what GitHub reports for a draft Release is a temporary `untagged-...` one.
+    """
+    problems: list[str] = []
+    fixed: list[str] = []
+    names = {str(a.get("id")): a["name"] for a in assets}
+    for key, entry in manifest.get("platforms", {}).items():
+        prefix, _, asset_id = entry["url"].rpartition("/")
+        if not (prefix.startswith("https://api.github.com/") and prefix.endswith("/releases/assets")):
+            continue
+        if asset_id not in names:
+            problems.append(f"latest.json {key!r} points to asset {asset_id}, which is not in the Release")
+            continue
+        entry["url"] = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(names[asset_id])}"
+        fixed.append(f"changed {key!r} to the public download address")
+    return problems, fixed
+
+
 def add_sizes(manifest: dict, assets: list[dict]) -> list[str]:
     """Writes the size of the update file into each platform entry; returns what was added. An entry whose file is not found stays without one."""
     added: list[str] = []
     for key, entry in manifest.get("platforms", {}).items():
-        # tauri-action writes the API address (.../releases/assets/ID), a rebuilt entry the download address (.../FILE).
+        # The address ends in the file name, or in the asset id for an API address.
         last = urllib.parse.unquote(entry["url"].rsplit("/", 1)[-1])
         size = next((a["size"] for a in assets if "size" in a and last in (str(a.get("id")), a["name"])), None)
         if size and entry.get("size") != size:
@@ -95,7 +118,9 @@ def main() -> int:
         for sig in pathlib.Path(args.sig_dir).glob("*.sig"):
             signatures[sig.name[: -len(".sig")]] = sig.read_text().strip()
     problems, corrected, fixed = check(assets, manifest, args.repo, args.tag, args.arm64, signatures)
-    fixed += add_sizes(corrected, listed)
+    url_problems, url_fixed = use_public_urls(corrected, listed, args.repo, args.tag)
+    problems += url_problems
+    fixed += url_fixed + add_sizes(corrected, listed)
 
     for line in fixed:
         print(f"fixed: {line}")
