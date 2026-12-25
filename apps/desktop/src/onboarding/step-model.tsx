@@ -37,8 +37,8 @@ interface Props {
 
 type Way = "plan" | "key";
 const WAYS: readonly { value: Way; title: string; text: string }[] = [
-  { value: "plan", title: "Dùng gói đang có", text: "Claude, ChatGPT và các gói trả theo tháng khác" },
-  { value: "key", title: "Dùng API key", text: "Trả tiền theo mức dùng, hoặc máy chủ của riêng bạn" },
+  { value: "plan", title: "Dùng gói đang có", text: "Bạn đang trả tiền hằng tháng cho Claude, ChatGPT hoặc dịch vụ khác" },
+  { value: "key", title: "Dùng API key", text: "Dịch bao nhiêu trả bấy nhiêu, hoặc dùng AI chạy trên máy của bạn" },
 ];
 const OFFERED: Record<Way, (p: ProviderInfo) => boolean> = {
   plan: (p) => p.billing === "plan",
@@ -46,7 +46,7 @@ const OFFERED: Record<Way, (p: ProviderInfo) => boolean> = {
 };
 
 /**
- * Step 1 (and the only setup step): first the way to pay, a plan the user already has or an API key, then provider, model and key or sign-in, saved and tested by "Lưu và kiểm tra" or "Lưu và lấy danh sách". The catalog comes from the core (the
+ * Step 1 (and the only setup step): first the way to pay, a plan the user already has or an API key, then provider, model and key or sign-in, saved and tested by "Lưu và kiểm tra" or "Lưu và tải danh sách model". The catalog comes from the core (the
  * chosen core path, if any); when the core is missing the step says so with the core check's wording.
  */
 export function StepModel({
@@ -81,12 +81,12 @@ export function StepModel({
   );
   return (
     <>
-      <h2 className="text-lg font-semibold">Cấu hình model</h2>
+      <h2 className="text-lg font-semibold">Chọn AI để dịch</h2>
       <p className="text-base leading-relaxed text-muted-foreground">
-        Chọn cách trả tiền cho model, rồi chọn model dịch. Key và phiên đăng nhập được lưu trong file riêng của ứng dụng trên máy này (chỉ
-        tài khoản của bạn đọc được) và chỉ được gửi tới nhà cung cấp.
+        Nếu bạn đã có gói Claude hay ChatGPT, chỉ cần đăng nhập. Nếu chưa, hãy tạo một API key trên trang của nhà cung cấp AI rồi dán vào
+        đây. API key là một mã bí mật, giống mật khẩu, cho phép ứng dụng gọi AI bằng tài khoản của bạn.
       </p>
-      <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1" role="group" aria-label="Cách trả tiền cho model">
+      <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1" role="group" aria-label="Cách trả tiền">
         {WAYS.map((w) => (
           <Button
             key={w.value}
@@ -115,7 +115,7 @@ export function StepModel({
             const text =
               core.status === "missing"
                 ? coreMissingText(error)
-                : { detail: `Không tải được danh mục model từ lõi dịch: ${error}`, fix: "Kiểm tra lõi dịch và mạng rồi bấm Thử lại." };
+                : { detail: `Không tải được danh sách nhà cung cấp AI: ${error}`, fix: "Kiểm tra lõi dịch và mạng rồi bấm Thử lại." };
             return (
               <Alert variant="destructive">
                 <AlertDescription className="flex flex-col items-start gap-2">

@@ -5,6 +5,9 @@
    border-box, which shrinks only the canvas by the border: text selection and highlights then drift away from the glyphs down the page. */
 .pdfViewer .page {
   box-sizing: content-box;
+  /* The browser skips the pages outside the window: laying out and painting the text layers of a whole book made scrolling stutter. PDF.js
+     gives every page its size, so a skipped page keeps its place. */
+  content-visibility: auto;
 }
 
 /* Highlight layer above the PDF.js text layer: ignores the mouse so it does not block text selection or link clicks. */
@@ -22,6 +25,26 @@
   position: absolute;
   border-radius: 2px;
   mix-blend-mode: multiply;
+}
+
+/* Text of an edit whose PDF has not been rebuilt yet (edit-preview.ts): above the page and its text layer, below the highlights. The text size is
+   in percent of the page height (cqh), so it follows the zoom. */
+.pdfViewer .page .pt-previews {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+.pt-previews > div {
+  position: absolute;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: break-word;
 }
 
 /* Highlight colors come from the theme's --hl-* tokens (index.css); the faint copy on the other side of a paragraph uses the same color, more transparent. */
@@ -190,6 +213,20 @@
 .pdfViewer .page .pt-banner-card button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Picture of the old pages while the pane swaps to a new version of the same PDF (page-cover.ts). */
+.pt-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--desk);
+}
+
+.pdfViewer.pt-cover .page .canvasWrapper {
+  animation: none;
 }
 
 /* Progressive page loading. viewer.ts builds the placeholder (before PDF.js knows the page count) and marks rendered pages outside React, so the styles live here:

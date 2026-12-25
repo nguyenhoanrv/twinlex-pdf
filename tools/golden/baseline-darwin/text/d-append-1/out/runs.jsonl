@@ -20,10 +20,10 @@
     "billing": "api"
    },
    "draft": {
-    "prompt_tokens": 4002,
+    "prompt_tokens": 3858,
     "completion_tokens": 545,
-    "calls": 5,
-    "cost_usd": 0.001352,
+    "calls": 3,
+    "cost_usd": 0.00131,
     "billing": "api"
    },
    "review": {
@@ -34,7 +34,7 @@
     "billing": "api"
    }
   },
-  "cost_usd": 0.003958,
+  "cost_usd": 0.003916,
   "billing": "api",
   "timing": {
    "glossary_s": "<float>",

@@ -119,7 +119,8 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    context, Figure/Table/Eq. become Hình/Bảng/Phương trình. These rules are checked by `tools/eval/style-check.py` on the
    sample passages of `tools/eval/blind-eval.py`.
 
-After BabelDOC, contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
+After BabelDOC, `text_runs.py` joins the characters it writes one by one into runs (the reader draws such a page several times faster),
+contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
 ([file-formats.md](file-formats.md#how-the-paragraph-map-is-built)); just before it is written, `paragraph_retouch.py`
 redraws headings BabelDOC shrank and restores reference lists from the original page ([`--no-retouch`](cli.md#--no-retouch)). Japanese sources take the same path with their own
@@ -134,7 +135,9 @@ applies when running from the repository; details in `packages/core/src/twinlex/
 
 BabelDOC itself is not forked. Three modules change it right after it is imported, also in the child process where
 pdf2zh_next runs it (`after_import.py`, `babeldoc_child.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster
-and lighter layout model, same answers) and `babeldoc_tap.py` (data of the paragraph map). They rely on details of the
+and lighter layout model, same answers) and `babeldoc_tap.py` (data of the paragraph map, read while the run waits for the
+LLM). `babeldoc_child.py` starts that child process while the glossary is being extracted, so that BabelDOC and its layout
+model are loaded when the translation begins. All of them rely on details of the
 pinned BabelDOC version, so check them, with the golden comparison, whenever that version changes.
 
 ## Desktop layout

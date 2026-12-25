@@ -4,7 +4,8 @@
 // - Only one job is active at a time (starting, running, cancelling); Rust enforces this rule too.
 // - Normal translation: a file has at most one pending or running job; adding that file again changes nothing (the controller tells the user).
 // - "Dựng lại" (rebuild) jumps to the front of the queue: it runs right after the running job, before pending files (after rebuilds that jumped
-//   ahead of it). Several "Dựng lại" for the same document merge into one; if a translation job is already pending or running for that document it also
+//   ahead of it). Several pending "Dựng lại" for the same document merge into one, but not into one already running, which read the edits when it
+//   started; if a translation job is already pending or running for that document it also
 //   merges, because every translation applies the user's edits.
 // - "Dịch thêm" (append) carries the page range captured at enqueue time. Meeting a PENDING append job of the same document merges the two page sets into
 //   that job; meeting a running job, or a pending normal translation or rebuild, queues the new job after them. "Dựng lại" never merges
@@ -130,9 +131,11 @@ export const nextJob = (q: QueueState): QueueJob | null => (activeJob(q) ? null 
 /** Pending or running job for file `pdf`. */
 export const pendingFor = (q: QueueState, pdf: string): QueueJob | null => q.jobs.find((j) => j.pdf === pdf && isPending(j)) ?? null;
 
-/** Pending or running job of `pdf` that "Dựng lại" can merge into (normal translation or rebuild; not an append job). */
+/** Job of `pdf` that "Dựng lại" can merge into, because it will apply the edits made so far: a rebuild that has not started (a running one
+ * read the edits when it started) or a normal translation (edits are locked while it runs); not an append job. */
 export const pendingNonAppendFor = (q: QueueState, pdf: string): QueueJob | null =>
-  q.jobs.find((j) => j.pdf === pdf && isPending(j) && j.kind !== "append") ?? null;
+  q.jobs.find((j) => j.pdf === pdf && (j.phase === "waiting" ? j.kind !== "append" : j.kind === "translate" && isActivePhase(j.phase))) ??
+  null;
 
 /** Pending or running job of `pdf` with its own page range (append, or a normal translation carrying `pages`). */
 export const pendingPagesFor = (q: QueueState, pdf: string): QueueJob[] =>
@@ -282,7 +285,7 @@ export function queueReducer(q: QueueState, a: QueueAction): QueueState {
     }
     case "rebuild": {
       // merge into an existing normal translation or rebuild; an append job cannot be merged into (it does not rebuild old pages)
-      if (q.jobs.some((j) => j.id === a.id || (j.pdf === a.pdf && isPending(j) && j.kind !== "append"))) return q;
+      if (q.jobs.some((j) => j.id === a.id) || pendingNonAppendFor(q, a.pdf)) return q;
       const jobs = q.jobs.filter((j) => j.pdf !== a.pdf || isPending(j));
       let at = jobs.findIndex((j) => j.phase === "waiting" && j.kind !== "rebuild");
       if (at < 0) at = jobs.length;

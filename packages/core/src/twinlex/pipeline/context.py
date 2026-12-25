@@ -17,6 +17,9 @@ MEMORY_TMP = ".translations.new.json"
 REVIEW_FILE = "review.jsonl"
 REBUILD_KEEP = {edits.OVERRIDES_FILE, edits.USER_GLOSSARY_FILE, "notes.json", "chat.json"}  # the app's files: a rebuild does not touch them
 REBUILD_SEED = ["translations.json", edits.OVERRIDES_FILE, edits.USER_GLOSSARY_FILE, edits.APPLIED_FILE]
+# The translate stage reaches this percent when the text is translated and laid out; the rest is the work `RunContext.finishing` reports.
+# The app knows the number too: `FINISHING_FROM` in apps/desktop/src/library/job-view.ts.
+TRANSLATED = 95.0
 
 
 @dataclass
@@ -89,6 +92,11 @@ class RunContext:
     user_terms: dict[str, tuple[str, str]] = field(default_factory=dict)  # glossary-user.csv
     use_memory: bool = False
     overrides: dict[str, str] = field(default_factory=dict)  # accepted hand edits (source_key -> translation), from overrides.json
+
+    def finishing(self, message: str, done: float) -> None:
+        """Progress of the work left once the text is translated (`TRANSLATED` percent of the translate stage): `done` goes from 0 to 1.
+        The PDF is already in the output folder then, so a bar that stood at 100% looked like a hang."""
+        self.progress.progress("translate", TRANSLATED + (100.0 - TRANSLATED) * min(max(done, 0.0), 1.0), message=message)
 
     def translated_pdfs(self, stem: str) -> list[Path]:
         """`<stem>.vi.mono.pdf` in the output folder, if it was written. Never a glob: other `.vi.*.pdf` files there are not this run's."""

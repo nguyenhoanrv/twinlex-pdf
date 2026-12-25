@@ -166,8 +166,14 @@ export const docJob = (state: AppState): QueueJob | null => {
 export const docWaiting = (state: AppState): QueueJob | null =>
   (state.doc && state.queue.jobs.find((j) => j.pdf === state.doc!.path && j.phase === "waiting")) || null;
 
-/** The core is running on the open document (translating or rebuilding): editing is locked, because the core reads edits at start. */
-export const editsLocked = (state: AppState): boolean => docJob(state) !== null;
+/**
+ * The core is translating the open document: editing is locked, because it reads edits at start and the paragraphs may change. A rebuild does
+ * not lock: it never writes the user's files, and an edit made meanwhile simply waits for the next rebuild.
+ */
+export const editsLocked = (state: AppState): boolean => {
+  const job = docJob(state);
+  return job !== null && job.kind !== "rebuild";
+};
 
 const translationOf = (result: TranslateResult): Translation | null => {
   const mono = translatedPdfOf(result.outputs);
@@ -192,13 +198,16 @@ function onQueue(state: AppState, action: QueueAction): AppState {
   const appendWhat = job.options.retranslate ? "Dịch lại trang" : "Dịch thêm";
   if (job.phase === "done" && job.result) {
     const translation = translationOf(job.result);
+    // the map in memory is the previous translation's until the new file is read: "ready" here would count as a map that does not match the PDF
+    const parmap: ParmapState =
+      translation && state.parmap.outDir === translation.result.out_dir ? { ...state.parmap, status: "loading" } : state.parmap;
     const parts = append
       ? [
           job.result.appended ? `dịch thêm trang ${job.result.appended}` : "",
           job.result.retranslated ? `dịch lại trang ${job.result.retranslated}` : "",
         ].filter(Boolean)
       : [];
-    return parts.length ? { ...next, translation, notice: `Đã ${parts.join(", ")}.` } : { ...next, translation };
+    return { ...next, translation, parmap, ...(parts.length ? { notice: `Đã ${parts.join(", ")}.` } : {}) };
   }
   if (job.phase === "cancelled")
     return {

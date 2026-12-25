@@ -127,6 +127,16 @@ def test_error_of_one_request_does_not_stop(check):
     check(status == 502 and state.stop_error is None, f"lỗi mạng: chỉ request đó hỏng ({status})")
 
 
+def test_connection_test_of_pdf2zh_next_is_not_sent_to_a_model_that_answers(check):
+    hello = {"model": "x", "messages": [{"role": "user", "content": "You are a machine translation engine. Translate: Hello"}]}
+    for works, answered, calls in ((False, False, 1), (True, False, 0), (False, True, 0)):
+        llm = ScriptedLLM("Xin chào")
+        state = ProxyState(llm, review=False)
+        state.model_works, state.answered = works, answered
+        status, _ = state.handle(hello)
+        check(status == 200 and llm.calls == calls, f"lượt 0 đã gọi được: {works}, proxy đã gọi được: {answered} -> {llm.calls} lần gọi")
+
+
 def test_translate_step_is_interrupted(check):
     state = ProxyState(ScriptedLLM(LLMError("hết", "billing")), review=False)
     cleaned = []

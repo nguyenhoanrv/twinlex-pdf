@@ -8,7 +8,7 @@ import type { ParagraphMap } from "../pdf/parmap";
 import type { Reader } from "../pdf/reader";
 import { ESC_OWNERS, plainKeyBlocked } from "../shell/shortcuts";
 import type { Controller } from "../state/controller";
-import { editProblem, type OverrideEntry, pendingChanges, rejectedOverrides } from "../state/edits";
+import { type OverrideEntry, pendingChanges, refused, rejectedOverrides } from "../state/edits";
 import { highlightsFromSelection, rebindHighlights } from "../state/notes";
 import type { ListSnapshot } from "../state/sidecar-list";
 import { toasts } from "../state/toasts";
@@ -126,19 +126,38 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const marks = useMemo(() => {
     const out = new Map<string, ParagraphMark>();
     if (!map) return out;
-    const byKey = new Map(map.file.paragraphs.map((p) => [p.source_key, p.id] as const));
+    const waiting = new Set(pending.edited);
     for (const o of overridesSnap.items) {
-      const p = map.byId(o.id) ?? map.byId(byKey.get(o.source_key));
+      const p = map.byId(o.id) ?? map.bySourceKey.get(o.source_key)?.[0];
       if (!p) continue;
       // an edit already in the PDF (rebuilt) has no mark; only edits not yet rebuilt get the dashed underline
-      if (rejected.has(o.id) || editProblem(p.src_raw, o.translation)) out.set(p.id, "rejected");
-      else if (pending.edited.includes(o.id)) out.set(p.id, "edited");
+      if (rejected.has(o.id) || refused(p, o)) out.set(p.id, "rejected");
+      else if (waiting.has(o.id)) out.set(p.id, "edited");
     }
     // a paragraph whose edit was just dropped while the PDF still has the edited text: also waiting for a rebuild
     for (const id of pending.restored) if (!out.has(id) && map.byId(id)) out.set(id, "edited");
     return out;
   }, [map, overridesSnap.items, rejected, pending]);
   useEffect(() => reader?.overlay.setMarks(marks), [reader, marks]);
+
+  // New text of paragraphs not rebuilt yet, over the old text on the page. Edits are keyed by source text, so repeated paragraphs change together.
+  const previews = useMemo(() => {
+    const out = new Map<string, string>();
+    if (!map) return out;
+    const texts = new Map<string, string>();
+    const edited = new Set(pending.edited);
+    for (const o of overridesSnap.items) if (edited.has(o.id) && !rejected.has(o.id)) texts.set(o.source_key, o.translation);
+    for (const id of pending.restored) {
+      const key = map.byId(id)?.source_key;
+      const machine = key ? baseline?.memory?.[key] : undefined;
+      if (key && machine) texts.set(key, machine);
+    }
+    if (!texts.size) return out;
+    for (const [key, text] of texts)
+      for (const p of map.bySourceKey.get(key) ?? []) if (text.trim() !== p.dst_raw.trim()) out.set(p.id, text);
+    return out;
+  }, [map, overridesSnap.items, rejected, pending, baseline]);
+  useEffect(() => reader?.overlay.setPreviews(previews), [reader, previews]);
 
   // Esc: hide the floating bar and turn off cross-highlighting. The Explain and Note cards close themselves on Esc (see floating.tsx).
   useEffect(() => {

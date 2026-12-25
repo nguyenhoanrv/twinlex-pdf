@@ -73,22 +73,26 @@ describe("hàng đợi với chuỗi sự kiện thật của lõi", () => {
     expect(remainingSeconds(glossaryHalf)).toBeCloseTo(2 * 0.5 + 10 + 9);
     const paragraphs = replay(run, (l) => l.event.type === "progress" && l.event.message === "Translate Paragraphs");
     expect(paragraphs.percent).toBe(40.5);
-    expect(remainingSeconds(paragraphs)).toBeCloseTo(10 * (1 - 0.405) + 9);
+    expect(remainingSeconds(paragraphs)).toBeCloseTo(10 * (1 - 0.405 / 0.95) + 9);
     // the translate step has run, so OCR and term extraction no longer count, even though the estimate has numbers for them
     const reusedHalf = replay(again, (l) => l.event.type === "progress" && l.event.percent >= 50, {
       ...estimate,
       steps: { ...estimate.steps!, ocr: 30 },
       imagePages: 1,
     });
-    expect(remainingSeconds(reusedHalf)).toBeCloseTo(10 * (1 - reusedHalf.percent / 100) + 9);
+    expect(remainingSeconds(reusedHalf)).toBeCloseTo(10 * (1 - reusedHalf.percent / 95) + 9);
     expect(overallPercent(paragraphs, 10_100)).toBeGreaterThan(0);
   });
 
-  it("dựng bản đồ đoạn (phần trăm đứng ở 100) là Đang hoàn tất, không đoán thời gian", () => {
+  it("dịch xong chữ (từ 95%) là Đang hoàn tất, không đoán thời gian; job còn chạy thì thanh không đầy 100%", () => {
     const job = replay(run, (l) => l.event.type === "progress" && l.event.message === "Dựng bản đồ đoạn");
     expect(isFinishing(job)).toBe(true);
     expect(remainingSeconds(job)).toBeNull();
-    expect(overallPercent(job, 12_000)).toBe(100);
+    expect(overallPercent(job, 12_000)).toBe(99);
+    expect(isFinishing({ ...job, percent: 95 })).toBe(true);
+    expect(isFinishing({ ...job, percent: 94 })).toBe(false);
+    expect(overallPercent({ ...job, percent: 94.9 }, 9_000_000)).toBeLessThanOrEqual(95);
+    expect(overallPercent({ ...job, percent: 97 }, 12_000)).toBe(97);
   });
 
   it("thiếu số liệu thì không có thời gian còn lại", () => {
@@ -127,6 +131,7 @@ describe("lời giải thích lỗi", () => {
     expect(err("Connection refused").title).toBe("Mất kết nối tới nhà cung cấp");
     expect(err("chưa đăng nhập Claude (model claude/x)")).toMatchObject({ title: "Chưa đăng nhập tài khoản", fix: "settings" });
     expect(err("Phiên đăng nhập Claude đã hết hạn, hãy đăng nhập lại.").title).toBe("Chưa đăng nhập tài khoản");
+    expect(err("Chưa nhập API key cho OpenAI.").title).toBe("Thiếu key của nhà cung cấp");
     expect(err("Chưa lưu key OPENAI_API_KEY cho OpenAI.").title).toBe("Thiếu key của nhà cung cấp");
     expect(err("Lõi dịch đã thoát bất ngờ (mã 1).").fix).toBe("core");
     expect(err("điều gì đó lạ").title).toBe("Lỗi khi dịch");

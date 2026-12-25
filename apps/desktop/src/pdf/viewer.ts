@@ -28,6 +28,11 @@ export interface PdfPane {
   task: PDFDocumentLoadingTask | null;
   /** Open a PDF from bytes; resolves once the page boxes are built and zoom is applied. */
   load(data: Uint8Array, scale?: string): Promise<PDFDocumentProxy>;
+  /** Like `load`, for a newer version of the open document: the open one stays in place until the new one has been read, then
+   *  `beforeSwap` runs and the pages are exchanged. */
+  replace(data: Uint8Array, scale: string, beforeSwap: () => void): Promise<PDFDocumentProxy>;
+  /** Resolves once every page in view is drawn, or after `timeoutMs`. */
+  drawn(timeoutMs: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -59,6 +64,17 @@ export function createPane(container: HTMLDivElement): PdfPane {
   };
   holdRenderingWhileFlinging(container, viewer.renderingQueue as unknown as Parameters<typeof holdRenderingWhileFlinging>[1]);
 
+  /** Hands `doc` to PDF.js and applies the zoom once its page boxes exist. */
+  const show = async (doc: PDFDocumentProxy, scale: string, beforeScale?: () => void) => {
+    const ready = new Promise<void>((resolve) => eventBus.on("pagesinit", () => resolve(), { once: true }));
+    viewer.setDocument(doc);
+    linkService.setDocument(doc, null);
+    await ready;
+    beforeScale?.();
+    viewer.currentScaleValue = scale;
+    pane.doc = doc;
+  };
+
   const pane: PdfPane = {
     container,
     viewer,
@@ -87,18 +103,44 @@ export function createPane(container: HTMLDivElement): PdfPane {
       try {
         pane.task = getDocument({ data, ...PDFJS_ASSETS });
         const doc = await pane.task.promise;
-        const ready = new Promise<void>((resolve) => eventBus.on("pagesinit", () => resolve(), { once: true }));
-        viewer.setDocument(doc);
-        linkService.setDocument(doc, null);
-        await ready;
         // remove the placeholder before applying the scale: PDF.js scrolls to the current page using the position measured at apply time, so a leftover placeholder offsets it
-        settle();
-        viewer.currentScaleValue = scale;
-        pane.doc = doc;
+        await show(doc, scale, settle);
         return doc;
       } finally {
         settle();
       }
+    },
+    async replace(data, scale, beforeSwap) {
+      const task = getDocument({ data, ...PDFJS_ASSETS });
+      const doc = await task.promise;
+      const old = pane.task;
+      beforeSwap();
+      pane.task = task;
+      await show(doc, scale);
+      await old?.destroy();
+      return doc;
+    },
+    drawn(timeoutMs) {
+      return new Promise((resolve) => {
+        const inView = () => {
+          const { top, bottom } = container.getBoundingClientRect();
+          return Array.from(viewerEl.querySelectorAll<HTMLElement>(":scope > .page")).filter((el) => {
+            const at = el.getBoundingClientRect();
+            return at.bottom > top && at.top < bottom;
+          });
+        };
+        const done = () => {
+          clearTimeout(timer);
+          eventBus.off("pagerendered", check);
+          resolve();
+        };
+        const check = () => {
+          if (inView().every((el) => el.hasAttribute("data-pt-ready"))) done();
+        };
+        const timer = setTimeout(done, timeoutMs);
+        eventBus.on("pagerendered", check);
+        check();
+      });
     },
     async close() {
       if (!pane.doc) return;

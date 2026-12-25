@@ -202,7 +202,10 @@ export function EditParagraphDialog({
                       clearErrors("root");
                     }}
                   />
-                  <FieldDescription>Giữ nguyên các con số và ký hiệu như bản gốc, nếu không lõi dịch sẽ từ chối chỗ sửa.</FieldDescription>
+                  <FieldDescription>
+                    Giữ nguyên các con số và ký hiệu như bản gốc, nếu không lõi dịch sẽ từ chối chỗ sửa. Lưu xong, chữ mới hiện ngay trên
+                    trang.
+                  </FieldDescription>
                   {problem && <FieldError>{explainProblem(problem, tokens, numbers)}</FieldError>}
                   {saveError && !problem && <FieldError>{saveError}</FieldError>}
                 </Field>
@@ -264,7 +267,7 @@ export function EditParagraphDialog({
                 type="button"
                 onClick={() => void save(true)()}
                 disabled={!canSave}
-                title={why ?? "Lưu rồi dựng lại PDF ngay (Cmd+Enter)"}
+                title={why ?? "Chữ mới hiện ngay trên trang, file PDF được dựng lại ngầm (Cmd+Enter)"}
               >
                 Lưu và dựng lại
               </Button>

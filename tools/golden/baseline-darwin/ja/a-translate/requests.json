@@ -74,26 +74,6 @@
   "messages": [
    {
     "role": "user",
-    "content": "You are a professional,authentic machine translation engine.\n\n;; Treat next line as plain text input and translate it into vi, output translation ONLY. If translation is unnecessary (e.g. proper nouns, codes, {{1}}, etc. ), return the original text. NO explanations. NO notes. Input:\n\nHello"
-   }
-  ],
-  "temperature": 0.0
- },
- {
-  "model": "stub",
-  "messages": [
-   {
-    "role": "user",
-    "content": "You are a professional,authentic machine translation engine.\n\n;; Treat next line as plain text input and translate it into vi, output translation ONLY. If translation is unnecessary (e.g. proper nouns, codes, {{1}}, etc. ), return the original text. NO explanations. NO notes. Input:\n\nHello"
-   }
-  ],
-  "temperature": 0.0
- },
- {
-  "model": "stub",
-  "messages": [
-   {
-    "role": "user",
     "content": "You are an expert terminologist for the field: thử nghiệm. Extract key terms from the Japanese text below and translate them into Vietnamese.\n\nExtraction rules:\n1. Include only named entities (people, organizations, datasets, conferences, model and system names, theorem/algorithm names) and domain-specific nouns or noun phrases essential to meaning.\n2. No full sentences, no particles or function words, no generic academic nouns (本研究, 提案手法, 結果, 手法, 問題, 場合) unless part of a standard term. Minimal noun phrases; a named entity may be longer.\n3. No mathematical items: variables, symbols, formula fragments.\n4. No table headers, column labels, section titles, or single everyday words (表, 図, 比較, 評価, 全体). They are not terminology.\n5. Write each term (src) exactly as it appears in the text, in Japanese script without spaces, in its base noun form (no particles, no verb endings). Terms written in Latin letters (GPT-4, BERT) stay as they are. Each term once, in order of first appearance. At most 30 terms per text.\n\nTranslation rules:\n1. Keep unchanged in Vietnamese (tgt = src): model and system names, acronyms, dataset and library names written in Latin letters.\n2. Names of people and places: use the romaji given in the document if any, otherwise Hepburn romaji in the order Family name, Given name. Names of companies, organizations and products: use the official Latin form (富士通 → Fujitsu); if none, romaji.\n3. If the term is in the reference glossary, use its translation exactly.\n4. Otherwise use the established Vietnamese technical term of this field (katakana loanwords and kanji compounds are translated, not transliterated); stay consistent. If Vietnamese has no stable term, keep the English technical term in tgt.\n\nDocument summary (for context): Tài liệu thử nghiệm.\n\n\nOutput ONLY a valid JSON array of objects {\"src\": \"...\", \"tgt\": \"...\"}. No comments, no backticks. If no terms: [].\n\nText:\n```\n1 はじめに長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している。 本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。 経路選択器は段落の位置と文字の大きさを特徴量として用いる。 実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えることができた。\n```\n"
    }
   ],

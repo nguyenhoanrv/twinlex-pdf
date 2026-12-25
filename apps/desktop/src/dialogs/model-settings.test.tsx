@@ -134,7 +134,7 @@ function setup(
 }
 
 const modelInput = () => screen.getByRole("combobox", { name: "Model dịch" }) as HTMLInputElement;
-const keyInput = () => screen.getByLabelText(/^Key/) as HTMLInputElement;
+const keyInput = () => screen.getByLabelText(/^API key/) as HTMLInputElement;
 const saveButton = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as HTMLButtonElement;
 
 /** Ids of the model suggestions shown for `query` (empty: all of them). */
@@ -160,9 +160,9 @@ describe("Cấu hình model trong ứng dụng", () => {
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     await chooseProvider("OpenRouter");
     // the chosen provider's key is reported missing (from the managed file's check) until one is typed
-    expect(await screen.findByText("Chưa lưu key OPENROUTER_API_KEY cho OpenRouter.")).toBeTruthy();
+    expect(await screen.findByText("Chưa nhập API key cho OpenRouter.")).toBeTruthy();
     fireEvent.change(keyInput(), { target: { value: "sk-or-typed-0123456789" } });
-    expect(screen.queryByText("Chưa lưu key OPENROUTER_API_KEY cho OpenRouter.")).toBeNull();
+    expect(screen.queryByText("Chưa nhập API key cho OpenRouter.")).toBeNull();
     expect(await suggestionsFor("")).toEqual(["openrouter/deepseek/deepseek-chat"]);
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ corePath: undefined });
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ provider: "anthropic", corePath: undefined });
@@ -220,7 +220,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     rerender(false);
     rerender(true);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy());
-    expect(screen.queryByLabelText(/^Key/)).toBeNull(); // no provider chosen again: the draft started over from the settings
+    expect(screen.queryByLabelText(/^API key/)).toBeNull(); // no provider chosen again: the draft started over from the settings
     expect(modelServices.save).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
     expect(onModelSaved).not.toHaveBeenCalled();
@@ -251,12 +251,12 @@ describe("Cấu hình model trong ứng dụng", () => {
     expect(keyInput().placeholder).toBe("Để trống để giữ key đã lưu");
   });
 
-  it("Lưu và lấy danh sách: ghi rồi lấy model trực tiếp từ nhà cung cấp", async () => {
+  it("Lưu và tải danh sách model: ghi rồi lấy model trực tiếp từ nhà cung cấp", async () => {
     const services = fakeModelServices();
     setup({ modelServices: services });
     await chooseProvider("Anthropic");
-    fireEvent.click(screen.getByRole("button", { name: "Lưu và lấy danh sách" }));
-    expect(await screen.findByText(/Danh sách lấy trực tiếp từ nhà cung cấp \(2 model\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lưu và tải danh sách model" }));
+    expect(await screen.findByText(/Danh sách vừa lấy từ nhà cung cấp \(2 model\)/)).toBeTruthy();
     expect(services.save).toHaveBeenCalledWith({});
     const catalogCalls = vi.mocked(services.fetchCatalog).mock.invocationCallOrder;
     expect(vi.mocked(services.save).mock.invocationCallOrder[0]).toBeLessThan(catalogCalls[catalogCalls.length - 1]);
@@ -267,14 +267,14 @@ describe("Cấu hình model trong ứng dụng", () => {
   it("Khác: Base URL, model, key không bắt buộc; key trống vẫn lưu; model tự thêm other/", async () => {
     const { modelServices, onSave } = setup();
     await chooseProvider("Khác (tương thích OpenAI)");
-    expect(screen.getByLabelText("Base URL")).toBeTruthy();
-    expect(screen.getByLabelText("Key (không bắt buộc)")).toBeTruthy();
+    expect(screen.getByLabelText("Địa chỉ máy chủ")).toBeTruthy();
+    expect(screen.getByLabelText("API key (không bắt buộc)")).toBeTruthy();
     expect(screen.getByText(/Ollama, LM Studio thường không cần key/)).toBeTruthy();
-    expect(screen.getByText(/thường kết thúc bằng \/v1/)).toBeTruthy();
+    expect(screen.getByText(/Thường kết thúc bằng \/v1/)).toBeTruthy();
     expect(saveButton().disabled).toBe(true); // no base URL, no model yet
-    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "http://u:p@localhost:11434/v1" } });
+    fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://u:p@localhost:11434/v1" } });
     expect(screen.getByText(/không được chứa tên người dùng hay mật khẩu/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "http://localhost:11434/v1" } });
+    fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://localhost:11434/v1" } });
     fireEvent.change(modelInput(), { target: { value: "llama3.2" } });
     expect(saveButton().disabled).toBe(false);
     fireEvent.click(saveButton());
@@ -291,10 +291,10 @@ describe("Cấu hình model trong ứng dụng", () => {
   it("Khác lấy danh sách trực tiếp qua base URL đã nhập; key gõ vào đi vào biến riêng của Khác", async () => {
     const { modelServices } = setup();
     await chooseProvider("Khác (tương thích OpenAI)");
-    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: "http://localhost:1234/v1" } });
+    fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://localhost:1234/v1" } });
     fireEvent.change(modelInput(), { target: { value: "openai/qwen" } });
     fireEvent.change(keyInput(), { target: { value: "lm-studio-key-123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu và lấy danh sách" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu và tải danh sách model" }));
     await waitFor(() =>
       expect(modelServices.fetchCatalog).toHaveBeenLastCalledWith({
         provider: "other",
@@ -327,7 +327,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     const ok = services.fetchCatalog;
     services.fetchCatalog = vi.fn(async () => Promise.reject("Không tìm thấy lõi twinlex trên PATH."));
     setup({ modelServices: services });
-    expect(await screen.findByText(/Không tải được danh sách nhà cung cấp từ lõi dịch: Không tìm thấy lõi/)).toBeTruthy();
+    expect(await screen.findByText(/Không tải được danh sách nhà cung cấp: Không tìm thấy lõi/)).toBeTruthy();
     vi.mocked(services.fetchCatalog).mockImplementation(ok);
     fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
@@ -406,7 +406,7 @@ describe("Cấu hình model trong ứng dụng", () => {
       modelServices: fakeModelServices({ checkEnv: vi.fn(async () => gone) }),
       settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-haiku-4-5" },
     });
-    expect(await screen.findByText(/Cấu hình model của ứng dụng chưa được lưu \(file key chưa có hoặc đã bị xóa\)/)).toBeTruthy();
+    expect(await screen.findByText(/Cài đặt AI chưa được lưu hoặc đã bị xóa/)).toBeTruthy();
     expect(screen.queryByText(/Hãy chọn lại/)).toBeNull();
   });
 
@@ -435,7 +435,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     expect(await suggestionsFor("haiku")).toEqual(["anthropic/claude-haiku-4-5"]);
   });
 
-  it("danh sách rỗng (OpenRouter trước Lưu và lấy danh sách): mũi tên mở hộp nói lý do; tên gõ tự do vẫn được nhận", async () => {
+  it("danh sách rỗng (OpenRouter trước Lưu và tải danh sách model): mũi tên mở hộp nói lý do; tên gõ tự do vẫn được nhận", async () => {
     const { onSave } = setup({
       modelServices: fakeModelServices({
         fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
@@ -448,7 +448,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     });
     await chooseProvider("OpenRouter");
     press(screen.getByRole("button", { name: "Mở danh sách model" }));
-    const empty = await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách.", {
+    const empty = await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và tải danh sách model.", {
       selector: "[data-slot=autocomplete-empty]",
     });
     expect(empty).toBeTruthy();
@@ -481,10 +481,10 @@ describe("model của tài khoản đang đăng nhập", () => {
     const services = fakeModelServices({ fetchCatalog: catalog, checkEnv: accountCheck({ signed_in: true, expired: false }) });
     const { onSave } = setup({ modelServices: services, accountServices: fakeAccountServices([claudeState]) });
     await chooseProvider("Claude");
-    expect(await screen.findByText("Các model tài khoản này dùng được (2 model).")).toBeTruthy();
+    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
     expect(catalog).toHaveBeenLastCalledWith({ provider: "claude", live: true, corePath: undefined });
     expect(catalog).not.toHaveBeenCalledWith({ provider: "claude", corePath: undefined });
-    expect(screen.queryByLabelText(/^Key/)).toBeNull();
+    expect(screen.queryByLabelText(/^API key/)).toBeNull();
     expect(await suggestionsFor("")).toEqual(["claude/claude-sonnet-5", "claude/claude-haiku-5"]);
     expect(screen.getAllByRole("option")[0].textContent).toBe("claude/claude-sonnet-5");
     press(screen.getAllByRole("option")[0]);
@@ -512,8 +512,8 @@ describe("model của tài khoản đang đăng nhập", () => {
     fireEvent.change(modelInput(), { target: { value: "claude/claude-sonnet-5" } });
     expect(await screen.findByText("Chưa đăng nhập Claude.")).toBeTruthy();
     const block = screen.getByRole("group", { name: "Tài khoản Claude" });
-    fireEvent.click(await within(block).findByRole("button", { name: "Đăng nhập" }));
-    expect(await screen.findByText("Các model tài khoản này dùng được (2 model).")).toBeTruthy();
+    fireEvent.click(await within(block).findByRole("button", { name: "Continue with Claude" }));
+    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Chưa đăng nhập Claude.")).toBeNull());
   });
 
@@ -526,7 +526,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     expect(await screen.findByText(/Không tải được gợi ý model \(mất mạng\)/)).toBeTruthy();
     vi.mocked(services.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(screen.getByRole("button", { name: "Lấy lại danh sách" }));
-    expect(await screen.findByText("Các model tài khoản này dùng được (2 model).")).toBeTruthy();
+    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
   });
 });
 
@@ -548,12 +548,12 @@ describe("tài khoản ChatGPT", () => {
   it("lấy model trò chuyện đầu tiên trong danh sách của tài khoản làm mặc định; xóa đi thì không tự điền lại", async () => {
     setup({ modelServices: services(listed), accountServices: accounts() });
     await chooseProvider("Claude");
-    await screen.findByText("Các model tài khoản này dùng được (2 model).");
+    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.");
     expect(modelInput().value).toBe(""); // only OpenAI's list is in an order meant for a choice
     await chooseProvider("ChatGPT");
     await waitFor(() => expect(modelInput().value).toBe("chatgpt/gpt-a"));
     fireEvent.change(modelInput(), { target: { value: "" } });
-    await screen.findByText("Các model tài khoản này dùng được (3 model).");
+    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 3 model.");
     expect(modelInput().value).toBe("");
   });
 
@@ -563,7 +563,7 @@ describe("tài khoản ChatGPT", () => {
       accountServices: accounts(),
       settings: { envFile: PATH, provider: "chatgpt", model: "chatgpt/gpt-b" },
     });
-    await screen.findByText("Các model tài khoản này dùng được (3 model).");
+    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 3 model.");
     expect(modelInput().value).toBe("chatgpt/gpt-b");
     cleanup();
     setup({ modelServices: services([]), accountServices: accounts() });
@@ -641,8 +641,8 @@ describe("danh sách nhà cung cấp", () => {
     expect(box("Secret access key").type).toBe("password");
     expect(box("Region").type).toBe("text");
     expect(await screen.findByText("Đã lưu")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Lưu và lấy danh sách" })).toBeNull(); // no live list for this provider
-    const missing = "Chưa lưu key AWS_BEARER_TOKEN_BEDROCK, hoặc AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY cho Amazon Bedrock.";
+    expect(screen.queryByRole("button", { name: "Lưu và tải danh sách model" })).toBeNull(); // no live list for this provider
+    const missing = "Chưa nhập đủ thông tin cho Amazon Bedrock: cần Bedrock API key; hoặc Access key ID và Secret access key.";
     expect(screen.getByText(missing)).toBeTruthy();
     fireEvent.change(box("Access key ID"), { target: { value: "AKIA0123" } });
     expect(screen.getByText(missing)).toBeTruthy();
@@ -688,7 +688,7 @@ describe("kiểm tra đầu vào", () => {
   it("base URL theo đúng luật của Rust", () => {
     for (const ok of ["http://localhost:11434/v1", "https://api.groq.com/openai/v1", " http://127.0.0.1:1234/v1 "])
       expect(apiBaseError(ok)).toBeNull();
-    expect(apiBaseError("")).toContain("Nhập base URL");
+    expect(apiBaseError("")).toContain("Nhập địa chỉ máy chủ");
     expect(apiBaseError("ftp://x/v1")).toContain("http:// hoặc https://");
     expect(apiBaseError("localhost:11434")).not.toBeNull();
     expect(apiBaseError("http://user:pass@host/v1")).toContain("tên người dùng");

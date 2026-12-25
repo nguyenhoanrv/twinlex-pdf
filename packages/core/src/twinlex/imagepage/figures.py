@@ -141,6 +141,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
     total_pages: int,
     languages: tuple[str, ...] = ("en-US",),
     log: Callable[[str], None] = print,
+    progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict:
     """OCR, translate, then redraw each figure into every PDF in `outputs`, finishing one
     figure before the next so only one 300 dpi image is held in memory. All PyMuPDF, pdfium and OCR calls run on the calling thread.
@@ -176,9 +177,10 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                     log(f"   {path.name}: số trang khác PDF gốc, bỏ qua bước chữ trong hình")
             if not docs:
                 return report
-            for fig in figures:
+            for n_done, fig in enumerate(figures):
                 if cancel_requested.is_set():
                     raise KeyboardInterrupt
+                progress(n_done, len(figures))
                 scan = figure_scan(pdf, fig, languages)
                 if not has_labels(scan):
                     continue

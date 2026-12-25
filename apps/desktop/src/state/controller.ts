@@ -13,7 +13,6 @@ import {
   defaultOutDir,
   dirName,
   type EnvCheck,
-  type EnvStatus,
   type ExportReport,
   exitAfterFlush,
   exportNotes as exportNotesCmd,
@@ -76,17 +75,17 @@ export function isValidPagesSpec(text: string): boolean {
 
 const isPdf = (p: string) => p.toLowerCase().endsWith(".pdf");
 
-/** Config file states that make the Welcome screen show itself: no file (not chosen, not found, unreadable) or a file without a key. */
-const ONBOARDING_ENV: readonly EnvStatus[] = ["no_file", "not_found", "unreadable", "missing_key"];
-
 /**
- * Whether the Welcome screen shows itself at startup: true when the core is not found, or the config file is missing or has no key; null while checks have not
- * finished (Settings not loaded, core being checked, config file without a result yet).
+ * Whether the Welcome screen shows itself at startup: true when no model was ever set up in the app; null until the settings are read. Only the
+ * two settings files count, which takes a moment: asking the core takes seconds, and the Library would be on screen by then and be replaced
+ * under the user's hands. A missing key or core after a finished setup is reported where it matters (toast, Settings, the Translate dialog).
  */
-export function onboardingNeeded(state: Pick<AppState, "settingsLoaded" | "envCheck" | "core">): boolean | null {
-  if (!state.settingsLoaded || state.core.status === "checking") return null;
-  if (state.core.status === "missing") return true;
-  return state.envCheck ? ONBOARDING_ENV.includes(state.envCheck.status) : null;
+export function onboardingNeeded(
+  state: Pick<AppState, "settingsLoaded" | "settings" | "modelConfigLoaded" | "modelConfig">,
+): boolean | null {
+  const { settings, modelConfig } = state;
+  if (!state.settingsLoaded || !state.modelConfigLoaded) return null;
+  return !managedEnvFile(settings.envFile, modelConfig?.path) || !modelConfig?.exists || !modelArg(settings.model);
 }
 
 /** Files next to the open translation that the user can edit: notes, chat, paragraph edits, glossary. */
@@ -850,7 +849,7 @@ export function useController(): Controller {
       // Wait for the queued edit writes to finish, so the core reads the latest version.
       await Promise.all([stores?.overrides.flush(), stores?.glossary.flush()]);
       if (pendingNonAppendFor(latest.current.queue, doc.path)) return; // a translation or rebuild is already pending: it applies the edits as well
-      const behindAppend = pendingFor(latest.current.queue, doc.path) !== null; // an append job does not rebuild old pages: queue the rebuild after it, do not merge
+      const own = pendingFor(latest.current.queue, doc.path); // an append job (it does not rebuild old pages) or a running rebuild (it already read the edits)
       queue({
         type: "rebuild",
         id: newJobId(),
@@ -859,7 +858,9 @@ export function useController(): Controller {
         options: jobOptionsOf(latest.current.settings),
         estimate,
       });
-      if (behindAppend) dispatch({ type: "set_notice", message: "Đã xếp lần dựng lại sau lần dịch thêm; nó chạy khi lần dịch thêm xong." });
+      if (own?.kind === "rebuild")
+        dispatch({ type: "set_notice", message: "Đã lưu chỗ sửa. PDF được dựng lại thêm một lần ngay sau lần đang chạy." });
+      else if (own) dispatch({ type: "set_notice", message: "Đã xếp lần dựng lại sau lần dịch thêm; nó chạy khi lần dịch thêm xong." });
       else if (activeJob(latest.current.queue))
         dispatch({ type: "set_notice", message: "Đã xếp lần dựng lại lên đầu hàng đợi; nó chạy ngay khi file đang dịch xong." });
     },

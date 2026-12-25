@@ -12,6 +12,7 @@ import { HIGHLIGHT_META } from "../floating/highlight-colors";
 import { useReaderSnapshot } from "../use-reader";
 import { pageThumbs, type Thumb, type ThumbLoader } from "./page-thumbs";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
+import { VirtualList } from "./virtual-list";
 
 /** Per-page marks: highlight colors, edits not yet rebuilt, rejected edits, items to check. */
 export interface PageFlags {
@@ -130,9 +131,9 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslate
         {pdf && (
           <ContextMenu disabled={!onTranslatePage} open={menuOpen} onOpenChange={onMenuOpenChange}>
             <ContextMenuTrigger render={<div />}>
-              <ul className="grid grid-cols-2 gap-3 pt-1" aria-label="Các trang">
-                {pages.map((n) => (
-                  <li key={n}>
+              <div className="pt-1">
+                <VirtualList items={pages} keyOf={(n) => n} label="Các trang" estimate={200} gap={12} columns={2}>
+                  {(n) => (
                     <PageThumb
                       doc={pdf}
                       page={n}
@@ -145,9 +146,9 @@ export function PagesTab({ reader, side, marks, loader = pageThumbs, onTranslate
                         reader?.overlay.flashPage(n);
                       }}
                     />
-                  </li>
-                ))}
-              </ul>
+                  )}
+                </VirtualList>
+              </div>
             </ContextMenuTrigger>
             <ContextMenuContent>
               {menuPage !== null && (

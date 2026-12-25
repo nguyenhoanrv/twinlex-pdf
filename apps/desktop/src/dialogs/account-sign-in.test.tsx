@@ -60,7 +60,7 @@ const dialog = () => screen.findByRole("dialog", { name: "Đăng nhập Claude" 
 const button = (name: string) => screen.getByRole("button", { name });
 
 async function openSignIn(t: ReturnType<typeof setup>) {
-  fireEvent.click(within(await row("Claude")).getByRole("button", { name: "Đăng nhập" }));
+  fireEvent.click(within(await row("Claude")).getByRole("button", { name: "Continue with Claude" }));
   await dialog();
   await waitFor(() => expect(t.attempts.length).toBeGreaterThan(0));
   return t.attempts[t.attempts.length - 1];
@@ -149,7 +149,7 @@ describe("đăng nhập tài khoản", () => {
     fireEvent.click(button("Hủy"));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(t.services.cancel).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await row("Claude")).getByRole("button", { name: "Đăng nhập" }));
+    fireEvent.click(within(await row("Claude")).getByRole("button", { name: "Continue with Claude" }));
     await dialog();
     act(() => first.emit({ event: "auth_url", url: URL }));
     expect(t.services.openUrl).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("danh sách tài khoản", () => {
     ]);
     const claude = within(await row("Claude"));
     expect(claude.getByText("Đã hết phiên")).toBeTruthy();
-    expect(claude.getByRole("button", { name: "Đăng nhập lại" })).toBeTruthy();
+    expect(claude.getByRole("button", { name: "Continue with Claude" })).toBeTruthy();
     expect(within(await row("ChatGPT")).getByRole("button", { name: "Continue with ChatGPT" })).toBeTruthy();
     expect(within(await row("Tài khoản mới")).getByRole("button", { name: "Đăng xuất" })).toBeTruthy();
   });
@@ -192,7 +192,7 @@ describe("danh sách tài khoản", () => {
     t.state[0].signed_in = false;
     expect(await screen.findByText(/Đã đăng xuất Claude trên máy này/)).toBeTruthy();
     expect(t.services.signOut).toHaveBeenCalledWith("claude");
-    expect(await within(await row("Claude")).findByRole("button", { name: "Đăng nhập" })).toBeTruthy();
+    expect(await within(await row("Claude")).findByRole("button", { name: "Continue with Claude" })).toBeTruthy();
     cleanup();
     setup([account({ signed_in: true })], { signOut: vi.fn(async () => Promise.reject("file đang bị khóa")) });
     fireEvent.click(within(await row("Claude")).getByRole("button", { name: "Đăng xuất" }));
@@ -205,6 +205,13 @@ describe("danh sách tài khoản", () => {
     expect(signIn.querySelectorAll("img")).toHaveLength(2); // for the light and the dark theme
     fireEvent.click(signIn);
     await waitFor(() => expect(t.services.signIn).toHaveBeenCalledWith("chatgpt", expect.any(Function)));
+  });
+
+  it("nút Claude cùng kiểu với nút ChatGPT, có logo", async () => {
+    setup([account({}), account({ id: "chatgpt", label: "ChatGPT" })]);
+    const claude = within(await row("Claude")).getByRole("button", { name: "Continue with Claude" });
+    expect(claude.querySelectorAll("img")).toHaveLength(1);
+    expect(claude.className).toBe(within(await row("ChatGPT")).getByRole("button", { name: "Continue with ChatGPT" }).className);
   });
 
   it("đăng xuất ChatGPT: chỉ đúng trang gỡ quyền trong ChatGPT; tài khoản khác không có link này", async () => {

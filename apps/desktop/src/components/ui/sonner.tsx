@@ -35,7 +35,10 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--border-radius": "var(--radius)",
         } as React.CSSProperties
       }
+      // error toasts stay until dismissed: without this button only a swipe closes them
+      closeButton
       toastOptions={{
+        closeButtonAriaLabel: "Đóng thông báo",
         classNames: {
           toast: "cn-toast",
         },

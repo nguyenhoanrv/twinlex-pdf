@@ -23,7 +23,7 @@ function App() {
     if (state.doc) setStatsOpen(false);
   }, [state.doc]);
   const screen: Screen = state.doc ? "reader" : statsOpen ? "stats" : "library";
-  // Welcome screen: shows itself when the config file, the key or the core is missing; reopened from Settings
+  // Welcome screen: shows itself when no model was set up yet; reopened from Settings
   const onboarding = useOnboarding(state);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -39,7 +39,9 @@ function App() {
         // A dev run is its own app (see tauri.dev.conf.json) and must not update itself to a release.
         startupDelayMs={import.meta.env.DEV ? null : undefined}
       >
-        {onboarding.open ? (
+        {onboarding.deciding ? (
+          <div className="h-screen bg-background" aria-busy="true" />
+        ) : onboarding.open ? (
           <OnboardingScreen controller={controller} onClose={onboarding.close} />
         ) : (
           <AppShell controller={controller} screen={screen} onStats={setStatsOpen} onOnboarding={onboarding.show} />

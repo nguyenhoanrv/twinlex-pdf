@@ -194,7 +194,52 @@ export interface PendingChanges {
  */
 export function sameSourceCount(map: ParagraphMap | null, paragraph: ParagraphRecord): number {
   if (!map || !paragraph.source_key) return 0;
-  return map.file.paragraphs.filter((p) => p.source_key === paragraph.source_key && p.id !== paragraph.id).length;
+  return (map.bySourceKey.get(paragraph.source_key) ?? []).filter((p) => p.id !== paragraph.id).length;
+}
+
+/** Edits already checked against a paragraph's source text (an edit is replaced, never changed). */
+const checked = new WeakMap<OverrideEntry, { source: string; refused: boolean }>();
+
+/** The guard refuses edit `edit` for paragraph `p` (`editProblem`). */
+export function refused(p: ParagraphRecord, edit: OverrideEntry): boolean {
+  const known = checked.get(edit);
+  if (known?.source === p.src_raw) return known.refused;
+  const answer = editProblem(p.src_raw, edit.translation) !== null;
+  checked.set(edit, { source: p.src_raw, refused: answer });
+  return answer;
+}
+
+/** Whether an edit waits for a rebuild, per map and per edit: saving one edit of a book with thousands must not compare all of them again. */
+const waiting = new WeakMap<ParagraphMap, WeakMap<OverrideEntry, boolean>>();
+
+function waits(map: ParagraphMap, edit: OverrideEntry): boolean {
+  let known = waiting.get(map);
+  if (!known) waiting.set(map, (known = new WeakMap()));
+  let answer = known.get(edit);
+  if (answer === undefined) {
+    const rows = map.bySourceKey.get(edit.source_key);
+    // some paragraph of this source text does not carry the exact edit yet
+    answer = !!rows && !refused(rows[0]!, edit) && rows.some((p) => pyStrip(edit.translation) !== pyStrip(p.dst_raw));
+    known.set(edit, answer);
+  }
+  return answer;
+}
+
+/** Source texts none of whose paragraphs carries the machine translation, with their first paragraph; computed once per map and memory. */
+const strayed = new WeakMap<ParagraphMap, { memory: object; list: { key: string; id: string }[] }>();
+
+function notMachine(map: ParagraphMap, memory: NonNullable<RebuildBaseline["memory"]>): { key: string; id: string }[] {
+  const known = strayed.get(map);
+  if (known?.memory === memory) return known.list;
+  const list: { key: string; id: string }[] = [];
+  for (const [key, rows] of map.bySourceKey) {
+    const machine = memory[key];
+    // With the same source text, some paragraphs having different machine translations (two duplicate requests at the same time) is not a
+    // user change: one paragraph matching memory is enough.
+    if (typeof machine === "string" && rows.every((p) => pyStrip(machine) !== pyStrip(p.dst_raw))) list.push({ key, id: rows[0]!.id });
+  }
+  strayed.set(map, { memory, list });
+  return list;
 }
 
 /**
@@ -210,27 +255,14 @@ export function pendingChanges(
   user: readonly UserTerm[],
   baseline: RebuildBaseline | null,
 ): PendingChanges {
-  const byKey = new Map<string, ParagraphRecord[]>();
-  for (const p of map?.file.paragraphs ?? []) if (p.source_key) byKey.set(p.source_key, [...(byKey.get(p.source_key) ?? []), p]);
-  const edited: string[] = [];
-  for (const o of overrides) {
-    const rows = byKey.get(o.source_key);
-    if (!rows || editProblem(rows[0].src_raw, o.translation)) continue;
-    // some paragraph of this source text does not carry the exact edit yet
-    if (rows.some((p) => pyStrip(o.translation) !== pyStrip(p.dst_raw))) edited.push(o.id);
-  }
+  const edited = map ? overrides.filter((o) => waits(map, o)).map((o) => o.id) : [];
   const overridden = new Set(overrides.map((o) => o.source_key));
-  const restored: string[] = [];
-  const memory = baseline?.memory;
-  if (memory) {
-    for (const [key, rows] of byKey) {
-      if (overridden.has(key)) continue;
-      const machine = memory[key];
-      // restored: no paragraph still carries the machine translation. With the same source text, some paragraphs having different machine translations (two duplicate requests at the same
-      // time) is not a user change: one paragraph matching memory is enough.
-      if (typeof machine === "string" && rows.every((p) => pyStrip(machine) !== pyStrip(p.dst_raw))) restored.push(rows[0].id);
-    }
-  }
+  const restored =
+    map && baseline?.memory
+      ? notMachine(map, baseline.memory)
+          .filter((r) => !overridden.has(r.key))
+          .map((r) => r.id)
+      : [];
   const terms = baseline ? changedTerms(user, baseline.applied) : [];
   return { edited, restored, terms, total: edited.length + restored.length + terms.length };
 }

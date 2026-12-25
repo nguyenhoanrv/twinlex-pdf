@@ -34,6 +34,11 @@ def run(ctx: RunContext, outputs: list[Path], page_indexes: list[int] | None) ->
             result.figures = {"found": 0, "drawn": []}
             return
         log(f"== Chữ trong hình: {len(figures)} hình dạng ảnh, đọc bằng OCR rồi dịch")
+
+        def on_figure(done: int, total: int) -> None:
+            if not ctx.image_pages:  # with image pages this step runs in the middle of the stage, before they are redrawn
+                ctx.finishing(f"Dịch chữ trong hình ({done}/{total})", 0.2 + 0.3 * done / total)
+
         for llm in (state.llm, state.review_llm):  # drafts and reviews are both limited on this route
             llm.min_interval = 1.0 / settings.qps if settings.qps > 0 else 0.0
         translator = PageTranslator(
@@ -44,7 +49,9 @@ def run(ctx: RunContext, outputs: list[Path], page_indexes: list[int] | None) ->
             log=log,
             source_lang=state.source_lang,
         )
-        report = translate_figures(ctx.pdf, outputs, figures, translator, ctx.total_pages, _lang.vision_languages(state.source_lang), log)
+        report = translate_figures(
+            ctx.pdf, outputs, figures, translator, ctx.total_pages, _lang.vision_languages(state.source_lang), log, on_figure
+        )
         ctx.map_rows["figure"] = report.pop("blocks", []) if len(report["skipped_outputs"]) < len(outputs) else []
         result.figures = report
         if report["drawn"]:

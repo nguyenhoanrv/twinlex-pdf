@@ -29,6 +29,7 @@ class FakeReader {
     this.listeners.forEach((fn) => fn());
   });
   openRight = vi.fn(async () => undefined);
+  isNewVersion = () => false;
   relayout = vi.fn(async () => undefined);
   destroy = vi.fn();
   subscribe = (fn: () => void) => {

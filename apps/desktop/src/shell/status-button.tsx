@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
+import { isFinishing } from "../library/job-view";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { QueueJob } from "../state/queue";
 import { formatDuration, formatUsd } from "../state/run-cost";
@@ -68,7 +69,7 @@ const VERB: Record<QueueJob["kind"], string> = { translate: "Đang dịch", appe
 function stageOf(job: QueueJob): { label: string; percent: number | null } {
   if (job.phase === "cancelling") return { label: "Đang dừng…", percent: null };
   if (job.phase !== "running" || !job.stage) return { label: "Đang khởi động lõi dịch…", percent: null };
-  return { label: STAGE_LABELS[job.stage], percent: Math.round(job.percent) };
+  return { label: isFinishing(job) ? "Đang hoàn tất" : STAGE_LABELS[job.stage], percent: Math.min(99, Math.round(job.percent)) };
 }
 
 function useNow(active: boolean): number {
@@ -109,7 +110,7 @@ function BusyStatus({ job, onStop, onShowLog }: { job: QueueJob; onStop(): void;
     <Popover>
       <PopoverTrigger render={<Button variant="secondary" aria-label={`${summary}. Bấm để xem chi tiết`} />}>
         <span className="max-[760px]:hidden">{verb}</span>
-        <Progress value={percent} className="w-16 max-[760px]:w-10" aria-hidden />
+        <Progress value={percent} className="progress-busy w-16 max-[760px]:w-10" aria-hidden />
         <span className="font-mono text-xs tabular-nums">{percent === null ? "…" : `${percent}%`}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">
@@ -120,7 +121,7 @@ function BusyStatus({ job, onStop, onShowLog }: { job: QueueJob; onStop(): void;
             {percent !== null && ` · ${percent}%`}
           </PopoverDescription>
         </PopoverHeader>
-        <Progress value={percent} aria-label={summary} />
+        <Progress value={percent} aria-label={summary} className="progress-busy" />
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[13px]">
           {job.startedAt !== null && (
             <>

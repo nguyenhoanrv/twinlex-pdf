@@ -22,12 +22,36 @@ from ...glossary import glossary_terms, reference_region
 from ...llm import LLMError
 from ...pages import parse_pages
 from ...review import Proxy, ProxyState
-from ..context import REVIEW_FILE, RunContext, TranslateOptions
+from ...text_runs import join_characters
+from ..context import REVIEW_FILE, TRANSLATED, RunContext, TranslateOptions
 from ..run_log import _LineHandler
 from . import figures, toc
 
 # pdf2zh_next limits every request, also those the proxy answers from the translation memory. The proxy limits the calls to the provider.
 NO_QPS_LIMIT = 10_000
+
+
+# what the user reads while each of BabelDOC's stages runs
+STAGE_MESSAGES = {
+    "Parse PDF and Create Intermediate Representation": "Đang đọc nội dung PDF",
+    "DetectScannedFile": "Đang xem PDF có phải bản quét",
+    "Parse Page Layout": "Đang nhận diện bố cục trang",
+    "Parse Table": "Đang nhận diện bảng",
+    "Parse Paragraphs": "Đang tách đoạn văn",
+    "Parse Formulas and Styles": "Đang nhận diện công thức và kiểu chữ",
+    "Translate Paragraphs": "AI đang dịch",
+    "Typesetting": "Đang dàn chữ tiếng Việt vào trang",
+    "Add Fonts": "Đang nhúng font",
+    "Generate drawing instructions": "Đang vẽ lại trang",
+    "Subset font": "Đang thu gọn font",
+    "Save PDF": "Đang ghi PDF",
+}
+
+
+def stage_message(stage: str, current: int | None, total: int | None) -> str:
+    """The paragraph count of the translation stage is part of the message: the first answers take a while, and the bar stands still."""
+    message = STAGE_MESSAGES.get(stage, stage)
+    return f"{message}: {current or 0}/{total} đoạn" if stage == "Translate Paragraphs" and total else message
 
 
 def build_pdf2zh_settings(args: list[str]):
@@ -65,6 +89,15 @@ def let_children_return_memory() -> None:
         os.environ.setdefault("MallocLargeCache", "0")
 
 
+def prepare(ctx: RunContext) -> None:
+    """Starts BabelDOC's child process ahead of the translation, unless every page is an image page (those do not go through BabelDOC)."""
+    if ctx.image_pages and not ctx.text_pages:
+        return
+    use_safe_child_start_method()
+    let_children_return_memory()
+    babeldoc_child.prepare()
+
+
 async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: float = 0.0, span: float = 100.0) -> dict:
     """Runs `do_translate_async_stream`, turning `progress_update` into progress events. Returns the `finish` event.
 
@@ -89,7 +122,9 @@ async def run_pdf2zh(settings, source: Path, progress: Progress, log, base: floa
             current, total = event.get("stage_current"), event.get("stage_total")
             if (stage_name, percent, current, total) != last:
                 last = (stage_name, percent, current, total)
-                progress.progress("translate", percent, current, total, stage_name)
+                # at the end BabelDOC's process still reads the source paragraphs back for the paragraph map (babeldoc_tap)
+                message = stage_message(stage_name, current, total) if high < 100 else "Đọc lại các đoạn của bản gốc"
+                progress.progress("translate", percent, current, total, message)
             if stage_name != label:  # normal mode: one line per new stage, in place of pdf2zh_next's rich bar
                 label = stage_name
                 log(f"   [{percent:3.0f}%] {stage_name}")
@@ -146,7 +181,7 @@ class BabeldocPass:
     flags: list[str]
     pages: str | None
     base: float = 0.0
-    span: float = 100.0
+    span: float = TRANSLATED
 
 
 def babeldoc_run(
@@ -221,6 +256,12 @@ def babeldoc_run(
             run_until_stopped(state, run_pdf2zh(pdf2zh_settings, source, progress, log, job.base, job.span))
         finally:
             logging.getLogger().removeHandler(handler)
+    output = job.out_dir / f"{job.source.stem}.vi.mono.pdf"
+    if output.is_file():
+        try:
+            join_characters(output)
+        except Exception as e:  # noqa: BLE001 - the translation is complete without it, only slower to draw
+            log(f"   bỏ qua bước gộp ký tự thành dòng chữ: {e}")
 
 
 def _overlay_base(ctx: RunContext, share: float) -> Path | None:
@@ -239,7 +280,7 @@ def _overlay_base(ctx: RunContext, share: float) -> Path | None:
     )
     # BabelDOC builds the base the image pages are drawn onto, so it needs them too, even when the run is spliced later
     babeldoc_run(
-        BabeldocPass(ctx.pdf, ctx.out_dir, [], pages_spec(ctx.text_pages), base=0.0, span=100.0 * share),
+        BabeldocPass(ctx.pdf, ctx.out_dir, [], pages_spec(ctx.text_pages), base=0.0, span=TRANSLATED * share),
         ctx.settings,
         replace(ctx.opts, spliced=False),
         ctx.glossary,
@@ -300,7 +341,7 @@ def overlay(ctx: RunContext) -> None:
             parallel=parallel,
             out_dir=out_dir,
             progress=lambda done, total: ctx.progress.progress(
-                "translate", 100.0 * share + (100.0 - 100.0 * share) * done / total, done, total
+                "translate", TRANSLATED * (share + (1.0 - share) * done / total), done, total
             ),
         )
         writer.save(mono_path)
@@ -346,6 +387,7 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
         glossary_terms=glossary_terms(ctx.glossary) if ja else None,
         reference_region=reference_region(ctx.source) if ja else None,
     )
+    state.model_works = ctx.settings.glossary_model == ctx.settings.model and run_.llms["glossary"].usage["calls"] > 0
     state.merger = merge.BatchMerger(state.translate_batch, int(ctx.settings.qps), ctx.settings.merge_batches)
     ctx.state = state
     try:

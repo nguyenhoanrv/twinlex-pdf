@@ -54,7 +54,7 @@ describe("model", () => {
 describe("settings notices", () => {
   it("blocks translating until the model is configured in the app, even before the check arrives", () => {
     expect(settingsNotices({ envFile: null, model: "" }, null, ctx)).toEqual([
-      { level: "error", text: expect.stringContaining("Chưa cấu hình model") },
+      { level: "error", text: expect.stringContaining("Chưa chọn AI để dịch") },
     ]);
     expect(translateBlocker({ envFile: null, model: "" }, null, ctx)).toContain("Cmd+,");
   });
@@ -83,7 +83,7 @@ describe("settings notices", () => {
       message: "thiếu key",
       missing: [{ model: "anthropic/x", keyVar: "ANTHROPIC_API_KEY" }],
     };
-    expect(translateBlocker(configured, check, ctx)).toContain("ANTHROPIC_API_KEY");
+    expect(translateBlocker(configured, check, ctx)).toContain("Chưa nhập API key cho model anthropic/");
   });
 
   it("lets a saved configuration through and only warns about an unknown provider", () => {
@@ -162,7 +162,7 @@ describe("the app's own model configuration", () => {
   });
 
   it("reports a missing key by the provider's key variable from the catalog", () => {
-    expect(settingsNotices(app, okCheck, context)).toEqual([{ level: "error", text: "Chưa lưu key ANTHROPIC_API_KEY cho Anthropic." }]);
+    expect(settingsNotices(app, okCheck, context)).toEqual([{ level: "error", text: "Chưa nhập API key cho Anthropic." }]);
     expect(settingsNotices(app, withKey, context)).toEqual([]);
     expect(translateBlocker(app, withKey, context)).toBeNull();
   });
@@ -174,15 +174,13 @@ describe("the app's own model configuration", () => {
       message: "File cấu hình thiếu key (DIEN-KEY)",
       missing: [{ model: app.model, keyVar: "ANTHROPIC_API_KEY" }],
     };
-    expect(translateBlocker(app, missing, { managedPath })).toContain(
-      "Chưa lưu key ANTHROPIC_API_KEY cho model anthropic/claude-haiku-4-5",
-    );
+    expect(translateBlocker(app, missing, { managedPath })).toContain("Chưa nhập API key cho model anthropic/claude-haiku-4-5");
     expect(translateBlocker(app, withKey, { managedPath })).toBeNull();
   });
 
   it("needs a base URL for a self-chosen endpoint, but no key", () => {
     const custom = { ...app, provider: "other", model: "other/llama3.2", apiBase: null };
-    expect(translateBlocker(custom, okCheck, context)).toContain("Chưa nhập base URL cho Khác");
+    expect(translateBlocker(custom, okCheck, context)).toContain("Chưa nhập địa chỉ máy chủ cho Khác");
     expect(translateBlocker({ ...custom, apiBase: "http://localhost:11434/v1" }, okCheck, context)).toBeNull();
   });
 
@@ -202,7 +200,7 @@ describe("the app's own model configuration", () => {
 
   it("knows a provider with a choice of variables is ready once one set is complete", () => {
     const either = { ...anthropicProvider, required_sets: [["A"], ["B", "C"]] };
-    expect(missingVars(either, ["B"])).toBe("A, hoặc B + C");
+    expect(missingVars(either, ["B"])).toBe("A; hoặc B và C");
     expect(missingVars(either, ["A"])).toBeNull();
     expect(missingVars(either, ["C", "B"])).toBeNull();
     expect(missingVars(otherProvider, [])).toBeNull();

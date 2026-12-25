@@ -193,7 +193,7 @@ describe("reducer: dựng lại", () => {
     let s = run([...base, ...begin("r1", "/a/b.pdf", "rebuild")]);
     expect(s.translation?.date).toBe("lần 1");
     expect(docJob(s)?.kind).toBe("rebuild");
-    expect(editsLocked(s)).toBe(true);
+    expect(editsLocked(s)).toBe(false); // the core read the edits when it started; new ones wait for the next rebuild
     s = run(
       succeed(
         "r1",
@@ -204,6 +204,15 @@ describe("reducer: dựng lại", () => {
     expect(s.translation?.date).toBe("lần 2");
     expect(s.translation?.result.override_rejected).toHaveLength(1);
     expect(editsLocked(s)).toBe(false);
+  });
+
+  it("dựng lại xong: bản đồ đoạn cũ được giữ nhưng chờ đọc lại, không bị coi là bản đồ của bản mới", () => {
+    const old = { file: { book_rev: 1, paragraphs: [] } } as unknown as ParagraphMap;
+    let s = run([...base, { type: "parmap_loading", outDir: prev.out_dir }, { type: "parmap_loaded", outDir: prev.out_dir, map: old }]);
+    expect(s.parmap.status).toBe("ready");
+    s = run([...begin("r1", "/a/b.pdf", "rebuild"), ...succeed("r1", result("/a/b.pdf", { finished_at: "lần 2", book_rev: 2 }))], s);
+    expect(s.translation?.result.book_rev).toBe(2);
+    expect(s.parmap).toMatchObject({ status: "loading", map: old });
   });
 
   it("dựng lại hỏng: bản cũ còn nguyên, báo rõ", () => {

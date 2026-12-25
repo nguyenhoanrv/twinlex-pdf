@@ -278,7 +278,7 @@ describe("hàng đợi trong Thư viện", () => {
     const list = screen.getByRole("list", { name: "Hàng đợi dịch" });
     const [running, wait1, wait2] = within(list).getAllByRole("listitem");
     expect(running.textContent).toContain("BERT tiếng Việt");
-    expect(running.textContent).toContain("Bước 3/3: Dịch và dựng PDF · còn khoảng 15 giây");
+    expect(running.textContent).toContain("Bước 3/3: Translate Paragraphs · còn khoảng 15 giây");
     expect(wait1.textContent).toContain("Thứ 1 trong hàng đợi");
     expect(wait2.textContent).toContain("Thứ 2 trong hàng đợi");
     fireEvent.click(within(running).getByRole("button", { name: "Xem chi tiết" }));

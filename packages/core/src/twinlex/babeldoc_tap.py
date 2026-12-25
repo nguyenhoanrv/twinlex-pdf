@@ -7,9 +7,9 @@ one run gives everything, in the child process where pdf2zh_next runs BabelDOC:
 - `translate_tracking.json` (what each paragraph sent to the translator and got back) is written by BabelDOC when `debug` is on at the
   moment its translation stage reads the configuration. That read alone answers True: every other one sees the real value, so nothing is
   drawn into the PDF and no other debug file is written.
-- The source box, text and layout label of each paragraph are gone once BabelDOC has typeset the translation, so when the run is over the
-  pages are parsed again, a few at a time, up to the translation stage. This is cheap (about 0.03 s a page): the layout model, which is
-  the slow part, does not run again, its answers were recorded.
+- The source box, text and layout label of each paragraph are gone once BabelDOC has typeset the translation, so the pages are parsed
+  again, a few at a time, up to the translation stage. This is cheap (about 0.03 s a page): the layout model, which is the slow part, does
+  not run again, its answers were recorded. It happens in a thread while the run waits for the LLM.
 
 The boxes of the translation are read from the output PDF (drawn_text.py).
 
@@ -19,6 +19,7 @@ output folder of the run; without it BabelDOC runs unchanged.
 
 import json
 import logging
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -52,11 +53,16 @@ class _Overlay:
 
 class _TrackingConfig(_Overlay):
     """The translation configuration, with `debug` on only for the translation stage: the first read of `debug` after the read of
-    `custom_system_prompt`, which that stage alone uses."""
+    `custom_system_prompt`, which that stage alone uses. `on_translation` is called at that moment."""
+
+    def __init__(self, inner, on_translation, **replaced):
+        super().__init__(inner, **replaced)
+        self.__dict__["_on_translation"] = on_translation
 
     def __getattr__(self, name):
         if name == "custom_system_prompt":
             self.__dict__["_translating"] = True
+            self.__dict__["_on_translation"]()
         elif name == "debug" and self.__dict__.pop("_translating", False):
             return True
         return super().__getattr__(name)
@@ -143,6 +149,43 @@ def _page_line(page: dict) -> str:
     return json.dumps({"page": page["page_number"], "crop": page["cropbox"]["box"], "paragraphs": paragraphs}, ensure_ascii=False)
 
 
+class _SourceReader:
+    """Runs `read` in a thread from the start of the translation stage: the layout of every page is known by then, and the run waits for the
+    LLM. `read` gets a function that tells it to stop."""
+
+    def __init__(self, read):
+        self._read = read
+        self._stopped = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._error: Exception | None = None
+
+    def _run(self) -> None:
+        start = time.monotonic()
+        try:
+            self._read(self._stopped.is_set)
+            log.debug("source paragraphs: %.1f s", time.monotonic() - start)
+        except Exception as e:  # noqa: BLE001 - raised by `finish`
+            self._error = e
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="source-paragraphs")
+            self._thread.start()
+
+    def finish(self) -> None:
+        """Waits for `read`, which a document without a translation stage has not started yet, and raises its error."""
+        self.start()
+        assert self._thread is not None
+        self._thread.join()
+        if self._error is not None:
+            raise self._error
+
+    def stop(self) -> None:
+        self._stopped.set()
+        if self._thread is not None:
+            self._thread.join()
+
+
 class _TappedDocument:
     """BabelDOC's native document, with `run_part` (the whole pipeline after parsing) also leaving the map's data in the tap folder."""
 
@@ -160,17 +203,21 @@ class _TappedDocument:
         layout = executors["layout"].service
         layouts = _record_layout(layout)
         working_path = config.get_working_file_path
-        tracking = _TrackingConfig(
-            config, get_working_file_path=lambda name: folder / name if name == TRACKING_FILE else working_path(name)
-        )
-        result = self._document.run_part(context, tracking, executors, *rest)
-        self._document = None  # the finished document is the largest object of the process: free it before parsing again
         flag, monitor = rest[4:6]
-        start = time.monotonic()
+        reader = _SourceReader(
+            lambda stopped: self._write_sources(folder, config, executors, _RecordedLayout(layouts, layout.characters), rest, stopped)
+        )
+        tracking = _TrackingConfig(
+            config, reader.start, get_working_file_path=lambda name: folder / name if name == TRACKING_FILE else working_path(name)
+        )
         try:
-            recorded = _RecordedLayout(layouts, layout.characters)
-            self._write_sources(folder, config, executors, recorded, rest)
-            log.debug("source paragraphs: %.1f s", time.monotonic() - start)
+            result = self._document.run_part(context, tracking, executors, *rest)
+        except BaseException:
+            reader.stop()
+            raise
+        self._document = None  # the finished document is the largest object of the process: free it
+        try:
+            reader.finish()
         except Exception as e:  # noqa: BLE001 - the translated PDF is done: a missing map is reported by the step that reads it
             (folder / SOURCES_FILE).unlink(missing_ok=True)
             flag.checkpoint()  # a cancelled run stays cancelled
@@ -178,12 +225,14 @@ class _TappedDocument:
             log.warning("source paragraphs: %s: %s", type(e).__name__, e)
         return result
 
-    def _write_sources(self, folder: Path, config, executors: dict, recorded: _RecordedLayout, rest: tuple) -> None:
+    def _write_sources(self, folder: Path, config, executors: dict, recorded: _RecordedLayout, rest: tuple, stopped) -> None:
         """Writes `SOURCES_FILE`, `PAGES_AT_A_TIME` pages of the run at a time."""
         pages = json.loads(self._args[1])["pages"]
         part = Path(config.get_working_file_path("source-paragraphs.part.json"))
         with open(folder / SOURCES_FILE, "w", encoding="utf-8") as out:
             for i in range(0, len(pages), PAGES_AT_A_TIME):
+                if stopped():
+                    return
                 wanted = pages[i : i + PAGES_AT_A_TIME]
                 # BabelDOC splits some table rows differently on the first page of a document: start one page early and drop that page
                 document = self._parse_to_paragraphs(pages[max(0, i - 1) : i + PAGES_AT_A_TIME], config, executors, recorded, rest)

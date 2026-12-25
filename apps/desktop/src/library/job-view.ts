@@ -39,9 +39,16 @@ export function stepViews(job: Pick<QueueJob, "stage" | "percent" | "stageStarte
   });
 }
 
-/** The translate step reached 100%: the core is building the segment map and writing results. */
+/** Percentage of the translate step at which the text is translated and the core goes on to finish the PDF (`TRANSLATED` in
+ * packages/core/src/twinlex/pipeline/context.py). */
+export const FINISHING_FROM = 95;
+
+/** The text is translated: the core is finishing the PDF (contents page, figures, headings), building the segment map and writing results. */
 export const isFinishing = (job: Pick<QueueJob, "phase" | "stage" | "percent">): boolean =>
-  job.phase === "running" && job.stage === "translate" && job.percent >= 100;
+  job.phase === "running" && job.stage === "translate" && job.percent >= FINISHING_FROM;
+
+/** Share of the text translated in the translate step (0–1). */
+const translatedShare = (percent: number): number => Math.min(Math.max(percent, 0) / FINISHING_FROM, 1);
 
 /** Seconds left for the running job; null when data is missing (no per-step estimate, or a step still ahead was never measured). */
 export function remainingSeconds(job: Pick<QueueJob, "stage" | "percent" | "stageStartedAt" | "phase" | "estimate">): number | null {
@@ -54,20 +61,25 @@ export function remainingSeconds(job: Pick<QueueJob, "stage" | "percent" | "stag
     // OCR only runs when there are image pages: if the estimate has no image pages, this step does not count
     if (step.stage === "ocr" && step.state === "todo" && !job.estimate!.imagePages) continue;
     if (seconds === null) return null;
-    left += step.state === "active" ? seconds * (1 - Math.min(Math.max(step.percent, 0), 100) / 100) : seconds;
+    const share = step.stage === "translate" ? translatedShare(step.percent) : Math.min(Math.max(step.percent, 0), 100) / 100;
+    left += step.state === "active" ? seconds * (1 - share) : seconds;
   }
   if (steps.map === null) return null;
   return left + steps.map;
 }
 
-/** Completed share of the whole job (0–100) by estimated time; without data, the percentage of the running step. */
+/** A running job never shows 100%: the bar would stand full while there is still work. */
+const RUNNING_MAX = 99;
+
+/** Completed share of the whole job by estimated time; without data, the percentage of the running step. */
 export function overallPercent(job: QueueJob, now: number): number | null {
   if (job.phase === "waiting" || job.phase === "starting" || !job.stage) return null;
-  if (isFinishing(job)) return 100;
+  if (isFinishing(job)) return Math.min(RUNNING_MAX, job.percent);
   const left = remainingSeconds(job);
   const ran = elapsedSeconds(job, now);
-  if (left === null || ran === null || ran + left <= 0) return job.percent;
-  return Math.min(100, (100 * ran) / (ran + left));
+  if (left === null || ran === null || ran + left <= 0) return Math.min(RUNNING_MAX, job.percent);
+  // the finishing part starts at FINISHING_FROM: staying below it keeps the bar from going back
+  return Math.min(FINISHING_FROM, (100 * ran) / (ran + left));
 }
 
 /** Seconds elapsed since the core started. */
@@ -103,7 +115,7 @@ export function jobPages(job: Pick<QueueJob, "estimate" | "pages" | "numPages">)
 export function pagesDone(job: QueueJob): { done: number; total: number } | null {
   const total = jobPages(job);
   if (total === null) return null;
-  const done = job.stage === "translate" ? Math.floor((Math.min(job.percent, 100) / 100) * total) : 0;
+  const done = job.stage === "translate" ? Math.floor(translatedShare(job.percent) * total) : 0;
   return { done, total };
 }
 
@@ -214,7 +226,7 @@ const ERROR_TABLE: readonly { test: RegExp; explain: ErrorExplanation }[] = [
     explain: { title: "Chưa đăng nhập tài khoản", hint: "Đăng nhập trong Cài đặt rồi bấm Thử lại.", fix: "settings" },
   },
   {
-    test: /thiếu key|chưa lưu key|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i,
+    test: /thiếu key|chưa lưu key|chưa nhập (api key|đủ thông tin)|chưa chọn ai để dịch|missing.*api[_ ]?key|api[_ ]?key.*(not set|missing)|chưa chọn file cấu hình/i,
     explain: { title: "Thiếu key của nhà cung cấp", hint: "Nhập key trong Cài đặt rồi bấm Thử lại.", fix: "settings" },
   },
   {

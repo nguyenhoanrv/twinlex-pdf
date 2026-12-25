@@ -132,21 +132,21 @@ function setup(
 const next = (name: string) => screen.getByRole("button", { name });
 
 describe("Màn chào tự hiện", () => {
-  const base: Parameters<typeof onboardingNeeded>[0] = { settingsLoaded: true, envCheck: envOk, core: { status: "ok" } };
-  it("hiện khi không có file cấu hình, không có key hay không tìm thấy lõi; đủ cả thì không", () => {
-    expect(onboardingNeeded({ ...base, envCheck: envNoFile })).toBe(true);
-    expect(onboardingNeeded({ ...base, envCheck: { ...envOk, status: "not_found" } })).toBe(true);
-    expect(onboardingNeeded({ ...base, envCheck: envNoKey })).toBe(true);
-    expect(onboardingNeeded({ ...base, core: { status: "missing" } })).toBe(true);
+  const base = loaded();
+  const fresh = loaded({ modelConfig: { path: MANAGED, exists: false } }, { envFile: null, provider: null, model: "" });
+  it("hiện khi chưa từng cài AI trong ứng dụng; đã cài thì không", () => {
+    expect(onboardingNeeded(fresh)).toBe(true);
+    expect(onboardingNeeded(loaded({ modelConfig: { path: MANAGED, exists: false } }))).toBe(true);
+    expect(onboardingNeeded(loaded({}, { envFile: "/home/u/old-config" }))).toBe(true); // an older version's own file
+    expect(onboardingNeeded(loaded({}, { model: "" }))).toBe(true);
     expect(onboardingNeeded(base)).toBe(false);
-    // a malformed model is not missing configuration: Settings reports it
-    expect(onboardingNeeded({ ...base, envCheck: { ...envOk, status: "invalid_model" } })).toBe(false);
   });
 
-  it("chưa kiểm xong thì chưa quyết định", () => {
+  it("quyết định ngay khi đọc xong cài đặt, không chờ lõi hay kiểm key", () => {
+    expect(onboardingNeeded({ ...fresh, core: { status: "checking" }, envCheck: null } as AppState)).toBe(true);
+    expect(onboardingNeeded({ ...base, core: { status: "missing" }, envCheck: envNoKey } as AppState)).toBe(false);
     expect(onboardingNeeded({ ...base, settingsLoaded: false })).toBeNull();
-    expect(onboardingNeeded({ ...base, core: { status: "checking" } })).toBeNull();
-    expect(onboardingNeeded({ ...base, envCheck: null })).toBeNull();
+    expect(onboardingNeeded({ ...base, modelConfigLoaded: false })).toBeNull();
   });
 
   it("kiểm lại lõi không làm lõi thành thiếu trong lúc chờ", () => {
@@ -155,24 +155,30 @@ describe("Màn chào tự hiện", () => {
     expect(reducer(state, { type: "core_checked", error: "không thấy" }).core.status).toBe("missing");
   });
 
-  it("tự hiện một lần lúc khởi động; Bỏ qua thì không hiện lại trong phiên; mở lại được", () => {
-    const { result, rerender } = renderHook((s: Parameters<typeof useOnboarding>[0]) => useOnboarding(s), {
-      initialProps: { ...base, settingsLoaded: false },
-    });
-    expect(result.current.open).toBe(false);
-    rerender({ ...base, envCheck: envNoKey });
+  it("chưa quyết định xong thì không vẽ Thư viện khung nào; Bỏ qua thì không hiện lại trong phiên; mở lại được", () => {
+    const seen: string[] = [];
+    const { result, rerender } = renderHook(
+      (s: AppState) => {
+        const gate = useOnboarding(s);
+        seen.push(gate.deciding ? "chờ" : gate.open ? "chào" : "thư viện");
+        return gate;
+      },
+      { initialProps: { ...fresh, settingsLoaded: false } },
+    );
+    expect(result.current.deciding).toBe(true);
+    rerender(fresh);
     expect(result.current.open).toBe(true);
+    expect(seen).not.toContain("thư viện");
     act(() => result.current.close());
-    rerender({ ...base, envCheck: envNoFile });
-    rerender({ ...base, core: { status: "missing" } });
+    rerender({ ...fresh, core: { status: "missing" } } as AppState);
     expect(result.current.open).toBe(false);
     act(() => result.current.show());
     expect(result.current.open).toBe(true);
   });
 
-  it("đủ cấu hình thì không tự hiện, kể cả khi sau đó file đổi", () => {
-    const { result, rerender } = renderHook((s: Parameters<typeof useOnboarding>[0]) => useOnboarding(s), { initialProps: base });
-    rerender({ ...base, envCheck: envNoKey });
+  it("đã cài thì không tự hiện, kể cả khi sau đó file đổi", () => {
+    const { result, rerender } = renderHook((s: AppState) => useOnboarding(s), { initialProps: base });
+    rerender(fresh);
     expect(result.current.open).toBe(false);
   });
 });
@@ -180,7 +186,7 @@ describe("Màn chào tự hiện", () => {
 describe("Màn chào: các bước", () => {
   it("thanh bước có nhãn; Bỏ qua ở mọi bước; Quay lại; nhãn Tiếp tục theo bước", () => {
     const { onClose } = setup();
-    expect(screen.getByRole("progressbar", { name: "1. Cấu hình model" })).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
     expect(screen.getByRole("progressbar", { name: "2. Dịch thử một trang (tùy chọn)" })).toBeTruthy();
     expect(screen.queryByRole("progressbar", { name: /Kiểm tra kết nối/ })).toBeNull();
     expect(
@@ -189,14 +195,14 @@ describe("Màn chào: các bước", () => {
         .getAttribute("aria-current"),
     ).toBe("step");
     expect(screen.queryByRole("button", { name: "Quay lại" })).toBeNull();
-    fireEvent.click(next("Bỏ qua, cấu hình sau"));
+    fireEvent.click(next("Bỏ qua, cài đặt sau"));
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(next("Sang bước dịch thử"));
     expect(screen.getByRole("heading", { name: "Dịch thử một trang" })).toBeTruthy();
-    fireEvent.click(next("Bỏ qua, cấu hình sau"));
+    fireEvent.click(next("Bỏ qua, cài đặt sau"));
     expect(onClose).toHaveBeenCalledTimes(2);
     fireEvent.click(next("Quay lại"));
-    expect(screen.getByRole("heading", { name: "Cấu hình model" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
   });
 
   it("bước 1 chưa đủ cấu hình (thiếu key) thì khóa Sang bước dịch thử", () => {
@@ -246,7 +252,7 @@ describe("Màn chào: dịch thử", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
     await chooseProvider("Anthropic");
-    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
     await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
     await waitFor(() => expect(modelServices.checkConnection).toHaveBeenCalled());
@@ -329,11 +335,11 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
 
   it("người mới: lưu cấu hình và kiểm kết nối ngay ở bước 1 bằng file được quản lý", async () => {
     const { app, modelServices, changeSettings } = setupApp(newUser(), fakeModelServices());
-    expect(screen.getByRole("progressbar", { name: "1. Cấu hình model" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Cấu hình model" })).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     await chooseAnthropic();
-    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
     await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
     expect(modelServices.save).toHaveBeenCalledWith({ values: { ANTHROPIC_API_KEY: "sk-ant-0123456789" } });
@@ -422,7 +428,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     const modelServices = fakeModelServices();
     const state = loaded({ envCheck: envNoFile }, { envFile: legacy, provider: "openai", model: "openrouter/old/model" });
     setupApp(state, modelServices, services);
-    expect(screen.getByRole("heading", { name: "Cấu hình model" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
     expect(await screen.findByText(/không dùng file .env bạn chọn trước đây nữa/)).toBeTruthy();
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("radio")).toBeNull();

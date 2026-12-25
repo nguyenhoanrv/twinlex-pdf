@@ -86,9 +86,16 @@ describe("tab Thuật ngữ", () => {
     expect(saved.slice(-1)[0]).toEqual([{ source: "token", target: "từ tố" }]);
   });
 
-  it("đang dựng lại: chỉ xem, không sửa được", async () => {
+  it("đang dịch lại: chỉ xem, không sửa được", async () => {
     const queue = queueOf([
-      { type: "rebuild", id: "r", pdf: "/a/b.pdf", outDir: "/a/b-vi", options: { model: null, noReview: false, ignoreCache: false } },
+      {
+        type: "add",
+        id: "r",
+        pdf: "/a/b.pdf",
+        outDir: "/a/b-vi",
+        pages: null,
+        options: { model: null, noReview: false, ignoreCache: false },
+      },
       { type: "starting", id: "r" },
     ]);
     await setup([], { doc: { path: "/a/b.pdf" }, queue });

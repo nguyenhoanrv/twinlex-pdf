@@ -29,6 +29,7 @@ function fakeReader() {
     setMap: vi.fn(),
     setHighlights: vi.fn(),
     setMarks: vi.fn(),
+    setPreviews: vi.fn(),
     clearActive: vi.fn(),
     getMap: () => null,
     pageText: async () => null,
