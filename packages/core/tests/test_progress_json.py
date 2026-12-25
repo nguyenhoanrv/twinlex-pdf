@@ -2,7 +2,7 @@
 
 Run:  uv run pytest -q packages/core/tests/test_progress_json.py
 
-Six scenarios (1 to 4 on the first 2 pages of PDFs with a text layer: the synthetic book, and BERT when samples/ is present; 5 and 6 on
+Six scenarios (1 to 4 on the first 2 pages of PDFs with a text layer: the synthetic book; 5 and 6 on
 image-only pages, needing samples/ and macOS with Apple Vision):
   1. full run: every stdout line is JSON, there is progress for the translate stage with a non-decreasing percent,
      it ends with `done` whose `outputs` exist and result.json has status ok; every stage and progress event has a non-decreasing

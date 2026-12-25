@@ -9,6 +9,9 @@ document-specific facts it relies on (file stem, page count, title, glossary ter
     only occurs on pages 3-4, like "wordpiece" in BERT. The thresholds are about 80 % of what the pipeline produces.
   - `bert_book()`: the real paper, with exactly the constants of the old scripts.
 
+Only the scenarios marked `on_the_real_book_too` run on the real paper: it takes minutes per scenario, and the others check
+the same logic on the synthetic book.
+
 All synthetic text is written for this project.
 """
 
@@ -18,8 +21,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pymupdf
+import pytest
 
 from support.paths import FIXTURES
+
+on_the_real_book_too = pytest.mark.parametrize(
+    "book", ["synthetic", pytest.param("bert", marks=pytest.mark.samples)], indirect=True, scope="session"
+)
 
 
 @dataclass(frozen=True)

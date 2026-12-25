@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from support.books import bert_book
+from support.books import bert_book, on_the_real_book_too
 from support.paths import CORE, FIXTURES
 from twinlex import edits, parmap
 from twinlex.memory import TranslationMemory
@@ -116,6 +116,7 @@ def tag(tmp_path) -> Tag:
     return tag
 
 
+@on_the_real_book_too
 @pytest.mark.slow
 def test_book(check, stub_llm, book, tag, tmp_path):
     import pymupdf

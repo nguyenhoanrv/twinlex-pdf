@@ -3,7 +3,7 @@
   uv run pytest -q packages/core/tests/test_runs_ledger.py
 
 Three stubs: normal (with log), returning 401 after a few requests (mid-run error), 1 s slow per request (time to cancel). On a test book
-translated in steps (synthetic, and BERT when samples/ is present):
+translated in steps (synthetic):
   - every stage and progress event has cost_usd, non-decreasing, the last event before done equals result.cost_usd (plain translation,
     full rebuild, append, per-page rebuild);
   - runs.jsonl has exactly one line per run (ok, error, cancelled), matching run_id, cost and usage of result.json or last-run.json; it is

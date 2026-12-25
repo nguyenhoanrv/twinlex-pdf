@@ -75,7 +75,7 @@ Markers (root `pyproject.toml`):
 - `samples`: needs the real documents in `samples/`, which is gitignored and exists only on the owner's machine.
 - `macos`: needs Apple Vision.
 
-`samples/` holds, for example, `samples/bert/bert.pdf` (the `bert` variants) and `samples/scan/`.
+`samples/` holds, for example, `samples/bert/bert.pdf` (two scenarios also run on it: `@on_the_real_book_too`) and `samples/scan/`.
 
 A test that only looks at a message or an exit code should call the function behind the command (`check_connection`,
 `catalog.build`) and leave one case to the real command: every start of the CLI is a new Python process.

@@ -3,7 +3,7 @@
 
   uv run pytest -q packages/core/tests/test_rebuild.py
 
-On the first 3 pages of the test books (synthetic, and BERT when samples/ is present, see packages/core/tests/support/books.py) and a PDF
+On the first 3 pages of the test books (see packages/core/tests/support/books.py) and a PDF
 with a contents page:
   - edit one paragraph by hand then rebuild: no request reaches the LLM, `proxy_stats.llm_items` is 0, the edited text is in the PDF and in
     the map;
@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pytest
 
+from support.books import on_the_real_book_too
 from support.paths import CORE, FIXTURES, REPO
 from twinlex import edits, parmap
 from twinlex.book import FIRST_RUN_KEYS
@@ -543,6 +544,7 @@ def test_pending_cases(check, tmp_path):
         )
 
 
+@on_the_real_book_too
 @pytest.mark.slow
 def test_rebuild_by_page(check, stub_llm, book, tmp_path):
     """Per-page rebuild on a two-part book: the stub attaches each run's tag to the translations to show which pages ran again."""
