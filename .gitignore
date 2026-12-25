@@ -22,3 +22,7 @@ packages/contracts/.tools/
 
 # Working notes (plans, reports, journals): kept on the author's machine, not tracked in git. History before this commit still has them.
 plans/
+
+# Local agent files and the working files of the launch film
+.claude/
+brag-output/

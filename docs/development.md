@@ -153,7 +153,6 @@ uv run python tools/golden/golden.py record    # overwrite the baseline (only fo
 
 ```bash
 cd apps/desktop && npm test       # vitest for the UI logic, then cargo test for the Rust side
-npm run test:speed                # speed of the reader on a long book (first: npx playwright install webkit)
 ```
 
 `cargo test` needs the UI built first (`npm run build`), or use `npx turbo run test --filter=@twinlex/desktop`

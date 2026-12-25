@@ -35,7 +35,7 @@ export default defineConfig(() => ({
   },
 
   // The dialog tests render a large tree several times in one test: on the slower Windows runner they took more than the 5 s default.
-  test: { include: ["src/**/*.test.{ts,tsx}"], testTimeout: 30_000 },
+  test: { testTimeout: 30_000 },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

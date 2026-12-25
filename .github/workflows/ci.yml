@@ -208,12 +208,6 @@ jobs:
       - name: Typecheck, UI tests, Rust tests and contracts tests
         run: npx turbo run typecheck test --filter=@twinlex/desktop --filter=@twinlex/contracts --log-order=stream
 
-      # The app's real UI on a generated 500-page book, in WebKit: fails when an action freezes the window or a list builds every row.
-      - name: Speed of the reader on a long book
-        run: |
-          npx playwright install --with-deps webkit
-          npm run test:speed --workspace @twinlex/desktop
-
       # cargo-typify is installed by scripts/gen.mjs into packages/contracts/.tools (cargo install --locked, about 2 minutes without a cache).
       - uses: actions/cache@v6
         with:

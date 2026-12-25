@@ -147,9 +147,11 @@ def run_translate(tmp: Path, cwd: Path, extra_env: dict, *args: str) -> subproce
 @pytest.mark.slow
 def test_key_never_leaks_from_real_runs(check, stub_llm, tmp_path):
     print("== key sai không lọt ra log hay sự kiện")
-    stub = stub_llm(fail401_after=4)  # the error comes in the translate step, after run.log is opened
+    stub = stub_llm(fail401_after=3)  # the error comes in the translate step, after run.log is opened
     tmp = tmp_path
-    proc = run_translate(tmp, CORE, {"OPENAI_API_KEY": SECRET}, "--model", "openai/stub", "--api-base", stub.url, "--env-file", os.devnull)
+    # without the cache: answers left by another test would let the run end before the refused request
+    args = ("--ignore-cache", "--model", "openai/stub", "--api-base", stub.url, "--env-file", os.devnull)
+    proc = run_translate(tmp, CORE, {"OPENAI_API_KEY": SECRET}, *args)
     check(proc.returncode != 0, f"dịch thất bại vì key sai (mã {proc.returncode})")
     events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     check(any(e["type"] == "error" for e in events), "có sự kiện error")
