@@ -169,8 +169,8 @@ export function BatchTranslateDialog({
           <DialogTitle>Dịch {docs.length} tài liệu</DialogTitle>
           <DialogDescription>Mỗi bài được dịch cả tài liệu với cùng lựa chọn, lần lượt trong hàng đợi.</DialogDescription>
         </DialogHeader>
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4" data-testid="translate-body">
+        <form className="flex min-h-0 flex-auto flex-col" onSubmit={submit}>
+          <div className="grid min-h-0 flex-auto gap-4 overflow-y-auto p-4" data-testid="translate-body">
             <EstimateStats pages={counting ? null : (total?.pages ?? 0)} estimate={total} />
             {counting && <p className="text-xs text-muted-foreground">Đang đếm chữ từng bài để ước tính…</p>}
             <ul className="flex flex-col divide-y rounded-lg border" aria-label="Các bài sẽ dịch">

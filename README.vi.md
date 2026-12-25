@@ -83,7 +83,10 @@ Cần glibc 2.35 trở lên và WebKitGTK 4.1 (Ubuntu 22.04 trở lên, Debian 1
 
 **Ubuntu / Debian (`.deb`)**
 
+Chạy lệnh trong thư mục chứa file vừa tải; apt báo `Unsupported file` khi đường dẫn không trỏ tới file nào.
+
 ```bash
+cd ~/Downloads
 sudo apt install ./Twinlex.PDF_*_amd64.deb
 ```
 

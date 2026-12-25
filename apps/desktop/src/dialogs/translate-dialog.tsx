@@ -264,8 +264,8 @@ export function TranslateDialog({
           <DialogTitle>Dịch tài liệu</DialogTitle>
           <DialogDescription className="truncate">{numPages ? `${fileName} · ${numPages} trang` : fileName}</DialogDescription>
         </DialogHeader>
-        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit} noValidate>
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-4" data-testid="translate-body">
+        <form className="flex min-h-0 flex-auto flex-col" onSubmit={onSubmit} noValidate>
+          <div className="grid min-h-0 flex-auto gap-4 overflow-y-auto p-4" data-testid="translate-body">
             <EstimateStats pages={inputError ? null : numPages ? n : null} estimate={inputError ? null : estimate} />
 
             {legacy && (

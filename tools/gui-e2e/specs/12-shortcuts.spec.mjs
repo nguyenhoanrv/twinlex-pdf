@@ -8,6 +8,9 @@ describe("keyboard shortcuts on Linux", () => {
     const dialog = await $("[role=dialog]");
     await dialog.waitForDisplayed({ timeout: 10_000 });
     expect(await dialog.getText()).toContain("Cài đặt");
+    // WebKitGTK sizes a fit-content dialog from the body's flex basis: with a 0% basis only the body's padding is left visible.
+    const bodyHeight = await browser.execute(() => document.querySelector("[data-testid=settings-body]").clientHeight);
+    expect(bodyHeight).toBeGreaterThan(200);
     await browser.keys("Escape");
     await dialog.waitForDisplayed({ reverse: true, timeout: 10_000 });
   });
