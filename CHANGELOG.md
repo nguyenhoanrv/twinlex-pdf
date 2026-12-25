@@ -6,14 +6,16 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.1] - 2026-12-25
+
+- Dịch xong thì mở được bản dịch gần như ngay, không còn đứng lâu ở 100%. Phần hoàn tất (hình, tiêu đề, bản đồ đoạn) giờ có tiến độ riêng và nói rõ đang làm gì.
+- Đọc sách dài mượt hơn: cuộn ít giật, tab Ghi chú và ảnh các trang mở ngay dù có hàng trăm mục, bấm và sửa một đoạn phản hồi nhanh hơn.
 - **Cập nhật app không còn làm gián đoạn**: bấm **Tải bản mới** rồi đọc hoặc dịch tiếp, app tải ở nền và báo khi xong. App chỉ khởi động lại khi bạn bấm, rồi mở lại đúng tài liệu đang đọc.
 - Bản mới có nút riêng trên thanh tiêu đề, kèm phần trăm khi đang tải. App để mở lâu cũng tự kiểm tra bản mới, 6 giờ một lần.
 - macOS không còn hỏi lại quyền truy cập thư mục (Tải về, Tài liệu...) sau mỗi lần cập nhật. Riêng lần cập nhật lên bản này app vẫn hỏi thêm một lần.
 
 ### Chi tiết
 
-- Dịch xong thì mở được bản dịch gần như ngay, không còn đứng lâu ở 100%. Phần hoàn tất (hình, tiêu đề, bản đồ đoạn) giờ có tiến độ riêng và nói rõ đang làm gì.
-- Đọc sách dài mượt hơn: cuộn ít giật, tab Ghi chú và ảnh các trang mở ngay dù có hàng trăm mục, bấm và sửa một đoạn phản hồi nhanh hơn.
 - Dựng lại xong thì trang cũ được giữ tới khi trang mới hiện ra, khung bản dịch không còn trắng một lúc.
 - Dịch bắt đầu nhanh hơn và hoàn tất nhanh hơn vài giây mỗi lần. Thanh tiến độ nói rõ đang làm gì, ví dụ AI đã dịch được bao nhiêu đoạn.
 - File bản dịch nhẹ hơn nhiều. Áp dụng cho bản dịch mới; bản dịch cũ cần dịch lại mới nhẹ đi.
