@@ -16,6 +16,8 @@ def run(ctx: RunContext, pdf: Path, outputs: list[Path], page_indexes: list[int]
     assert ctx.glossary is not None and ctx.state is not None
     log, result, state = ctx.progress.log, ctx.result, ctx.state
     toc_start = time.monotonic()
+    if not ctx.image_pages:  # with image pages this step runs in the middle of the stage, before they are redrawn
+        ctx.finishing("Dựng lại trang mục lục", 0.1)
     if outputs:
         try:  # no separate stage event: the app's stage contract is ocr, glossary, translate
             from ...tocpage import retouch_contents

@@ -50,7 +50,7 @@
     "reviewed": 5,
     "changed": 0,
     "rejected": 0,
-    "passthrough": 2,
+    "passthrough": 0,
     "errors": 0,
     "override": 0,
     "memory": 0,
@@ -85,10 +85,10 @@
      "billing": "api"
     },
     "draft": {
-     "prompt_tokens": 6343,
+     "prompt_tokens": 6199,
      "completion_tokens": 735,
-     "calls": 7,
-     "cost_usd": 0.002087,
+     "calls": 5,
+     "cost_usd": 0.002045,
      "billing": "api"
     },
     "review": {
@@ -99,7 +99,7 @@
      "billing": "api"
     }
    },
-   "cost_usd": 0.005892,
+   "cost_usd": 0.00585,
    "billing": "api",
    "elapsed_s": "<int>",
    "segments": [
@@ -110,7 +110,7 @@
      "translate_s": "<float>",
      "setup_s": "<float>",
      "glossary_usd": 0.000899,
-     "translate_usd": 0.004993
+     "translate_usd": 0.004951
     }
    ],
    "finished_at": "<str>"

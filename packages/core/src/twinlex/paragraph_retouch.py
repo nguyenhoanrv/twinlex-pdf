@@ -8,7 +8,8 @@
    formula parts are left alone: the redraw uses one plain font.
 2. Reference lists. BabelDOC merges the entries into one paragraph and reflows it, while the URL underlines (vector strokes) stay at
    their old positions and every link annotation is dropped. A reference paragraph is replaced with the same region of the source
-   page: original text, underlines in place, links clickable. A paragraph counts as a reference when it sits in a references section
+   page: original text, underlines in place, links clickable; the other text of that source page is not carried along.
+   A paragraph counts as a reference when it sits in a references section
    (after a heading such as "References" or "参考文献", up to the next heading) and looks like an entry (a year, a URL, a DOI or a
    leading number), or, outside such a section, when it is a numbered list whose every entry has a URL. A paragraph the user edited
    by hand keeps its translation. The map keeps the machine translation in `dst_raw` (the translation memory and the edit box rely
@@ -25,6 +26,7 @@ import os
 import re
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -32,6 +34,7 @@ from typing import cast
 import pymupdf
 
 from . import resource_path
+from .events import raise_if_cancelled
 from .page_swap import replace_links, transplant
 from .tocpage.render import FONT_FILES
 
@@ -321,27 +324,63 @@ def _redraw_heading(out_page: pymupdf.Page, src_page: pymupdf.Page, record: dict
 # ---- reference lists -----------------------------------------------------------------------------------------------------------
 
 
-def _restore_references(out_page: pymupdf.Page, src_doc: pymupdf.Document, index: int, record: dict) -> Edit:
-    """Replaces a reference paragraph with the same region of source page `index`; the source links of the region come back in the
-    returned edit (the caller adds them to the real page)."""
+def _source_with_only(src_doc: pymupdf.Document, index: int, regions: list[pymupdf.Rect]) -> pymupdf.Document:
+    """A copy of source page `index` without the text outside `regions`. Clipping alone hides that text but leaves it in the PDF: the app's
+    text layer, its search and a selection would find the whole source page again under the translation."""
+    copy = pymupdf.open()
+    copy.insert_pdf(src_doc, from_page=index, to_page=index, links=False, annots=False)
+    page = copy[0]
+    words = _words(page)
+    inside = [_mostly_inside(rect, regions) for rect, _ in words]
+    lines: dict[tuple[int, int], list[int]] = {}
+    for i, w in enumerate(page.get_text("words")):
+        lines.setdefault((int(w[5]), int(w[6])), []).append(i)
+    for line in lines.values():
+        rects = [words[i][0] for i in line if not inside[i]]
+        if len(rects) == len(line):  # nothing to keep on this line: one box, adding many is slow
+            rects = [pymupdf.Rect(min(r.x0 for r in rects), min(r.y0 for r in rects), max(r.x1 for r in rects), max(r.y1 for r in rects))]
+        for r in rects:  # the middle of the line: a full-height box would also take letters of the lines above and below
+            page.add_redact_annot(r + (0, r.height / 4, 0, -r.height / 4), fill=False)  # pyright: ignore[reportArgumentType] - pymupdf takes fill=False for no fill
+    page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)  # pyright: ignore[reportAttributeAccessIssue] - pymupdf re-exports its C constants at runtime
+    wanted = Counter(word for (_, word), keep in zip(words, inside) if keep)
+    if not wanted - Counter(word for _, word in _words(page)):
+        return copy
+    copy.close()  # a letter of an entry went too: better hidden text than a damaged reference
+    copy = pymupdf.open()
+    copy.insert_pdf(src_doc, from_page=index, to_page=index, links=False, annots=False)
+    return copy
+
+
+def _restore_references(out_page: pymupdf.Page, src_doc: pymupdf.Document, index: int, records: list[dict]) -> list[Edit]:
+    """Replaces reference paragraphs with the same regions of source page `index`, drawn together; the source links of a region come back
+    in its returned edit (the caller adds them to the real page)."""
     src_page = src_doc[index]
-    src_rect = to_rect(src_page, record["src_box"])
-    region = [src_rect, *(to_rect(out_page, b) for b in record["dst_boxes"])]
-    for r in region:  # the reflowed text: exactly the paragraph's boxes, so lines of neighbouring paragraphs stay
+    regions = [[to_rect(src_page, rec["src_box"]), *(to_rect(out_page, b) for b in rec["dst_boxes"])] for rec in records]
+    for r in (r for region in regions for r in region):  # exactly the paragraph's boxes, so lines of neighbouring paragraphs stay
         out_page.add_redact_annot(r, fill=False)  # pyright: ignore[reportArgumentType] - pymupdf takes fill=False for no fill
     out_page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE)  # pyright: ignore[reportAttributeAccessIssue] - pymupdf re-exports its C constants at runtime
     # the leftover underline strokes: a stroke counts as covered only with its line width included, and an underline ends right at the
     # box edge, so the boxes grow a little; only drawings fully inside go, larger rules and backgrounds stay
-    for r in region:
+    for r in (r for region in regions for r in region):
         out_page.add_redact_annot(r + (-LINE_PAD, -LINE_PAD, LINE_PAD, LINE_PAD), fill=False)  # pyright: ignore[reportArgumentType] - pymupdf takes fill=False for no fill
     out_page.apply_redactions(
         images=pymupdf.PDF_REDACT_IMAGE_NONE,  # pyright: ignore[reportAttributeAccessIssue] - pymupdf re-exports its C constants at runtime
         graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,  # pyright: ignore[reportAttributeAccessIssue]
         text=pymupdf.PDF_REDACT_TEXT_NONE,  # pyright: ignore[reportAttributeAccessIssue]
     )
-    out_page.show_pdf_page(src_rect, src_doc, index, clip=src_rect)
-    links = [_clean(link) for link in src_page.get_links() if pymupdf.Rect(link["from"]).intersects(src_rect)]
-    return Edit(region[1:], region, src_rect, links, record["src_box"])
+    shown = [region[0] for region in regions]
+    with _source_with_only(src_doc, index, shown) as source:
+        out_page.show_pdf_page(src_page.rect, source, 0)
+    # the page is drawn once, through one clip made of every region (a clipped copy per paragraph would run the whole page each time)
+    doc, last = cast(pymupdf.Document, out_page.parent), out_page.get_contents()[-1]
+    to_pdf = ~pymupdf.Matrix(out_page.transformation_matrix)
+    clip = b"".join(b"%.3f %.3f %.3f %.3f re " % (r.x0, r.y0, r.width, r.height) for r in (r * to_pdf for r in shown))
+    doc.update_stream(last, b"q " + clip + b"W n\n" + cast(bytes, doc.xref_stream(last)) + b"\nQ")
+    links = src_page.get_links()
+    return [
+        Edit(region[1:], region, rect, [_clean(link) for link in links if pymupdf.Rect(link["from"]).intersects(rect)], rec["src_box"])
+        for rec, region, rect in zip(records, regions, shown)
+    ]
 
 
 # ---- checking a change before keeping it ---------------------------------------------------------------------------------------
@@ -350,22 +389,30 @@ def _restore_references(out_page: pymupdf.Page, src_doc: pymupdf.Document, index
 def _mostly_inside(rect: pymupdf.Rect, regions: list[pymupdf.Rect]) -> bool:
     if rect.is_empty:
         return any(r.contains((rect.tl + rect.br) / 2) for r in regions)
-    return any((rect & r).get_area() >= 0.5 * rect.get_area() for r in regions)
+    x0, y0, x1, y1 = rect
+    half = 0.5 * (x1 - x0) * (y1 - y0)  # plain numbers: this runs for every word of a page, several times
+    return any(max(0.0, min(x1, r.x1) - max(x0, r.x0)) * max(0.0, min(y1, r.y1) - max(y0, r.y0)) >= half for r in regions)
 
 
-def _words(page: pymupdf.Page) -> list[tuple[pymupdf.Rect, tuple[str, int, int]]]:
+Words = list[tuple[pymupdf.Rect, tuple[str, int, int]]]
+
+
+def _words(page: pymupdf.Page) -> Words:
     """Each word's rectangle and its identity: the text and where it starts, rounded to whole points."""
     return [(pymupdf.Rect(w[:4]), (str(w[4]), round(float(w[0])), round(float(w[1])))) for w in page.get_text("words")]
 
 
-def _safe(before: pymupdf.Page, after: pymupdf.Page, edit: Edit) -> bool:
-    """Whether a change spared the rest of the page: every word not (mostly) inside the paragraph's own boxes is still there, at the
-    same place, and nothing new was drawn over it."""
-    others = [(rect, word) for rect, word in _words(before) if not _mostly_inside(rect, edit.own)]
-    if Counter(word for _, word in others) - Counter(word for _, word in _words(after)):
+def _safe(before: Words, after: Words, edits: list[Edit]) -> bool:
+    """Whether the changes spared the rest of the page: every word not (mostly) inside the paragraphs' own boxes is still there, at the
+    same place, and nothing new was drawn over a word that is not the paragraph's own."""
+    own = [r for edit in edits for r in edit.own]
+    if Counter(word for rect, word in before if not _mostly_inside(rect, own)) - Counter(word for _, word in after):
         return False
-    inner = edit.drawn + (0.5, 0.5, -0.5, -0.5)
-    return not any(rect.intersects(inner) for rect, _ in others)
+    for edit in edits:
+        inner = edit.drawn + (0.5, 0.5, -0.5, -0.5)
+        if any(rect.intersects(inner) and not _mostly_inside(rect, edit.own) for rect, _ in before):
+            return False
+    return True
 
 
 # ---- putting pages back without replacing their page objects ------------------------------------------------------------------
@@ -382,48 +429,81 @@ def _links(page: pymupdf.Page) -> list[dict]:
 # ---- the step ------------------------------------------------------------------------------------------------------------------
 
 
+def _copy_of(page_doc: pymupdf.Document) -> pymupdf.Document:
+    copy = pymupdf.open()
+    copy.insert_pdf(page_doc, links=False, annots=False)
+    return copy
+
+
+Candidate = tuple[dict, bool]  # a paragraph and whether it is a reference
+
+
+def _apply(
+    trial: pymupdf.Document, src: pymupdf.Document, index: int, candidates: list[Candidate], page_records: list[dict]
+) -> list[tuple[Candidate, Edit]]:
+    """Makes the change of each candidate on the one page of `trial`; returns the changes made."""
+    made = []
+    for rec, is_ref in candidates:
+        if not is_ref and (edit := _redraw_heading(trial[0], src[index], rec, page_records)) is not None:
+            made.append(((rec, is_ref), edit))
+    references = [c for c in candidates if c[1]]
+    if references:
+        made += zip(references, _restore_references(trial[0], src, index, [rec for rec, _ in references]))
+    return made
+
+
 def _fix_page(
-    mono: pymupdf.Document, src: pymupdf.Document, index: int, candidates: list[tuple[dict, bool]], page_records: list[dict], report: dict
+    mono: pymupdf.Document, src: pymupdf.Document, index: int, candidates: list[Candidate], page_records: list[dict], report: dict
 ) -> bool:
-    """Tries each candidate paragraph of page `index` (with whether it is a reference) on a copy of the page, keeps the changes that
-    spared the rest of the page (see `_safe`), then moves the result into `mono`'s page. Updates the kept paragraphs and `report`;
-    returns whether the page changed."""
+    """Makes the changes of page `index` on a copy of the page, keeps those that spared the rest of the page (see `_safe`), then moves the
+    result into `mono`'s page. All of them are tried at once, which is enough for most pages (reading the words of a page back is the slow
+    part); when that hurts the page, one by one. Updates the kept paragraphs and `report`; returns whether the page changed."""
     current = pymupdf.open()
     current.insert_pdf(mono, from_page=index, to_page=index, links=False, annots=False)
-    links: list[dict] = []
-    erased: list[pymupdf.Rect] = []
-    for rec, is_ref in candidates:
-        trial = pymupdf.open()
-        trial.insert_pdf(current, links=False, annots=False)
-        edit = _restore_references(trial[0], src, index, rec) if is_ref else _redraw_heading(trial[0], src[index], rec, page_records)
-        if edit is None or not _safe(current[0], trial[0], edit):
+    words = _words(current[0])
+    kept: list[tuple[Candidate, Edit]] = []
+    trial = _copy_of(current)
+    made = _apply(trial, src, index, candidates, page_records)
+    if made and _safe(words, _words(trial[0]), [edit for _, edit in made]):
+        current, trial, kept = trial, current, made
+    elif made:
+        for candidate in candidates:
             trial.close()
-            if edit is not None:
-                report["skipped"].append(rec["page"])
-            continue
-        current.close()
-        current = trial
-        links += edit.links
-        erased += edit.erased
-        if is_ref:
-            rec.update(dst_boxes=[edit.box], dst_text=rec["src_text"])  # dst_raw stays: memory and edit box use it
-            report["references"].append(rec["page"])
-        else:
+            trial = _copy_of(current)
+            one = _apply(trial, src, index, [candidate], page_records)
+            if not one:
+                continue
+            after = _words(trial[0])
+            if not _safe(words, after, [one[0][1]]):
+                report["skipped"].append(candidate[0]["page"])
+                continue
+            current, trial, words = trial, current, after
+            kept += one
+    trial.close()
+    if kept:
+        for (rec, is_ref), edit in kept:
             rec["dst_boxes"] = [edit.box]
-            report["headings"].append(rec["page"])
-    if erased:
+            if is_ref:
+                rec["dst_text"] = rec["src_text"]  # dst_raw stays: memory and edit box use it
+            report["references" if is_ref else "headings"].append(rec["page"])
         transplant(mono, current, 0, index)
         page = mono[index]
+        erased = [r for _, edit in kept for r in edit.erased]
         for link in page.get_links():  # links of the erased text (BabelDOC keeps few) go; the source's come back
             if any(pymupdf.Rect(link["from"]).intersects(r) for r in erased):
                 page.delete_link(link)
-        replace_links(page, pymupdf.Rect(), links)
+        replace_links(page, pymupdf.Rect(), [link for _, edit in kept for link in edit.links])
     current.close()
-    return bool(erased)
+    return bool(kept)
 
 
-def retouch(
-    source: Path, output: Path, records: list[dict], progress_log=print, keep: set[str] | frozenset[str] = frozenset()
+def retouch(  # noqa: PLR0913 - three of them have defaults only the pipeline replaces
+    source: Path,
+    output: Path,
+    records: list[dict],
+    progress_log=print,
+    keep: set[str] | frozenset[str] = frozenset(),
+    progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> tuple[list[dict], dict]:
     """Fixes shrunk headings and reference lists in `output` (BabelDOC's Vietnamese PDF, made from `source`). `keep`: source
     keys of paragraphs the user edited by hand (their translation stays). Returns the paragraphs with updated boxes and the report
@@ -444,15 +524,16 @@ def retouch(
                 by_page.setdefault(index, []).append((rec, True))
             elif rec.get("layout_label") == "title" and rec["id"] not in references:
                 by_page.setdefault(index, []).append((rec, False))
-        changed = [
-            index
-            for index, candidates in sorted(by_page.items())
-            if _fix_page(mono, src, index, candidates, [r for r in updated if r["page"] == index + 1], report)
-        ]
+        changed = False
+        for done, (index, candidates) in enumerate(sorted(by_page.items())):
+            raise_if_cancelled()
+            progress(done, len(by_page))
+            changed |= _fix_page(mono, src, index, candidates, [r for r in updated if r["page"] == index + 1], report)
         if not changed:
             return records, report
         with tempfile.TemporaryDirectory(prefix=".retouch-", dir=output.parent) as tmp:
             ready = Path(tmp) / output.name
-            mono.save(str(ready), garbage=1, deflate=True)
+            # each changed page brought its own copy of the source page's fonts: 4 also merges equal streams, which makes them one again
+            mono.save(str(ready), garbage=4, deflate=True)
             os.replace(ready, output)
     return updated, report

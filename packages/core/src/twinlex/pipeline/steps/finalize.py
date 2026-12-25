@@ -49,6 +49,7 @@ def run(ctx: RunContext, records: list[dict]) -> None:
     """Document title, cost of every call, `segments`; saves the new translation memory over the old one and logs the summary line."""
     assert ctx.state is not None and ctx.memory is not None
     log, opts, result, memory = ctx.progress.log, ctx.opts, ctx.result, ctx.memory
+    ctx.finishing("Ghi kết quả", 1.0)
     title = document_title(ctx.pdf, records)
     result.title, result.title_vi = title["title"], title["title_vi"]
     # After the paragraph map (that pass may call the LLM for missing paragraphs): the cost of every call of the run. A skipped pass made no

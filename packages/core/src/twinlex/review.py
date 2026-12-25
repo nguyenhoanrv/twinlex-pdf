@@ -432,6 +432,7 @@ class ProxyState:
         self.unanswered: dict[str, tuple[str, LLMError]] = {}  # source_key -> (source, last error) of a failed request, see `failure`
         self.last_error: LLMError | None = None  # of the newest call; None once a call succeeds
         self.answered = False  # some call succeeded
+        self.model_works = False  # the draft model answered earlier in this run, before the proxy existed (pass 0)
         self.rejected: dict[str, str] = {}  # source_key -> reason the guard rejected the edit
         self._pending_reviews: dict[str, list[dict]] = {}  # source_key -> review lines not yet in the partial output (awaiting remember)
         self._replayed: set[str] = set()  # source_keys whose review lines from the partial output were rewritten in this run
@@ -895,9 +896,9 @@ class ProxyState:
                 code, payload = self._handle_single(messages, req, request_text)
             elif kind == "batch":
                 code, payload = self._handle_batch(messages, req, request_text)
-            elif self.replay and is_connectivity_probe(
-                request_text
-            ):  # a rebuild must cost nothing, including the "Hello" probe that pdf2zh_next sends at every start
+            elif (self.replay or self.answered or self.model_works) and is_connectivity_probe(request_text):
+                # pdf2zh_next sends "Hello" twice at every start, one after the other, and waits for both. A model that has just answered
+                # needs no test, and a rebuild must cost nothing
                 code, payload = self._answer("Xin chào", "probe", {"prompt_tokens": 0, "completion_tokens": 0})
             else:
                 final, status, usage = self._draft_and_review(messages, req, request_text, None)

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from .. import __version__, book as _book
+from .. import __version__, babeldoc_child, book as _book
 from ..babeldoc_tap import TAP_DIR
 from ..config import Settings, redact
 from ..contracts_io import RunResult, dump_result
@@ -73,6 +73,7 @@ def translate_steps(ctx: RunContext) -> None:
     force_ocr = detect.read_image_pages(ctx)
     detect.ocr_scan(ctx, force_ocr)
     raise_if_cancelled()
+    translate.prepare(ctx)
     glossary.run(ctx)
     raise_if_cancelled()
     overrides = memory.run(ctx)
@@ -211,6 +212,7 @@ def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progre
                 run.resume.stop(e.code)
         raise
     finally:
+        babeldoc_child.discard()  # a run that ended before its translation
         if previous is not None:
             if result.status == "ok":
                 previous.unlink(missing_ok=True)

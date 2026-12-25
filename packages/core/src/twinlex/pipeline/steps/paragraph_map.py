@@ -61,7 +61,7 @@ def run(ctx: RunContext) -> list[dict]:
         records: list[dict] = []
         if not image_pages or text_pages:  # all image pages means BabelDOC did not run
             log("== Bản đồ đoạn")
-            ctx.progress.progress("translate", 100.0, message="Dựng bản đồ đoạn")
+            ctx.finishing("Dựng bản đồ đoạn", 0.5)
             records = _body_paragraphs(ctx)
         records = _merge_rows(ctx, records)
         records = retouch.run(ctx, records)  # edits the output PDFs: the map must carry the boxes of what is finally drawn

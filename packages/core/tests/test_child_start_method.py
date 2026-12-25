@@ -48,13 +48,15 @@ def test_children_return_freed_memory_on_macos(monkeypatch, platform, before, af
 def test_child_has_the_babeldoc_changes_whatever_the_main_program(stub_llm, tmp_path):
     """The main program is `python -c`, which a spawned child does not run again: the child must import `twinlex` by itself. Without that
     BabelDOC runs unchanged there, and the paragraph map has no data."""
-    out = tmp_path / "out"
+    out, stub = tmp_path / "out", stub_llm(log=True)
     code = "from twinlex.cli import main; main()"
     args = ["translate", str(synthetic_book(tmp_path).pdf), "--pages", "1", "--out", str(out)]
-    args += ["--model", "openai/stub", "--api-base", stub_llm().url, "--env-file", os.devnull]
+    args += ["--model", "openai/stub", "--api-base", stub.url, "--env-file", os.devnull]
     env = {**os.environ, "OPENAI_API_KEY": "stub"}
     run = subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, env=env, cwd=tmp_path)
     assert run.returncode == 0, run.stderr[-2000:]
     result = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert not result.get("paragraph_map_error")
     assert json.loads((out / "paragraphs.json").read_text(encoding="utf-8"))["paragraphs"]
+    # pdf2zh_next tests the connection twice before it starts; the glossary has just shown that the model answers
+    assert stub.requests() and not any("Translate" in str(r) and str(r).rstrip("'}] ").endswith("Hello") for r in stub.requests())

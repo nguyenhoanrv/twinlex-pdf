@@ -20,7 +20,11 @@ def run(ctx: RunContext, records: list[dict]) -> list[dict]:
         from ...paragraph_retouch import retouch
 
         [output] = map(Path, ctx.result.outputs or [])
-        records, report = retouch(ctx.pdf, output, records, log, keep=set(ctx.overrides))
+
+        def on_page(done: int, total: int) -> None:
+            ctx.finishing(f"Chỉnh tiêu đề và tài liệu tham khảo ({done}/{total} trang)", 0.6 + 0.4 * done / total)
+
+        records, report = retouch(ctx.pdf, output, records, log, keep=set(ctx.overrides), progress=on_page)
         for key, what in (
             ("headings", "tiêu đề vẽ lại đúng cỡ"),
             ("references", "đoạn tài liệu tham khảo giữ bản gốc"),

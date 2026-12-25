@@ -54,26 +54,6 @@
   "messages": [
    {
     "role": "user",
-    "content": "You are a professional,authentic machine translation engine.\n\n;; Treat next line as plain text input and translate it into vi, output translation ONLY. If translation is unnecessary (e.g. proper nouns, codes, {{1}}, etc. ), return the original text. NO explanations. NO notes. Input:\n\nHello"
-   }
-  ],
-  "temperature": 0.0
- },
- {
-  "model": "stub",
-  "messages": [
-   {
-    "role": "user",
-    "content": "You are a professional,authentic machine translation engine.\n\n;; Treat next line as plain text input and translate it into vi, output translation ONLY. If translation is unnecessary (e.g. proper nouns, codes, {{1}}, etc. ), return the original text. NO explanations. NO notes. Input:\n\nHello"
-   }
-  ],
-  "temperature": 0.0
- },
- {
-  "model": "stub",
-  "messages": [
-   {
-    "role": "user",
     "content": "You are an expert terminologist for the field: thử nghiệm. Extract key terms from the text below and translate them into Vietnamese.\n\nExtraction rules:\n1. Include only named entities (people, organizations, datasets, conferences, model and system names, theorem/algorithm names) and domain-specific nouns or noun phrases essential to meaning.\n2. No full sentences, no function words, no generic academic nouns (model, case, property, result) unless part of a standard term. Minimal noun phrases, at most 5 words unless a named entity.\n3. No mathematical items: variables, symbols, formula fragments.\n4. No table headers, column labels, section titles, or single everyday English words (System, Test, Dev, Human, Average, Tasks, parameters). They are not terminology.\n5. Each term once, in order of first appearance. Use the singular form. At most 30 terms per text.\n\nTranslation rules:\n1. Keep unchanged in Vietnamese (tgt = src): proper names, model and system names, acronyms, dataset and conference names, paper titles, library names.\n2. If the term is in the reference glossary, use its translation exactly.\n3. Otherwise use the established Vietnamese technical term of this field; stay consistent.\n\nDocument summary (for context): Tài liệu thử nghiệm.\n\n\nOutput ONLY a valid JSON array of objects {\"src\": \"...\", \"tgt\": \"...\"}. No comments, no backticks. If no terms: [].\n\nText:\n```\nContents x contents 1 Introduction 1 1.1 A History 2 1.2 Optimization Process 4 1.3 Mathematical Formulation 5 1.4 Applications 7 1.5 Minima 10 1.6 Optimality Conditions 10 1.7 Overview 14 2 Derivatives and Gradients 23 2.1 Derivatives 23 2.2 Derivatives in Multiple Dimensions 25\n```\n"
    }
   ],

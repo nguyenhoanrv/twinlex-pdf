@@ -39,6 +39,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -166,7 +167,8 @@ def pdf_pages_text(path: Path) -> list[str]:
         for i in range(len(pdf)):
             page = pdf[i]
             textpage = page.get_textpage()
-            texts.append(textpage.get_text_range().replace("\r\n", "\n"))
+            # PDFium reports a space at the end of a line or not depending on how the characters are grouped into operators: nobody sees it
+            texts.append(re.sub(r" +(?=\n|$)", "", textpage.get_text_range().replace("\r\n", "\n")))
             textpage.close()
             page.close()
         return texts

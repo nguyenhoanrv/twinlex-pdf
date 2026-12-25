@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import cast
 
 import pymupdf
+import pypdfium2 as pdfium
 import pytest
 
 from twinlex import paragraph_retouch, resource_path
@@ -256,6 +257,21 @@ def test_reference_list_restored_from_source(tmp_path):
     rec = updated[2]
     assert rec["dst_boxes"] == [rec["src_box"]] and rec["dst_text"] == rec["src_text"]
     assert rec["dst_raw"] == records[2]["dst_raw"]  # the machine translation stays: memory and the edit box compare against it
+
+
+def test_restored_references_bring_no_hidden_text_of_the_source_page(tmp_path):
+    """Clipped text is still text: the app's text layer, search and selections would find the English page under the translation."""
+    src, output, records = build(tmp_path)
+    first = {**records[2], "id": "p1-04-x", "source_key": "k4"}
+    first["src_box"] = [*first["src_box"][:3], records[2]["src_box"][1] + 16 / H]  # the first entry as a paragraph of its own
+    rest = {**records[2], "src_box": [records[2]["src_box"][0], records[2]["src_box"][1] + 16 / H, *records[2]["src_box"][2:]]}
+    _, report = retouch(src, output, [*records[:2], first, rest])
+    assert report["references"] == [1, 1]
+    pdf = pdfium.PdfDocument(str(output))
+    text = pdf[0].get_textpage().get_text_range()
+    pdf.close()
+    assert "fraction of data" not in text and HEADING not in text
+    assert all(text.count(url) == 1 for _, url in REFS)
 
 
 def test_outline_and_links_into_the_page_survive(tmp_path):
