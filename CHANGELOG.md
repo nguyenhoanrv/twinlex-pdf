@@ -5,6 +5,8 @@ Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú c�
 
 ## [Chưa phát hành]
 
+- macOS không còn hỏi lại quyền truy cập thư mục (Tải về, Tài liệu...) sau mỗi lần cập nhật. Riêng lần cập nhật lên bản này app vẫn hỏi thêm một lần.
+
 ## [0.4.0] - 2026-12-24
 
 - **Dùng gói đang có thay cho API key**: đăng nhập tài khoản Claude, ChatGPT, Kimi Code, Meta Muse, SuperGrok hoặc OpenRouter ngay trong app (Cài đặt, nhóm **Tài khoản**, hoặc ở Màn chào), không cần cài thêm gì. Các gói có key riêng (GLM, Qwen, Xiaomi, OpenCode Go, Kimi For Coding) cũng chọn được. **Tính năng mới:** mới được thử rất ít với tài khoản thật. Đăng nhập Claude làm theo cách của Pi Roam. Chi tiết ở mục "Use your own plan" trong `docs/reader-app.md`.

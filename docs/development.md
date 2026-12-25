@@ -365,6 +365,11 @@ owner may bypass it only when merging a pull request.
   address.
 - The update signing key is in the repository secrets (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`);
   its public half is in `tauri.conf.json`. Losing the key means installed apps can never update again.
+- macOS builds are signed with a self-signed certificate (`Twinlex PDF Self-Signed`, repository secrets `MACOS_CERTIFICATE`,
+  `MACOS_CERTIFICATE_PASSWORD`; the maintainer keeps a copy in `~/.config/twinlex-signing/`). macOS ties the privacy
+  permissions a user has granted to this signature, so keep the same certificate. A new one makes every user grant them again,
+  and needs its hash updated in the `Check the macOS app carries the release certificate` step of `build.yml`. The app is
+  not notarized, so the first install still needs **Open Anyway**. Local builds and forks without the secrets are signed ad-hoc.
 - The repository was renamed from `pdf-translate` to `twinlex-pdf`. GitHub redirects the old address, which installed
   versions still use for updates, so never create another repository named `pdf-translate` under the same account.
 
