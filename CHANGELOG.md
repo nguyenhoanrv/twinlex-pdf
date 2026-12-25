@@ -6,10 +6,17 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.4] - 2026-12-25
+
 - Bản cập nhật đã tải không bị mất khi tắt app: mở lại là thấy ngay nút khởi động lại để cập nhật.
 - macOS: khởi động lại để cập nhật xong thì cửa sổ app hiện lên trước.
 - Câu SQL, lệnh và đoạn mã chụp thành ảnh trong sách được giữ nguyên, không còn bị dịch một phần. Chú thích hình vẫn được dịch.
 - Ô chọn model là danh sách chọn, không còn ô gõ tìm. Nhà cung cấp chưa có danh sách thì vẫn gõ tên model.
+
+### Chi tiết
+
+- Hai sửa đổi về cập nhật nằm trong bản này, nên lần cập nhật từ 0.4.3 lên vẫn chạy theo cách cũ: đừng tắt app trong lúc chờ khởi động lại.
+- Trang đã dịch trước đây không tự đổi: chọn dịch lại trang có ảnh mã để được giữ nguyên.
 
 ## [0.4.3] - 2026-12-25
 
