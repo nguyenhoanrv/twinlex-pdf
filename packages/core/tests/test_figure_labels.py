@@ -30,6 +30,7 @@ from twinlex.imagepage.figures import (
     ascii_punctuation,
     find_figures,
     has_labels,
+    is_code,
     translate_figures,
 )
 from twinlex.imagepage.translate import PageTranslator
@@ -40,6 +41,24 @@ from twinlex.review import ProxyState
 DIAGRAM = pymupdf.Rect(150, 300, 450, 560)
 NOISE = pymupdf.Rect(150, 580, 300, 700)
 LOGO = pymupdf.Rect(40, 30, 140, 54)
+
+
+CODE_SNIPPETS = {
+    "SQL viết thường": ["select * from users", "where id > 5", "order by name", "limit 5"],
+    "định nghĩa bảng": ["CREATE TABLE users (", "id bigint,", "name varchar(64),", "created_at timestamp", ");"],
+    "Python": ["def get_user(user_id):", "user = cache.get(user_id)", "if user is None:", "user = db.find(user_id)", "return user"],
+    "JavaScript": ["const app = express();", 'app.get("/", (req, res) => {', 'res.send("ok");', "});"],
+    "shell": ["git commit -m fix", "docker run -p 80:80 nginx", "curl -X GET http://api/users", "kubectl get pods"],
+    "YAML": ["version: 3", "services:", "web:", "image: nginx", "ports:", "- 80:80"],
+    "HTTP": ["GET /v1/users/12 HTTP/1.1", "Host: api.example.com", "Content-Type: application/json"],
+    "Redis": ["SET user:1 alice", "INCR page:views", "EXPIRE user:1 60"],
+}
+PROSE_LABELS = {
+    "nhãn sơ đồ": ["Load balancer", "Web server", "Cache", "Database"],
+    "bảng ước lượng": ["QPS = 100", "Read/write ratio", "Storage per day"],
+    "các bước": ["Select a server", "Return on investment", "Order by phone", "Step 1: upload the file"],
+    "trục đồ thị": ["Hour of day", "Latency (ms)", "Note: lower is better"],
+}
 
 
 def png(img: np.ndarray) -> bytes:
@@ -88,6 +107,19 @@ def test_units(check):
     )
     chart = NS(lines=[NS(text=s) for s in ["Hour of day", "Hourly average screen-time", "PSQI total > 5", "0", "10", "20"]])
     check(not has_labels(code) and has_labels(chart), "đoạn mã chụp thành ảnh không dịch, đồ thị có nhãn thì dịch")
+    sql = ["SELECT * FROM frequency_table", "WHERE query Like `prefix%`", "ORDER BY frequency DESC", "LIMIT 5"]
+    bare = NS(lines=[NS(text=s) for s in sql])
+    captioned = NS(lines=[NS(text=s) for s in [*sql, "Figure 13-4"]])
+    check(is_code(bare) and not has_labels(bare), "câu SQL chụp thành ảnh không dịch")
+    check(is_code(captioned) and has_labels(captioned), "ảnh SQL có chú thích vẫn vào bước dịch (chỉ dịch chú thích)")
+    check(
+        not is_code(chart) and not is_code(NS(lines=[NS(text="Where to start"), NS(text="Update service")])),
+        "nhãn thường không bị coi là mã",
+    )
+    for kind, snippet in CODE_SNIPPETS.items():
+        check(is_code(NS(lines=[NS(text=s) for s in snippet])), f"nhận ra mã: {kind}")
+    for kind, labels in PROSE_LABELS.items():
+        check(not is_code(NS(lines=[NS(text=s) for s in labels])), f"không coi là mã: {kind}")
     check(ascii_punctuation('"role"： "system"，(Hình １)') == '"role": "system",(Hình １)', "dấu câu toàn khổ về ASCII, chữ số giữ nguyên")
     args = build_parser().parse_args(["translate", "x.pdf", "--no-figure-labels"])
     check(args.no_figure_labels and TranslateOptions(out_dir=None).figure_labels, "cờ --no-figure-labels có, bước hình bật sẵn")

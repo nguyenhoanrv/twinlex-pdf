@@ -10,6 +10,7 @@ measured on Attention, BERT and the PLOS screen-time paper.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,11 +34,32 @@ MIN_LETTER_LINES = 2  # at least this many lines with 2 or more letters are need
 CODE_SYMBOLS = set('{}[]=;"<>')
 CODE_LINE_SYMBOLS = 2  # a line with at least this many code symbols is a code line
 CODE_SHARE = 0.5  # a figure with at least this share of code lines is code captured as an image (code stays as is, untranslated)
+# Code without those symbols (SQL, shell, Python, HTTP, Redis) is told by how a line starts. Capitalized prose such as "Where to start" or
+# "Update service" matches none of these, so diagram labels stay translatable.
+CODE_START = re.compile(
+    r"^\s*(?:(?:SELECT|FROM|WHERE|INSERT\s*INTO|UPDATE|DELETE\s*FROM|(?:CREATE|ALTER|DROP)\s*(?:TABLE|INDEX|VIEW|DATABASE)"
+    r"|(?:(?:LEFT|RIGHT|INNER|OUTER|FULL|CROSS)\s*)?JOIN|GROUP\s*BY|ORDER\s*BY|HAVING|LIMIT|VALUES|UNION)\b"
+    r"|(?:select\s.+\sfrom|insert\s+into|delete\s+from|update\s+\w+\s+set|create\s+table|(?:group|order)\s+by)\b"
+    r"|where\s+[\w.]+\s*(?:[=<>]|like\b)|limit\s+\d+\s*$"
+    r"|(?:sudo )?(?:git (?:clone|commit|push|pull|add|checkout|merge)|docker (?:run|build|pull|push|exec)"
+    r"|kubectl (?:get|apply|describe|delete)|npm (?:install|run)|pip install|apt(?:-get)? install)\b|curl\s+(?:-|https?:)"
+    r"|\$ |#include\b|def \w+\(|class \w+[(:]|from [\w.]+ import |import [\w.]+\s*$"
+    r"|(?:if|for|while|elif)\s.*:\s*$|return\s+[\w.]+(?:\(.*\))?\s*$|(?:const|let|var)\s+\w+\s*="
+    r"|[\w.\[\]]+\s*=\s*\w+[._]\w+\(.*\)"
+    r"|(?:GET|POST|PUT|PATCH|DELETE|HEAD)\s+/|[A-Z][a-z]+(?:-[A-Z][a-z]+)+:\s|[A-Z]{3,}\s+\w+:\w+)"
+)
+# Too weak to keep a single block of a diagram: these only count towards a whole figure being code (YAML keys, column types, brackets)
+CODE_HINT = re.compile(
+    r"^\s*(?:(?:- )?[a-z_][\w-]*:(?:\s+\S+)?\s*$|- [\w.]+:[\w.]+\s*$|[)\]}]+[;,]?\s*$|.*[{;]\s*$"
+    r"|[a-z_]+\s+(?:bigint|int|integer|varchar|char|timestamp|datetime|boolean|decimal)\b)"
+)
+CAPTION = re.compile(r"^\s*(?:Figure|Fig\.|Table|Listing|図|表)\s*\d")  # the caption of a code image is prose: still translated
 DPI = 300
 HINT = (
     "Each item is one text label inside a figure (diagram, chart axis, legend, or a table drawn as an image) on page {page} of {total} "
     "of a technical document. Translate it as a short label; keep symbols, units, variable names and proper names unchanged. "
-    "Use ASCII punctuation. If an item is source code, a command or a data listing, return it unchanged."
+    "Use ASCII punctuation. If an item is source code (even a single clause of an SQL query), a command or a data listing, "
+    "return it unchanged."
 )
 
 
@@ -99,13 +121,26 @@ def figure_scan(pdf: Path, fig: Figure, languages: tuple[str, ...] = ("en-US",))
     return scan
 
 
+def is_code(scan: PageScan) -> bool:
+    """The figure is code captured as an image: at least `CODE_SHARE` of its lines, captions aside, look like code."""
+    lines = [ln.text for ln in scan.lines if not CAPTION.match(ln.text)]
+    code = sum(1 for t in lines if CODE_START.match(t) or CODE_HINT.match(t) or sum(c in CODE_SYMBOLS for c in t) >= CODE_LINE_SYMBOLS)
+    return bool(lines) and code >= CODE_SHARE * len(lines)
+
+
 def has_labels(scan: PageScan) -> bool:
-    """The figure has text labels to translate: enough lines with letters, and it is not code captured as an image."""
-    lines = [ln.text for ln in scan.lines if sum(c.isalpha() for c in ln.text) >= 2]
-    if len(lines) < MIN_LETTER_LINES:
+    """The figure has text to translate: enough lines with letters and, when it is code captured as an image, a caption."""
+    if sum(1 for ln in scan.lines if sum(c.isalpha() for c in ln.text) >= 2) < MIN_LETTER_LINES:
         return False
-    code = sum(1 for text in [ln.text for ln in scan.lines] if sum(c in CODE_SYMBOLS for c in text) >= CODE_LINE_SYMBOLS)
-    return code < CODE_SHARE * len(scan.lines)
+    return not is_code(scan) or any(CAPTION.match(ln.text) for ln in scan.lines)
+
+
+def _keep_blocks(scan: PageScan, blocks: list) -> None:
+    """Marks the blocks that stay as they are: symbols and code. In a code image only the caption is prose."""
+    code = is_code(scan)
+    for b in blocks:
+        if sum(c.isalpha() for c in b.text) < MIN_BLOCK_LETTERS or (code and not CAPTION.match(b.text)) or CODE_START.match(b.text):
+            b.translate = False
 
 
 def ascii_punctuation(text: str) -> str:
@@ -185,9 +220,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                 if not has_labels(scan):
                     continue
                 layout = analyze(scan)
-                for b in layout.blocks:
-                    if sum(c.isalpha() for c in b.text) < MIN_BLOCK_LETTERS:
-                        b.translate = False
+                _keep_blocks(scan, layout.blocks)
                 if not any(b.translate for b in layout.blocks):
                     continue
                 try:
