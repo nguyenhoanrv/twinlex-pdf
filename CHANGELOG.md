@@ -6,10 +6,9 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.3] - 2026-12-25
+
 - Sửa lỗi lần dịch đầu tiên sau khi cài app có thể dừng ngay với thông báo "cannot import name…". Bản 0.4.1 gặp lỗi này.
-
-## [0.4.2] - 2026-12-25
-
 - Bôi chọn hoặc highlight một câu thì bên kia chỉ sáng đúng câu tương ứng, không còn sáng cả đoạn. Đoạn nào bản dịch gộp hay tách câu thì vẫn sáng cả đoạn.
 - Hộp thoại Cài đặt gọn hơn: hai nhóm "AI dịch" và "Ứng dụng", ít chữ hơn. Đăng nhập và đăng xuất tài khoản ở ngay ô nhà cung cấp.
 - Linux: hộp thoại Cài đặt và Dịch không còn bị bóp mất phần nội dung.
