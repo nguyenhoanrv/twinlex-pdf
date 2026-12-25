@@ -8,9 +8,9 @@
 //   it is downloading or holds a package.
 // - A queued or running translation blocks the install (it replaces the app and would kill the core process); pending writes are flushed first.
 import { getVersion } from "@tauri-apps/api/app";
-import { invoke } from "@tauri-apps/api/core";
-import { relaunch } from "@tauri-apps/plugin-process";
-import { check, type DownloadEvent } from "@tauri-apps/plugin-updater";
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appUpdateStorage, type PendingUpdate, type UpdateStorage } from "./update-storage";
 import { describeProblem, downloadSize, isMissingTarget, percentOf, type UpdateProblem, type UpdateSupport } from "./update-text";
@@ -21,9 +21,11 @@ export interface UpdateHandle {
   date?: string;
   body?: string;
   rawJson?: Record<string, unknown>;
+  /** Whether this release is already saved on disk, from an earlier run of the app. */
+  cached(): Promise<boolean>;
   download(onEvent?: (event: DownloadEvent) => void): Promise<void>;
   install(): Promise<void>;
-  /** Frees the handle and its downloaded package on the Rust side. */
+  /** Frees the handle on the Rust side. */
   close(): Promise<void>;
 }
 
@@ -32,14 +34,42 @@ export interface UpdateServices {
   /** Whether this install can update itself in place. */
   support(): Promise<UpdateSupport>;
   relaunch(): Promise<void>;
+  /** Removes saved packages: nothing newer is announced. */
+  clearDownloads(): Promise<void>;
+  /** Bring the window to the front (the app was restarted in the background). */
+  focus(): Promise<void>;
   currentVersion(): Promise<string>;
   storage: UpdateStorage;
 }
 
+/** The plugin's `Update`, with its package saved on disk by our own commands instead of held in memory. */
+function savedUpdate(update: Update): UpdateHandle {
+  const { rid, version, date, body, rawJson } = update;
+  return {
+    version,
+    date,
+    body,
+    rawJson,
+    cached: () => invoke<boolean>("cached_update", { rid }),
+    download(onEvent) {
+      const channel = new Channel<DownloadEvent>();
+      if (onEvent) channel.onmessage = onEvent;
+      return invoke("download_update", { rid, onEvent: channel });
+    },
+    install: () => invoke("install_update", { rid }),
+    close: () => update.close(),
+  };
+}
+
 export const appUpdateServices: UpdateServices = {
-  check: () => check(),
+  check: async () => {
+    const update = await check();
+    return update && savedUpdate(update);
+  },
   support: () => invoke<UpdateSupport>("update_support"),
-  relaunch,
+  relaunch: () => invoke("restart_app"),
+  clearDownloads: () => invoke("clear_update_packages"),
+  focus: () => getCurrentWindow().setFocus(),
   currentVersion: getVersion,
   storage: appUpdateStorage,
 };
@@ -191,6 +221,12 @@ export function useAppUpdate({
           return;
         }
         const found = await svc.check();
+        const saved =
+          found !== null &&
+          (await found.cached().catch((error) => {
+            console.warn("Không đọc được gói cập nhật đã tải:", error);
+            return false;
+          }));
         // The user started the download of the known version while this check was running: that one stays.
         if (holdsPackage()) {
           void found?.close().catch(ignore("Không giải phóng được bản cập nhật:"));
@@ -201,13 +237,17 @@ export function useAppUpdate({
         void old?.close().catch(ignore("Không giải phóng được bản cập nhật:"));
         if (!found) {
           setState({ kind: "upToDate" });
+          void svc.clearDownloads().catch(ignore("Không xóa được gói cập nhật cũ:"));
           return;
         }
-        setState({ kind: "available", ...release(found) });
+        // Downloaded before the app was quit: only the restart is left.
+        if (saved) readyTold.current = false;
+        setState({ kind: saved ? "ready" : "available", ...release(found) });
         if (!mode.silent) {
           setDialogOpen(true);
           return;
         }
+        if (saved) return; // the "ready" toast says it
         // One toast per version; after that the title bar button is enough.
         const told = await svc.storage.announced().catch(() => null);
         if (told === found.version) return;
@@ -303,8 +343,13 @@ export function useAppUpdate({
           }
           await svc.relaunch();
         } catch (error) {
-          if (!installed.current) await svc.storage.clearPending().catch(ignore("Không ghi được update.json:"));
-          fail("install", error);
+          let lost = false;
+          if (!installed.current) {
+            await svc.storage.clearPending().catch(ignore("Không ghi được update.json:"));
+            // Without the saved package (cache cleared, file damaged) installing again cannot work: "Thử lại" downloads it again.
+            lost = !(await update.cached().catch(() => false));
+          }
+          fail(lost ? "download" : "install", error);
         }
       },
 
@@ -346,6 +391,7 @@ export function useAppUpdate({
       setCurrentVersion(version);
       const pending = await svc.storage.takePending();
       if (!pending) return;
+      await svc.focus().catch(ignore("Không đưa được cửa sổ lên trước:"));
       if (pending.doc) deps.current.onResume?.(pending.doc);
       if (version === pending.version) {
         if (pending.notes) setWhatsNew({ version, notes: pending.notes, open: false });

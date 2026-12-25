@@ -106,6 +106,8 @@ describe("khung ứng dụng: menu macOS", () => {
       check: async () => null,
       support: async () => "supported",
       relaunch: async () => undefined,
+      clearDownloads: vi.fn(async () => undefined),
+      focus: vi.fn(async () => undefined),
       currentVersion: async () => "0.1.0",
       storage: {
         announced: async () => null,

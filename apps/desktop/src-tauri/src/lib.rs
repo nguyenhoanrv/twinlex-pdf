@@ -23,6 +23,9 @@ mod sidecar_files;
 mod translate;
 #[cfg(all(test, unix))]
 mod translate_integration_tests;
+mod update_package;
+#[cfg(all(test, unix))]
+mod update_package_tests;
 mod updates;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -145,6 +148,11 @@ pub fn run() {
             export_notes::open_exported,
             exit_after_flush,
             updates::update_support,
+            update_package::cached_update,
+            update_package::download_update,
+            update_package::install_update,
+            update_package::clear_update_packages,
+            update_package::restart_app,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

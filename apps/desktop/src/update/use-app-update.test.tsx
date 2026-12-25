@@ -18,6 +18,7 @@ function fake(calls: string[] = [], overrides: Partial<UpdateHandle> = {}): Upda
     version: "0.2.0",
     date: "2026-12-01T00:00:00Z",
     body: "- Mới",
+    cached: async () => bytes,
     download: vi.fn(async (onEvent) => {
       calls.push("download");
       onEvent?.({ event: "Started", data: { contentLength: 100 } });
@@ -56,6 +57,8 @@ function setup(check: UpdateServices["check"], extra: Partial<UpdateDeps> = {}, 
     check,
     support: async () => "supported",
     relaunch: vi.fn(async () => void calls.push("relaunch")),
+    clearDownloads: vi.fn(async () => undefined),
+    focus: vi.fn(async () => undefined),
     currentVersion: async () => "0.1.0",
     storage: mem.storage,
     ...svc,
@@ -67,6 +70,46 @@ function setup(check: UpdateServices["check"], extra: Partial<UpdateDeps> = {}, 
 }
 
 const kinds = (onNews: ReturnType<typeof vi.fn>) => onNews.mock.calls.map(([n]) => n.kind);
+
+describe("gói đã tải từ lần mở trước", () => {
+  it("mở lại app: vào thẳng Khởi động lại để cập nhật, không tải lại", async () => {
+    const calls: string[] = [];
+    // the package is on disk: installing needs no download in this run
+    const handle = fake(calls, { cached: async () => true, install: vi.fn(async () => void calls.push("install")) });
+    const { result, onNews } = setup(async () => handle);
+    await act(() => result.current.check({ silent: true }));
+    expect(result.current.state).toMatchObject({ kind: "ready", version: "0.2.0" });
+    expect(kinds(onNews)).toEqual(["ready"]);
+    await act(() => result.current.restart());
+    expect(calls).toEqual(["install"]); // `relaunch` records into the list of `setup`
+    expect(handle.download).not.toHaveBeenCalled();
+  });
+
+  it("gói đã lưu mất hoặc hỏng lúc cài: Thử lại tải lại, không kẹt ở bước cài", async () => {
+    let saved = true;
+    const handle = fake([], {
+      cached: async () => saved,
+      install: vi.fn(async () => {
+        saved = false;
+        throw new Error("Không đọc được gói cập nhật đã tải");
+      }),
+    });
+    const { result, data } = setup(async () => handle);
+    await act(() => result.current.check({ silent: true }));
+    await act(() => result.current.restart());
+    expect(result.current.state).toMatchObject({ kind: "error", step: "download" });
+    expect(data.pending).toBeNull();
+    await act(() => result.current.retry());
+    expect(handle.download).toHaveBeenCalledOnce();
+    expect(result.current.state).toMatchObject({ kind: "ready" });
+  });
+
+  it("không có bản mới hơn thì xóa gói cũ", async () => {
+    const { result, services } = setup(async () => null);
+    await act(() => result.current.check({ silent: true }));
+    expect(services.clearDownloads).toHaveBeenCalledOnce();
+  });
+});
 
 describe("kiểm tra bản mới", () => {
   it("bấm tay thấy bản mới: mở hộp thoại, không tự tải", async () => {
@@ -206,6 +249,8 @@ describe("tải ở nền", () => {
       check: async () => handle,
       support: async () => "supported",
       relaunch: async () => undefined,
+      clearDownloads: vi.fn(async () => undefined),
+      focus: vi.fn(async () => undefined),
       currentVersion: async () => "0.1.0",
       storage,
     };

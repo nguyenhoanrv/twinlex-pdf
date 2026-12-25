@@ -12,6 +12,7 @@ it("nút trên thanh tiêu đề theo tiến độ tải, còn khung app không 
   let finish: () => void = () => undefined;
   const handle: UpdateHandle = {
     version: "0.2.0",
+    cached: async () => false,
     download: (onEvent) => {
       onEvent?.({ event: "Started", data: { contentLength: 100 } });
       progress = (chunkLength) => onEvent?.({ event: "Progress", data: { chunkLength } });
@@ -24,6 +25,8 @@ it("nút trên thanh tiêu đề theo tiến độ tải, còn khung app không 
     check: async () => handle,
     support: async () => "supported",
     relaunch: async () => undefined,
+    clearDownloads: vi.fn(async () => undefined),
+    focus: vi.fn(async () => undefined),
     currentVersion: async () => "0.1.0",
     storage: {
       announced: async () => null,

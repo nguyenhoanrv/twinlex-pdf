@@ -6,6 +6,8 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+- Bản cập nhật đã tải không bị mất khi tắt app: mở lại là thấy ngay nút khởi động lại để cập nhật.
+- macOS: khởi động lại để cập nhật xong thì cửa sổ app hiện lên trước.
 - Câu SQL, lệnh và đoạn mã chụp thành ảnh trong sách được giữ nguyên, không còn bị dịch một phần. Chú thích hình vẫn được dịch.
 - Ô chọn model là danh sách chọn, không còn ô gõ tìm. Nhà cung cấp chưa có danh sách thì vẫn gõ tên model.
 
