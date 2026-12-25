@@ -8,9 +8,19 @@ import type { Side } from "../translate/assist";
 import type { Box, Highlight, ParagraphRecord } from "../translate/sidecar";
 import { drawPreviews, type EditPreview, previewText } from "./edit-preview";
 import { has, type PageSet } from "./page-set";
-import { mergeRects, normalizeRotation, otherSide, type ParagraphMap, type Rotation, rotateBox, type SelectionPart } from "./parmap";
+import {
+  mergeRects,
+  normalizeRotation,
+  otherSide,
+  type ParagraphMap,
+  paragraphText,
+  type Rotation,
+  rotateBox,
+  type SelectionPart,
+} from "./parmap";
+import { matchingRange } from "./sentence-match";
 import type { SyncScroll } from "./sync-scroll";
-import { cleanText, type PageText, spansFromTextContent } from "./text-locate";
+import { cleanText, findAll, locateOffset, occurrenceRects, type PageText, spansFromTextContent, spansIn } from "./text-locate";
 import type { PdfPane } from "./viewer";
 
 /** The part of a selection on one page, with that part's text. */
@@ -77,6 +87,26 @@ interface Active {
   id: string;
   /** Sides that get highlighted. Clicking a paragraph: both; selecting text: only the other side (this side already has the selection). */
   sides: Side[];
+  /** The selected text behind it: the other side then lights only the matching sentences. */
+  picked?: PickedText;
+}
+
+/** Text picked on one side of a paragraph (a saved highlight, or the current selection). */
+interface PickedText {
+  side: Side;
+  page: number;
+  text: string;
+  rects: Box[];
+  /** Position in the paragraph's text; -1 when it is not there; missing when not looked up yet. */
+  offset?: number;
+}
+
+/** What was read from an open document to place sentences. Belongs to that document: a rebuilt PDF starts empty. */
+interface SentenceLayout {
+  /** Page text by page number; undefined while it is being read, null when it cannot be read. */
+  pages: Map<number, PageText | null | undefined>;
+  /** Boxes on this document that match a text picked on the other side; null: the whole paragraph. */
+  boxes: WeakMap<PickedText, Box[] | null>;
 }
 
 const CLICK_SLOP_PX = 4;
@@ -88,6 +118,17 @@ const percent = (v: number) => `${(v * 100).toFixed(3)}%`;
 
 /** Page text (PDF.js text content) per open document; dropped when the document changes. */
 type TextCache = WeakMap<object, Map<number, Promise<PageText | null>>>;
+
+let measure: CanvasRenderingContext2D | null | undefined;
+
+/** Width of `text` in a plain font: closer to where the characters of a line really are than counting them. */
+function textWidth(text: string): number {
+  if (measure === undefined) {
+    measure = document.createElement("canvas").getContext("2d");
+    if (measure) measure.font = "16px sans-serif";
+  }
+  return measure ? measure.measureText(text).width : text.length;
+}
 
 export class Overlay {
   private map: ParagraphMap | null = null;
@@ -118,6 +159,7 @@ export class Overlay {
   /** The paragraph the last click landed on, as a selection: `readSelection` hands it on when the window selection is empty. */
   private clickedParagraph: PaneSelection | null = null;
   private textCache: TextCache = new WeakMap();
+  private sentenceLayouts = new WeakMap<object, SentenceLayout>();
   private cleanup: (() => void)[] = [];
   private translated: PageSet | null = null;
   private banner: UntranslatedBanner | null = null;
@@ -225,6 +267,7 @@ export class Overlay {
 
   setMap(map: ParagraphMap | null): void {
     this.map = map;
+    this.sentenceLayouts = new WeakMap();
     this.highlightPages = null;
     this.active = null;
     this.redrawAll();
@@ -265,10 +308,11 @@ export class Overlay {
 
   /**
    * Highlight paragraph `id` on sides `sides`, and scroll the sides in `scroll` so the paragraph comes into view if it is off screen.
+   * With `picked` (text selected on one side) the other side lights only the matching sentences.
    */
-  activate(id: string, sides: Side[], scroll: Side[] = []): boolean {
+  activate(id: string, sides: Side[], scroll: Side[] = [], picked?: PickedText): boolean {
     if (this.mode !== "split" || !this.map?.byId(id)) return false;
-    this.active = { id, sides };
+    this.active = { id, sides, picked };
     this.redrawAll();
     for (const side of scroll) {
       const place = this.map.place(id, side);
@@ -495,6 +539,78 @@ export class Overlay {
     return this.highlightPages[side].get(page) ?? [];
   }
 
+  private sentenceLayout(doc: object): SentenceLayout {
+    let layout = this.sentenceLayouts.get(doc);
+    if (!layout) this.sentenceLayouts.set(doc, (layout = { pages: new Map(), boxes: new WeakMap() }));
+    return layout;
+  }
+
+  /** Text of a page if it has been read; otherwise undefined, and the page is redrawn on both sides once it is there. */
+  private readPageText(side: Side, page: number): PageText | null | undefined {
+    const doc = this.panes[side].doc;
+    if (!doc) return null;
+    const { pages } = this.sentenceLayout(doc);
+    if (!pages.has(page)) {
+      pages.set(page, undefined);
+      void this.pageText(side, page).then((text) => {
+        pages.set(page, text);
+        // a paragraph and its translation are on the same page number
+        for (const s of ["src", "dst"] as const) {
+          const pane = this.panes[s];
+          if (s === "dst" && this.holds > 0) continue;
+          if (pane.doc && pane.viewer.getPageView(page - 1)?.renderingState === RENDER_FINISHED) this.drawPage(s, page);
+        }
+      });
+    }
+    return pages.get(page);
+  }
+
+  /**
+   * Boxes on side `side` for a text picked on the other side of `para`, in the display frame: the matching sentences, or the whole paragraph
+   * when they cannot be told apart. Empty while the page text is being read, so the whole paragraph does not flash first.
+   */
+  private counterpartBoxes(picked: PickedText, para: ParagraphRecord, side: Side, rotation: Rotation): Box[] {
+    const doc = this.panes[side].doc;
+    let boxes: Box[] | null | undefined = null;
+    // the text of an unbuilt edit covers the paragraph: the sentences underneath are not what is shown
+    if (doc && !(side === "dst" && this.previews.has(para.id))) {
+      const cache = this.sentenceLayout(doc).boxes;
+      boxes = cache.get(picked);
+      if (boxes === undefined) {
+        boxes = this.findSentences(picked, para, side, rotation);
+        if (boxes !== undefined) cache.set(picked, boxes);
+      }
+      if (boxes === undefined) return [];
+    }
+    return boxes ?? this.map!.boxes(para, side).map((b) => rotateBox(b, rotation));
+  }
+
+  /** The search behind `counterpartBoxes`: null for the whole paragraph, undefined while page text is being read. */
+  private findSentences(picked: PickedText, para: ParagraphRecord, side: Side, rotation: Rotation): Box[] | null | undefined {
+    const own = paragraphText(para, picked.side);
+    const other = paragraphText(para, side);
+    const found = findAll(own, picked.text);
+    let offset = picked.offset;
+    if (offset === undefined) {
+      // text that occurs several times in the paragraph: the page tells which one was selected
+      const page = found.length > 1 ? this.readPageText(picked.side, picked.page) : null;
+      if (page === undefined) return undefined;
+      offset = locateOffset(own, picked.text, picked.rects, page, this.map!.boxes(para, picked.side));
+    }
+    const range = found.find((r) => r[0] === offset);
+    const target = range && matchingRange(own, other, range);
+    if (!target) return null;
+    const page = this.readPageText(side, para.page);
+    if (page === undefined) return undefined;
+    if (!page || page.rotation !== rotation) return null;
+    const text = other.slice(target[0], target[1]);
+    const inText = findAll(other, text);
+    const shown = this.map!.boxes(para, side).map((b) => rotateBox(b, rotation));
+    const onPage = occurrenceRects(spansIn(page.spans, shown), text, textWidth);
+    const rects = onPage.length === inText.length ? onPage[inText.findIndex((r) => r[0] === target[0])] : undefined;
+    return rects?.length ? mergeRects(rects) : null;
+  }
+
   /** Boxes to draw on page `page` of side `side`, in the display frame. */
   private boxesFor(side: Side, page: number, rotation: Rotation): { box: Box; cls: string; id?: string }[] {
     const out: { box: Box; cls: string; id?: string }[] = [];
@@ -508,14 +624,21 @@ export class Overlay {
       } else if (h.side !== side && map) {
         const p = map.byId(h.paragraph_id);
         if (p && p.page === page)
-          for (const b of map.boxes(p, side))
-            out.push({ box: rotateBox(b, rotation), cls: `pt-hl-soft pt-color-${h.color}${flash}`, id: h.id });
+          for (const box of this.counterpartBoxes(h, p, side, rotation))
+            out.push({ box, cls: `pt-hl-soft pt-color-${h.color}${flash}`, id: h.id });
       }
     }
     if (this.active?.sides.includes(side) && map) {
       const p = map.byId(this.active.id);
       const flash = this.flashParagraphId === this.active.id ? " pt-flash" : "";
-      if (p && p.page === page) for (const b of map.boxes(p, side)) out.push({ box: rotateBox(b, rotation), cls: `pt-active${flash}` });
+      const { picked } = this.active;
+      if (p && p.page === page) {
+        const lit =
+          picked && picked.side !== side
+            ? this.counterpartBoxes(picked, p, side, rotation)
+            : map.boxes(p, side).map((b) => rotateBox(b, rotation));
+        for (const box of lit) out.push({ box, cls: `pt-active${flash}` });
+      }
     }
     if (side === "dst" && map) {
       for (const [id, kind] of this.marks) {
@@ -704,8 +827,12 @@ export class Overlay {
   readSelection(): void {
     const picked = this.mode === "off" ? null : this.currentSelection();
     // the click on a paragraph already highlighted it on both sides; only a hand selection lights up the other side here
-    if (picked?.paragraph && picked.side && this.mode === "split")
-      this.activate(picked.paragraph.id, [otherSide(picked.side)], [otherSide(picked.side)]);
+    if (picked?.paragraph && picked.side && this.mode === "split") {
+      const { side, paragraph } = picked;
+      const part = picked.parts.find((p) => p.page === paragraph.page);
+      const text = part && { side, page: part.page, text: part.text, rects: part.rects };
+      this.activate(paragraph.id, [otherSide(side)], [otherSide(side)], text);
+    }
     const result = picked ?? (this.mode === "off" ? null : this.clickedParagraph);
     this.clickedParagraph = null;
     this.selectListeners.forEach((fn) => fn(result));

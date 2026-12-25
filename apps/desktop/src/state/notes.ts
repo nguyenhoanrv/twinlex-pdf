@@ -1,8 +1,8 @@
 // Highlights and notes of a translation (`<out>/notes.json`): load, add, edit, delete, write sequentially, and rebind highlights
 // after the translation changes (retranslated, or rebuilt after a paragraph edit).
 import { z } from "zod";
-import { mergeRects, type ParagraphMap, rotateBox } from "../pdf/parmap";
-import { bestOccurrence, cleanText, findAll, findNearest, occurrenceRects, type PageText, spansIn } from "../pdf/text-locate";
+import { mergeRects, type ParagraphMap, paragraphText, rotateBox } from "../pdf/parmap";
+import { cleanText, findAll, findNearest, locateOffset, occurrenceRects, type PageText, spansIn } from "../pdf/text-locate";
 import type { Side } from "../translate/assist";
 import {
   type Box,
@@ -208,23 +208,6 @@ export class NotesStore extends SidecarList<Highlight> {
   replaceAll(next: Highlight[]): void {
     this.apply(() => next);
   }
-}
-
-/** The paragraph's text on one side, NFC-normalized (`offset` is computed on this string). */
-export const paragraphText = (p: { src_text: string; dst_text: string }, side: Side): string =>
-  (side === "src" ? p.src_text : p.dst_text).normalize("NFC");
-
-/**
- * Position of `text` within the paragraph's text: the occurrence matching the one the selection overlaps in the text layer.
- * Text that occurs only once is that occurrence; not found gives -1.
- */
-export function locateOffset(paraText: string, text: string, selection: Box[], page: PageText | null, paraBoxes: Box[]): number {
-  const inPara = findAll(paraText, text);
-  if (!inPara.length) return -1;
-  if (inPara.length === 1 || !page) return inPara[0][0];
-  const shown = paraBoxes.map((b) => rotateBox(b, page.rotation));
-  const k = bestOccurrence(occurrenceRects(spansIn(page.spans, shown), text), selection);
-  return inPara[Math.min(k, inPara.length - 1)][0];
 }
 
 /** The part of the selection on one page (display frame) with the text of that part. */

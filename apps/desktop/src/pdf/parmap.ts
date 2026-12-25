@@ -148,6 +148,10 @@ export interface ParagraphPlace {
   boxes: Box[];
 }
 
+/** The paragraph's text on one side, NFC-normalized (`offset` is computed on this string). */
+export const paragraphText = (p: { src_text: string; dst_text: string }, side: Side): string =>
+  (side === "src" ? p.src_text : p.dst_text).normalize("NFC");
+
 export const otherSide = (side: Side): Side => (side === "src" ? "dst" : "src");
 
 /** Tolerance for clicks right at the edge of a paragraph box (BabelDOC boxes hug the text tightly). */
