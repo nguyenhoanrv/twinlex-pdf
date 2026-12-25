@@ -12,7 +12,9 @@ import atexit
 import contextlib
 import importlib
 import multiprocessing
+import sqlite3
 import threading
+from pathlib import Path
 from typing import Any
 
 
@@ -92,10 +94,25 @@ class _Handover:
 _waiting: _Prepared | None = None
 
 
+def _create_caches() -> None:
+    """Creates the translation caches of BabelDOC and pdf2zh_next, which both open when they are imported.
+
+    Switching a new file to WAL fails at once with "database is locked" when another process has it open, whatever the busy timeout, and
+    this process and the child import them at the same time: the first translation on a machine then failed. A file already in WAL mode
+    is not switched again."""
+    for library in ("babeldoc", "pdf2zh_next"):
+        with contextlib.suppress(OSError, sqlite3.Error):  # the library meets the same problem, and reports it
+            path = Path.home() / ".cache" / library / "cache.v1.db"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with contextlib.closing(sqlite3.connect(path)) as db:
+                db.execute("PRAGMA journal_mode=wal")
+
+
 def prepare() -> None:
     """Starts the child early. `install` uses it for the next translation; `discard` stops it when there is none."""
     global _waiting
     discard()
+    _create_caches()
     _waiting = _Prepared()
     # this process needs pdf2zh_next as well, to build its settings
     threading.Thread(target=_import_quietly, name="import-pdf2zh-next", daemon=True).start()
