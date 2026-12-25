@@ -1,5 +1,5 @@
 // Welcome screen: two steps (configure and test the model in the app, optionally trial-translate one page). Shown
-// automatically at startup when the model configuration, key or core is missing (`useOnboarding`); can be reopened from Settings
+// automatically at startup when no model was ever set up (`useOnboarding`); can be reopened from Settings
 // ("Hướng dẫn cài đặt").
 
 import { cn } from "cn";
@@ -19,7 +19,7 @@ import { appOnboardingServices, errorText, type OnboardingServices } from "./onb
 import { StepModel } from "./step-model";
 import { StepTrial } from "./step-trial";
 
-export const STEPS = ["Cấu hình model", "Dịch thử một trang (tùy chọn)"] as const;
+export const STEPS = ["Chọn AI để dịch", "Dịch thử một trang (tùy chọn)"] as const;
 /** Continue button label for each step. */
 export const NEXT_LABELS = ["Sang bước dịch thử", "Vào Thư viện"] as const;
 
@@ -129,8 +129,8 @@ export function OnboardingScreen({
           </span>
           <h1 className="text-2xl leading-tight font-bold tracking-tight">Chào mừng tới Twinlex PDF</h1>
           <p className="max-w-[60ch] text-base leading-relaxed text-muted-foreground">
-            Hai bước ngắn để dịch bài báo đầu tiên. Key và tài khoản của bạn chỉ nằm trên máy này, trong file riêng của ứng dụng, và không
-            được gửi đi đâu khác ngoài nhà cung cấp model.
+            Twinlex dịch PDF bằng một dịch vụ AI do bạn chọn, như Claude hay ChatGPT. Cài đặt có hai bước và chỉ làm một lần. Thông tin đăng
+            nhập nằm trên máy này và chỉ được gửi tới dịch vụ bạn chọn.
           </p>
         </div>
         <StepBar step={step} />
@@ -160,7 +160,7 @@ export function OnboardingScreen({
         </Card>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>
-            Bỏ qua, cấu hình sau
+            Bỏ qua, cài đặt sau
           </Button>
           <span className="flex-1" />
           {step > 0 && (

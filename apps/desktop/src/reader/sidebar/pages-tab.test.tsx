@@ -14,7 +14,7 @@ import { settle } from "../../test/fake-assist";
 import type { Highlight } from "../../translate/sidecar";
 import type { ThumbLoader } from "./page-thumbs";
 import { flagsOf, type PageMarks, PagesTab } from "./pages-tab";
-import { withState } from "./test-utils";
+import { giveTabsHeight, withState } from "./test-utils";
 
 /** Fake IntersectionObserver: a cell renders its image only when the test reports it entering the viewport. */
 const observed: { el: Element; fire: () => void }[] = [];
@@ -29,6 +29,8 @@ class FakeObserver {
   disconnect() {}
 }
 vi.stubGlobal("IntersectionObserver", FakeObserver);
+
+giveTabsHeight();
 
 afterEach(() => {
   cleanup();

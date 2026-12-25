@@ -119,3 +119,29 @@ describe("khung PDF: khung chờ lúc tải", () => {
     expect(container.hasAttribute("aria-busy")).toBe(false);
   });
 });
+
+describe("khung PDF: mở bản mới của cùng file", () => {
+  it("giữ trang cũ tới khi đọc xong file mới, báo ngay trước khi thay", async () => {
+    const { container, pane } = mount();
+    await pane.load(new Uint8Array([1]), "page-width");
+    const old = container.querySelector(".page");
+    let before: Element | null = null;
+    await pane.replace(new Uint8Array([2]), "page-width", () => {
+      before = container.querySelector(".page");
+    });
+    expect(pdfjs.state.whileReading).toEqual(["page", "page", "page"]);
+    expect(before).toBe(old);
+    expect(container.querySelector(".page")).not.toBe(old);
+    expect(children(container)).toEqual(["page", "page", "page"]);
+  });
+
+  it("file mới hỏng: trang cũ vẫn ở đó", async () => {
+    const { container, pane } = mount();
+    await pane.load(new Uint8Array([1]));
+    const doc = pane.doc;
+    pdfjs.state.fail = true;
+    await expect(pane.replace(new Uint8Array([2]), "page-width", () => undefined)).rejects.toThrow("PDF hỏng");
+    expect(pane.doc).toBe(doc);
+    expect(children(container)).toEqual(["page", "page", "page"]);
+  });
+});

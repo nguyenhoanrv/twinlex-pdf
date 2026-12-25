@@ -59,20 +59,22 @@ const MAX_API_BASE_LEN = 2048;
 /** Same rules as Rust's `validate_api_base`: http or https with a host, no whitespace, no user and password, no query or fragment. */
 export function apiBaseError(raw: string): string | null {
   const value = raw.trim();
-  if (!value) return "Nhập base URL của máy chủ, ví dụ http://localhost:11434/v1.";
-  if (value.length > MAX_API_BASE_LEN) return "Base URL không được quá 2048 ký tự.";
+  if (!value) return "Nhập địa chỉ máy chủ, ví dụ http://localhost:11434/v1.";
+  if (value.length > MAX_API_BASE_LEN) return "Địa chỉ máy chủ không được quá 2048 ký tự.";
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-  if (/[\s\u0000-\u001f\u007f]/.test(value)) return "Base URL có khoảng trắng hoặc ký tự điều khiển.";
+  if (/[\s\u0000-\u001f\u007f]/.test(value)) return "Địa chỉ máy chủ có khoảng trắng hoặc ký tự điều khiển.";
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return "Base URL không hợp lệ. Ví dụ: http://localhost:11434/v1";
+    return "Địa chỉ máy chủ không hợp lệ. Ví dụ: http://localhost:11434/v1";
   }
   if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname)
-    return "Base URL phải bắt đầu bằng http:// hoặc https:// và có tên máy chủ.";
-  if (url.username || url.password) return "Base URL không được chứa tên người dùng hay mật khẩu (user:pass@): hãy nhập key ở ô key.";
-  if (url.search || url.hash || value.includes("?") || value.includes("#")) return "Base URL không được có phần ?query hay #fragment.";
+    return "Địa chỉ máy chủ phải bắt đầu bằng http:// hoặc https:// và có tên máy chủ.";
+  if (url.username || url.password)
+    return "Địa chỉ máy chủ không được chứa tên người dùng hay mật khẩu (user:pass@): hãy nhập key ở ô key.";
+  if (url.search || url.hash || value.includes("?") || value.includes("#"))
+    return "Địa chỉ máy chủ không được có phần ?query hay #fragment.";
   return null;
 }
 
@@ -105,7 +107,7 @@ interface FormOptions {
   managed: ModelConfigPath | null;
   corePath: string | null;
   timeoutMs?: number;
-  /** After every successful write (Save, "Lưu và kiểm tra", "Lưu và lấy danh sách"): the caller applies `patch` to the settings. */
+  /** After every successful write (Save, "Lưu và kiểm tra", "Lưu và tải danh sách model"): the caller applies `patch` to the settings. */
   onWritten?(write: ModelWrite): void;
   /** After a key was removed from the managed file. */
   onKeyCleared?(): void;
@@ -412,7 +414,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
   if (catalog.providers.status === "loading" || catalog.providers.status === "idle") {
     return (
       <div className="grid gap-2" role="status" aria-label="Đang tải danh sách nhà cung cấp">
-        <span className="text-xs text-muted-foreground">Đang tải danh sách nhà cung cấp từ lõi dịch (lần đầu có thể mất một lúc)…</span>
+        <span className="text-xs text-muted-foreground">Đang tải danh sách nhà cung cấp, lần đầu có thể mất một lúc…</span>
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
       </div>
@@ -424,7 +426,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
     ) : (
       <Alert variant="destructive">
         <AlertDescription className="flex flex-col items-start gap-2">
-          <span>{`Không tải được danh sách nhà cung cấp từ lõi dịch: ${catalog.providers.error}`}</span>
+          <span>{`Không tải được danh sách nhà cung cấp: ${catalog.providers.error}`}</span>
           <Button type="button" variant="outline" size="sm" onClick={catalog.retry}>
             Thử lại
           </Button>
@@ -448,17 +450,17 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
           ? `Không tải được gợi ý model (${models.error}). Bạn vẫn gõ được tên model.`
           : !suggestions.length
             ? provider?.live && !account
-              ? "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và lấy danh sách."
+              ? "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và tải danh sách model."
               : "Chưa có gợi ý cho nhà cung cấp này: gõ tên model."
             : null;
   const listed =
     models.status !== "ready"
       ? null
       : account
-        ? `Các model tài khoản này dùng được (${suggestions.length} model).`
+        ? `Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được ${suggestions.length} model.`
         : models.value.source === "live"
-          ? `Danh sách lấy trực tiếp từ nhà cung cấp (${suggestions.length} model).`
-          : `Gợi ý từ danh mục đi kèm ứng dụng; gõ được cả model không có trong danh sách.${provider?.live ? " Bấm Lưu và lấy danh sách để xem danh sách mới nhất." : ""}`;
+          ? `Model là phiên bản AI sẽ dịch bài. Danh sách vừa lấy từ nhà cung cấp (${suggestions.length} model).`
+          : `Model là phiên bản AI sẽ dịch bài. Chọn trong danh sách, hoặc gõ tên nếu không thấy.${provider?.live ? " Bấm Lưu và tải danh sách model để xem các model mới nhất." : ""}`;
 
   return (
     <div className="grid gap-4">
@@ -480,7 +482,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
 
       {provider?.needs_base_url && (
         <Field data-invalid={!!form.apiBaseError || undefined}>
-          <FieldLabel htmlFor="model-api-base">Base URL</FieldLabel>
+          <FieldLabel htmlFor="model-api-base">Địa chỉ máy chủ</FieldLabel>
           <Input
             id="model-api-base"
             placeholder="http://localhost:11434/v1"
@@ -496,7 +498,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
             <FieldError>{form.apiBaseError}</FieldError>
           ) : (
             <FieldDescription>
-              Địa chỉ của máy chủ tương thích OpenAI (Ollama, LM Studio, vLLM…); thường kết thúc bằng /v1.
+              Địa chỉ của phần mềm chạy AI, như Ollama, LM Studio hay vLLM (còn gọi là base URL). Thường kết thúc bằng /v1.
             </FieldDescription>
           )}
         </Field>
@@ -523,7 +525,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
           ) : (
             <FieldDescription>
               {why ?? listed}
-              {provider.needs_base_url && " Ghi tên model trên máy chủ; ứng dụng tự thêm other/ phía trước."}
+              {provider.needs_base_url && " Ghi đúng tên model trên máy chủ."}
             </FieldDescription>
           )}
           {plan && (
@@ -577,15 +579,15 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
               provider.live && (
                 <Button type="button" variant="outline" size="sm" disabled={busy || !!form.problem} onClick={() => void form.saveAndList()}>
                   {form.busy === "list" && <Spinner />}
-                  Lưu và lấy danh sách
+                  Lưu và tải danh sách model
                 </Button>
               )
             )}
           </div>
           <span className="text-xs text-muted-foreground">
             {account
-              ? "Lưu và kiểm tra ghi ngay model vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu."
-              : `${provider.live ? "Hai nút này" : "Nút này"} ghi ngay key, model và base URL vào cấu hình của ứng dụng, kể cả khi sau đó bạn đóng mà không bấm Lưu.`}
+              ? "Lưu và kiểm tra sẽ lưu model ngay, rồi gửi một câu rất ngắn để xem AI có trả lời không."
+              : `${provider.live ? "Cả hai nút đều" : "Nút này"} lưu ngay những gì bạn vừa nhập. Lưu và kiểm tra còn gửi một câu rất ngắn để xem AI có trả lời không.`}
           </span>
           <ConnectionLine connection={form.connection} />
         </div>
@@ -604,7 +606,7 @@ interface PickerProps {
 
 /**
  * The model field, used like a select: the chevron opens the whole list (id and price), picking fills the field, typing filters it, and any typed
- * name is kept as the value ("Khác" has no list until "Lưu và lấy danh sách").
+ * name is kept as the value ("Khác" has no list until "Lưu và tải danh sách model").
  */
 function ModelPicker({ form, provider, suggestions, emptyText, disabled }: PickerProps) {
   // The text typed since the list was opened filters it; opening from the chevron or picking an item shows everything again.

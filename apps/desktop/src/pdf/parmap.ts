@@ -157,11 +157,20 @@ export class ParagraphMap {
   readonly file: ParagraphMapFile;
   private readonly ids = new Map<string, ParagraphRecord>();
   private readonly pages = new Map<number, ParagraphRecord[]>();
+  /** Paragraphs by source text, in map order: an edit belongs to a source text, so it changes every paragraph that repeats it. */
+  readonly bySourceKey: ReadonlyMap<string, readonly ParagraphRecord[]>;
 
   constructor(file: ParagraphMapFile) {
     this.file = file;
+    const byKey = new Map<string, ParagraphRecord[]>();
+    this.bySourceKey = byKey;
     for (const p of file.paragraphs) {
       this.ids.set(p.id, p);
+      if (p.source_key) {
+        const same = byKey.get(p.source_key);
+        if (same) same.push(p);
+        else byKey.set(p.source_key, [p]);
+      }
       const list = this.pages.get(p.page) ?? [];
       list.push(p);
       this.pages.set(p.page, list);

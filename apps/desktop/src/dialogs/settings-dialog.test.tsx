@@ -92,7 +92,7 @@ const save = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as H
 describe("Cài đặt", () => {
   it("đăng nhập Claude được từ nhóm Tài khoản; Hủy chỉ đóng hộp đăng nhập, Cài đặt vẫn mở", async () => {
     const { onClose } = setup();
-    fireEvent.click(await within(screen.getByRole("region", { name: "Tài khoản" })).findByRole("button", { name: "Đăng nhập" }));
+    fireEvent.click(await within(screen.getByRole("region", { name: "Tài khoản" })).findByRole("button", { name: "Continue with Claude" }));
     const signIn = await screen.findByRole("dialog", { name: "Đăng nhập Claude" });
     fireEvent.click(within(signIn).getByRole("button", { name: "Hủy" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Đăng nhập Claude" })).toBeNull());
@@ -131,7 +131,7 @@ describe("Cài đặt", () => {
 
   it("đóng mà không Lưu thì không đổi gì, chủ đề xem trước quay lại như cũ", async () => {
     const { onSave, onClose, onPreviewTheme, modelServices } = setup({ settings: { theme: "light" } });
-    fireEvent.change(await screen.findByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
+    fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(screen.getByRole("button", { name: "Tối" }));
     expect(onPreviewTheme).toHaveBeenLastCalledWith("dark");
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Cài đặt" }), { key: "Escape" });
@@ -145,11 +145,11 @@ describe("Cài đặt", () => {
     const { rerender } = setup();
     const model = (await screen.findByRole("combobox", { name: "Model dịch" })) as HTMLInputElement;
     fireEvent.change(model, { target: { value: "anthropic/claude-sonnet-4-5" } });
-    fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     rerender(false);
     rerender(true);
     expect(((await screen.findByRole("combobox", { name: "Model dịch" })) as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
-    expect((screen.getByLabelText("Key") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
   });
 
   it("còn file .env cũ trong cài đặt: báo phải nhập key một lần, không đọc file đó, form bắt đầu trống", async () => {

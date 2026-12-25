@@ -12,6 +12,16 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ### Chi tiết
 
+- Dịch xong thì mở được bản dịch gần như ngay, không còn đứng lâu ở 100%. Phần hoàn tất (hình, tiêu đề, bản đồ đoạn) giờ có tiến độ riêng và nói rõ đang làm gì.
+- Đọc sách dài mượt hơn: cuộn ít giật, tab Ghi chú và ảnh các trang mở ngay dù có hàng trăm mục, bấm và sửa một đoạn phản hồi nhanh hơn.
+- Dựng lại xong thì trang cũ được giữ tới khi trang mới hiện ra, khung bản dịch không còn trắng một lúc.
+- Dịch bắt đầu nhanh hơn và hoàn tất nhanh hơn vài giây mỗi lần. Thanh tiến độ nói rõ đang làm gì, ví dụ AI đã dịch được bao nhiêu đoạn.
+- File bản dịch nhẹ hơn nhiều. Áp dụng cho bản dịch mới; bản dịch cũ cần dịch lại mới nhẹ đi.
+- Sửa một đoạn thì chữ mới hiện ngay trên trang, còn file PDF được dựng lại ngầm. Trong lúc đó vẫn sửa tiếp được đoạn khác.
+- Dựng lại xong không còn hiện nhầm thông báo "Bản dịch và bản đồ đoạn không cùng một lần ghi" kèm nút Dịch lại.
+- Mọi thông báo đều có nút đóng.
+- Lần đầu mở app vào thẳng màn chào, không còn nháy qua Thư viện. Câu chữ ở màn chào và phần cài đặt AI được viết lại cho dễ hiểu.
+- Nút đăng nhập Claude có logo và cùng kiểu với nút ChatGPT.
 - Cập nhật lỗi thì app nói rõ nguyên nhân (mất mạng, không có quyền ghi, hết chỗ trống), có nút **Thử lại** và link tải thủ công.
 - Hộp thoại cập nhật ghi dung lượng cần tải; cập nhật xong có thông báo kèm **Có gì mới**.
 - Sửa lỗi bấm "Kiểm tra cập nhật" sau khi đã tải xong làm mất gói đã tải.

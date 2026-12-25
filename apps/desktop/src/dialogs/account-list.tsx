@@ -5,24 +5,29 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import logoBlack from "../assets/chatgpt-logo-black.svg";
 import logoWhite from "../assets/chatgpt-logo-white.svg";
+import claudeLogo from "../assets/claude-logo.svg";
 import type { AccountState } from "../translate/accounts";
 import { ExternalLink } from "./external-link";
 import type { Accounts } from "./use-accounts";
+
+const BRANDED = "bg-black text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/85";
 
 function SignInButton({ account, disabled, onClick }: { account: AccountState; disabled: boolean; onClick(): void }) {
   // The label, the colours and the logo files are OpenAI's approved formats (developers.openai.com/siwc/website): black, and white on a dark screen
   if (account.id === "chatgpt")
     return (
-      <Button
-        type="button"
-        size="sm"
-        className="bg-black text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/85"
-        disabled={disabled}
-        onClick={onClick}
-      >
+      <Button type="button" size="sm" className={BRANDED} disabled={disabled} onClick={onClick}>
         <img src={logoWhite} alt="" className="size-4 dark:hidden" />
         <img src={logoBlack} alt="" className="hidden size-4 dark:block" />
         Continue with ChatGPT
+      </Button>
+    );
+  // Looks like ChatGPT's, so the two plans most people have stand side by side as equals
+  if (account.id === "claude")
+    return (
+      <Button type="button" size="sm" className={BRANDED} disabled={disabled} onClick={onClick}>
+        <img src={claudeLogo} alt="" className="size-4" />
+        Continue with Claude
       </Button>
     );
   return (

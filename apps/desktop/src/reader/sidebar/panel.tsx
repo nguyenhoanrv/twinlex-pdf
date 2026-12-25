@@ -11,9 +11,16 @@ export function PanelHead({ title, children }: { title: string; children?: React
   );
 }
 
+/** Marks the scrolling area of a tab, for a list that needs to follow its scroll position. */
+export const PANEL_BODY = "data-panel-body";
+
 /** The tab's scrolling area. */
 export function PanelBody({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-4", className)}>{children}</div>;
+  return (
+    <div {...{ [PANEL_BODY]: "" }} className={cn("min-h-0 flex-1 overflow-y-auto px-3 pb-4", className)}>
+      {children}
+    </div>
+  );
 }
 
 /** A small explanatory note (empty state, hint). */

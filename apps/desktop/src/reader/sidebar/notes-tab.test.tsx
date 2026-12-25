@@ -8,7 +8,9 @@ import { NotesStore } from "../../state/notes";
 import { toasts } from "../../state/toasts";
 import type { Highlight, NotesFile } from "../../translate/sidecar";
 import { ExportNotes, filterNotes, NotesTab } from "./notes-tab";
-import { fakeReader, translationOf, withState } from "./test-utils";
+import { fakeReader, giveTabsHeight, translationOf, withState } from "./test-utils";
+
+giveTabsHeight();
 
 afterEach(() => {
   cleanup();
@@ -67,6 +69,15 @@ describe("tab Ghi chú", () => {
       await store.flush();
     });
     expect(files["/a/b-vi"].highlights.map((h) => h.id).sort()).toEqual(["a", "b"]);
+  });
+
+  it("sách có hàng trăm highlight: chỉ dựng các mục gần phần đang xem, vẫn cho biết tổng số", async () => {
+    const { store } = await notesStore(Array.from({ length: 900 }, (_, i) => hl(`n${i}`, i + 1)));
+    render(withState(<NotesTab store={store} reader={null} onEditNote={vi.fn()} />, { translation: translationOf() }));
+    const items = within(screen.getByRole("list", { name: "Highlight và ghi chú" })).getAllByRole("listitem");
+    expect(items.length).toBeGreaterThan(3);
+    expect(items.length).toBeLessThan(60);
+    expect(items[0].getAttribute("aria-setsize")).toBe("900");
   });
 
   it("lọc theo 4 màu và chỉ mục có ghi chú", async () => {

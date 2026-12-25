@@ -21,6 +21,7 @@ import type { Highlight, HighlightColor } from "../../translate/sidecar";
 import { HIGHLIGHT_META, meaningOf } from "../floating/highlight-colors";
 import { SafeMarkdown } from "../safe-markdown";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
+import { VirtualList } from "./virtual-list";
 
 const EMPTY = { status: "loading" as const, items: [] as Highlight[], error: null };
 const none = () => () => undefined;
@@ -131,11 +132,11 @@ export function NotesTab({ store, reader, onEditNote, onExport, onOpenExported }
             {list.length === 0 ? (
               <PanelNote className="mt-3">Không có mục nào khớp bộ lọc.</PanelNote>
             ) : (
-              <ul className="mt-3 flex flex-col gap-2" aria-label="Highlight và ghi chú">
-                {list.map((h) => (
-                  <NoteItem key={h.id} h={h} onGo={() => go(h)} onEdit={() => onEditNote(h.id)} onDelete={() => remove(h)} />
-                ))}
-              </ul>
+              <div className="mt-3">
+                <VirtualList items={list} keyOf={(h) => h.id} label="Highlight và ghi chú" estimate={150} gap={8}>
+                  {(h) => <NoteItem h={h} onGo={() => go(h)} onEdit={() => onEditNote(h.id)} onDelete={() => remove(h)} />}
+                </VirtualList>
+              </div>
             )}
           </>
         )}
@@ -147,7 +148,7 @@ export function NotesTab({ store, reader, onEditNote, onExport, onOpenExported }
 function NoteItem({ h, onGo, onEdit, onDelete }: { h: Highlight; onGo(): void; onEdit(): void; onDelete(): void }) {
   const note = h.note?.trim();
   return (
-    <li className="flex flex-col gap-2 rounded-lg bg-background p-3 shadow-sm">
+    <div className="flex flex-col gap-2 rounded-lg bg-background p-3 shadow-sm">
       <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
           <i className={cn("size-2 rounded-full ring-1 ring-foreground/20", SWATCH[h.color])} aria-hidden />
@@ -189,7 +190,7 @@ function NoteItem({ h, onGo, onEdit, onDelete }: { h: Highlight; onGo(): void; o
           </Button>
         </span>
       </div>
-    </li>
+    </div>
   );
 }
 

@@ -224,7 +224,7 @@ describe("cấu hình model trong ứng dụng", () => {
     render(<ModelHarness />);
     act(() => dialogs.openSettings());
     await chooseProvider("Anthropic");
-    fireEvent.change(await screen.findByLabelText("Key"), { target: { value: "sk-ant-0123456789" } });
+    fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu và kiểm tra" }));
     await waitFor(() =>
       expect(controller.changeSettings).toHaveBeenCalledWith({

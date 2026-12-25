@@ -58,7 +58,7 @@ interface Props {
   modelConfig?: ModelConfigPath | null;
   modelServices?: ModelServices;
   accountServices?: AccountServices;
-  /** A write of the model configuration succeeded (also from "Lưu và kiểm tra" and "Lưu và lấy danh sách", before any Save). */
+  /** A write of the model configuration succeeded (also from "Lưu và kiểm tra" and "Lưu và tải danh sách model", before any Save). */
   onModelSaved?(write: ModelWrite): void;
   /** A key was removed from the managed file. */
   onKeyCleared?(): void;
@@ -114,7 +114,7 @@ function Row({ title, detail, children, className }: { title: string; detail?: R
 /**
  * Settings: Connection (provider, model and key entered in the app; translation core), Accounts, Model, Update, Appearance. Changes only apply when "Lưu cài đặt"
  * is pressed; closing without Save discards everything, including the theme (previewed as soon as it is picked), except the two explicit writes of the
- * model configuration ("Lưu và kiểm tra", "Lưu và lấy danh sách") and signing in to or out of an account. The app never reads a key value or a token:
+ * model configuration ("Lưu và kiểm tra", "Lưu và tải danh sách model") and signing in to or out of an account. The app never reads a key value or a token:
  * Rust only reports which key variables hold one and which accounts are signed in.
  */
 export function SettingsDialog({

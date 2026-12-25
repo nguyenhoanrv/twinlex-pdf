@@ -6,7 +6,7 @@ import { type GlossaryRow, parseGlossary } from "../pdf/glossary-csv";
 import type { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
 import { sameSourceCount } from "../state/edits";
-import { editsLocked } from "../state/store";
+import { docJob, editsLocked } from "../state/store";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { loadReview as loadReviewFile, type ReviewEntry } from "../translate/sidecar";
 import { EditParagraphDialog } from "./edit-paragraph-dialog";
@@ -16,7 +16,7 @@ import { ReviewChangesDialog } from "./review-changes-dialog";
 import { modelInUse } from "./translate-parts";
 
 /** Why editing is locked while the core is running on the open document. */
-export const EDITS_LOCKED = "Lõi đang dịch hoặc dựng lại tài liệu này; chờ xong rồi sửa.";
+export const EDITS_LOCKED = "Tài liệu này đang được dịch; chờ xong rồi sửa.";
 
 const none = () => () => undefined;
 const NO_TERMS = { status: "loading" as const, items: [], error: null };
@@ -120,7 +120,7 @@ export function useEditDialogs(
     setRebuildKey(null);
     const undo =
       drop.length && overrides && userGlossary ? cancelChanges(drop, { overrides, glossary: userGlossary }, baseline, base) : null;
-    const guarded = undo && (() => !editsLocked(latest.current) && undo());
+    const guarded = undo && (() => docJob(latest.current) === null && undo());
     if (keep.length) {
       void controller.rebuild(summarizeSelected(keep).estimate);
       if (guarded)
@@ -146,7 +146,7 @@ export function useEditDialogs(
           locked={locked}
           onSave={(text) => overrides.save(editing, text)}
           onSaved={() =>
-            toasts.show("Đã lưu chỗ sửa. Dựng lại để áp vào file PDF.", {
+            toasts.show("Đã lưu chỗ sửa. Chữ mới đang hiện trên trang; dựng lại để ghi vào file PDF.", {
               scope: outDir,
               action: { label: "Xem và dựng lại", onClick: openRebuild },
             })

@@ -106,6 +106,27 @@ describe("Overlay drawing", () => {
     expect(boxes(src.views[1].div, "pt-hl")).toHaveLength(0);
   });
 
+  it("leaves pages without pixels alone and draws them once PDF.js has rendered them", () => {
+    const { src, overlay } = setup();
+    src.views[0].renderingState = 0;
+    overlay.setHighlights([hl()]);
+    expect(boxes(src.views[0].div, "pt-hl")).toHaveLength(0);
+    src.views[0].renderingState = 3;
+    src.fire("pagerendered", 1);
+    expect(boxes(src.views[0].div, "pt-hl")).toHaveLength(1);
+  });
+
+  it("keeps what the translation shows until the new version of its PDF is open; the original changes at once", () => {
+    const { src, dst, overlay } = setup();
+    overlay.setHighlights([hl()]);
+    const release = overlay.holdTranslation();
+    overlay.setHighlights([]);
+    expect(boxes(src.views[0].div, "pt-hl")).toHaveLength(0);
+    expect(boxes(dst.views[0].div, "pt-hl-soft")).toHaveLength(1);
+    release();
+    expect(boxes(dst.views[0].div, "pt-hl-soft")).toHaveLength(0);
+  });
+
   it("puts the layer above the text layer and never takes pointer events away", () => {
     const { src, overlay } = setup();
     overlay.setHighlights([hl()]);
@@ -337,6 +358,23 @@ describe("Overlay interaction", () => {
     overlay.setMode("off");
     expect(dst.views[0].div.querySelector(".pt-rejected")).toBeNull();
     expect(dst.views[0].div.querySelector(".pt-flags")).toBeNull();
+  });
+
+  it("chữ vừa sửa hiện ngay trên đoạn ở bên dịch, vẽ lại sau khi PDF.js vẽ lại trang, bỏ đi khi không còn chờ dựng lại", () => {
+    const { src, dst, overlay } = setup();
+    const page = dst.views[0].div;
+    const shown = () => Array.from(page.querySelectorAll(".pt-previews > div")).map((el) => el.textContent);
+    overlay.setPreviews(new Map([["p1-03-d79da3", "Chữ mới"]]));
+    expect(shown()).toEqual(["Chữ mới"]);
+    expect(src.views[0].div.querySelector(".pt-previews")).toBeNull();
+    page.querySelector(".pt-previews")!.remove(); // what PDF.js does on a zoom change
+    dst.fire("pagerendered", 1);
+    expect(shown()).toEqual(["Chữ mới"]);
+    overlay.setMode("off");
+    expect(shown()).toEqual([]);
+    overlay.setMode("split");
+    overlay.setPreviews(new Map());
+    expect(shown()).toEqual([]);
   });
 
   it("revealParagraph làm sáng đoạn ở hai bên và nháy sáng một lần rồi thôi; flashPage nháy viền trang", () => {

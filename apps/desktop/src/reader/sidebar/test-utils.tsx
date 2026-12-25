@@ -3,6 +3,20 @@ import { vi } from "vitest";
 import type { Reader } from "../../pdf/reader";
 import { type Action, type AppState, DispatchContext, initialState, StateContext } from "../../state/store";
 import type { TranslateResult } from "../../translate/client";
+import { PANEL_BODY } from "./panel";
+
+/** happy-dom lays nothing out: gives the scrolling area of a tab and the rows of a `VirtualList` a height, so that the list shows rows. */
+export function giveTabsHeight(): void {
+  const height = (name: "clientHeight" | "offsetHeight", attribute: string, px: number) =>
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute(attribute) ? px : 0;
+      },
+    });
+  height("clientHeight", PANEL_BODY, 700);
+  height("offsetHeight", "data-index", 100);
+}
 
 export function withState(node: ReactNode, state: Partial<AppState> = {}, dispatch: (a: Action) => void = () => undefined) {
   return (

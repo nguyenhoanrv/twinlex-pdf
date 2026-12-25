@@ -1,4 +1,5 @@
 import { Overlay } from "./overlay";
+import { coverPages } from "./page-cover";
 import { readingPage } from "./reading-page";
 import { Search } from "./search";
 import { createSyncScroll, getPosition, type SyncScroll, setPosition } from "./sync-scroll";
@@ -18,6 +19,12 @@ const ZOOM_STEP = 1.1;
 
 /** Slack (px) when deciding the left pane is scrolled to the end. */
 const BOTTOM_SLACK_PX = 2;
+
+/** Longest time the picture of the old pages stays when the new ones take long to draw. */
+const COVER_MS = 3000;
+
+/** Path part of a right-pane tag (`path#date`). */
+const pathOf = (tag: string | null) => tag?.slice(0, tag.lastIndexOf("#")) ?? null;
 
 /** Wait `n` frames (PDF.js layout settles after a document or scale change). */
 const frames = (n: number) =>
@@ -41,6 +48,8 @@ export class Reader {
   readonly overlay: Overlay;
   /** Tag of the document open in the right pane (set by the caller), to know whether the right pane already shows the new translation. */
   rightTag: string | null = null;
+  /** Path of the document open in the right pane, taken from its tag. */
+  private rightPath: string | null = null;
   private zoomValue = "page-width";
   private docs = 0;
   private listeners = new Set<() => void>();
@@ -96,6 +105,11 @@ export class Reader {
     });
   }
 
+  /** `tag` is a newer version of the document already open in the right pane (a rebuild or a retranslation writes over the same file). */
+  isNewVersion(tag: string | null): boolean {
+    return this.right.doc !== null && this.rightPath !== null && this.rightPath === pathOf(tag);
+  }
+
   /** Open the translation in the right pane, or close the right pane when `bytes` is null. `tag` labels the newly opened document. */
   openRight(bytes: Uint8Array | null, tag: string | null = null): Promise<void> {
     return this.enqueue(async () => {
@@ -105,10 +119,17 @@ export class Reader {
       // the layout has settled, the left pane keeps the reading position, the right pane aligns to it, and only then is sync turned back on.
       const keep = this.left.doc ? getPosition(this.left) : null;
       const syncOn = this.sync.enabled;
+      const newVersion = this.isNewVersion(tag);
+      this.rightPath = null;
+      let uncover: (() => void) | null = null;
       this.sync.enabled = false;
       try {
         if (bytes) {
-          await this.right.load(bytes, this.zoomValue);
+          if (newVersion) {
+            await this.right.replace(bytes, this.zoomValue, () => {
+              uncover = coverPages(this.right.container);
+            });
+          } else await this.right.load(bytes, this.zoomValue);
           await frames(2);
           // both panes at the same zoom level (the left pane may still have a scale computed from the old width, e.g. before the sidebar opened)
           for (const pane of [this.left, this.right]) if (pane.doc) pane.viewer.currentScaleValue = this.zoomValue;
@@ -119,8 +140,11 @@ export class Reader {
         await frames(1); // scroll events caused by the load arrive while sync is still off
       } finally {
         this.sync.enabled = syncOn;
+        const remove = uncover as (() => void) | null;
+        if (remove) void this.right.drawn(COVER_MS).then(remove);
       }
       this.rightTag = bytes ? tag : null;
+      this.rightPath = bytes ? pathOf(tag) : null;
       this.alignIfBoth();
       this.docs++;
       this.refresh();

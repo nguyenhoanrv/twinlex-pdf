@@ -100,8 +100,9 @@ export function Panes({
       window.clearTimeout(timer);
       timer = window.setTimeout(() => void reader.current?.relayout(), 120);
     });
-    observer.observe(leftEl.current);
-    observer.observe(rightEl.current);
+    // the frame around the scrolling element: that element also changes width when its scrollbar hides (while a dialog is open), and refitting
+    // then drew every visible page again
+    for (const el of [leftEl.current, rightEl.current]) observer.observe(el.parentElement ?? el);
     return () => {
       observer.disconnect();
       window.clearTimeout(timer);
@@ -163,6 +164,8 @@ export function Panes({
     const r = reader.current;
     if (!r) return;
     let current = true;
+    // a rebuild: the text of the edits stays over the old pages until the new ones are open
+    const release = r.isNewVersion(rightTag) ? r.overlay.holdTranslation() : null;
     void (async () => {
       try {
         const bytes = await read(rightPath);
@@ -170,6 +173,8 @@ export function Panes({
         await r.openRight(bytes, rightTag);
       } catch (error) {
         if (current) dispatch({ type: "set_error", message: `Không mở được ${rightPath}: ${String(error)}` });
+      } finally {
+        release?.();
       }
     })();
     return () => {

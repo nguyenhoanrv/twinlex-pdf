@@ -202,11 +202,11 @@ describe("hàng đợi: dựng lại", () => {
     expect(nextJob(withWaiting)?.id).toBe("r");
   });
 
-  it("nhiều lần dựng lại cùng tài liệu được gộp, kể cả khi đang dựng lại hay đã có lần dịch chờ", () => {
+  it("nhiều lần dựng lại cùng tài liệu được gộp, kể cả khi đã có lần dịch chờ; lần đang chạy đã đọc chỗ sửa nên bấm nữa thì xếp một lần mới", () => {
     let q = run([add("a"), ...startAll("a"), rebuild("r1", "/d/x.pdf"), rebuild("r2", "/d/x.pdf")]);
     expect(ids(q)).toEqual(["a", "r1"]);
-    q = run([...finishOk("a", "/d/a.pdf"), ...startAll("r1"), rebuild("r3", "/d/x.pdf")], q);
-    expect(ids(q)).toEqual(["a", "r1"]);
+    q = run([...finishOk("a", "/d/a.pdf"), ...startAll("r1"), rebuild("r3", "/d/x.pdf"), rebuild("r4", "/d/x.pdf")], q);
+    expect(ids(q)).toEqual(["a", "r1", "r3"]);
     const translating = run([add("t", "/d/x.pdf"), rebuild("r", "/d/x.pdf")]);
     expect(ids(translating)).toEqual(["t"]);
   });

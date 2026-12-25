@@ -90,9 +90,11 @@ function StepCell({ step }: { step: StepView }) {
 function runningLine(job: QueueJob): { text: string; left: number | null } {
   if (job.phase === "starting" || !job.stage) return { text: "Đang khởi động lõi dịch…", left: null };
   if (job.phase === "cancelling") return { text: "Đang dừng…", left: null };
-  if (isFinishing(job)) return { text: "Bước 3/3: Đang hoàn tất", left: null };
+  if (isFinishing(job)) return { text: `Bước 3/3: Đang hoàn tất${job.message ? ` · ${job.message}` : ""}`, left: null };
   const i = STEPS.findIndex((s) => s.stage === job.stage);
-  return { text: `Bước ${i + 1}/3: ${STEPS[i].label}`, left: remainingSeconds(job) };
+  // the translate step has parts of its own (reading the layout, waiting for the AI, writing the PDF)
+  const doing = job.stage === "translate" && job.message ? job.message : STEPS[i].label;
+  return { text: `Bước ${i + 1}/3: ${doing}`, left: remainingSeconds(job) };
 }
 
 function ErrorCard({ job, title, settingsModel, onRetry, onDismiss, onSettings, onShowLog }: Props) {
@@ -232,7 +234,7 @@ export function QueueItem(props: Props) {
             </CollapsibleTrigger>
           </div>
         </div>
-        <Progress value={percent} aria-label={`Tiến độ ${title}`} />
+        <Progress value={percent} aria-label={`Tiến độ ${title}`} className="progress-busy" />
         <CollapsibleContent className="mt-1 grid gap-3 border-t pt-2">
           <div className="grid grid-cols-3 gap-3 max-[760px]:grid-cols-1">
             {stepViews(job).map((step) => (

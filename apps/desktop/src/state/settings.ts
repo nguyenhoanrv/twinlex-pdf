@@ -120,39 +120,55 @@ export function isLegacyEnvFile(envFile: string | null, managedPath: string | nu
 export const LEGACY_ENV_NOTICE =
   "Ứng dụng giờ tự giữ key và không dùng file .env bạn chọn trước đây nữa (file đó không bị đọc hay thay đổi). Hãy nhập key một lần.";
 
-/** What the provider still needs, or null when one of its sets of variables is among `present` (`config.missing_key` in the core). */
+/** What the provider still needs, in the words of its input boxes, or null when one of its sets of variables is among `present` (`config.missing_key` in the core). */
 export function missingVars(provider: ProviderInfo, present: readonly string[]): string | null {
   const sets = provider.required_sets;
   if (!sets.length || sets.some((set) => set.every((name) => present.includes(name)))) return null;
-  return sets.map((set) => set.join(" + ")).join(", hoặc ");
+  const label = (name: string) => provider.fields.find((f) => f.name === name)?.label ?? name;
+  return sets.map((set) => set.map(label).join(" và ")).join("; hoặc ");
 }
 
 /** Messages shown in Settings: errors block translation, warnings do not. */
 export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null, context: ModelContext): SettingsNotice[] {
-  if (!context.managedPath) return [{ level: "error", text: "Ứng dụng chưa tìm được chỗ lưu cấu hình model trên máy này." }];
+  if (!context.managedPath) return [{ level: "error", text: "Ứng dụng chưa tìm được chỗ lưu cài đặt AI trên máy này." }];
   if (!isAppMode(settings.envFile, context.managedPath)) {
-    return [{ level: "error", text: settings.envFile ? LEGACY_ENV_NOTICE : "Chưa cấu hình model: chọn nhà cung cấp, model và nhập key." }];
+    return [
+      {
+        level: "error",
+        text: settings.envFile
+          ? LEGACY_ENV_NOTICE
+          : "Chưa chọn AI để dịch: hãy chọn nhà cung cấp và model, rồi đăng nhập hoặc nhập API key.",
+      },
+    ];
   }
   const syntax = modelError(settings.model);
   if (syntax) return [{ level: "error", text: syntax }];
-  if (!settings.provider) return [{ level: "error", text: "Chưa chọn nhà cung cấp model." }];
+  if (!settings.provider) return [{ level: "error", text: "Chưa chọn nhà cung cấp AI." }];
   if (!modelArg(settings.model)) return [{ level: "error", text: "Chưa chọn model dịch." }];
   const provider = context.providers?.find((p) => p.id === settings.provider) ?? null;
-  if (provider?.needs_base_url && !settings.apiBase?.trim()) return [{ level: "error", text: `Chưa nhập base URL cho ${provider.label}.` }];
+  if (provider?.needs_base_url && !settings.apiBase?.trim())
+    return [{ level: "error", text: `Chưa nhập địa chỉ máy chủ cho ${provider.label}.` }];
   if (!check) return [];
   if (check.status === "no_file" || check.status === "not_found") {
-    if (provider?.auth === "account") return [{ level: "error", text: "Cấu hình model của ứng dụng chưa được lưu. Bấm Lưu để lưu lại." }];
-    return [
-      { level: "error", text: "Cấu hình model của ứng dụng chưa được lưu (file key chưa có hoặc đã bị xóa). Nhập lại key rồi bấm Lưu." },
-    ];
+    if (provider?.auth === "account") return [{ level: "error", text: "Cài đặt AI chưa được lưu. Bấm Lưu để lưu lại." }];
+    return [{ level: "error", text: "Cài đặt AI chưa được lưu hoặc đã bị xóa. Nhập lại API key rồi bấm Lưu." }];
   }
   if (check.status === "unreadable" || check.status === "invalid_model")
-    return [{ level: "error", text: check.message ?? "Cấu hình model của ứng dụng chưa dùng được." }];
+    return [{ level: "error", text: check.message ?? "Cài đặt AI chưa dùng được." }];
   const needed = provider && missingVars(provider, check.keyVarsPresent);
-  if (needed) return [{ level: "error", text: `Chưa lưu key ${needed} cho ${provider.label}.` }];
+  if (needed)
+    return [
+      {
+        level: "error",
+        text:
+          provider.fields.length === 1
+            ? `Chưa nhập API key cho ${provider.label}.`
+            : `Chưa nhập đủ thông tin cho ${provider.label}: cần ${needed}.`,
+      },
+    ];
   if (check.status === "missing_key") {
-    const parts = check.missing.map((m) => `${m.keyVar} cho model ${m.model}`);
-    return [{ level: "error", text: `Chưa lưu key ${parts.join("; ")}.` }];
+    const models = [...new Set(check.missing.map((m) => m.model))];
+    return [{ level: "error", text: `Chưa nhập API key cho model ${models.join(", ")}.` }];
   }
   if (check.status === "signed_out")
     return check.signedOut.map(({ label, expired }) => ({
@@ -161,7 +177,7 @@ export function settingsNotices(settings: NoticeSettings, check: EnvCheck | null
     }));
   return check.unverified.map((model) => ({
     level: "warning" as const,
-    text: `Chưa kiểm được key hay tài khoản cho model ${model}; lõi sẽ kiểm khi dịch.`,
+    text: `Chưa kiểm tra được API key hay tài khoản cho model ${model}. Ứng dụng sẽ kiểm tra khi dịch.`,
   }));
 }
 

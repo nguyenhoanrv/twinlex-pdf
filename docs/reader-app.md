@@ -72,7 +72,7 @@ With no model, no key or sign-in (or no base URL for "Other"), the Start transla
 button is disabled and Settings says what is missing. The Rust side checks only whether a real key is present (ignoring
 `#` lines and the placeholder value `DIEN-KEY`) or the account is signed in.
 
-When the model, the key or the core is missing, the two-step welcome screen appears at start-up: choose between a plan you already have
+When no model was ever set up in the app, the two-step welcome screen appears at start-up (a missing key or core after that is reported by Settings and a notification instead): choose between a plan you already have
 and an API key, then a provider and model, sign in or enter the key, and test the connection with Save and check (the same test as in Settings); then, optionally,
 translate page 1 as a trial with an estimate, or go straight to the Library. It can be reopened from Settings.
 
@@ -172,7 +172,7 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   several documents in the Library and click Translate… to open the batch dialog (an estimate per document and in
   total).
 - The queue lives in the Library: the running document shows three steps (OCR when needed, extracting the glossary,
-  translating and building the PDF), the elapsed and remaining time, and the money spent against the estimate. Stop has
+  translating and building the PDF; from 95% of the last step on, the text is translated and the line names what is being finished), the elapsed and remaining time, and the money spent against the estimate. Stop has
   to be clicked twice; a waiting document can be removed (with Undo).
 - A failed or stopped document becomes an error card with the cause, the number of pages translated, Open Settings,
   View log and Retry. Retry runs the same choices again, and the core reuses what the previous run already translated,
@@ -187,8 +187,11 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   the source text and the raw translation with its placeholders (`{v1}`, `<style>` tags) as chips. Deleting a
   placeholder, changing a number or leaving it empty is reported immediately (naming exactly the missing or extra
   number) and saving is blocked (the same guard as the core).
-- "Save and rebuild" (Cmd+Enter) saves, then rebuilds the PDF right away; to edit several paragraphs, click "Save edit"
+- "Save and rebuild" (Cmd+Enter) saves, then rebuilds the PDF in the background; to edit several paragraphs, click "Save edit"
   on each, then rebuild once.
+- A saved edit shows on the page at once, drawn over the old text (one font, formulas as plain characters) until the rebuilt PDF replaces it.
+  Editing stays open during a rebuild; edits saved meanwhile wait for the next one, and "Save and rebuild" queues it. Editing is locked only
+  while the document is being translated.
 - The Glossary tab edits the translation column in place, adds new terms, or reverts to pass 0's version.
 - The status button on the title bar shows "Rebuild · N"; click it to preview the old → new list (unselect an item to
   cancel that edit) with an estimate, then build the PDF from the translation memory plus the edits (only paragraphs

@@ -6,6 +6,7 @@
 // - Every box of the paragraph map is converted to the display frame according to the page rotation (`rotateBox`).
 import type { Side } from "../translate/assist";
 import type { Box, Highlight, ParagraphRecord } from "../translate/sidecar";
+import { drawPreviews, type EditPreview, previewText } from "./edit-preview";
 import { has, type PageSet } from "./page-set";
 import { mergeRects, normalizeRotation, otherSide, type ParagraphMap, type Rotation, rotateBox, type SelectionPart } from "./parmap";
 import type { SyncScroll } from "./sync-scroll";
@@ -92,7 +93,14 @@ export class Overlay {
   private map: ParagraphMap | null = null;
   private mode: OverlayMode = "off";
   private highlights: Highlight[] = [];
+  /** Highlights by the page they show on, per side; null after the list or the map changed, until the next draw. */
+  private highlightPages: Record<Side, Map<number, Highlight[]>> | null = null;
+  /** While positive, changes to the translation pane wait: it still shows the previous version of the PDF (see `holdTranslation`). */
+  private holds = 0;
   private marks = new Map<string, ParagraphMark>();
+  /** Paragraph id → its raw text not in the PDF yet. */
+  private previews: ReadonlyMap<string, string> = new Map();
+  private previewed = new Set<number>();
   private active: Active | null = null;
   private flashId: string | null = null;
   /** Paragraph just jumped to (outline, Chat, review list): flashes once on both sides. */
@@ -217,6 +225,7 @@ export class Overlay {
 
   setMap(map: ParagraphMap | null): void {
     this.map = map;
+    this.highlightPages = null;
     this.active = null;
     this.redrawAll();
   }
@@ -227,6 +236,7 @@ export class Overlay {
 
   setHighlights(list: Highlight[]): void {
     this.highlights = list;
+    this.highlightPages = null;
     this.redrawAll();
   }
 
@@ -235,6 +245,14 @@ export class Overlay {
     const same = marks.size === this.marks.size && [...marks].every(([id, m]) => this.marks.get(id) === m);
     if (same) return;
     this.marks = new Map(marks);
+    this.redrawAll();
+  }
+
+  /** Show new text over paragraphs of the translated side whose PDF has not been rebuilt yet (paragraph id → raw text of the edit). */
+  setPreviews(previews: ReadonlyMap<string, string>): void {
+    const same = previews.size === this.previews.size && [...previews].every(([id, t]) => this.previews.get(id) === t);
+    if (same) return;
+    this.previews = previews;
     this.redrawAll();
   }
 
@@ -349,22 +367,59 @@ export class Overlay {
     return pane === this.panes.src ? "src" : "dst";
   }
 
+  /**
+   * The translation pane is about to open a newer version of the PDF it shows. Until the returned function is called its pages keep what is
+   * drawn on them now: the text of an edit must not disappear before the page that contains it is there.
+   */
+  holdTranslation(): () => void {
+    this.holds++;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.holds--;
+      this.redrawAll();
+    };
+  }
+
+  /** Redraws the pages that have pixels, plus the ones that still carry something of ours. Every other page is drawn by `pagerendered`: a
+   *  book has highlights on hundreds of pages, and only a handful of them are rendered at any time. */
   private redrawAll(): void {
     for (const side of ["src", "dst"] as const) {
+      if (side === "dst" && this.holds > 0) continue;
       const pane = this.panes[side];
-      const want = this.pagesWithContent(side);
-      const drawn = this.drawn.get(pane)!;
-      for (const p of new Set([...drawn, ...want])) this.drawPage(side, p);
+      const pages = new Set(this.drawn.get(pane)!);
+      if (side === "dst") for (const p of [...this.previewed, ...this.bannered]) pages.add(p);
+      const count = pane.doc ? pane.viewer.pagesCount : 0;
+      for (let p = 1; p <= count; p++) if (pane.viewer.getPageView(p - 1)?.renderingState === RENDER_FINISHED) pages.add(p);
+      for (const p of pages) this.drawPage(side, p);
     }
-    // not-translated banners: pages that already have a banner, and pages already rendered in the translation pane
+  }
+
+  /** Draw, update or remove the text of edits on page `page` of the translation pane. */
+  private syncPreviews(page: number): void {
     const pane = this.panes.dst;
-    const rendered =
-      this.wantsBanner() && pane.doc
-        ? Array.from({ length: pane.viewer.pagesCount }, (_, i) => i + 1).filter(
-            (p) => pane.viewer.getPageView(p - 1)?.renderingState === RENDER_FINISHED,
-          )
-        : [];
-    for (const p of new Set([...this.bannered, ...rendered])) this.syncBanner(p);
+    const view = pane.doc ? pane.viewer.getPageView(page - 1) : null;
+    const div = view?.div as HTMLDivElement | undefined;
+    // a page without pixels has nothing to cover and no colours to take; `pagerendered` brings us back
+    if (!div || view?.renderingState !== RENDER_FINISHED) return;
+    const rotation = normalizeRotation(view.viewport?.rotation ?? 0);
+    const list: EditPreview[] = [];
+    if (this.mode === "split" && this.map)
+      for (const [id, next] of this.previews) {
+        const p = this.map.byId(id);
+        const box = p?.page === page ? this.map.boxes(p, "dst")[0] : undefined;
+        if (p && box)
+          list.push({
+            box: rotateBox(box, rotation),
+            text: previewText(next, p),
+            current: cleanText(p.dst_text),
+            bold: p.layout_label === "title",
+          });
+      }
+    drawPreviews(div, list);
+    if (list.length) this.previewed.add(page);
+    else this.previewed.delete(page);
   }
 
   private wantsBanner(): boolean {
@@ -421,29 +476,23 @@ export class Overlay {
     this.bannered.add(page);
   }
 
-  private pagesWithContent(side: Side): Set<number> {
-    const pages = new Set<number>();
-    if (this.mode !== "split") return pages;
-    if (this.active?.sides.includes(side)) {
-      const p = this.map?.byId(this.active.id);
-      if (p) pages.add(p.page);
-    }
-    for (const h of this.highlights) {
-      if (h.side === side) pages.add(h.page);
-      else {
-        const p = this.map?.byId(h.paragraph_id);
-        if (p) pages.add(p.page);
+  /** Highlights to draw on page `page` of side `side`: its own, and those of the other side whose paragraph is on this page. */
+  private highlightsOn(side: Side, page: number): readonly Highlight[] {
+    if (!this.highlightPages) {
+      const pages = { src: new Map<number, Highlight[]>(), dst: new Map<number, Highlight[]>() };
+      const add = (s: Side, p: number | undefined, h: Highlight) => {
+        if (p === undefined) return;
+        const list = pages[s].get(p);
+        if (list) list.push(h);
+        else pages[s].set(p, [h]);
+      };
+      for (const h of this.highlights) {
+        add(h.side, h.page, h);
+        add(otherSide(h.side), this.map?.byId(h.paragraph_id)?.page, h);
       }
+      this.highlightPages = pages;
     }
-    if (side === "dst") {
-      for (const id of this.marks.keys()) {
-        const p = this.map?.byId(id);
-        if (p) pages.add(p.page);
-      }
-    }
-    const flashed = this.map?.byId(this.flashParagraphId);
-    if (flashed) pages.add(flashed.page);
-    return pages;
+    return this.highlightPages[side].get(page) ?? [];
   }
 
   /** Boxes to draw on page `page` of side `side`, in the display frame. */
@@ -451,7 +500,7 @@ export class Overlay {
     const out: { box: Box; cls: string; id?: string }[] = [];
     if (this.mode !== "split") return out;
     const map = this.map;
-    for (const h of this.highlights) {
+    for (const h of this.highlightsOn(side, page)) {
       const flash = h.id === this.flashId ? " pt-flash" : "";
       if (h.side === side && h.page === page) {
         const review = h.needs_review ? " pt-review" : "";
@@ -495,7 +544,10 @@ export class Overlay {
     const drawn = this.drawn.get(pane)!;
     const view = pane.doc ? pane.viewer.getPageView(page - 1) : null;
     const div = view?.div as HTMLDivElement | undefined;
-    if (side === "dst") this.syncBanner(page);
+    if (side === "dst") {
+      this.syncPreviews(page);
+      this.syncBanner(page);
+    }
     if (!div) {
       drawn.delete(page);
       return;

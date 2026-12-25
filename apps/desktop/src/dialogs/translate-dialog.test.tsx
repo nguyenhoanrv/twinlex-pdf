@@ -395,7 +395,7 @@ describe("hộp Dịch: khóa và hàng đợi", () => {
     };
     const { onStart, onOpenSettings } = setup({ envCheck: missing });
     expect(start().disabled).toBe(true);
-    expect(screen.getByText(/Chưa lưu key OPENAI_API_KEY cho model openai\/stub/)).toBeTruthy();
+    expect(screen.getByText(/Chưa nhập API key cho model openai\/stub/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Mở Cài đặt" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     fireEvent.submit(start().closest("form")!);
@@ -405,7 +405,7 @@ describe("hộp Dịch: khóa và hàng đợi", () => {
   it("chưa cấu hình model, còn file .env cũ hay thiếu lõi: khóa Bắt đầu", () => {
     setup({ settings: { envFile: null }, envCheck: null });
     expect(start().disabled).toBe(true);
-    expect(screen.getByText(/Chưa cấu hình model/)).toBeTruthy();
+    expect(screen.getByText(/Chưa chọn AI để dịch/)).toBeTruthy();
     cleanup();
     setup({ settings: { envFile: "/Users/a/keys.env" } });
     expect(start().disabled).toBe(true);
