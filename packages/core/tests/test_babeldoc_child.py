@@ -1,6 +1,9 @@
 """The child process BabelDOC runs in, started while the glossary is still being extracted (packages/core/src/twinlex/babeldoc_child.py)."""
 
 import multiprocessing
+import os
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 
@@ -58,6 +61,23 @@ def test_child_of_a_run_that_ends_before_translating_is_stopped_at_once(pdf2zh):
     babeldoc_child.discard()
     assert not process.is_alive() and time.monotonic() - start < 3
     babeldoc_child.discard()
+
+
+def test_first_translation_on_a_machine_finds_its_caches_ready(tmp_path):
+    """Both processes open the caches at the same time: the files must be in WAL mode before, and be the ones the libraries use."""
+    code = """
+from pathlib import Path
+from twinlex import babeldoc_child
+caches = lambda: sorted(p for p in (Path.home() / ".cache").rglob("*.db"))
+babeldoc_child._create_caches()
+made = caches()
+assert len(made) == 2 and all(p.read_bytes()[18:20] == bytes([2, 2]) for p in made), made
+import pdf2zh_next.high_level
+assert caches() == made, caches()
+"""
+    home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    done = subprocess.run([sys.executable, "-c", code], env={**os.environ, **home}, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
 
 
 def test_image_only_document_needs_no_child(monkeypatch):
