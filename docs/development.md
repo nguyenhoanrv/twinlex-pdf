@@ -326,12 +326,17 @@ and `latest.json`, which the app's updater reads. Publishing the draft is what m
 is built and uploaded as an artifact but is not in the Release yet (`release: "no"` in its matrix entry) until it has been
 checked on a real arm64 system.
 
-On Linux only the AppImage updates itself (the app asks `updates_supported`: it must run from a writable AppImage file named by
+On Linux only the AppImage updates itself (the app asks `update_support`: it must run from a writable AppImage file named by
 `APPIMAGE`); a `.deb` install does not, because installing needs root. So `latest.json` may hold only
 `linux-x86_64-appimage` (and `linux-aarch64-appimage` once arm64 is released), never the generic `linux-x86_64` or a `-deb`
 key. After all platform jobs, the `Release check` job (`tools/release-check.py`, tests in `tools/test_release_check.py`) fails
 if a platform's build failed or a file or key is missing, removes the forbidden Linux keys, and rebuilds a lost AppImage key
-from its `.sig`.
+from its `.sig`. It also writes each file's `size` into `latest.json`, which the app shows before a download.
+
+In the app (`apps/desktop/src/update/`) an update takes two presses: one starts the download, which runs in the background, one
+restarts the app to install it; neither ever happens by itself. The app checks 5 seconds after it opens and every 6 hours. What must survive
+the restart (the release notes for "Có gì mới", the open document) is in `update.json` of the app's data folder. A macOS app opened from the
+`.dmg` is told to move to Applications before anything is downloaded.
 
 ## Git workflow and releases
 
@@ -343,7 +348,8 @@ owner may bypass it only when merging a pull request.
   the commit message: a conventional-commit prefix and Vietnamese text (see Conventions). Squash merge.
 - Keep a branch to one change and merge it soon; do not keep long-lived branches.
 - To release: run `npm run test:release --workspace @twinlex/core` on the Mac (see Three tiers), then in a pull request set
-  the same version in `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users. After it is merged, tag the merge commit
+  the same version in `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users: 3 to 5 highlights, then the rest under `### Chi tiết`
+  (the update dialog shows the highlights and keeps the rest behind "Xem đầy đủ"). After it is merged, tag the merge commit
   `vX.Y.Z` and push the tag. The build refuses a commit that has no green `ci` run (the push of the merge commit to `main`
   provides it; if it is missing, start `ci` by hand on that commit and push the tag again). It checks that the tag, both
   versions and the changelog agree, builds the draft Release,

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { dirname } from "node:path";
-import { checkForUpdate, sha, textAppears } from "../helpers.mjs";
+import { checkForUpdate, restartToUpdate, sha, startDownload, textAppears } from "../helpers.mjs";
 
 // root ignores file modes, so the folder is made unwritable with the immutable attribute instead (ext4); a normal user just loses write permission.
 function lock(dir) {
@@ -21,7 +21,8 @@ describe("an AppImage in a folder that cannot be written", () => {
     await checkForUpdate();
     await textAppears(/Có bản mới 0\.0\.2-t2/);
     lock(dir); // after the app started: only the replacement is blocked
-    await $("//button[normalize-space(.)='Cập nhật']").click();
+    await startDownload();
+    await restartToUpdate();
     await textAppears(/Không cập nhật được/, 120_000, "no error message when the folder cannot be written");
     expect(sha(process.env.UPDATER_APPIMAGE)).toBe(before);
   });

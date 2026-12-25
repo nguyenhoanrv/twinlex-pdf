@@ -144,7 +144,7 @@ pub fn run() {
             export_notes::export_notes,
             export_notes::open_exported,
             exit_after_flush,
-            updates::updates_supported,
+            updates::update_support,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

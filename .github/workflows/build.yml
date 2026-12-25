@@ -246,7 +246,7 @@ jobs:
         run: |
           id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
           [[ -n "$id" ]] || { echo "::error::no Release for $TAG"; exit 1; }
-          gh api "repos/$REPO/releases/$id" --jq '{assets: [.assets[] | {name, id}]}' > assets.json
+          gh api "repos/$REPO/releases/$id" --jq '{assets: [.assets[] | {name, id, size}]}' > assets.json
           download() { gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$1" > "$2"; }
           mkdir sigs
           jq -r '.assets[] | select(.name | endswith(".sig")) | "\(.id) \(.name)"' assets.json | while read -r aid name; do download "$aid" "sigs/$name"; done
