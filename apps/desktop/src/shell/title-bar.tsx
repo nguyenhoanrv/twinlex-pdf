@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { keyHint } from "@/lib/platform";
 import { docJob, useAppState } from "../state/store";
 import { baseName } from "../translate/client";
+import { UpdateButton } from "../update/update-button";
 
 /** The pane being viewed when the window only fits one pane. */
 export type NarrowPane = "src" | "dst";
@@ -70,6 +71,7 @@ export function LibraryTitleBar({ onOpen, onStats, onSettings }: { onOpen?(): vo
           <ChartColumn />
         </Button>
       )}
+      <UpdateButton />
       <SettingsButton onSettings={onSettings} />
     </header>
   );
@@ -147,6 +149,7 @@ export function ReaderTitleBar(props: ReaderProps) {
           <Languages />
           <span className="max-[760px]:hidden">Dịch</span>
         </Button>
+        <UpdateButton />
         <SettingsButton onSettings={props.onSettings} />
       </div>
     </header>

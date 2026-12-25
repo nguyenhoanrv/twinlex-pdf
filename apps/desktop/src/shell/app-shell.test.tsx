@@ -3,6 +3,8 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Controller } from "../state/controller";
 import { initialState } from "../state/store";
+import { UpdateProvider } from "../update/update-context";
+import type { UpdateServices } from "../update/use-app-update";
 import { AppShell } from "./app-shell";
 
 type DropPayload = { type: "enter" | "over"; paths?: string[] } | { type: "drop"; paths: string[] } | { type: "leave" };
@@ -97,5 +99,30 @@ describe("khung ứng dụng: menu macOS", () => {
     expect(screen.queryByRole("dialog", { name: "Cài đặt" })).toBeNull();
     await act(async () => menuHandler?.("settings"));
     expect(screen.getByRole("dialog", { name: "Cài đặt" })).toBeTruthy();
+  });
+
+  it("Check for Updates… chỉ mở hộp thoại cập nhật và hiện kết quả ở đó", async () => {
+    const services: UpdateServices = {
+      check: async () => null,
+      support: async () => "supported",
+      relaunch: async () => undefined,
+      currentVersion: async () => "0.1.0",
+      storage: {
+        announced: async () => null,
+        setAnnounced: async () => undefined,
+        setPending: async () => undefined,
+        clearPending: async () => undefined,
+        takePending: async () => null,
+      },
+    };
+    render(
+      <UpdateProvider busy={false} flush={async () => undefined} services={services} startupDelayMs={null}>
+        <AppShell controller={fakeController()} screen="library" />
+      </UpdateProvider>,
+    );
+    await act(async () => undefined);
+    await act(async () => menuHandler?.("check-updates"));
+    expect(screen.getByRole("dialog", { name: "Đã là bản mới nhất" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Cài đặt" })).toBeNull();
   });
 });

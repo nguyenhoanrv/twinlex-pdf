@@ -17,7 +17,8 @@ import { DispatchContext, docJob, docWaiting, StateContext } from "../state/stor
 import { toasts } from "../state/toasts";
 import { StatsScreen } from "../stats/stats-screen";
 import { onAppMenu } from "../translate/client";
-import { useAppUpdateContext } from "../update/update-context";
+import { useUpdateCheck } from "../update/update-context";
+import type { UpdateActions } from "../update/use-app-update";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
 import { escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
@@ -83,16 +84,16 @@ function useFileDrop(onDrop: (paths: string[]) => void): boolean {
   return dragging;
 }
 
-/** Items of the macOS app menu. "Check for Updates…" also opens Settings, where "already latest" and failures are shown. */
-function useAppMenu(openSettings: () => void, checkUpdates?: () => Promise<void>): void {
+/** Items of the macOS app menu. "Check for Updates…" opens the update dialog, which shows the check and its result. */
+function useAppMenu(openSettings: () => void, checkUpdates: UpdateActions["check"] | null): void {
   const latest = useRef({ openSettings, checkUpdates });
   latest.current = { openSettings, checkUpdates };
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let disposed = false;
     onAppMenu((item) => {
-      latest.current.openSettings();
-      if (item === "check-updates") void latest.current.checkUpdates?.();
+      if (item === "check-updates") void latest.current.checkUpdates?.({ dialog: true });
+      else latest.current.openSettings();
     })
       .then((fn) => (disposed ? fn() : (unlisten = fn)))
       .catch((error) => console.warn("Không nghe được menu:", error));
@@ -137,7 +138,7 @@ export function AppShell({
   const dialogs = useAppDialogs(controller, book, { onOnboarding });
   const { openSettings, openTranslate: openOptions } = dialogs;
   const showLog = useCallback((snapshot: LogSnapshot | null) => setLog({ open: true, snapshot }), []);
-  useAppMenu(openSettings, useAppUpdateContext()?.check);
+  useAppMenu(openSettings, useUpdateCheck());
   useJobToasts(controller);
   useNoticeToasts(state, dispatch, { onShowLog: showLog, onOpenSettings: openSettings, onTranslate: () => openOptions() });
 

@@ -2,8 +2,19 @@
 
 Mỗi phiên bản phát hành có một mục `## [X.Y.Z]` viết cho người dùng (không chép commit). Mục mới nhất nằm trên cùng, ngay dưới "Chưa phát hành".
 Thêm mục này trước khi gắn tag `vX.Y.Z`: CI lấy nó làm ghi chú của bản phát hành, và app hiện nó trong hộp thoại cập nhật.
+Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới dòng `### Chi tiết`: hộp thoại chỉ hiện phần nổi bật, bấm "Xem đầy đủ" mới hiện phần chi tiết.
 
 ## [Chưa phát hành]
+
+- **Cập nhật app không còn làm gián đoạn**: bấm **Tải bản mới** rồi đọc hoặc dịch tiếp, app tải ở nền và báo khi xong. App chỉ khởi động lại khi bạn bấm, rồi mở lại đúng tài liệu đang đọc.
+- Bản mới có nút riêng trên thanh tiêu đề, kèm phần trăm khi đang tải. App để mở lâu cũng tự kiểm tra bản mới, 6 giờ một lần.
+
+### Chi tiết
+
+- Cập nhật lỗi thì app nói rõ nguyên nhân (mất mạng, không có quyền ghi, hết chỗ trống), có nút **Thử lại** và link tải thủ công.
+- Hộp thoại cập nhật ghi dung lượng cần tải; cập nhật xong có thông báo kèm **Có gì mới**.
+- Sửa lỗi bấm "Kiểm tra cập nhật" sau khi đã tải xong làm mất gói đã tải.
+- Trên macOS, app mở thẳng từ file `.dmg` sẽ nhắc kéo vào Applications trước, thay vì tải xong mới báo lỗi.
 
 ## [0.4.0] - 2026-12-24
 

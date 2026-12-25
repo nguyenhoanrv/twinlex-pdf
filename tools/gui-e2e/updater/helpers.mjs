@@ -17,6 +17,18 @@ export async function checkForUpdate() {
   await button.click();
 }
 
+/** In the update dialog: start the download. */
+export async function startDownload() {
+  await $("//button[normalize-space(.)='Tải bản mới']").click();
+}
+
+/** The download is finished: nothing is installed until this button is pressed. */
+export async function restartToUpdate() {
+  const button = await $("//div[@data-slot='dialog-footer']//button[normalize-space(.)='Khởi động lại để cập nhật']");
+  await button.waitForClickable({ timeout: 180_000, timeoutMsg: "the download never became ready to install" });
+  await button.click();
+}
+
 export const bodyText = () => browser.execute(() => document.body.innerText);
 
 export async function textAppears(re, timeout = 60_000, why = `no text matching ${re}`) {

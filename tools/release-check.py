@@ -2,13 +2,15 @@
 
     python3 tools/release-check.py --assets assets.json --manifest latest.json --repo OWNER/REPO --tag vX.Y.Z --out fixed.json [--arm64]
 
-`assets.json` is `gh release view TAG --json assets`; `latest.json` is the manifest `tauri-action` wrote. Exit codes: 0 all good
-(`--out` is written only when the manifest had to be corrected), 1 something is missing or wrong that this script cannot repair.
+`assets.json` is `{"assets": [{"name", "id", "size"}]}` of the Release; `latest.json` is the manifest `tauri-action` wrote. Exit codes: 0 all good
+(`--out` is written only when the manifest had to be changed), 1 something is missing or wrong that this script cannot repair.
 
 The Linux update keys are decided here, not left to the bundler: only the AppImage updates itself (a `.deb` install does not),
 so `latest.json` may hold `linux-x86_64-appimage` (and `linux-aarch64-appimage` with --arm64) and no other `linux-*` key. A
 generic key such as `linux-x86_64` would send `.deb` installs into an update they cannot finish. A missing AppImage key is
 rebuilt from the `.sig` asset of the Release, because two build jobs writing the manifest at once can lose one entry.
+
+Each entry also gets the `size` of its file in bytes, which the app shows before the user starts the download (the updater ignores it).
 """
 import argparse
 import json
@@ -61,6 +63,19 @@ def check(assets: list[str], manifest: dict, repo: str, tag: str, arm64: bool, s
     return problems, {**manifest, "platforms": platforms}, fixed
 
 
+def add_sizes(manifest: dict, assets: list[dict]) -> list[str]:
+    """Writes the size of the update file into each platform entry; returns what was added. An entry whose file is not found stays without one."""
+    added: list[str] = []
+    for key, entry in manifest.get("platforms", {}).items():
+        # tauri-action writes the API address (.../releases/assets/ID), a rebuilt entry the download address (.../FILE).
+        last = urllib.parse.unquote(entry["url"].rsplit("/", 1)[-1])
+        size = next((a["size"] for a in assets if "size" in a and last in (str(a.get("id")), a["name"])), None)
+        if size and entry.get("size") != size:
+            entry["size"] = size
+            added.append(f"added the download size of {key!r}")
+    return added
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--assets", required=True)
@@ -72,13 +87,15 @@ def main() -> int:
     ap.add_argument("--sig-dir", help="folder with the downloaded .sig files, to rebuild a missing AppImage key")
     args = ap.parse_args()
 
-    assets = [a["name"] for a in json.loads(pathlib.Path(args.assets).read_text())["assets"]]
+    listed = json.loads(pathlib.Path(args.assets).read_text())["assets"]
+    assets = [a["name"] for a in listed]
     manifest = json.loads(pathlib.Path(args.manifest).read_text())
     signatures = {}
     if args.sig_dir:
         for sig in pathlib.Path(args.sig_dir).glob("*.sig"):
             signatures[sig.name[: -len(".sig")]] = sig.read_text().strip()
     problems, corrected, fixed = check(assets, manifest, args.repo, args.tag, args.arm64, signatures)
+    fixed += add_sizes(corrected, listed)
 
     for line in fixed:
         print(f"fixed: {line}")
