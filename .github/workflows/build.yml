@@ -1,4 +1,5 @@
-# Builds the app installers for Apple-silicon macOS (.dmg), Windows x64 (NSIS .exe installer) and Linux x64 (.AppImage, .deb), unsigned.
+# Builds the app installers for Apple-silicon macOS (.dmg), Windows x64 (NSIS .exe installer) and Linux x64 (.AppImage, .deb).
+# macOS is signed with our own self-signed certificate (no Apple Developer ID, not notarized): see the signing steps below.
 # Linux is built and checked on every run but not yet put into the Release or latest.json: it is packaged without update packages and uploaded
 # as an artifact (also on tags) until the in-app update of an AppImage has been verified end to end (plans/261130-0740-ban-linux).
 # Per platform: build the self-contained Python core with the model gateway inside (compiled by Bun), check that the core runs every command in a clean environment, run the Rust tests (macOS and Windows only: the UI
@@ -173,6 +174,33 @@ jobs:
           echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$(find "$GITHUB_WORKSPACE/apps/desktop/src-tauri/resources/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
 
+      # macOS ties the privacy permissions a user grants (Downloads, Documents...) to the app's signature. An ad-hoc signature names one
+      # exact build, so every update would ask again; one certificate kept across releases makes all versions the same app. Tauri takes the
+      # identity from APPLE_SIGNING_IDENTITY, which overrides the ad-hoc "-" of tauri.conf.json (still used for local builds and forks).
+      # Not APPLE_CERTIFICATE: Tauri's own import is meant for certificates issued by Apple.
+      - name: Import the macOS signing certificate
+        if: runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [[ -z "$MACOS_CERTIFICATE" ]]; then
+            [[ "$GITHUB_REF" != refs/tags/v* ]] || { echo "::error::no MACOS_CERTIFICATE secret: a release must not be signed ad-hoc"; exit 1; }
+            echo "::warning::no MACOS_CERTIFICATE secret: this build is signed ad-hoc"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          base64 --decode <<< "$MACOS_CERTIFICATE" > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"  # must not lock again during a long build
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "APPLE_SIGNING_IDENTITY=Twinlex PDF Self-Signed" >> "$GITHUB_ENV"
+
       - name: Package the installer
         if: ${{ !startsWith(github.ref, 'refs/tags/v') || matrix.release == 'no' }}
         working-directory: apps/desktop
@@ -193,6 +221,14 @@ jobs:
           releaseName: Twinlex PDF ${{ github.ref_name }}
           releaseBody: ${{ steps.notes.outputs.release_notes }}
           releaseDraft: true
+
+      # The hash is the certificate's (public). A different one would silently make every user grant the permissions again.
+      - name: Check the macOS app carries the release certificate
+        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+        run: |
+          app="apps/desktop/src-tauri/target/release/bundle/macos/Twinlex PDF.app"
+          codesign --verify --deep --strict "$app"
+          codesign --verify -R='identifier "com.twinlex.pdf" and certificate leaf = H"7e8dc6d92ad89a61c9fe735bf7a8e5a31820b62f"' "$app"
 
       # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
       - name: Check the model gateway still runs inside the AppImage

@@ -8,6 +8,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 - **Cập nhật app không còn làm gián đoạn**: bấm **Tải bản mới** rồi đọc hoặc dịch tiếp, app tải ở nền và báo khi xong. App chỉ khởi động lại khi bạn bấm, rồi mở lại đúng tài liệu đang đọc.
 - Bản mới có nút riêng trên thanh tiêu đề, kèm phần trăm khi đang tải. App để mở lâu cũng tự kiểm tra bản mới, 6 giờ một lần.
+- macOS không còn hỏi lại quyền truy cập thư mục (Tải về, Tài liệu...) sau mỗi lần cập nhật. Riêng lần cập nhật lên bản này app vẫn hỏi thêm một lần.
 
 ### Chi tiết
 
