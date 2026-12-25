@@ -4,7 +4,7 @@ import type { Highlight } from "../translate/sidecar";
 import fixture from "./fixtures/bert-paragraphs.json";
 import { hitHighlight, Overlay, type PaneSelection, type UntranslatedBanner } from "./overlay";
 import { fromRanges } from "./page-set";
-import { ParagraphMap, parseParagraphMap, type Rotation, rotateBox } from "./parmap";
+import { ParagraphMap, parseParagraphMap, type Rotation, rotateBox, rotatePoint } from "./parmap";
 import type { SyncScroll } from "./sync-scroll";
 import type { PdfPane } from "./viewer";
 
@@ -481,6 +481,185 @@ describe("Overlay interaction", () => {
     vi.advanceTimersByTime(2000);
     expect(src.views[1].div.querySelectorAll(".pt-flash")).toHaveLength(0);
     vi.useRealTimers();
+  });
+});
+
+describe("matching sentences on the other side", () => {
+  const SRC = "First sentence here. Second sentence here.";
+  const DST = "Câu thứ nhất đây. Câu thứ hai đây.";
+  /** One paragraph of two sentences, a line each on both sides. */
+  function book(rotation: Rotation = 0) {
+    const s = setup(rotation);
+    const para = {
+      ...map().onPage(1)[0]!,
+      id: "two",
+      src_box: [0.1, 0.1, 0.9, 0.2],
+      dst_boxes: [[0.1, 0.1, 0.9, 0.2]],
+      src_text: SRC,
+      dst_text: DST,
+    };
+    const reads = { src: 0, dst: 0 };
+    const open = (side: "src" | "dst", text: string) => {
+      const cut = text.indexOf(". ") + 2;
+      const items = [text.slice(0, cut), text.slice(cut)].map((str, i) => ({
+        str,
+        transform: [10, 0, 0, 10, 100, 700 - i * 20],
+        width: 300,
+        height: 10,
+      }));
+      const viewport = {
+        width: PAGE_W,
+        height: PAGE_H,
+        rotation,
+        convertToViewportPoint: (x: number, y: number) => {
+          const [u, v] = rotatePoint(x / PAGE_W, 1 - y / PAGE_H, rotation);
+          return [u * PAGE_W, v * PAGE_H];
+        },
+      };
+      const doc = {
+        numPages: 2,
+        getPage: async () => ({ getTextContent: async () => (reads[side]++, { items }), getViewport: () => viewport }),
+      };
+      (s[side].pane as unknown as { doc: unknown }).doc = doc;
+    };
+    open("src", SRC);
+    open("dst", DST);
+    const load = () => s.overlay.setMap(new ParagraphMap(parseParagraphMap({ version: 1, paragraphs: [para] })!));
+    load();
+    return { ...s, reads, open, load };
+  }
+  const second = (over: Partial<Highlight> = {}) =>
+    hl({ paragraph_id: "two", side: "dst", text: "thứ hai", offset: DST.indexOf("thứ hai"), rects: [[0.2, 0.14, 0.4, 0.152]], ...over });
+  const settle = () => new Promise((r) => setTimeout(r));
+
+  it("lights only the matching sentence, without flashing the whole paragraph first", async () => {
+    const { src, overlay } = book();
+    overlay.setHighlights([second()]);
+    expect(boxes(src.views[0].div, "pt-hl-soft")).toHaveLength(0);
+    await settle();
+    const [box, ...more] = boxes(src.views[0].div, "pt-hl-soft");
+    expect(more).toHaveLength(0);
+    [100 / PAGE_W, 112 / PAGE_H, 300 / PAGE_W, 10 / PAGE_H].forEach((v, i) => expect(box![i]).toBeCloseTo(v, 4));
+  });
+
+  it("reads a page once, however many highlights it has and however often it is redrawn", async () => {
+    const { src, overlay, reads } = book();
+    overlay.setHighlights([second(), second({ id: "h2", text: "hai", offset: DST.indexOf("hai") })]);
+    await settle();
+    for (let i = 0; i < 5; i++) src.fire("pagerendered", 1);
+    expect(boxes(src.views[0].div, "pt-hl-soft")).toHaveLength(2);
+    expect(reads).toEqual({ src: 1, dst: 0 });
+  });
+
+  it("reads nothing for a page without pixels", async () => {
+    const { src, overlay, reads } = book();
+    src.views[0].renderingState = 0;
+    overlay.setHighlights([second()]);
+    await settle();
+    expect(reads.src).toBe(0);
+  });
+
+  it("a selection of repeated text lights the sentence it was made in", async () => {
+    const { src, dst, overlay } = book();
+    // "sentence" is in both sentences; the selection sits on the second line
+    overlay.activate("two", ["dst"], [], { side: "src", page: 1, text: "sentence", rects: [[0.25, 0.14, 0.4, 0.152]] });
+    await settle();
+    const lit = boxes(dst.views[0].div, "pt-active");
+    expect(lit).toHaveLength(1);
+    expect(lit[0]![1]).toBeCloseTo(112 / PAGE_H, 4);
+    expect(boxes(src.views[0].div, "pt-active")).toHaveLength(0);
+  });
+
+  it("falls back to the whole paragraph when the sentence is not on the page, and tries again in a new version of the PDF", async () => {
+    const { src, overlay, open } = book();
+    open("src", "Something else. Entirely.");
+    overlay.setHighlights([second()]);
+    await settle();
+    expect(boxes(src.views[0].div, "pt-hl-soft")[0]![3]).toBeCloseTo(0.1, 4);
+    open("src", SRC);
+    src.fire("pagerendered", 1);
+    await settle();
+    expect(boxes(src.views[0].div, "pt-hl-soft")[0]![3]).toBeCloseTo(10 / PAGE_H, 4);
+  });
+
+  it("lights the whole paragraph when the selection runs into another paragraph", async () => {
+    const { dst, overlay } = book();
+    overlay.activate("two", ["dst"], [], {
+      side: "src",
+      page: 1,
+      text: "sentence here. Next paragraph",
+      rects: [[0.25, 0.14, 0.4, 0.152]],
+    });
+    await settle();
+    expect(boxes(dst.views[0].div, "pt-active")[0]![3]).toBeCloseTo(0.1, 4);
+  });
+
+  it("lights the whole paragraph when the page text cannot be read", async () => {
+    const { src, overlay } = book();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    (src.pane as unknown as { doc: unknown }).doc = { numPages: 2, getPage: () => Promise.reject(new Error("broken page")) };
+    overlay.setHighlights([second()]);
+    await settle();
+    expect(boxes(src.views[0].div, "pt-hl-soft")[0]![3]).toBeCloseTo(0.1, 4);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("lights the whole paragraph for a highlight whose place in the paragraph is unknown", async () => {
+    const { src, overlay } = book();
+    overlay.setHighlights([second({ offset: -1 })]);
+    await settle();
+    expect(boxes(src.views[0].div, "pt-hl-soft")[0]![3]).toBeCloseTo(0.1, 4);
+  });
+
+  it("draws nothing for a selection dropped, or a highlight removed, while the page is being read", async () => {
+    const { src, dst, overlay } = book();
+    overlay.activate("two", ["dst"], [], { side: "src", page: 1, text: "Second", rects: [[0.2, 0.14, 0.3, 0.152]] });
+    overlay.setHighlights([second()]);
+    overlay.clearActive();
+    overlay.setHighlights([]);
+    await settle();
+    expect(dst.views[0].div.querySelector(".pt-active")).toBeNull();
+    expect(src.views[0].div.querySelector(".pt-hl-soft")).toBeNull();
+  });
+
+  it("a map replaced while the page is being read ends with the right sentence", async () => {
+    const { src, overlay, load } = book();
+    overlay.setHighlights([second()]);
+    load();
+    await settle();
+    expect(boxes(src.views[0].div, "pt-hl-soft")).toHaveLength(1);
+    expect(boxes(src.views[0].div, "pt-hl-soft")[0]![1]).toBeCloseTo(112 / PAGE_H, 4);
+  });
+
+  it("leaves the translation as it is while a rebuilt PDF is being opened, then lights the sentence", async () => {
+    const { dst, overlay } = book();
+    const release = overlay.holdTranslation();
+    overlay.setHighlights([second({ side: "src", text: "Second", offset: SRC.indexOf("Second") })]);
+    await settle();
+    expect(boxes(dst.views[0].div, "pt-hl-soft")).toHaveLength(0);
+    release();
+    await settle();
+    expect(boxes(dst.views[0].div, "pt-hl-soft")[0]![1]).toBeCloseTo(112 / PAGE_H, 4);
+  });
+
+  it("finds the sentence on a rotated page", async () => {
+    const { src, overlay } = book(90);
+    overlay.setHighlights([second()]);
+    await settle();
+    const lit = boxes(src.views[0].div, "pt-hl-soft");
+    expect(lit).toHaveLength(1);
+    const shown = rotateBox([100 / PAGE_W, 112 / PAGE_H, 400 / PAGE_W, 122 / PAGE_H], 90);
+    const [x, y, w, h] = lit[0]!;
+    [x, y, x! + w!, y! + h!].forEach((v, i) => expect(v).toBeCloseTo(shown[i]!, 4));
+  });
+
+  it("lights the whole paragraph while an edit not built yet covers it", async () => {
+    const { dst, overlay } = book();
+    overlay.setPreviews(new Map([["two", "Câu mới."]]));
+    overlay.setHighlights([second({ side: "src", text: "Second", offset: SRC.indexOf("Second") })]);
+    await settle();
+    expect(boxes(dst.views[0].div, "pt-hl-soft")[0]![3]).toBeCloseTo(0.1, 4);
   });
 });
 

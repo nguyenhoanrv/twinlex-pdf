@@ -208,6 +208,8 @@ What the core does with the edits is in [cli.md](cli.md#--rebuild) and [file-for
 - Selecting text on a page shows a floating bar: four highlight colours (yellow key point, blue needs review, red wrong
   translation, green memo), Note, Explain, Ask (and Edit translation on the translated side). H highlights with the
   colour used last, N opens the note box, E explains.
+- Selected or highlighted text also lights the matching sentence on the other side. Sentences are paired in order, so when a
+  paragraph and its translation do not have the same number of sentences, the whole paragraph is lit instead.
 - Clicking a highlight opens the Note card to change its colour, write a note (Cmd+Enter saves) or remove the highlight
   (with Undo); Esc closes the card, clicking outside does not.
 - The sidebar (icon column, Cmd+\\) has Contents, Search, Pages (thumbnails with dots in highlight colours), Translation

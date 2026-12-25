@@ -10,6 +10,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Linux: hộp thoại Cài đặt và Dịch không còn bị bóp mất phần nội dung.
 - Linux: mô tả gói `.deb` trong App Centre không còn bị vỡ chữ.
 - Mở hộp thoại không còn làm hai trang PDF phía sau xê dịch khi máy hiện thanh cuộn cố định.
+- Bôi chọn hoặc highlight một câu thì bên kia chỉ sáng đúng câu tương ứng, không còn sáng cả đoạn. Đoạn nào bản dịch gộp hay tách câu thì vẫn sáng cả đoạn.
 
 ## [0.4.1] - 2026-12-25
 

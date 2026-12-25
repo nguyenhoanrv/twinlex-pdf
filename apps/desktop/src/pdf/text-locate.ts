@@ -6,7 +6,7 @@
 // through `looseKey`: NFC normalization, ligature splitting (NFKC per character) and removal of all whitespace, keeping a position table back to the original string.
 
 import type { Box } from "../translate/sidecar";
-import { containsPoint, type Rotation } from "./parmap";
+import { containsPoint, type Rotation, rotateBox } from "./parmap";
 
 /** A text item of the page: its text (already NFC) and box in the display frame, normalized 0..1. */
 export interface Span {
@@ -127,9 +127,10 @@ export function spansIn(spans: Span[], boxes: Box[], pad = 0.004): Span[] {
 /**
  * Rectangles of the occurrences of `text` in the concatenation of the spans (ignoring whitespace). Each span's share is split
  * in proportion to its character count over the span width (characters within one span are nearly uniform). Along the horizontal
- * direction of the displayed page; for upright spans (rotated page) the split is vertical.
+ * direction of the displayed page; for upright spans (rotated page) the split is vertical. `widthOf` (any unit) replaces the character
+ * count when the characters' real widths matter.
  */
-export function occurrenceRects(spans: Span[], text: string): Box[][] {
+export function occurrenceRects(spans: Span[], text: string, widthOf: (s: string) => number = (s) => s.length): Box[][] {
   const joined = spans.map((s) => s.text).join("");
   const starts: number[] = [];
   let acc = 0;
@@ -145,8 +146,9 @@ export function occurrenceRects(spans: Span[], text: string): Box[][] {
       if (b <= a) return;
       const n = s.text.length;
       const [x0, y0, x1, y1] = s.box;
-      const t0 = (a - starts[i]) / n;
-      const t1 = (b - starts[i]) / n;
+      const full = widthOf(s.text) || 1;
+      const t0 = widthOf(s.text.slice(0, a - starts[i])) / full;
+      const t1 = widthOf(s.text.slice(0, b - starts[i])) / full;
       const vertical = y1 - y0 > (x1 - x0) * 1.5 && n > 1;
       rects.push(vertical ? [x0, y0 + (y1 - y0) * t0, x1, y0 + (y1 - y0) * t1] : [x0 + (x1 - x0) * t0, y0, x0 + (x1 - x0) * t1, y1]);
     });
@@ -177,4 +179,17 @@ export function bestOccurrence(candidates: Box[][], selection: Box[]): number {
 export interface PageText {
   spans: Span[];
   rotation: Rotation;
+}
+
+/**
+ * Position of `text` within the paragraph's text: the occurrence matching the one the selection overlaps in the text layer.
+ * Text that occurs only once is that occurrence; not found gives -1.
+ */
+export function locateOffset(paraText: string, text: string, selection: Box[], page: PageText | null, paraBoxes: Box[]): number {
+  const inPara = findAll(paraText, text);
+  if (!inPara.length) return -1;
+  if (inPara.length === 1 || !page) return inPara[0][0];
+  const shown = paraBoxes.map((b) => rotateBox(b, page.rotation));
+  const k = bestOccurrence(occurrenceRects(spansIn(page.spans, shown), text), selection);
+  return inPara[Math.min(k, inPara.length - 1)][0];
 }
