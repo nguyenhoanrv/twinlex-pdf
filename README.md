@@ -1,84 +1,148 @@
 # Twinlex PDF
 
-Translates English and Japanese PDFs into Vietnamese while keeping the layout (two columns, formulas, figures,
-tables). It runs on your machine and calls the LLM provider directly, with your own API key or a plan you already pay for:
-there is no backend and no Twinlex account.
+**Read English and Japanese PDFs in Vietnamese, side by side with the original.** The layout stays as it was: two
+columns, formulas, figures and tables. Runs on macOS, Windows and Linux.
 
-See it in 86 seconds (Vietnamese captions, music only):
+**[⬇ Download the latest version](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest)** · [Install](#install) · [Getting started](#getting-started) · [Command line](#command-line) · [Development](#development)
 
 https://github.com/user-attachments/assets/1ad9f0d6-534a-492b-893a-d27fcc9a2f26
 
-<sub>The translation and the answers in the video were prepared in advance and the progress bar is sped up.
+<sub>86 seconds, Vietnamese captions, music only. The translation and the answers in the video were prepared in advance and
+the progress bar is sped up.
 Paper shown: Christensen et al., [Direct Measurements of Smartphone Screen-Time](https://doi.org/10.1371/journal.pone.0165331),
 PLOS ONE 2016, CC BY 4.0. Music: "Happy Beats / Business Moves Vol. 1" by [Sascha Ende](https://ende.app),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cut to fit the video.</sub>
 
-The translation and layout engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
-(BabelDOC). What this project adds is the Vietnamese layer:
+## Features
 
-- a glossary extracted and reviewed before translating;
-- an optional review pass over the translation;
-- a separate path for image-only pages (slides exported as images, photos, scans): the text is read by OCR (Apple
-  Vision on macOS) and the translation is redrawn with the background colour, text colour, font and size taken from the
-  image itself.
+- **Side-by-side reading**: original and translation scroll together, with contents, search, highlights and notes.
+- **Keeps the layout**: the translated PDF looks like the original.
+- **Consistent terms**: a glossary is extracted before translating, and you can edit it.
+- **Fix what you don't like**: edit any paragraph and rebuild the PDF.
+- **Long books**: translate a few chapters now and the rest later.
+- **Scans and slides**: pages that are only images are read with OCR and translated too.
+- **Ask AI**: ask about a paragraph or the whole book, with answers that cite page numbers.
+- **Private**: no Twinlex account and no Twinlex server. Your text goes straight to the AI provider you choose.
 
-The reader app can also answer questions about the whole open book, including chapters not translated yet: the book is
-indexed on your machine with a small search model (downloaded once, about 135 MB, from this repository's GitHub
-Releases) and only the passages found are sent to your LLM provider.
-
-There are two ways to use it: the `twinlex` command line (the core) and a side-by-side reader app for macOS,
-Windows and Linux (`apps/desktop/`).
+**What you need:** the app is free, but the translation is done by an AI service that you bring yourself: an **API key**
+(pay per use) or a **plan you already have**, such as ChatGPT or Claude.
 
 ## Install
 
-### Reader app, from an installer (no source code needed)
+Download the file for your computer from the [latest release](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest).
+You don't need to install Python or anything else.
 
-The installer carries the translation core, so the receiving machine needs no Python, uv or network (apart from the
-calls to the LLM provider). The installers are not signed, so the operating system blocks the first launch:
+| Your computer | File to download |
+|---|---|
+| Mac with Apple silicon (M1 or later), macOS 15 or later | `…_aarch64.dmg` |
+| Windows 10 or 11, 64-bit | `…_x64-setup.exe` |
+| Ubuntu or Debian, x86_64 | `…_amd64.deb` |
+| Other Linux, x86_64 | `…_amd64.AppImage` |
 
-- **macOS on Apple silicon (M1 or later), macOS 15 or later**: open the `.dmg`, drag Twinlex PDF into Applications,
-  then open the app. If macOS says it cannot be opened, go to System Settings > Privacy & Security, scroll down, click
-  Open Anyway next to the Twinlex PDF notice, then confirm Open. This is needed once. Or skip those steps by removing
-  the quarantine flag from a terminal, then opening the app as usual:
+The installers are not signed, so your system warns you the first time. This is expected.
 
-  ```bash
-  xattr -dr com.apple.quarantine "/Applications/Twinlex PDF.app"
-  ```
-- **Windows 10 or 11, 64-bit**: run the `…_x64-setup.exe` file. When the SmartScreen box "Windows protected your PC"
-  appears, click More info, then Run anyway. The installer installs the app for the current account only and needs no
-  administrator rights. Or skip the SmartScreen box by removing the download mark from the installer in PowerShell
-  before running it (adjust the file name and folder):
+### macOS
 
-  ```powershell
-  Unblock-File "$HOME\Downloads\Twinlex PDF_0.4.0_x64-setup.exe"
-  ```
+1. Open the `.dmg` and drag **Twinlex PDF** into **Applications**.
+2. Open the app. macOS says it cannot be opened.
+3. Go to **System Settings > Privacy & Security**, scroll down, click **Open Anyway**, then confirm **Open**. You only do
+   this once.
 
-- **Linux, x86_64 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later: glibc 2.35 or newer and WebKitGTK 4.1)**: the
-  Releases page has two files, and no Python or uv is needed:
-  - `Twinlex.PDF_<version>_amd64.AppImage`: one file that runs where it is. It needs FUSE 2 (`sudo apt install libfuse2` on
-    Ubuntu 22.04, `libfuse2t64` on 24.04). Without FUSE, run it with `--appimage-extract-and-run`; the app updates itself
-    in both ways of running it, but only while the file is writable and `APPIMAGE` names it.
+<details>
+<summary>Or use one terminal command instead of step 3</summary>
 
-    ```bash
-    chmod +x Twinlex.PDF_*_amd64.AppImage
-    ./Twinlex.PDF_*_amd64.AppImage            # or: ./Twinlex.PDF_*_amd64.AppImage --appimage-extract-and-run
-    ```
-  - `Twinlex.PDF_<version>_amd64.deb`: `sudo apt install ./Twinlex.PDF_*_amd64.deb`. A `.deb` install does not update
-    itself (that would need root from inside the app): download the new `.deb` from Releases and install it again.
+```bash
+xattr -dr com.apple.quarantine "/Applications/Twinlex PDF.app"
+```
 
-  Do not run the AppImage from its unpacked `squashfs-root` folder and expect updates: that tree never updates itself.
-  The Linux builds are new: they were tested in virtual machines and with automated runs of the packaged app, not yet on
-  every desktop. If the window stays blank (seen with WebKitGTK on some Wayland and NVIDIA setups), try starting the app
-  with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+</details>
 
-Then follow the welcome screen: choose a plan you already have or an API key, pick a provider and a model, and sign in or paste
-your key (the app keeps it in a file only you can read). Which plans work, and what has not been tried yet, is in
-[Use your own plan](docs/reader-app.md#use-your-own-plan). The `.env` file in [Configure](#configure) is for the command line. The app is described in [docs/reader-app.md](docs/reader-app.md).
+### Windows
 
-### Command line
+1. Run the `…_x64-setup.exe` file.
+2. When "Windows protected your PC" appears, click **More info**, then **Run anyway**.
 
-Needs Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/). Runs on macOS and Linux (the command-line core; the
-reader app has macOS, Windows and Linux builds).
+No administrator rights are needed: the app is installed for your account only.
+
+<details>
+<summary>Or skip the warning with PowerShell</summary>
+
+Run this before opening the installer (adjust the folder if needed):
+
+```powershell
+Unblock-File "$HOME\Downloads\Twinlex.PDF_*_x64-setup.exe"
+```
+
+</details>
+
+### Linux
+
+Needs glibc 2.35 or newer and WebKitGTK 4.1 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later).
+
+**Ubuntu / Debian (`.deb`)**
+
+```bash
+sudo apt install ./Twinlex.PDF_*_amd64.deb
+```
+
+The `.deb` does not update itself. To update, download the new one and install it again.
+
+**Any distribution (`.AppImage`)**
+
+```bash
+chmod +x Twinlex.PDF_*_amd64.AppImage
+./Twinlex.PDF_*_amd64.AppImage
+```
+
+<details>
+<summary>Linux troubleshooting</summary>
+
+- The AppImage needs FUSE 2 (`sudo apt install libfuse2` on Ubuntu 22.04, `libfuse2t64` on 24.04). Without FUSE, add
+  `--appimage-extract-and-run` to the command.
+- The AppImage updates itself only while the file is writable. An unpacked `squashfs-root` folder never updates itself.
+- Blank window (seen on some Wayland and NVIDIA setups): start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- The Linux builds are new: tested in virtual machines and automated runs, not yet on every desktop.
+
+</details>
+
+## Getting started
+
+The app's interface is in Vietnamese, so the button names below are written as you will see them.
+
+1. **Connect an AI service.** The welcome screen asks you to choose a plan you already have or an API key, then a
+   provider and a model. Sign in or paste your key, then click **Lưu và kiểm tra** (save and test).
+2. **Open a PDF.** Click **Mở PDF**, or drag a file into the window.
+3. **Translate.** Click **Dịch…**, pick chapters or pages (or nothing, for the whole document), check the estimated time
+   and cost, and start.
+4. **Read.** The original and the translation appear side by side.
+
+Everything else about the app (settings, editing, highlights, shortcuts) is in [docs/reader-app.md](docs/reader-app.md).
+
+## Status
+
+Early stage. Tested on two academic papers (Attention Is All You Need, BERT) and a sample scan; real scanned books have
+not been tried.
+
+- Image-only pages (slides exported as images, photos) on macOS are redrawn with Apple Vision: in a blind evaluation
+  9/9 slide pages beat the OCR + BabelDOC path, at about 0.56 to 0.77 times the LLM cost and the same time (3 pages take
+  about 45 to 75 s). Slanted text is drawn straight, and characters outside the Noto fonts become boxes.
+- Scanned book pages dense with small text still go through the OCR path, because the redraw path lost on 3/4 pages
+  (blind evaluation of 2026-11-20).
+- Of the account sign-ins, only Claude and ChatGPT (briefly) have been tried with real accounts; the others have only
+  been tested against a fake server.
+- Line breaks in the middle of words and shrunken text in some paragraphs are limitations of BabelDOC (Noto Serif is
+  wider than Times, and it breaks lines per character); prompts cannot fix them.
+
+---
+
+The sections below are for using the command line and working on the code.
+
+## Command line
+
+The `twinlex` command is the core of the app and can be used on its own on macOS and Linux. It needs Python 3.12 or 3.13
+and [uv](https://docs.astral.sh/uv/).
+
+### Install from source
 
 ```bash
 uv tool install --from /path/to/twinlex/packages/core twinlex
@@ -86,8 +150,8 @@ uv tool install --from /path/to/twinlex/packages/core twinlex
 
 Or run it inside the source tree with `uv run twinlex ...`.
 
-The core calls every model provider through a second executable, `twinlex-gateway`, which this install does not include. Build
-it once in the source tree (needs Node and [Bun](https://bun.com/); see
+The core calls every model provider through a second executable, `twinlex-gateway`, which this install does not include.
+Build it once in the source tree (needs Node and [Bun](https://bun.com/); see
 [docs/development.md](docs/development.md#setup)), and outside the source tree say where it is:
 
 ```bash
@@ -103,17 +167,17 @@ OCR needs nothing extra to install:
   network once.
 - `TWINLEX_IMAGE_OCR=vision|rapid` forces the engine that reads image pages (to try RapidOCR on a Mac).
 
-## Configure
+### Configure
 
 Copy `.env.example` to `.env` in the directory you run the command from, fill in your provider's key and choose a
 model. Models are written `<provider>/<model>`, for example `openrouter/deepseek/deepseek-chat`, `anthropic/claude-sonnet-4-5`,
 `gemini/gemini-2.5-pro`; `twinlex catalog` lists the providers. Every variable and its command-line override is listed in
-[docs/cli.md](docs/cli.md#configuration).
+[docs/cli.md](docs/cli.md#configuration). The app does not use `.env`: it has its own Settings screen.
 
 Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
 loaded. Every provider key is redacted from `run.log`, stderr and the JSONL events.
 
-## Quick usage
+### Usage
 
 ```bash
 twinlex translate paper.pdf
@@ -129,11 +193,14 @@ twinlex translate book.pdf --out book-vi --pages 43-62 --append   # add chapter 
 twinlex check --env-file .env                                      # test the configuration and the connection
 ```
 
-Typical time and cost (measured on 2026-11-20 with the default model `openrouter/deepseek/deepseek-chat`, QPS 8): the
-16-page BERT paper takes about 5 minutes and 0.27 USD. `--no-review` cuts the cost almost in half. Details in
-[docs/translation-runs.md](docs/translation-runs.md#typical-time-and-cost).
+Time and cost are covered in [docs/translation-runs.md](docs/translation-runs.md#typical-time-and-cost).
 
-## Documentation
+## Development
+
+The repository is a monorepo: the Python core (`packages/core`), the model gateway (`packages/gateway`), the shared
+schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Tauri 2 + PDF.js + React). The translation and layout
+engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC); this project adds the
+Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md).
 
 | Page | What it covers |
 |---|---|
@@ -149,21 +216,6 @@ Typical time and cost (measured on 2026-11-20 with the default model `openrouter
 | [apps/desktop/README.md](apps/desktop/README.md) | The app's source layout, UI stack, contract with the core, security |
 | [packages/gateway/README.md](packages/gateway/README.md) | The model gateway: its commands, HTTP interface, errors, provider table |
 | [packages/contracts/README.md](packages/contracts/README.md) | The JSON Schemas and how types are generated from them |
-
-## Status
-
-Early stage, usable from the command line and through the reader app. Tested on two academic papers (Attention Is
-All You Need, BERT) and a sample scan; real scanned books have not been tried.
-
-- Image-only pages (slides exported as images, photos) on macOS are redrawn with Apple Vision: in a blind evaluation
-  9/9 slide pages beat the OCR + BabelDOC path, at about 0.56 to 0.77 times the LLM cost and the same time (3 pages take
-  about 45 to 75 s). Slanted text is drawn straight, and characters outside the Noto fonts become boxes.
-- Scanned book pages dense with small text still go through the OCR path, because the redraw path lost on 3/4 pages
-  (blind evaluation of 2026-11-20).
-- Signing in to an account (Claude, ChatGPT, ...) and translating with it has only been tested against a fake server, not yet
-  with a real account; see [Use your own plan](docs/reader-app.md#use-your-own-plan).
-- Line breaks in the middle of words and shrunken text in some paragraphs are limitations of BabelDOC (Noto Serif is
-  wider than Times, and it breaks lines per character); prompts cannot fix them.
 
 ## License
 
