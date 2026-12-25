@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { type ReactNode, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -14,7 +14,7 @@ import type { AppState, Settings } from "../state/store";
 import { type AccountServices, appAccountServices } from "../translate/accounts";
 import { type CoreInfo, type CoreSource, coreInfo, type ModelConfigPath } from "../translate/client";
 import { UpdateSettingsRow } from "../update/update-settings-row";
-import { AccountList } from "./account-list";
+import { AccountNote } from "./account-list";
 import { AccountSignInDialog } from "./account-sign-in";
 import { ModelSettings, type ModelValues, type ModelWrite, useModelForm } from "./model-settings";
 import { useAccounts } from "./use-accounts";
@@ -112,7 +112,7 @@ function Row({ title, detail, children, className }: { title: string; detail?: R
 }
 
 /**
- * Settings: Connection (provider, model and key entered in the app; translation core), Accounts, Model, Update, Appearance. Changes only apply when "Lưu cài đặt"
+ * Settings: the AI that translates (provider, sign-in or key, model, review pass) and the app (theme, update, translation core). Changes only apply when "Lưu cài đặt"
  * is pressed; closing without Save discards everything, including the theme (previewed as soon as it is picked), except the two explicit writes of the
  * model configuration ("Lưu và kiểm tra", "Lưu và tải danh sách model") and signing in to or out of an account. The app never reads a key value or a token:
  * Rust only reports which key variables hold one and which accounts are signed in.
@@ -210,111 +210,25 @@ export function SettingsDialog({
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         <DialogHeader className="border-b p-4 pr-12">
           <DialogTitle>Cài đặt</DialogTitle>
-          <DialogDescription>
-            Key và tài khoản được lưu trong file riêng của ứng dụng trên máy này; model và nhà cung cấp nằm trong cài đặt.
-          </DialogDescription>
         </DialogHeader>
-        <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-4" data-testid="settings-body">
-          <Section title="Kết nối">
+        <div className="grid min-h-0 flex-auto gap-6 overflow-y-auto p-4" data-testid="settings-body">
+          <Section title="AI dịch">
+            <div className="grid gap-4" aria-label="Cấu hình model" role="group">
+              <ModelSettings form={form} accounts={accounts} legacyEnvFile={isLegacyEnvFile(settings.envFile, modelConfig?.path)} />
+              <AccountNote note={accounts.note} />
+              <Field orientation="horizontal" className="border-t pt-4">
+                <FieldContent>
+                  <FieldLabel htmlFor="settings-review">Soát lại bản dịch</FieldLabel>
+                  <FieldDescription>Đọc lại để sửa lỗi. Chậm và tốn gần gấp đôi.</FieldDescription>
+                </FieldContent>
+                <Switch id="settings-review" checked={!draft.noReview} onCheckedChange={(on) => patch({ noReview: !on })} />
+              </Field>
+            </div>
+          </Section>
+
+          <Section title="Ứng dụng">
             <div className="divide-y rounded-lg border">
-              <div className="px-3 py-3" aria-label="Cấu hình model" role="group">
-                <ModelSettings form={form} accounts={accounts} legacyEnvFile={isLegacyEnvFile(settings.envFile, modelConfig?.path)} />
-              </div>
-              <Row
-                title="Lõi dịch"
-                detail={
-                  coreView.info ? (
-                    <>
-                      <span className="truncate font-mono text-xs text-muted-foreground" title={coreView.info.command.display}>
-                        {coreView.info.command.display}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {SOURCE_LABELS[coreView.info.command.source]} · {coreView.info.version}
-                      </span>
-                      {coreView.info.skipped.length > 0 && (
-                        <span className="text-xs text-muted-foreground">Đã bỏ qua: {coreView.info.skipped.join("; ")}</span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="truncate text-xs text-muted-foreground">{draft.corePath ?? "Tự tìm"}</span>
-                  )
-                }
-              >
-                <Badge variant={coreView.status === "ok" ? "secondary" : coreView.status === "missing" ? "destructive" : "outline"}>
-                  {coreView.status === "ok" ? "Sẵn sàng" : coreView.status === "missing" ? "Chưa tìm thấy" : "Đang tìm…"}
-                </Badge>
-              </Row>
-              <div className="flex flex-wrap gap-2 px-3 py-2.5">
-                <Button type="button" variant="outline" size="sm" onClick={() => void pickCore()}>
-                  Chọn…
-                </Button>
-                {draft.corePath && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      patch({ corePath: null });
-                      recheckCore(null);
-                    }}
-                  >
-                    Về tự tìm
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={coreView.status === "checking"}
-                  onClick={() => recheckCore(draft.corePath ?? null)}
-                >
-                  Kiểm tra lại
-                </Button>
-              </div>
-              {coreView.status === "missing" && (
-                <div className="grid gap-2 px-3 py-2.5" role="alert">
-                  <span className="text-sm">
-                    Bạn vẫn đọc được PDF, nhưng chưa dịch được. Cài lõi bằng lệnh sau rồi bấm Kiểm tra lại, hoặc chọn đường dẫn tới lõi:
-                  </span>
-                  <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{INSTALL_COMMAND}</code>
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={copyInstall}>
-                      Sao chép lệnh
-                    </Button>
-                    {copied && <span className="text-xs text-muted-foreground">Đã sao chép.</span>}
-                  </div>
-                  {coreView.error && <span className="text-xs break-all text-muted-foreground">Chi tiết: {coreView.error}</span>}
-                </div>
-              )}
-            </div>
-          </Section>
-
-          <Section title="Tài khoản">
-            <AccountList accounts={accounts} />
-          </Section>
-
-          <Section title="Model">
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="settings-review">Soát lại bản dịch</FieldLabel>
-                <FieldDescription>
-                  Mặc định của hộp thoại Dịch: gọi model thêm một lượt để đọc lại từng đoạn. Chậm và tốn gần gấp đôi, thường chỉ sửa vài
-                  chỗ.
-                </FieldDescription>
-              </FieldContent>
-              <Switch id="settings-review" checked={!draft.noReview} onCheckedChange={(on) => patch({ noReview: !on })} />
-            </Field>
-          </Section>
-
-          <Section title="Cập nhật">
-            <div className="rounded-lg border">
-              <UpdateSettingsRow />
-            </div>
-          </Section>
-
-          <Section title="Giao diện">
-            <div className="rounded-lg border">
-              <Row title="Chủ đề" detail={<span className="text-xs text-muted-foreground">Theo hệ thống, sáng hoặc tối.</span>}>
+              <Row title="Chủ đề">
                 <ToggleGroup
                   aria-label="Chủ đề"
                   value={[draft.theme]}
@@ -335,6 +249,71 @@ export function SettingsDialog({
                   ))}
                 </ToggleGroup>
               </Row>
+              <UpdateSettingsRow />
+              {/* The path of the core is for troubleshooting: folded away unless the core is missing. */}
+              <details key={coreView.status === "missing" ? "missing" : "found"} open={coreView.status === "missing" || undefined}>
+                <summary className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
+                  <b className="flex-1 font-medium">Lõi dịch</b>
+                  <Badge variant={coreView.status === "ok" ? "secondary" : coreView.status === "missing" ? "destructive" : "outline"}>
+                    {coreView.status === "ok" ? "Sẵn sàng" : coreView.status === "missing" ? "Chưa tìm thấy" : "Đang tìm…"}
+                  </Badge>
+                </summary>
+                <div className="grid gap-2 px-3 pb-3">
+                  {coreView.info ? (
+                    <div className="grid min-w-0 text-xs text-muted-foreground">
+                      <span className="truncate font-mono" title={coreView.info.command.display}>
+                        {coreView.info.command.display}
+                      </span>
+                      <span>
+                        {SOURCE_LABELS[coreView.info.command.source]} · {coreView.info.version}
+                      </span>
+                      {coreView.info.skipped.length > 0 && <span>Đã bỏ qua: {coreView.info.skipped.join("; ")}</span>}
+                    </div>
+                  ) : (
+                    <span className="truncate text-xs text-muted-foreground">{draft.corePath ?? "Tự tìm"}</span>
+                  )}
+                  {coreView.status === "missing" && (
+                    <div className="grid gap-2" role="alert">
+                      <span className="text-sm">Chưa dịch được. Cài lõi bằng lệnh sau rồi bấm Kiểm tra lại:</span>
+                      <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs break-all">{INSTALL_COMMAND}</code>
+                      <div className="flex items-center gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={copyInstall}>
+                          Sao chép lệnh
+                        </Button>
+                        {copied && <span className="text-xs text-muted-foreground">Đã sao chép.</span>}
+                      </div>
+                      {coreView.error && <span className="text-xs break-all text-muted-foreground">Chi tiết: {coreView.error}</span>}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => void pickCore()}>
+                      Chọn…
+                    </Button>
+                    {draft.corePath && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          patch({ corePath: null });
+                          recheckCore(null);
+                        }}
+                      >
+                        Về tự tìm
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={coreView.status === "checking"}
+                      onClick={() => recheckCore(draft.corePath ?? null)}
+                    >
+                      Kiểm tra lại
+                    </Button>
+                  </div>
+                </div>
+              </details>
             </div>
           </Section>
         </div>

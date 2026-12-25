@@ -6,6 +6,11 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+- Hộp thoại Cài đặt gọn hơn: hai nhóm "AI dịch" và "Ứng dụng", ít chữ hơn. Đăng nhập và đăng xuất tài khoản ở ngay ô nhà cung cấp.
+- Linux: hộp thoại Cài đặt và Dịch không còn bị bóp mất phần nội dung.
+- Linux: mô tả gói `.deb` trong App Centre không còn bị vỡ chữ.
+- Mở hộp thoại không còn làm hai trang PDF phía sau xê dịch khi máy hiện thanh cuộn cố định.
+
 ## [0.4.1] - 2026-12-25
 
 - Dịch xong thì mở được bản dịch gần như ngay, không còn đứng lâu ở 100%. Phần hoàn tất (hình, tiêu đề, bản đồ đoạn) giờ có tiến độ riêng và nói rõ đang làm gì.

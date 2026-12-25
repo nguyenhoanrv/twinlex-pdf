@@ -100,7 +100,7 @@ function Box({ form, field, id, label, single, placeholder, children }: BoxProps
   );
 }
 
-const KEPT = "chỉ được lưu trên máy này, trong file riêng của ứng dụng, và không hiện lại ở đây.";
+const KEPT = "Chỉ lưu trên máy này.";
 
 export function ProviderFields({ form, provider }: { form: ModelForm; provider: ProviderInfo }) {
   const { fields } = provider;
@@ -118,7 +118,7 @@ export function ProviderFields({ form, provider }: { form: ModelForm; provider: 
         <KeyHint provider={provider} />
         <FieldDescription>
           {optional ? "Ollama, LM Studio thường không cần key. " : ""}
-          {`API key ${KEPT}`}
+          {KEPT}
         </FieldDescription>
       </Box>
     );
@@ -137,7 +137,7 @@ export function ProviderFields({ form, provider }: { form: ModelForm; provider: 
         />
       ))}
       <KeyHint provider={provider} />
-      <FieldDescription>{`Các giá trị này ${KEPT}`}</FieldDescription>
+      <FieldDescription>{KEPT}</FieldDescription>
     </div>
   );
 }

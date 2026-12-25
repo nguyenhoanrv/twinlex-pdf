@@ -453,14 +453,16 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
               ? "Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và tải danh sách model."
               : "Chưa có gợi ý cho nhà cung cấp này: gõ tên model."
             : null;
+  // Under the field only when there is something to do or to know: why the list is empty, what the plan's account may use, or that a fresh list arrived.
   const listed =
     models.status !== "ready"
       ? null
       : account
-        ? `Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được ${suggestions.length} model.`
+        ? `Tài khoản này dùng được ${suggestions.length} model.`
         : models.value.source === "live"
-          ? `Model là phiên bản AI sẽ dịch bài. Danh sách vừa lấy từ nhà cung cấp (${suggestions.length} model).`
-          : `Model là phiên bản AI sẽ dịch bài. Chọn trong danh sách, hoặc gõ tên nếu không thấy.${provider?.live ? " Bấm Lưu và tải danh sách model để xem các model mới nhất." : ""}`;
+          ? `Đã tải ${suggestions.length} model mới nhất.`
+          : null;
+  const hint = [why ?? listed, provider?.needs_base_url && "Ghi đúng tên model trên máy chủ."].filter(Boolean).join(" ");
 
   return (
     <div className="grid gap-4">
@@ -497,9 +499,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
           {form.apiBaseError ? (
             <FieldError>{form.apiBaseError}</FieldError>
           ) : (
-            <FieldDescription>
-              Địa chỉ của phần mềm chạy AI, như Ollama, LM Studio hay vLLM (còn gọi là base URL). Thường kết thúc bằng /v1.
-            </FieldDescription>
+            <FieldDescription>Ollama, LM Studio, vLLM… Thường kết thúc bằng /v1.</FieldDescription>
           )}
         </Field>
       )}
@@ -520,14 +520,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
             emptyText={why ?? "Không có gợi ý khớp: vẫn dùng được đúng tên bạn gõ."}
             disabled={busy}
           />
-          {form.modelError ? (
-            <FieldError>{form.modelError}</FieldError>
-          ) : (
-            <FieldDescription>
-              {why ?? listed}
-              {provider.needs_base_url && " Ghi đúng tên model trên máy chủ."}
-            </FieldDescription>
-          )}
+          {form.modelError ? <FieldError>{form.modelError}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
           {plan && (
             <FieldDescription>
               {`Đang dùng gói ${plan.name}. `}
@@ -565,6 +558,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
               variant="outline"
               size="sm"
               disabled={busy || !!form.problem || (account && !form.signedIn)}
+              title="Lưu ngay, rồi gửi một câu rất ngắn để xem model có trả lời không"
               onClick={() => void form.saveAndCheck()}
             >
               {form.busy === "check" && <Spinner />}
@@ -584,11 +578,6 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
               )
             )}
           </div>
-          <span className="text-xs text-muted-foreground">
-            {account
-              ? "Lưu và kiểm tra sẽ lưu model ngay, rồi gửi một câu rất ngắn để xem AI có trả lời không."
-              : `${provider.live ? "Cả hai nút đều" : "Nút này"} lưu ngay những gì bạn vừa nhập. Lưu và kiểm tra còn gửi một câu rất ngắn để xem AI có trả lời không.`}
-          </span>
           <ConnectionLine connection={form.connection} />
         </div>
       )}

@@ -256,7 +256,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     setup({ modelServices: services });
     await chooseProvider("Anthropic");
     fireEvent.click(screen.getByRole("button", { name: "Lưu và tải danh sách model" }));
-    expect(await screen.findByText(/Danh sách vừa lấy từ nhà cung cấp \(2 model\)/)).toBeTruthy();
+    expect(await screen.findByText(/Đã tải 2 model mới nhất/)).toBeTruthy();
     expect(services.save).toHaveBeenCalledWith({});
     const catalogCalls = vi.mocked(services.fetchCatalog).mock.invocationCallOrder;
     expect(vi.mocked(services.save).mock.invocationCallOrder[0]).toBeLessThan(catalogCalls[catalogCalls.length - 1]);
@@ -481,7 +481,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     const services = fakeModelServices({ fetchCatalog: catalog, checkEnv: accountCheck({ signed_in: true, expired: false }) });
     const { onSave } = setup({ modelServices: services, accountServices: fakeAccountServices([claudeState]) });
     await chooseProvider("Claude");
-    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
+    expect(await screen.findByText("Tài khoản này dùng được 2 model.")).toBeTruthy();
     expect(catalog).toHaveBeenLastCalledWith({ provider: "claude", live: true, corePath: undefined });
     expect(catalog).not.toHaveBeenCalledWith({ provider: "claude", corePath: undefined });
     expect(screen.queryByLabelText(/^API key/)).toBeNull();
@@ -513,7 +513,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     expect(await screen.findByText("Chưa đăng nhập Claude.")).toBeTruthy();
     const block = screen.getByRole("group", { name: "Tài khoản Claude" });
     fireEvent.click(await within(block).findByRole("button", { name: "Continue with Claude" }));
-    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
+    expect(await screen.findByText("Tài khoản này dùng được 2 model.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Chưa đăng nhập Claude.")).toBeNull());
   });
 
@@ -526,7 +526,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     expect(await screen.findByText(/Không tải được gợi ý model \(mất mạng\)/)).toBeTruthy();
     vi.mocked(services.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(screen.getByRole("button", { name: "Lấy lại danh sách" }));
-    expect(await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.")).toBeTruthy();
+    expect(await screen.findByText("Tài khoản này dùng được 2 model.")).toBeTruthy();
   });
 });
 
@@ -548,12 +548,12 @@ describe("tài khoản ChatGPT", () => {
   it("lấy model trò chuyện đầu tiên trong danh sách của tài khoản làm mặc định; xóa đi thì không tự điền lại", async () => {
     setup({ modelServices: services(listed), accountServices: accounts() });
     await chooseProvider("Claude");
-    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 2 model.");
+    await screen.findByText("Tài khoản này dùng được 2 model.");
     expect(modelInput().value).toBe(""); // only OpenAI's list is in an order meant for a choice
     await chooseProvider("ChatGPT");
     await waitFor(() => expect(modelInput().value).toBe("chatgpt/gpt-a"));
     fireEvent.change(modelInput(), { target: { value: "" } });
-    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 3 model.");
+    await screen.findByText("Tài khoản này dùng được 3 model.");
     expect(modelInput().value).toBe("");
   });
 
@@ -563,7 +563,7 @@ describe("tài khoản ChatGPT", () => {
       accountServices: accounts(),
       settings: { envFile: PATH, provider: "chatgpt", model: "chatgpt/gpt-b" },
     });
-    await screen.findByText("Model là phiên bản AI sẽ dịch bài. Tài khoản này dùng được 3 model.");
+    await screen.findByText("Tài khoản này dùng được 3 model.");
     expect(modelInput().value).toBe("chatgpt/gpt-b");
     cleanup();
     setup({ modelServices: services([]), accountServices: accounts() });

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import type { AppState, Settings } from "../state/store";
 import { fakeAccountServices } from "../test/fake-accounts";
-import { anthropicProvider } from "../test/fake-providers";
+import { anthropicProvider, claudeAccount } from "../test/fake-providers";
 import type { CatalogRequest, CoreInfo, EnvCheck, ModelConfigPath } from "../translate/client";
 import { SettingsDialog, type SettingsServices } from "./settings-dialog";
 import type { ModelServices } from "./use-model-catalog";
@@ -53,7 +53,7 @@ function fakeServices(over: Partial<SettingsServices> = {}): SettingsServices {
 function fakeModelServices(): ModelServices {
   return {
     fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
-      providers: [anthropic],
+      providers: [anthropic, claudeAccount],
       provider: req.provider ?? null,
       models: req.provider ? [] : null,
       source: req.provider ? ("registry" as const) : null,
@@ -90,9 +90,10 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
 const save = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as HTMLButtonElement;
 
 describe("Cài đặt", () => {
-  it("đăng nhập Claude được từ nhóm Tài khoản; Hủy chỉ đóng hộp đăng nhập, Cài đặt vẫn mở", async () => {
-    const { onClose } = setup();
-    fireEvent.click(await within(screen.getByRole("region", { name: "Tài khoản" })).findByRole("button", { name: "Continue with Claude" }));
+  it("đăng nhập Claude được khi chọn Claude; Hủy chỉ đóng hộp đăng nhập, Cài đặt vẫn mở", async () => {
+    const { onClose } = setup({ settings: { provider: "claude", model: "claude/claude-haiku-5" } });
+    const account = await screen.findByRole("group", { name: "Tài khoản Claude" });
+    fireEvent.click(await within(account).findByRole("button", { name: "Continue with Claude" }));
     const signIn = await screen.findByRole("dialog", { name: "Đăng nhập Claude" });
     fireEvent.click(within(signIn).getByRole("button", { name: "Hủy" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Đăng nhập Claude" })).toBeNull());
@@ -100,11 +101,11 @@ describe("Cài đặt", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("là hộp thoại mang pt-ui; nhóm Kết nối, Model, Giao diện; chỉ có cấu hình model trong ứng dụng, không có file .env", async () => {
+  it("là hộp thoại mang pt-ui; nhóm AI dịch và Ứng dụng; chỉ có cấu hình model trong ứng dụng, không có file .env", async () => {
     const { modelServices } = setup();
     const dialog = await screen.findByRole("dialog", { name: "Cài đặt" });
     expect(dialog.classList.contains("pt-ui")).toBe(true);
-    for (const name of ["Kết nối", "Model", "Giao diện"]) expect(screen.getByRole("region", { name })).toBeTruthy();
+    for (const name of ["AI dịch", "Ứng dụng"]) expect(screen.getByRole("region", { name })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Cấu hình model" })).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByText(/Dùng file \.env|File cấu hình|TWINLEX_REVIEW_MODEL/)).toBeNull();
