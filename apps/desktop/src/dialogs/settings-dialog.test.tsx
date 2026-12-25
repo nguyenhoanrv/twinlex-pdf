@@ -144,19 +144,19 @@ describe("Cài đặt", () => {
 
   it("mở lại sau khi đóng không Lưu: bản nháp lấy lại từ Cài đặt, ô key trống", async () => {
     const { rerender } = setup();
-    const model = (await screen.findByRole("combobox", { name: "Model dịch" })) as HTMLInputElement;
+    const model = (await screen.findByLabelText("Model dịch")) as HTMLInputElement; // no model list here: a box
     fireEvent.change(model, { target: { value: "anthropic/claude-sonnet-4-5" } });
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     rerender(false);
     rerender(true);
-    expect(((await screen.findByRole("combobox", { name: "Model dịch" })) as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
+    expect(((await screen.findByLabelText("Model dịch")) as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
     expect((screen.getByLabelText("API key") as HTMLInputElement).value).toBe("");
   });
 
   it("còn file .env cũ trong cài đặt: báo phải nhập key một lần, không đọc file đó, form bắt đầu trống", async () => {
     const { modelServices } = setup({ settings: { envFile: "/Users/a/keys.env", model: "openrouter/old/model", provider: null } });
     expect(await screen.findByText(/không dùng file .env bạn chọn trước đây nữa/)).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "Model dịch" })).toBeNull(); // no provider yet: the old model is not carried over
+    expect(screen.queryByLabelText("Model dịch")).toBeNull(); // no provider yet: the old model is not carried over
     expect(save().disabled).toBe(true);
     await waitFor(() => expect(modelServices.checkEnv).toHaveBeenCalled());
     for (const [file] of vi.mocked(modelServices.checkEnv).mock.calls) expect(file).toBe(MANAGED);

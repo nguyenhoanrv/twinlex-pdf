@@ -133,49 +133,65 @@ function setup(
   return { ...props, modelServices, accountServices, rerender: (open: boolean) => utils.rerender(ui(open)) };
 }
 
-const modelInput = () => screen.getByRole("combobox", { name: "Model dịch" }) as HTMLInputElement;
+/** The model field: a select when there is a list, otherwise a box to type in. */
+const modelField = () => document.getElementById("model-name") as HTMLElement;
+const modelValue = () => {
+  const el = modelField();
+  if (el instanceof HTMLInputElement) return el.value;
+  const shown = el.querySelector("[data-slot=select-value]")?.textContent ?? "";
+  return shown === "Chọn model" ? "" : shown;
+};
+const typeModel = (value: string) => fireEvent.change(modelField(), { target: { value } });
 const keyInput = () => screen.getByLabelText(/^API key/) as HTMLInputElement;
 const saveButton = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as HTMLButtonElement;
 
-/** Ids of the model suggestions shown for `query` (empty: all of them). */
-async function suggestionsFor(query: string): Promise<string[]> {
-  const input = modelInput();
-  fireEvent.focus(input);
-  fireEvent.change(input, { target: { value: query } });
-  fireEvent.keyDown(input, { key: "ArrowDown" });
+/** Ids of the models the select lists. */
+async function listedModels(): Promise<string[]> {
+  press(modelField());
   const options = await screen.findAllByRole("option");
   return options.map((o) => o.querySelector(".font-mono")?.textContent ?? "");
 }
+
+/** Every provider of the catalog, none with a model to suggest. */
+const unlisted = () =>
+  fakeModelServices({
+    fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
+      providers: PROVIDERS,
+      provider: req.provider ?? null,
+      models: req.provider ? [] : null,
+      source: req.provider ? ("registry" as const) : null,
+    })),
+  });
 
 describe("Cấu hình model trong ứng dụng", () => {
   it("người mới: nhà cung cấp lấy từ danh mục của lõi; chọn nhà cung cấp thì đổi gợi ý model kèm giá", async () => {
     const { modelServices } = setup();
     expect(screen.queryByRole("radio")).toBeNull(); // the app configuration is the only one
     await chooseProvider("Anthropic");
-    expect(modelInput().value).toBe("anthropic/claude-haiku-4-5");
-    expect(await suggestionsFor("")).toEqual(["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5"]);
+    expect(modelValue()).toBe("anthropic/claude-haiku-4-5");
+    expect(await listedModels()).toEqual(["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5"]);
     expect(screen.getAllByRole("option")[1].textContent).toContain("3 / 15 USD mỗi triệu token");
     press(screen.getAllByRole("option")[1]);
-    await waitFor(() => expect(modelInput().value).toBe("anthropic/claude-sonnet-4-5"));
+    await waitFor(() => expect(modelValue()).toBe("anthropic/claude-sonnet-4-5"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     await chooseProvider("OpenRouter");
     // the chosen provider's key is reported missing (from the managed file's check) until one is typed
     expect(await screen.findByText("Chưa nhập API key cho OpenRouter.")).toBeTruthy();
     fireEvent.change(keyInput(), { target: { value: "sk-or-typed-0123456789" } });
     expect(screen.queryByText("Chưa nhập API key cho OpenRouter.")).toBeNull();
-    expect(await suggestionsFor("")).toEqual(["openrouter/deepseek/deepseek-chat"]);
+    expect(await listedModels()).toEqual(["openrouter/deepseek/deepseek-chat"]);
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ corePath: undefined });
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ provider: "anthropic", corePath: undefined });
   });
 
-  it("gõ model bất kỳ hợp lệ thì được; sai cú pháp thì báo và khóa Lưu", async () => {
-    setup();
+  it("không có danh sách thì gõ model bất kỳ hợp lệ; sai cú pháp thì báo và khóa Lưu", async () => {
+    setup({ modelServices: unlisted() });
     await chooseProvider("Anthropic");
-    fireEvent.change(modelInput(), { target: { value: "anthropic/claude-unlisted-1" } });
+    typeModel("anthropic/claude-unlisted-1");
     expect(screen.queryByText(/không hợp lệ/)).toBeNull();
-    fireEvent.change(modelInput(), { target: { value: "anthropic/claude-x-2026" } });
+    typeModel("anthropic/claude-x-2026");
     expect(saveButton().disabled).toBe(false);
-    fireEvent.change(modelInput(), { target: { value: "-bad model" } });
+    typeModel("-bad model");
     expect(screen.getByText(/không hợp lệ\. Viết theo dạng nhà-cung-cấp\/tên-model/)).toBeTruthy();
     expect(saveButton().disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Lưu và kiểm tra" }) as HTMLButtonElement).disabled).toBe(true);
@@ -261,7 +277,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     const catalogCalls = vi.mocked(services.fetchCatalog).mock.invocationCallOrder;
     expect(vi.mocked(services.save).mock.invocationCallOrder[0]).toBeLessThan(catalogCalls[catalogCalls.length - 1]);
     expect(services.fetchCatalog).toHaveBeenLastCalledWith({ provider: "anthropic", live: true, corePath: undefined });
-    expect(await suggestionsFor("opus")).toEqual(["anthropic/claude-opus-9"]);
+    expect((await listedModels()).sort()).toEqual(["anthropic/claude-haiku-4-5", "anthropic/claude-opus-9"]); // the chosen one stays selectable
   });
 
   it("Khác: Base URL, model, key không bắt buộc; key trống vẫn lưu; model tự thêm other/", async () => {
@@ -275,7 +291,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://u:p@localhost:11434/v1" } });
     expect(screen.getByText(/không được chứa tên người dùng hay mật khẩu/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://localhost:11434/v1" } });
-    fireEvent.change(modelInput(), { target: { value: "llama3.2" } });
+    typeModel("llama3.2");
     expect(saveButton().disabled).toBe(false);
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -292,7 +308,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     const { modelServices } = setup();
     await chooseProvider("Khác (tương thích OpenAI)");
     fireEvent.change(screen.getByLabelText("Địa chỉ máy chủ"), { target: { value: "http://localhost:1234/v1" } });
-    fireEvent.change(modelInput(), { target: { value: "openai/qwen" } });
+    typeModel("openai/qwen");
     fireEvent.change(keyInput(), { target: { value: "lm-studio-key-123" } });
     fireEvent.click(screen.getByRole("button", { name: "Lưu và tải danh sách model" }));
     await waitFor(() =>
@@ -308,14 +324,14 @@ describe("Cấu hình model trong ứng dụng", () => {
       values: { TWINLEX_CUSTOM_API_KEY: "lm-studio-key-123" },
     });
     // the server's own name may contain a slash: only the prefix is added
-    expect(modelInput().value).toBe("other/openai/qwen");
+    expect(modelValue()).toBe("other/openai/qwen");
   });
 
   it("thêm nhà cung cấp mới vào danh mục của lõi thì giao diện hiện nó, không cần sửa mã", async () => {
     const extra = fakeProvider({ id: "zeta", label: "Zeta AI", default_model: "zeta/z-1" });
     const { modelServices, onSave } = setup({ modelServices: fakeModelServices({}, [...PROVIDERS, extra]) });
     await chooseProvider("Zeta AI");
-    expect(modelInput().value).toBe("zeta/z-1");
+    expect(modelValue()).toBe("zeta/z-1");
     fireEvent.change(keyInput(), { target: { value: "zeta-key-0123456" } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -358,7 +374,7 @@ describe("Cấu hình model trong ứng dụng", () => {
       settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-sonnet-4-5" },
     });
     expect(await screen.findByText("Đã lưu key")).toBeTruthy();
-    expect(modelInput().value).toBe("anthropic/claude-sonnet-4-5");
+    expect(modelValue()).toBe("anthropic/claude-sonnet-4-5");
     expect(keyInput().value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Xóa key" }));
     await waitFor(() => expect(services.clearKey).toHaveBeenCalledWith("ANTHROPIC_API_KEY"));
@@ -386,7 +402,7 @@ describe("Cấu hình model trong ứng dụng", () => {
     expect(screen.queryByRole("combobox", { name: "Model dịch" })).toBeNull(); // old provider and model are not carried over
     expect(saveButton().disabled).toBe(true);
     await chooseProvider("Anthropic");
-    expect(modelInput().value).toBe("anthropic/claude-haiku-4-5");
+    expect(modelValue()).toBe("anthropic/claude-haiku-4-5");
     fireEvent.change(keyInput(), { target: { value: SECRET } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -418,44 +434,32 @@ describe("Cấu hình model trong ứng dụng", () => {
     expect(modelServices.checkEnv).not.toHaveBeenCalled();
   });
 
-  it("ô model như một select: bấm mũi tên thì mở đủ danh sách kèm giá mà không cần gõ; chọn thì điền; gõ thì lọc", async () => {
+  it("ô model là select: mở ra đủ danh sách kèm giá, không có ô tìm; chọn thì điền", async () => {
     setup();
     await chooseProvider("Anthropic");
-    expect(modelInput().value).toBe("anthropic/claude-haiku-4-5"); // a value in the field does not narrow the list opened by the chevron
-    press(screen.getByRole("button", { name: "Mở danh sách model" }));
-    const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.querySelector(".font-mono")?.textContent)).toEqual([
-      "anthropic/claude-haiku-4-5",
-      "anthropic/claude-sonnet-4-5",
-    ]);
+    expect(modelField()).not.toBeInstanceOf(HTMLInputElement);
+    expect(await listedModels()).toEqual(["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5"]);
+    const options = screen.getAllByRole("option");
     expect(options[0].textContent).toContain("1 / 5 USD mỗi triệu token");
     press(options[1]);
-    await waitFor(() => expect(modelInput().value).toBe("anthropic/claude-sonnet-4-5"));
+    await waitFor(() => expect(modelValue()).toBe("anthropic/claude-sonnet-4-5"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-    expect(await suggestionsFor("haiku")).toEqual(["anthropic/claude-haiku-4-5"]);
   });
 
-  it("danh sách rỗng (OpenRouter trước Lưu và tải danh sách model): mũi tên mở hộp nói lý do; tên gõ tự do vẫn được nhận", async () => {
-    const { onSave } = setup({
-      modelServices: fakeModelServices({
-        fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
-          providers: PROVIDERS,
-          provider: req.provider ?? null,
-          models: req.provider ? [] : null,
-          source: req.provider ? ("registry" as const) : null,
-        })),
-      }),
-    });
+  it("model đã lưu không có trong danh sách vẫn hiện và chọn lại được", async () => {
+    setup({ settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-old-1" } });
+    await waitFor(() => expect(modelField()?.getAttribute("data-slot")).toBe("select-trigger"));
+    expect(modelValue()).toBe("anthropic/claude-old-1");
+    expect((await listedModels())[0]).toBe("anthropic/claude-old-1");
+  });
+
+  it("danh sách rỗng (OpenRouter trước Lưu và tải danh sách model): ô để gõ tên model, kèm lý do", async () => {
+    const { onSave } = setup({ modelServices: unlisted() });
     await chooseProvider("OpenRouter");
-    press(screen.getByRole("button", { name: "Mở danh sách model" }));
-    const empty = await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và tải danh sách model.", {
-      selector: "[data-slot=autocomplete-empty]",
-    });
-    expect(empty).toBeTruthy();
-    // the open popup makes the rest of the dialog inert for role queries: reach the field by id
-    fireEvent.change(document.getElementById("model-name")!, { target: { value: "openrouter/qwen/qwen3-235b" } });
-    fireEvent.change(document.getElementById("model-key")!, { target: { value: "sk-or-0123456789" } });
-    fireEvent.click(screen.getByRole("button", { name: "Lưu cài đặt", hidden: true }));
+    expect(await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model, hoặc bấm Lưu và tải danh sách model.")).toBeTruthy();
+    typeModel("openrouter/qwen/qwen3-235b");
+    fireEvent.change(keyInput(), { target: { value: "sk-or-0123456789" } });
+    fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ model: "openrouter/qwen/qwen3-235b" })));
   });
 });
@@ -485,10 +489,10 @@ describe("model của tài khoản đang đăng nhập", () => {
     expect(catalog).toHaveBeenLastCalledWith({ provider: "claude", live: true, corePath: undefined });
     expect(catalog).not.toHaveBeenCalledWith({ provider: "claude", corePath: undefined });
     expect(screen.queryByLabelText(/^API key/)).toBeNull();
-    expect(await suggestionsFor("")).toEqual(["claude/claude-sonnet-5", "claude/claude-haiku-5"]);
+    expect(await listedModels()).toEqual(["claude/claude-sonnet-5", "claude/claude-haiku-5"]);
     expect(screen.getAllByRole("option")[0].textContent).toBe("claude/claude-sonnet-5");
     press(screen.getAllByRole("option")[0]);
-    await waitFor(() => expect(modelInput().value).toBe("claude/claude-sonnet-5"));
+    await waitFor(() => expect(modelValue()).toBe("claude/claude-sonnet-5"));
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     fireEvent.click(saveButton());
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -509,7 +513,7 @@ describe("model của tài khoản đang đăng nhập", () => {
     await chooseProvider("Claude");
     expect(await screen.findByText("Đăng nhập Claude để xem các model dùng được.")).toBeTruthy();
     expect(catalog).not.toHaveBeenCalledWith(expect.objectContaining({ provider: "claude" }));
-    fireEvent.change(modelInput(), { target: { value: "claude/claude-sonnet-5" } });
+    typeModel("claude/claude-sonnet-5");
     expect(await screen.findByText("Chưa đăng nhập Claude.")).toBeTruthy();
     const block = screen.getByRole("group", { name: "Tài khoản Claude" });
     fireEvent.click(await within(block).findByRole("button", { name: "Continue with Claude" }));
@@ -545,16 +549,13 @@ describe("tài khoản ChatGPT", () => {
   const accounts = () => fakeAccountServices([chatgpt, claudeState]);
   const listed = [{ ...model("chatgpt/gpt-image"), chat: false }, model("chatgpt/gpt-a"), model("chatgpt/gpt-b")];
 
-  it("lấy model trò chuyện đầu tiên trong danh sách của tài khoản làm mặc định; xóa đi thì không tự điền lại", async () => {
+  it("lấy model trò chuyện đầu tiên trong danh sách của tài khoản làm mặc định", async () => {
     setup({ modelServices: services(listed), accountServices: accounts() });
     await chooseProvider("Claude");
     await screen.findByText("Tài khoản này dùng được 2 model.");
-    expect(modelInput().value).toBe(""); // only OpenAI's list is in an order meant for a choice
+    expect(modelValue()).toBe(""); // only OpenAI's list is in an order meant for a choice
     await chooseProvider("ChatGPT");
-    await waitFor(() => expect(modelInput().value).toBe("chatgpt/gpt-a"));
-    fireEvent.change(modelInput(), { target: { value: "" } });
-    await screen.findByText("Tài khoản này dùng được 3 model.");
-    expect(modelInput().value).toBe("");
+    await waitFor(() => expect(modelValue()).toBe("chatgpt/gpt-a"));
   });
 
   it("giữ model đã lưu; danh sách rỗng thì để trống", async () => {
@@ -564,12 +565,12 @@ describe("tài khoản ChatGPT", () => {
       settings: { envFile: PATH, provider: "chatgpt", model: "chatgpt/gpt-b" },
     });
     await screen.findByText("Tài khoản này dùng được 3 model.");
-    expect(modelInput().value).toBe("chatgpt/gpt-b");
+    expect(modelValue()).toBe("chatgpt/gpt-b");
     cleanup();
     setup({ modelServices: services([]), accountServices: accounts() });
     await chooseProvider("ChatGPT");
     await screen.findByText("Chưa có gợi ý cho nhà cung cấp này: gõ tên model.");
-    expect(modelInput().value).toBe("");
+    expect(modelValue()).toBe("");
   });
 
   it("cạnh model ghi đang dùng gói ChatGPT, kèm link quản lý mức dùng; chưa đăng nhập hay dùng key thì không ghi", async () => {
@@ -586,7 +587,7 @@ describe("tài khoản ChatGPT", () => {
     const block = screen.getByRole("group", { name: "Tài khoản ChatGPT" });
     expect(await within(block).findByRole("button", { name: "Continue with ChatGPT" })).toBeTruthy();
     expect(screen.queryByText(/Đang dùng gói/)).toBeNull();
-    expect(modelInput().value).toBe("");
+    expect(modelValue()).toBe("");
   });
 });
 
@@ -616,7 +617,7 @@ describe("danh sách nhà cung cấp", () => {
     expect(await screen.findByText("Không có nhà cung cấp nào khớp.")).toBeTruthy();
     fireEvent.change(input, { target: { value: "anth" } });
     press(await screen.findByRole("option", { name: "Anthropic" }));
-    await waitFor(() => expect(modelInput().value).toBe("anthropic/claude-haiku-4-5"));
+    await waitFor(() => expect(modelValue()).toBe("anthropic/claude-haiku-4-5"));
   });
 
   it("nhà cung cấp cần nhiều ô: hiện đủ ô của danh mục, che ô bí mật, lưu các ô đã điền trong một lần ghi", async () => {

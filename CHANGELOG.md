@@ -7,6 +7,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 ## [Chưa phát hành]
 
 - Câu SQL, lệnh và đoạn mã chụp thành ảnh trong sách được giữ nguyên, không còn bị dịch một phần. Chú thích hình vẫn được dịch.
+- Ô chọn model là danh sách chọn, không còn ô gõ tìm. Nhà cung cấp chưa có danh sách thì vẫn gõ tên model.
 
 ## [0.4.3] - 2026-12-25
 

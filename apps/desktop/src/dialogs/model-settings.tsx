@@ -5,17 +5,10 @@
 import type { ModelInfo, ProviderInfo } from "@twinlex/contracts/model-catalog";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Autocomplete,
-  AutocompleteContent,
-  AutocompleteEmpty,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-} from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { LEGACY_ENV_NOTICE, missingVars, modelArg, modelError, type SettingsNotice, settingsNotices } from "../state/settings";
@@ -440,7 +433,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
   const plan = account && form.signedIn && provider ? planOf(`${provider.prefix}/x`) : null;
   const models = catalog.models;
   const suggestions = models.status === "ready" ? models.value.models : [];
-  // Shown inside the opened list when nothing can be listed, so the popup always says why it is empty.
+  // Said under the field when nothing can be listed: it then is a box to type the name in.
   const why =
     account && !form.signedIn
       ? `Đăng nhập ${provider.label} để xem các model dùng được.`
@@ -513,13 +506,7 @@ export function ModelSettings({ form, accounts, offer, legacyEnvFile = false, ca
       {provider && (
         <Field data-invalid={!!form.modelError || undefined}>
           <FieldLabel htmlFor="model-name">Model dịch</FieldLabel>
-          <ModelPicker
-            form={form}
-            provider={provider}
-            suggestions={suggestions}
-            emptyText={why ?? "Không có gợi ý khớp: vẫn dùng được đúng tên bạn gõ."}
-            disabled={busy}
-          />
+          <ModelPicker form={form} provider={provider} suggestions={suggestions} disabled={busy} />
           {form.modelError ? <FieldError>{form.modelError}</FieldError> : hint && <FieldDescription>{hint}</FieldDescription>}
           {plan && (
             <FieldDescription>
@@ -589,58 +576,53 @@ interface PickerProps {
   form: ModelForm;
   provider: ProviderInfo;
   suggestions: ModelInfo[];
-  emptyText: string;
   disabled: boolean;
 }
 
 /**
- * The model field, used like a select: the chevron opens the whole list (id and price), picking fills the field, typing filters it, and any typed
- * name is kept as the value ("Khác" has no list until "Lưu và tải danh sách model").
+ * The model field: a select over the listed models (id and price). Without a list ("Khác" before "Lưu và tải danh sách model", a failed load)
+ * there is nothing to select, so the name is typed. A saved name the list does not have stays selectable.
  */
-function ModelPicker({ form, provider, suggestions, emptyText, disabled }: PickerProps) {
-  // The text typed since the list was opened filters it; opening from the chevron or picking an item shows everything again.
-  const [query, setQuery] = useState("");
-  const q = query.trim().toLowerCase();
-  const shown = q ? suggestions.filter((m) => m.id.toLowerCase().includes(q)) : suggestions;
-  return (
-    <Autocomplete
-      items={shown}
-      filter={null}
-      value={form.values.model}
-      onValueChange={(value, details) => {
-        form.setModel(String(value));
-        setQuery(details.reason === "input-change" ? String(value) : "");
-      }}
-      onOpenChange={(open, details) => {
-        if (open && details.reason === "trigger-press") setQuery("");
-      }}
-      itemToStringValue={(m: ModelInfo) => m.id}
-      limit={200}
-    >
-      <AutocompleteInput
+function ModelPicker({ form, provider, suggestions, disabled }: PickerProps) {
+  const { model } = form.values;
+  const placeholder = provider.default_model ?? (provider.needs_base_url ? "llama3.2" : `${provider.prefix}/…`);
+  if (!suggestions.length)
+    return (
+      <Input
         id="model-name"
-        placeholder={provider.default_model ?? (provider.needs_base_url ? "llama3.2" : `${provider.prefix}/…`)}
+        placeholder={placeholder}
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"
         autoComplete="off"
         aria-invalid={!!form.modelError || undefined}
         disabled={disabled}
-        triggerLabel="Mở danh sách model"
+        value={model}
+        onChange={(e) => form.setModel(e.target.value)}
       />
-      <AutocompleteContent>
-        <AutocompleteEmpty>{emptyText}</AutocompleteEmpty>
-        <AutocompleteList>
-          {(m: ModelInfo) => (
-            <AutocompleteItem key={m.id} value={m}>
-              <span className="grid min-w-0">
-                <span className="truncate font-mono text-xs">{m.id}</span>
-                <span className="text-xs text-muted-foreground empty:hidden">{priceText(m, provider.billing)}</span>
-              </span>
-            </AutocompleteItem>
-          )}
-        </AutocompleteList>
-      </AutocompleteContent>
-    </Autocomplete>
+    );
+  const listed = !model || suggestions.some((m) => m.id === form.model || m.id === model);
+  const selected = suggestions.find((m) => m.id === form.model)?.id ?? model;
+  return (
+    <Select value={selected || null} onValueChange={(value) => value && form.setModel(String(value))} disabled={disabled}>
+      <SelectTrigger id="model-name" className="w-full" aria-invalid={!!form.modelError || undefined}>
+        <SelectValue placeholder="Chọn model" />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {!listed && (
+          <SelectItem value={model}>
+            <span className="truncate font-mono text-xs">{model}</span>
+          </SelectItem>
+        )}
+        {suggestions.map((m) => (
+          <SelectItem key={m.id} value={m.id}>
+            <span className="grid min-w-0">
+              <span className="truncate font-mono text-xs">{m.id}</span>
+              <span className="text-xs text-muted-foreground empty:hidden">{priceText(m, provider.billing)}</span>
+            </span>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

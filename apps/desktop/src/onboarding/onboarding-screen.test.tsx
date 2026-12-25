@@ -368,11 +368,12 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Nhà cung cấp" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
     await chooseAnthropic();
-    expect((screen.getByRole("combobox", { name: "Model dịch" }) as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
+    // no list from this catalog: the field is a box holding the suggested model
+    expect((screen.getByLabelText("Model dịch") as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
     fireEvent.click(plan);
     expect(key.getAttribute("aria-pressed")).toBe("false");
     expect((screen.getByRole("combobox", { name: "Nhà cung cấp" }) as HTMLInputElement).value).toBe("");
-    expect(screen.queryByRole("combobox", { name: "Model dịch" })).toBeNull();
+    expect(screen.queryByLabelText("Model dịch")).toBeNull();
   });
 
   it("lõi thiếu: có nút chọn đường dẫn lõi; chọn xong thì cập nhật lõi và tải lại danh mục", async () => {
