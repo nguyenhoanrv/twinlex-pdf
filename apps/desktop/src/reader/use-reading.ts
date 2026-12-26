@@ -36,6 +36,24 @@ export type NoteOpen = { anchor: AnchorRect } & (
   | { kind: "highlight"; id: string }
 );
 
+/** The paragraph card: the clicked paragraph, the highlight it works on, and what it is showing. */
+export interface ParagraphOpen {
+  /** A new paragraph gets a new key, so the card mounts again (position, a running explanation). */
+  key: string;
+  selection: PaneSelection & { paragraph: NonNullable<PaneSelection["paragraph"]> };
+  highlightId: string | null;
+  /** `note` and `explain` hold typed text or an answer: only Esc or ✕ closes them. */
+  mode: "view" | "note" | "explain";
+  /** What is being explained (mode `explain`): the paragraph, or the words picked inside the card. */
+  explain: ExplainOpen | null;
+}
+
+/** Words selected inside the paragraph card, and on which side's text. */
+export interface PickedQuote {
+  text: string;
+  side: "src" | "dst";
+}
+
 /** Tag of the document open in the right pane (path and translation date), to know whether the right pane already shows the new translation. */
 export const translationTag = (mono: string | null | undefined, date: string | undefined): string | null =>
   mono ? `${mono}#${date ?? ""}` : null;
@@ -79,6 +97,9 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   /** Id of the paragraph open in the edit dialog. */
   const [editing, setEditing] = useState<string | null>(null);
   const [composing, setComposing] = useState<NoteOpen | null>(null);
+  const [card, setCard] = useState<ParagraphOpen | null>(null);
+  const cardRef = useRef(card);
+  cardRef.current = card;
   /** Most recently used highlight colour (H key). */
   const [lastColor, setLastColor] = useState<HighlightColor>("yellow");
   const snap = useReaderSnapshot(reader);
@@ -96,18 +117,54 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const highlights = notesSnap?.items;
   useEffect(() => reader?.overlay.setHighlights(highlights ?? []), [reader, highlights]);
 
-  // Selection → floating bar (a click on a paragraph arrives as a selection of the whole paragraph); click a highlight → Note card;
-  // scroll → hide the bar.
+  // A clicked paragraph opens the paragraph card; a hand selection shows the floating bar; a click on a highlight that belongs to no
+  // paragraph opens the Note card; scroll hides the bar and a card that is only showing the paragraph.
   useEffect(() => {
     if (!reader) return;
-    const offSelect = reader.overlay.onSelect(setSelection);
-    const offClick = reader.overlay.onParagraphClick((c) => {
-      if (c?.highlightId) setComposing({ kind: "highlight", id: c.highlightId, anchor: pointAnchor(c.x, c.y) });
+    const open = (selection: PaneSelection): boolean => {
+      const { paragraph } = selection;
+      if (selection.origin !== "click" || !paragraph || !selection.side) return false;
+      const now = cardRef.current;
+      // a note being typed or an explanation stays; keep lighting its paragraph, not the one just clicked
+      if (now && now.mode !== "view") reader.overlay.activate(now.selection.paragraph.id, ["src", "dst"]);
+      else
+        setCard({
+          key: newRequestId(),
+          selection: { ...selection, paragraph },
+          highlightId: selection.highlightId ?? null,
+          mode: "view",
+          explain: null,
+        });
+      setComposing(null);
+      return true;
+    };
+    const offSelect = reader.overlay.onSelect((selection) => {
+      if (selection && open(selection)) return setSelection(null);
+      setSelection(selection);
+      if (selection) setCard((c) => (c?.mode === "view" ? null : c));
     });
-    const offDismiss = reader.overlay.onDismiss(() => setSelection(null));
+    const offClick = reader.overlay.onParagraphClick((c) => {
+      if (c?.highlightId && !c.id) setComposing({ kind: "highlight", id: c.highlightId, anchor: pointAnchor(c.x, c.y) });
+    });
+    // the "Bị từ chối" (rejected) label on the page opens the card of that paragraph
+    const offRejected = reader.overlay.onRejectedClick(({ id, anchor }) => {
+      const selection = reader.overlay.paragraphAt(id, "dst");
+      if (!selection) return;
+      reader.overlay.activate(id, ["src", "dst"]);
+      open({ ...selection, anchor });
+      setSelection(null);
+    });
+    const offDismiss = reader.overlay.onDismiss(() => {
+      setSelection(null);
+      if (cardRef.current?.mode === "view") {
+        setCard(null);
+        reader.overlay.clearActive();
+      }
+    });
     return () => {
       offSelect();
       offClick();
+      offRejected();
       offDismiss();
     };
   }, [reader]);
@@ -178,6 +235,7 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     setSelection(null);
     setEditing(null);
     setComposing(null);
+    setCard(null);
   }, [outDir]);
 
   // Re-anchor highlights after a re-translation: once a new map replaces the old one for the same folder, notes are loaded, and
@@ -231,6 +289,7 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const openEditor = useCallback(
     (id: string) => {
       setSelection(null);
+      setCard(null);
       if (map?.byId(id)) setEditing(id);
     },
     [map],
@@ -239,10 +298,11 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   /** Opens the Note card of a highlight (from the page, a toast, or the Notes tab); anchors to the highlight if it is shown on the page. */
   const openHighlight = useCallback((id: string, anchor?: AnchorRect) => {
     setSelection(null);
+    setCard(null);
     setComposing({ kind: "highlight", id, anchor: highlightRect(id) ?? anchor ?? centerAnchor() });
   }, []);
 
-  const highlightBlocked = !selection?.side
+  const highlightBlocked = !(selection ?? card?.selection)?.side
     ? "Highlight dùng ở chế độ hai khung (bản gốc và bản dịch)."
     : !notes
       ? "Chưa có bản dịch."
@@ -292,22 +352,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
       openEditor(id);
     },
   };
-
-  // H, N, E keys while the selection bar is shown; same blocking rules as the app's single-letter shortcuts (input fields, open dialogs…).
-  const keyActions = useRef(toolbar);
-  keyActions.current = toolbar;
-  const selectionOpen = !!(selection && outDir);
-  useEffect(() => {
-    if (!selectionOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      const action = selectionKeyFor(e);
-      if (!action || e.defaultPrevented || plainKeyBlocked(e.target, e.key)) return;
-      e.preventDefault();
-      keyActions.current[action]();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selectionOpen]);
 
   // Highlight of the open Note card; if it is deleted elsewhere (Notes tab) the card closes.
   const composingHighlight = composing?.kind === "highlight" ? (notesSnap?.items.find((h) => h.id === composing.id) ?? null) : null;
@@ -403,6 +447,91 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     setExplain(null);
   };
 
+  const closeCard = useCallback(() => {
+    setCard(null);
+    reader?.overlay.clearActive();
+  }, [reader]);
+  const cardHighlight = card?.highlightId ? (notesSnap?.items.find((h) => h.id === card.highlightId) ?? null) : null;
+
+  /** Highlights the card's paragraph and ties the card to that highlight; false when it could not be saved. */
+  const markCard = async (color: HighlightColor, note?: string): Promise<boolean> => {
+    const main = card ? (await createHighlights(card.selection, color, note))[0] : undefined;
+    if (main) setCard((c) => c && { ...c, highlightId: main.id });
+    return !!main;
+  };
+
+  const cardActions = {
+    color: (color: HighlightColor) => {
+      if (!card || highlightBlocked) return;
+      setLastColor(color);
+      if (cardHighlight) notes?.setColor(cardHighlight.id, color);
+      else void markCard(color);
+    },
+    unmark: () => {
+      if (!cardHighlight || !notes) return;
+      const store = notes;
+      const index = store.items.findIndex((x) => x.id === cardHighlight.id);
+      store.remove(cardHighlight.id);
+      setCard((c) => c && { ...c, highlightId: null });
+      toasts.show("Đã bỏ highlight", { scope: outDir, undo: () => store.reinstate(cardHighlight, index) });
+    },
+    note: () => !highlightBlocked && setCard((c) => c && { ...c, mode: "note" }),
+    /** Saves the card's note; returns the reason if it could not be saved. */
+    saveNote: async (note: string): Promise<string | null> => {
+      if (cardHighlight && notes) notes.setNote(cardHighlight.id, note);
+      else if (!(await markCard(lastColor, note.trim() || undefined))) return "Không lưu được ghi chú cho đoạn này.";
+      setCard((c) => c && { ...c, mode: "view" });
+      return null;
+    },
+    /** Back to the paragraph; a running explanation is cancelled with its body. */
+    back: () => setCard((c) => c && { ...c, mode: "view", explain: null }),
+    explain: (picked: PickedQuote | null) => {
+      if (!card) return;
+      const { paragraph, anchor, side } = card.selection;
+      const target = { text: picked?.text ?? card.selection.text, side: picked?.side ?? side, paragraph, anchor };
+      // the whole paragraph is saved onto its highlight; picked words get a highlight of their own when they are on the clicked side
+      const saveTo: ExplainOpen["saveTo"] =
+        !picked && cardHighlight ? { kind: "highlight", id: cardHighlight.id } : { kind: "selection", selection: card.selection };
+      setCard({ ...card, mode: "explain", explain: { key: newRequestId(), target, saveTo } });
+    },
+    ask: (picked: PickedQuote | null) => {
+      if (!card) return;
+      const { paragraph, side, text } = card.selection;
+      openChatWith({ quote: picked?.text ?? text, paragraphId: paragraph.id, side: picked?.side ?? side ?? undefined });
+      closeCard();
+    },
+  };
+
+  // H, N, E keys while the selection bar or the paragraph card is shown; same blocking rules as the app's single-letter shortcuts
+  // (input fields, open dialogs…). Keys pressed with focus inside the card are handled by the card itself.
+  const onKey = (e: Parameters<typeof selectionKeyFor>[0]): boolean => {
+    const action = selectionKeyFor(e);
+    if (!action) return false;
+    if (selection) toolbar[action]();
+    else if (card?.mode !== "view") return false;
+    else if (action === "highlight") cardActions.color(lastColor);
+    else if (action === "note") cardActions.note();
+    else cardActions.explain(null);
+    return true;
+  };
+  const keyActions = useRef(onKey);
+  keyActions.current = onKey;
+  const keysOpen = !!((selection || card?.mode === "view") && outDir);
+  useEffect(() => {
+    if (!keysOpen) return;
+    const listen = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || plainKeyBlocked(e.target, e.key)) return;
+      if (keyActions.current(e)) e.preventDefault();
+    };
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, [keysOpen]);
+
+  const followUpFromCard = (open: ExplainOpen, explanation: string) => {
+    followUp(open, explanation);
+    closeCard();
+  };
+
   // The assistant process died for good: a streaming chat answer (`ChatRuntimeHost`) and the Explain card report an error instead of waiting forever.
   const assistDown = state.assist?.status === "failed" ? `Trợ lý đã dừng${state.assist.message ? `: ${state.assist.message}` : "."}` : null;
 
@@ -435,6 +564,16 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     composingHighlight,
     highlightActions,
     openHighlight,
+    card,
+    canEdit: mode === "split" && !!map && !!overrides,
+    cardHighlight,
+    cardActions,
+    cardKey: onKey,
+    closeCard,
+    followUpFromCard,
+    marks,
+    previews,
+    terms: termsSnap.items,
     saveComposed,
     closeComposer: () => setComposing(null),
     openEditor,

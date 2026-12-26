@@ -191,7 +191,7 @@ export function AppShell({
     if (narrow && inReader && translatedDoc && !swipeHintShown()) toasts.show("Vuốt ngang trên trang để chuyển giữa bản gốc và bản dịch.");
   }, [narrow, inReader, translatedDoc]);
 
-  const floatingOpen = !!(reading.selection || reading.composing || reading.explain);
+  const floatingOpen = !!(reading.selection || reading.card || reading.composing || reading.explain);
   const toggleSidebar = () => {
     if (!state.doc) return;
     setFocusMode(false);

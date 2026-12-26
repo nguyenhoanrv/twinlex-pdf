@@ -83,6 +83,22 @@
   background: var(--link-pair);
 }
 
+/* Paragraph under the pointer, on both sides: fainter than the active one. */
+.pt-layer .pt-hover {
+  background: var(--link-pair);
+  opacity: 0.6;
+}
+
+/* Paragraph the first-read hint points at. */
+.pt-layer .pt-hint {
+  outline: 2px dashed var(--primary);
+  outline-offset: 3px;
+}
+
+.pt-layer > .pt-hint {
+  mix-blend-mode: normal;
+}
+
 /* Jump to a paragraph or highlight: flash once. */
 .pt-layer .pt-flash {
   animation: pt-flash 1.2s ease-in-out 1;

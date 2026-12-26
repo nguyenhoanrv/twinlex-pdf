@@ -20,6 +20,8 @@ window.addEventListener("unhandledrejection", (e) => window.__errors.push(String
 
 localStorage.clear();
 localStorage.setItem("twinlex.theme", theme);
+// the first-read hint shows once: only its own scene starts without having seen it
+if (scene.name !== "reader-hint") localStorage.setItem("twinlex.coach", "1");
 
 // The fake must be in place before any module of the app calls a command.
 const { installFakeBackend } = await import("./fake-backend");

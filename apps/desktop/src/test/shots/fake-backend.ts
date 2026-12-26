@@ -321,6 +321,22 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
     check_connection: () => ({ ok: true, model: MODEL, latency_s: 0.8, price_known: true, error: null }),
     assist_configure: () => null,
     assist_cancel: () => null,
+    assist_ask: (a) => {
+      const id = String(a.id);
+      const messageId = "m1";
+      window.setTimeout(async () => {
+        const send = (event: unknown) => emit("assist://event", { id, event });
+        await send({ type: "TEXT_MESSAGE_START", messageId, role: "assistant" });
+        await send({
+          type: "TEXT_MESSAGE_CONTENT",
+          messageId,
+          delta: "Đoạn này nói cách **định tuyến thưa** chọn mô hình nhỏ cho đoạn dễ, nên chi phí không tăng theo độ dài tài liệu.",
+        });
+        await send({ type: "TEXT_MESSAGE_END", messageId });
+        await send({ type: "RUN_FINISHED", threadId: id, runId: id, result: { usage: { cost_usd: 0.0012 } } });
+      }, 100);
+      return null;
+    },
     load_notes: (a) => notesOf(String(a.outDir)),
     save_notes: (a) => void notes.set(String(a.outDir), a.notes),
     load_chat: () => ({ version: 2, messages: [] }),

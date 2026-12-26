@@ -1,8 +1,7 @@
 // The Edit translation dialog, Review before rebuild, and Review-pass changes of the open document, plus the paths between them: saving an edit makes the
 // "Xem và dựng lại" toast open the preview dialog; "Dựng lại · N" in the title bar also opens the preview dialog instead of rebuilding right away.
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type GlossaryRow, parseGlossary } from "../pdf/glossary-csv";
+import { useBaseGlossary } from "../reader/use-base-glossary";
 import type { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
 import { sameSourceCount } from "../state/edits";
@@ -20,25 +19,6 @@ export const EDITS_LOCKED = "Tài liệu này đang được dịch; chờ xong 
 
 const none = () => () => undefined;
 const NO_TERMS = { status: "loading" as const, items: [], error: null };
-
-/** Glossary of pass 0 (`<name>.glossary.csv`) when `path` is not null; a read failure counts as empty. */
-function useBaseGlossary(path: string | null): GlossaryRow[] | null {
-  const [rows, setRows] = useState<{ path: string; rows: GlossaryRow[] } | null>(null);
-  useEffect(() => {
-    if (!path) return;
-    let current = true;
-    readTextFile(path)
-      .then((text) => current && setRows({ path, rows: parseGlossary(text) }))
-      .catch((error) => {
-        console.warn("Không đọc được bảng thuật ngữ:", error);
-        if (current) setRows({ path, rows: [] });
-      });
-    return () => {
-      current = false;
-    };
-  }, [path]);
-  return path && rows?.path === path ? rows.rows : null;
-}
 
 export interface EditDialogs {
   /** Open "Xem lại trước khi dựng lại" (Review before rebuild). */

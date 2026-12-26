@@ -7,6 +7,8 @@ export type Step =
   | { press: string }
   | { key: string; meta?: boolean; shift?: boolean }
   | { hover: string }
+  /** A pointer click at the middle of the element, as on the page text (pointerdown, pointerup, click). */
+  | { tap: string }
   | { wait: string }
   | { pause: number };
 
@@ -18,6 +20,9 @@ export interface Scene {
 }
 
 export const DOC_TITLE = "Định tuyến thưa cho dịch tài liệu hiệu quả";
+
+/** A span inside a paragraph of the translated page. */
+const CARD_PARAGRAPH = "[data-pane-scroll=dst] .textLayer span:nth-of-type(8)";
 
 const openDoc: Step[] = [{ press: DOC_TITLE }, { wait: ".textLayer span" }, { pause: 800 }];
 
@@ -79,6 +84,16 @@ export const SCENES: Scene[] = [
   },
   { name: "reader", steps: openDoc },
   ...panelScenes(),
+  { name: "reader-hint", steps: [...openDoc, { wait: "[role=note] button" }, { pause: 500 }] },
+  { name: "reader-card", steps: [...openDoc, { tap: CARD_PARAGRAPH }, { wait: "[role=dialog] [data-quote=dst]" }, { pause: 800 }] },
+  {
+    name: "reader-card-note",
+    steps: [...openDoc, { tap: CARD_PARAGRAPH }, { press: "Ghi chú" }, { wait: "[role=dialog] textarea" }, { pause: 500 }],
+  },
+  {
+    name: "reader-card-explain",
+    steps: [...openDoc, { tap: CARD_PARAGRAPH }, { press: "Giải thích" }, { wait: "[role=dialog] [data-status=done]" }, { pause: 500 }],
+  },
   { name: "reader-translation", steps: [...openDoc, { click: "[aria-label='Cách xem'] > :last-child" }, { pause: 1000 }] },
   {
     name: "reader-untranslated",

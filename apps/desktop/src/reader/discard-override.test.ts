@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type OverrideEntry, type OverridesIO, OverridesStore, overridesFile } from "../state/edits";
 import { createToasts, type ToastApi, type ToastData } from "../state/toasts";
-import { discardOverride, RejectedCard } from "./rejected-card";
+import { discardOverride } from "./discard-override";
 
 afterEach(cleanup);
 
@@ -70,46 +70,5 @@ describe("Bỏ chỗ sửa", () => {
     expect(s.get("p1-03")?.translation).toBe("bản mới");
     expect(discardOverride(s, "khong-co", () => false, null, t.toasts)).toBeNull();
     expect(t.shown).toHaveLength(1);
-  });
-});
-
-describe("RejectedCard", () => {
-  const props = () => ({
-    target: { id: "p1-03", anchor: { top: 100, bottom: 118, left: 40, right: 110 } },
-    reason: "Bản sửa thiếu số 3,5 của chữ gốc.",
-    attempt: "Giá trị ở đây",
-    locked: null as string | null,
-    compact: false,
-    onFix: vi.fn(),
-    onDiscard: vi.fn(),
-    onClose: vi.fn(),
-  });
-
-  it("hiện lý do và bản đã sửa; Sửa lại và Bỏ chỗ sửa gọi đúng; thẻ mang pt-ui", async () => {
-    const p = props();
-    render(<RejectedCard {...p} />);
-    expect(await screen.findByText("Bản sửa thiếu số 3,5 của chữ gốc.")).toBeTruthy();
-    expect(screen.getByText("Giá trị ở đây")).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: "Chỗ sửa bị từ chối" }).closest(".pt-ui")).not.toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sửa lại" }));
-    expect(p.onFix).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Bỏ chỗ sửa" }));
-    expect(p.onDiscard).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
-    expect(p.onClose).toHaveBeenCalled();
-  });
-
-  it("lõi đang chạy trên tài liệu này: khóa cả hai nút và nêu lý do", async () => {
-    render(<RejectedCard {...props()} locked="Lõi đang dịch hoặc dựng lại tài liệu này; chờ xong rồi sửa." />);
-    const discard = (await screen.findByRole("button", { name: "Bỏ chỗ sửa" })) as HTMLButtonElement;
-    expect(discard.disabled).toBe(true);
-    expect(discard.title).toContain("Lõi đang dịch");
-    expect((screen.getByRole("button", { name: "Sửa lại" }) as HTMLButtonElement).disabled).toBe(true);
-  });
-
-  it("cửa sổ hẹp: thành ngăn kéo có cùng nội dung", async () => {
-    render(<RejectedCard {...props()} compact />);
-    expect(await screen.findByText("Bản sửa thiếu số 3,5 của chữ gốc.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Bỏ chỗ sửa" }).closest(".pt-ui")).not.toBeNull();
   });
 });

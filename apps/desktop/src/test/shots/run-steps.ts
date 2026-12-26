@@ -27,7 +27,8 @@ function control(text: string): HTMLElement | null {
   );
 }
 
-function click(el: HTMLElement) {
+/** `tap` sends the click itself with its coordinates: `el.click()` reports (0, 0), and the page text is hit-tested by position. */
+function click(el: HTMLElement, tap = false) {
   const box = el.getBoundingClientRect();
   const at = {
     bubbles: true,
@@ -42,7 +43,8 @@ function click(el: HTMLElement) {
   el.focus();
   el.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "mouse" }));
   el.dispatchEvent(new MouseEvent("mouseup", at));
-  el.click();
+  if (tap) el.dispatchEvent(new MouseEvent("click", at));
+  else el.click();
 }
 
 export async function runSteps(steps: readonly Step[]): Promise<void> {
@@ -51,7 +53,11 @@ export async function runSteps(steps: readonly Step[]): Promise<void> {
     else if ("wait" in step) await until(() => document.querySelector(step.wait), step.wait);
     else if ("press" in step) click(await until(() => control(step.press), step.press));
     else if ("click" in step) click(await until(() => document.querySelector<HTMLElement>(step.click), step.click));
-    else if ("hover" in step) {
+    else if ("tap" in step) {
+      const el = await until(() => document.querySelector<HTMLElement>(step.tap), step.tap);
+      window.getSelection()?.removeAllRanges();
+      click(el, true);
+    } else if ("hover" in step) {
       const el = await until(() => document.querySelector<HTMLElement>(step.hover), step.hover);
       const box = el.getBoundingClientRect();
       el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }));

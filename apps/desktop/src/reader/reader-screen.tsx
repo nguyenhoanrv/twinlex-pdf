@@ -1,8 +1,7 @@
 import { cn } from "cn";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
 import type { PreselectScope } from "../dialogs/translate-dialog";
-import type { RejectedClick } from "../pdf/overlay";
 import type { Reader } from "../pdf/reader";
 import type { LogSnapshot } from "../shell/log-dialog";
 import { PageBar } from "../shell/page-bar";
@@ -10,19 +9,19 @@ import type { NarrowPane } from "../shell/title-bar";
 import type { Controller } from "../state/controller";
 import { editsLocked } from "../state/store";
 import { openExported } from "../translate/client";
+import { discardOverride } from "./discard-override";
+import { FirstReadHint } from "./first-read-hint";
 import { ExplainCard } from "./floating/explain-card";
 import { NoteCard } from "./floating/note-card";
 import { SelectionBar } from "./floating/selection-bar";
 import { FocusExit } from "./focus-exit";
+import { PairThread } from "./pair-thread";
 import { Panes } from "./panes";
-import { discardOverride, RejectedCard } from "./rejected-card";
+import { ParagraphCardHost } from "./paragraph-card-host";
 import type { ChatThread } from "./sidebar/chat-runtime";
 import { Sidebar } from "./sidebar/sidebar";
 import type { Solo } from "./split-view";
 import type { useReading } from "./use-reading";
-
-/** Below this window width the rejected-paragraph card becomes a bottom drawer (the 560 px breakpoint listed in shell/app-shell.tsx). */
-const COMPACT_QUERY = "(max-width: 559.98px)";
 
 interface Props {
   controller: Controller;
@@ -52,7 +51,7 @@ interface Props {
   onOpenReview(): void;
 }
 
-/** Reader screen below the title bar: sidebar, two panes, floating page bar, and the floating bar on a selection (a click on a paragraph selects it). */
+/** Reader screen below the title bar: sidebar, two panes, floating page bar, and the floating bar on a selection, the paragraph card on a click. */
 export function ReaderScreen({
   controller,
   reader,
@@ -76,19 +75,6 @@ export function ReaderScreen({
   const { state } = controller;
   const latest = useRef(state);
   latest.current = state;
-  // The "Bị từ chối" (rejected) label on the page: opens the reason card (a drawer at ≤560px).
-  const [rejectedAt, setRejectedAt] = useState<(RejectedClick & { compact: boolean }) | null>(null);
-  useEffect(() => {
-    if (!reader) return;
-    return reader.overlay.onRejectedClick((click) =>
-      setRejectedAt({ ...click, compact: typeof window.matchMedia === "function" && window.matchMedia(COMPACT_QUERY).matches }),
-    );
-  }, [reader]);
-  const rejectedReason = rejectedAt ? (reading.rejected.get(rejectedAt.id) ?? null) : null;
-  // the paragraph is no longer rejected (edit dropped, rebuild finished) or the document changed: close the card
-  useEffect(() => {
-    if (rejectedAt && rejectedReason === null) setRejectedAt(null);
-  }, [rejectedAt, rejectedReason]);
   const [area, setArea] = useState<HTMLDivElement | null>(null);
   const locked = editsLocked(state);
   const overridesBroken = reading.overrides.status === "broken" ? (reading.overrides.error ?? "Không đọc được overrides.json.") : null;
@@ -140,6 +126,14 @@ export function ReaderScreen({
             onRetry={controller.retryJob}
             onOpenSettings={onOpenSettings}
             onShowLog={(job) => onShowLog(job.error ? { tail: job.error.tail, logPath: job.error.logPath } : null)}
+          />
+          {canSync && solo === null && <PairThread reader={reader} area={area} />}
+          <FirstReadHint
+            reader={reader}
+            area={area}
+            map={state.translation ? reading.map : null}
+            visible={narrow ? pane === "dst" : solo !== "src"}
+            used={!!(reading.card || reading.selection)}
           />
           <PageBar reader={reader} area={area} canSync={canSync} isPageDone={isPageDone} />
           {focus && <FocusExit area={area} onExit={onExitFocus} />}
@@ -193,28 +187,17 @@ export function ReaderScreen({
           }}
         />
       )}
-      {rejectedAt && rejectedReason !== null && (
-        <RejectedCard
-          key={rejectedAt.id}
-          target={rejectedAt}
-          reason={rejectedReason}
-          attempt={reading.overrides.items.find((o) => o.id === rejectedAt.id)?.translation ?? null}
-          locked={locked ? LOCKED : overridesBroken}
-          compact={rejectedAt.compact}
-          onClose={() => setRejectedAt(null)}
-          onFix={() => {
-            setRejectedAt(null);
-            reading.openEditor(rejectedAt.id);
-          }}
-          onDiscard={() => {
-            setRejectedAt(null);
+      {reading.card && (
+        <ParagraphCardHost
+          open={reading.card}
+          reading={reading}
+          glossaryPath={state.translation?.result.glossary ?? null}
+          model={state.settings.model}
+          locked={locked}
+          onDiscard={(id) => {
+            reading.closeCard();
             if (controller.overrides)
-              discardOverride(
-                controller.overrides,
-                rejectedAt.id,
-                () => editsLocked(latest.current),
-                state.translation?.result.out_dir ?? null,
-              );
+              discardOverride(controller.overrides, id, () => editsLocked(latest.current), state.translation?.result.out_dir ?? null);
           }}
         />
       )}
