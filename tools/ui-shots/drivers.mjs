@@ -57,9 +57,11 @@ export async function webkitGtkDriver(port = 4488) {
   )
     await new Promise((done) => setTimeout(done, 200));
   const session = await call("POST", "/session", {
-    capabilities: { // "none": a navigation command returns at once and `open` waits for the page itself. Waiting inside the driver hung for its
+    capabilities: {
+      // "none": a navigation command returns at once and `open` waits for the page itself. Waiting inside the driver hung for its
       // whole 5-minute limit now and then on the narrow sizes.
-      alwaysMatch: { pageLoadStrategy: "none", "webkitgtk:browserOptions": { args: ["--automation"] } } },
+      alwaysMatch: { pageLoadStrategy: "none", "webkitgtk:browserOptions": { args: ["--automation"] } },
+    },
   });
   const at = `/session/${session.sessionId}`;
   const evaluate = (fn) => call("POST", `${at}/execute/sync`, { script: `return (${fn.toString()})();`, args: [] });
