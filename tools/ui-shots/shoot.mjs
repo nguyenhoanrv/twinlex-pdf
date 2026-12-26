@@ -41,6 +41,7 @@ const stop = () => {
 };
 
 let failures = 0;
+let driver;
 try {
   for (let i = 0; ; i++) {
     if (
@@ -53,7 +54,7 @@ try {
     if (i > 100 || vite.exitCode !== null) throw new Error("vite dev không lên");
     await new Promise((done) => setTimeout(done, 200));
   }
-  const driver = args.engine === "webkitgtk" ? await webkitGtkDriver() : await playwrightDriver(args.engine, args.channel);
+  driver = args.engine === "webkitgtk" ? await webkitGtkDriver() : await playwrightDriver(args.engine, args.channel);
   console.log(`engine: ${driver.version}`);
   const sizes = args.size.split(",").map((s) => s.split("x").map(Number));
   let names = args.scene?.split(",");
@@ -76,8 +77,9 @@ try {
             console.log(`✗ ${id}\n  ${problems.join("\n  ")}`);
           } else console.log(`✓ ${id}`);
         }
-  await driver.close();
 } finally {
+  // also after a failure: WebKitWebDriver allows one session, and a driver left running would keep it
+  await driver?.close();
   stop();
 }
 process.exit(failures ? 1 : 0);

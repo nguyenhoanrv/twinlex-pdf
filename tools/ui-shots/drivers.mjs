@@ -57,7 +57,9 @@ export async function webkitGtkDriver(port = 4488) {
   )
     await new Promise((done) => setTimeout(done, 200));
   const session = await call("POST", "/session", {
-    capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { args: ["--automation"] } } },
+    capabilities: { // "none": a navigation command returns at once and `open` waits for the page itself. Waiting inside the driver hung for its
+      // whole 5-minute limit now and then on the narrow sizes.
+      alwaysMatch: { pageLoadStrategy: "none", "webkitgtk:browserOptions": { args: ["--automation"] } } },
   });
   const at = `/session/${session.sessionId}`;
   const evaluate = (fn) => call("POST", `${at}/execute/sync`, { script: `return (${fn.toString()})();`, args: [] });
@@ -65,18 +67,24 @@ export async function webkitGtkDriver(port = 4488) {
     version: `WebKitGTK ${session.capabilities.browserVersion}`,
     async open(target, [width, height], scale) {
       // WebDriver has no device scale: zoom stands in for it (the window keeps its size in physical pixels).
+      const until = async (what, fn) => {
+        const deadline = Date.now() + READY_MS;
+        // a command sent while a page is being replaced can fail: ask again
+        while (!(await evaluate(fn).catch(() => false))) {
+          if (Date.now() > deadline) throw new Error(`Trang không sẵn sàng: ${what}`);
+          await new Promise((done) => setTimeout(done, 100));
+        }
+      };
+      // Resize on an empty page, so that the scene starts once, at its final size.
+      await call("POST", `${at}/url`, { url: "about:blank" });
+      await until("about:blank", () => location.href === "about:blank");
       await call("POST", `${at}/window/rect`, { width, height });
-      await call("POST", `${at}/url`, { url: target });
       const inner = await evaluate(() => [window.innerWidth, window.innerHeight]);
       if (inner[0] !== width || inner[1] !== height)
         await call("POST", `${at}/window/rect`, { width: 2 * width - inner[0], height: 2 * height - inner[1] });
       await call("POST", `${at}/url`, { url: target });
       if (scale !== 1) console.log(`  (WebKitGTK: bỏ qua tỷ lệ ${scale})`);
-      const deadline = Date.now() + READY_MS;
-      while (!(await evaluate(() => !!window.__ready))) {
-        if (Date.now() > deadline) throw new Error(`Trang không sẵn sàng: ${target}`);
-        await new Promise((done) => setTimeout(done, 200));
-      }
+      await until(target, () => location.href !== "about:blank" && !!window.__ready);
     },
     evaluate,
     screenshot: async () => Buffer.from(await call("GET", `${at}/screenshot`), "base64"),
