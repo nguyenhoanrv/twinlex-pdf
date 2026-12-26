@@ -1,18 +1,22 @@
 // The app's Translate dialogs (single document and batch) and Settings, plus the path between them: "Đổi model…" opens Settings and then returns to
 // the Translate dialog with exactly the in-progress choices. This is the only place (besides the queue's "Thử lại") that calls the controller's translate-enqueue commands.
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { CoverImage } from "@/components/shared/book-cover";
+import { covers } from "../library/doc-cover";
 import { docView } from "../library/library-model";
 import type { Controller } from "../state/controller";
 import { activeJob } from "../state/queue";
 import { docJob } from "../state/store";
-import type { AccountServices } from "../translate/accounts";
+import { type AccountServices, appAccountServices } from "../translate/accounts";
 import { baseName } from "../translate/client";
 import { BatchTranslateDialog } from "./batch-translate-dialog";
+import type { ModelWrite } from "./model-settings";
 import { type CountPdf, countPdfChars } from "./pdf-chars";
 import { SettingsDialog, type SettingsServices } from "./settings-dialog";
 import { type PreselectScope, TranslateDialog, type TranslateRequest } from "./translate-dialog";
+import { useTranslateModel } from "./translate-model";
 import type { BookView } from "./use-book-plan";
-import type { ModelServices } from "./use-model-catalog";
+import { appModelServices, type ModelServices } from "./use-model-catalog";
 
 /** Enqueue the translation the user just chose in the Translate dialog. */
 export function startTranslation(controller: Pick<Controller, "translate" | "appendPages">, request: TranslateRequest): Promise<boolean> {
@@ -76,6 +80,25 @@ export function useAppDialogs(
   };
   const closeTranslate = () => setTranslateOpen(false);
 
+  const applyWrite = ({ patch, check }: ModelWrite) => {
+    // an explicit write of the app's model configuration applies right away, even if Settings is then closed without Save
+    controller.changeSettings(patch);
+    dispatch({ type: "model_config_loaded", config: { path: patch.envFile, exists: true } });
+    if (check) dispatch({ type: "env_checked", check });
+  };
+  const modelChoice = useTranslateModel({
+    active: translateOpen && !!target,
+    settings: state.settings,
+    managed: state.modelConfig,
+    keyVars: state.envCheck?.keyVarsPresent ?? [],
+    modelServices: modelServices ?? appModelServices,
+    accountServices: accountServices ?? appAccountServices,
+    onPick: (values) => controller.changeSettings(values),
+    onWritten: applyWrite,
+    onAccountsChanged: () => void controller.recheckEnv(),
+    onKeyCleared: () => void controller.recheckEnv(),
+  });
+
   const history = state.runStats?.runs ?? [];
   const managedPath = state.modelConfig?.path ?? null;
   const modelContext = useMemo(() => ({ managedPath }), [managedPath]);
@@ -101,6 +124,8 @@ export function useAppDialogs(
           history={history}
           translation={state.translation}
           book={book}
+          media={<CoverImage pdf={state.doc.path} title={baseName(state.doc.path)} loader={covers} small />}
+          modelChoice={modelChoice}
           preselectPage={target.page}
           preselectScope={target.scope}
           queueBusy={!!activeJob(state.queue) && !docJob(state)}
@@ -124,6 +149,7 @@ export function useAppDialogs(
           history={history}
           queueBusy={!!activeJob(state.queue)}
           countPdf={countPdf}
+          modelChoice={modelChoice}
           onOpenSettings={openSettings}
           onStart={(items, choice) => {
             closeTranslate();
@@ -141,21 +167,15 @@ export function useAppDialogs(
         modelServices={modelServices}
         accountServices={accountServices}
         onAccountsChanged={() => void controller.recheckEnv()}
-        onModelSaved={({ patch, check }) => {
-          // an explicit write of the app's model configuration applies right away, even if Settings is then closed without Save
-          controller.changeSettings(patch);
-          dispatch({ type: "model_config_loaded", config: { path: patch.envFile, exists: true } });
-          if (check) dispatch({ type: "env_checked", check });
-        }}
+        onModelSaved={applyWrite}
         onKeyCleared={() => void controller.recheckEnv()}
         onSave={(draft) => {
-          const { settings } = state;
           controller.changeSettings(draft);
-          // the controller does not re-check by itself when the value is unchanged: re-check so Settings and the app both see the new state (core just installed)
-          if (draft.corePath === settings.corePath) void controller.recheckCore();
+          // the controller does not re-check by itself when the value is unchanged: re-check so Settings and the app both see the new state
+          void controller.recheckCore();
           if (draft.model === undefined) void controller.recheckEnv();
         }}
-        onPreviewTheme={(theme) => dispatch({ type: "settings_changed", settings: { theme } })}
+        onAppChange={(patch) => controller.changeSettings(patch)}
         onOnboarding={onOnboarding}
         onClose={closeSettings}
       />

@@ -2,7 +2,6 @@
 import { Clock, TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -24,39 +23,31 @@ export const estimateTime = (seconds: number): string =>
 export const estimateCost = (usd: number | null): string =>
   usd === null ? "chưa biết giá" : usd < 0.01 ? "dưới 0,01 USD" : `~${formatUsd(usd)}`;
 
-function Stat({ value, label }: { value: string; label: string }) {
-  return (
-    <Card className="gap-0.5 rounded-lg bg-muted p-3 ring-0">
-      <b className="font-mono text-xl leading-tight font-bold tracking-tight whitespace-nowrap tabular-nums">{value}</b>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </Card>
-  );
-}
-
 /**
- * Three figures: pages to translate, estimated time and cost (`estimate.ts`). `estimate` null means characters are still being counted; `pages` null means the page count
- * cannot be computed yet (invalid page field, document not loaded). Rough estimates and image pages get a note underneath.
+ * One line with the estimated time and cost (`estimate.ts`). `estimate` null means characters are still being counted; `pages` null or 0 means
+ * there is nothing to estimate (invalid page field, nothing chosen). Rough estimates and image pages get a note underneath.
  */
 export function EstimateStats({ pages, estimate }: { pages: number | null; estimate: EstimateView | null }) {
-  const busy = pages !== null && pages > 0 && estimate === null;
-  const time = pages === null || pages === 0 ? "—" : estimate ? estimateTime(estimate.seconds) : "…";
-  const cost = pages === null || pages === 0 ? "—" : estimate ? estimateCost(estimate.usd) : "…";
+  const nothing = pages === null || pages === 0;
+  const busy = !nothing && estimate === null;
   const notes = [
     busy ? "Đang đếm chữ để ước tính…" : null,
     estimate?.rough ? `Đây là ${ROUGH_NOTE}.` : null,
     estimate?.imagePages ? `Có ${estimate.imagePages} trang ảnh, tính thô.` : null,
   ].filter(Boolean);
   return (
-    <div className="grid gap-2" aria-live="polite">
-      <div className="grid grid-cols-3 gap-2 max-[900px]:grid-cols-2" role="group" aria-label="Ước tính">
-        <Stat value={pages === null ? "—" : String(pages)} label="trang sẽ dịch" />
-        <Stat value={time} label="thời gian ước tính" />
-        {estimate?.plan && pages ? (
-          <Stat value="theo gói" label={`dùng gói ${estimate.plan}`} />
-        ) : (
-          <Stat value={cost} label="chi phí ước tính" />
-        )}
-      </div>
+    <div className="grid min-w-0 flex-1 basis-56 gap-0.5" aria-live="polite">
+      {!nothing && estimate && (
+        <p className="tabular-nums" role="group" aria-label="Ước tính">
+          <b className="font-semibold" data-estimate="time">
+            {estimateTime(estimate.seconds)}
+          </b>
+          {", "}
+          <b className="font-semibold" data-estimate="cost">
+            {estimate.plan ? `dùng gói ${estimate.plan}` : estimateCost(estimate.usd)}
+          </b>
+        </p>
+      )}
       {notes.length > 0 && (
         <p className="text-xs text-muted-foreground" data-testid="estimate-note">
           {notes.join(" ")}
@@ -134,21 +125,18 @@ export function SourceLangField({
 }
 
 /** Switches of one run: review the translation; retranslate from scratch (only `showFresh`: a first translation of a document, where it drops the cached
- * translations and extracts the glossary again); "Dịch lại bằng câu mới" (only when `newSentences` is given: pages translated again call the LLM instead of
- * reusing the saved sentences). */
+ * translations and extracts the glossary again). */
 export function RunSwitches({
   choice,
   onChange,
   showFresh = true,
-  newSentences,
 }: {
   choice: RunChoice;
   onChange(next: RunChoice): void;
   showFresh?: boolean;
-  newSentences?: { checked: boolean; onChange(next: boolean): void };
 }) {
   return (
-    <div className="grid gap-3 rounded-lg border p-3">
+    <div className="grid gap-4">
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor="run-review">Soát lại bản dịch</FieldLabel>
@@ -167,18 +155,22 @@ export function RunSwitches({
           <Switch id="run-fresh" checked={choice.fresh} onCheckedChange={(fresh) => onChange({ ...choice, fresh })} />
         </Field>
       )}
-      {newSentences && (
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor="run-new-sentences">Dịch lại bằng câu mới</FieldLabel>
-            <FieldDescription>
-              Gửi lại các đoạn của trang dịch lại cho model. Tắt thì dàn lại trang bằng câu đã lưu, gần như không tốn tiền.
-            </FieldDescription>
-          </FieldContent>
-          <Switch id="run-new-sentences" checked={newSentences.checked} onCheckedChange={newSentences.onChange} />
-        </Field>
-      )}
     </div>
+  );
+}
+
+/** Pages translated again call the model instead of reusing the saved sentences. */
+export function NewSentencesSwitch({ checked, onChange }: { checked: boolean; onChange(next: boolean): void }) {
+  return (
+    <Field orientation="horizontal">
+      <FieldContent>
+        <FieldLabel htmlFor="run-new-sentences">Dịch lại bằng câu mới</FieldLabel>
+        <FieldDescription>
+          Gửi lại các đoạn của trang dịch lại cho model. Tắt thì dàn lại trang bằng câu đã lưu, gần như không tốn tiền.
+        </FieldDescription>
+      </FieldContent>
+      <Switch id="run-new-sentences" checked={checked} onCheckedChange={onChange} />
+    </Field>
   );
 }
 

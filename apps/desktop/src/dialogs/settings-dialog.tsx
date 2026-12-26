@@ -1,12 +1,13 @@
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { cn } from "cn";
 import { type ReactNode, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
+import { Segmented } from "@/components/shared/segmented";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ShortcutsDialog } from "../shell/shortcuts-dialog";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import { isAppMode, isLegacyEnvFile } from "../state/settings";
@@ -21,11 +22,13 @@ import { useAccounts } from "./use-accounts";
 import { appModelServices, type ModelServices } from "./use-model-catalog";
 
 /**
- * Editable Settings fields; applied to the app when "Lưu cài đặt" is pressed. The model fields are only there when the model configuration was
+ * Fields of the "AI dịch" section, applied when "Lưu cài đặt" is pressed. The model fields are only there when the model configuration was
  * written by this Save (`envFile` is then the managed file Rust just wrote).
  */
-export type SettingsDraft = Pick<Settings, "corePath" | "noReview" | "theme"> &
-  Partial<Pick<Settings, "envFile" | "model" | "provider" | "apiBase">>;
+export type SettingsDraft = Pick<Settings, "noReview"> & Partial<Pick<Settings, "envFile" | "model" | "provider" | "apiBase">>;
+
+/** Fields of the "Ứng dụng" section: applied and saved as soon as they are changed. */
+export type AppPatch = Partial<Pick<Settings, "corePath" | "theme">>;
 
 /** What the Settings dialog does to the machine besides the model configuration (tests replace it with a fake). */
 export interface SettingsServices {
@@ -49,8 +52,8 @@ interface Props {
   core: AppState["core"];
   services?: SettingsServices;
   onSave(draft: SettingsDraft): void;
-  /** Preview the theme as soon as it is picked (not saved); closing without Save calls this again with the old theme. */
-  onPreviewTheme(theme: Settings["theme"]): void;
+  /** A change of the "Ứng dụng" section: apply and save it now. */
+  onAppChange(patch: AppPatch): void;
   /** Reopen the Welcome screen (setup guide). */
   onOnboarding?(): void;
   onClose(): void;
@@ -80,7 +83,15 @@ const THEMES: readonly { value: Settings["theme"]; label: string }[] = [
   { value: "dark", label: "Tối" },
 ];
 
-const draftOf = (s: Settings): SettingsDraft => ({ corePath: s.corePath, noReview: s.noReview, theme: s.theme });
+const draftOf = (s: Settings): SettingsDraft => ({ noReview: s.noReview });
+
+type Tab = "ai" | "app";
+const TABS: readonly { value: Tab; label: string }[] = [
+  { value: "ai", label: "AI dịch" },
+  { value: "app", label: "Ứng dụng" },
+];
+/** Without the translation core nothing works, so Settings opens where it can be found. */
+const firstTab = (core: CoreView): Tab => (core.status === "missing" ? "app" : "ai");
 /** The model form's start: the saved model configuration; an older user's own env file starts empty (its model may be any provider's). */
 const modelValuesOf = (s: Settings, managed: ModelConfigPath | null): ModelValues =>
   isAppMode(s.envFile, managed?.path)
@@ -89,15 +100,6 @@ const modelValuesOf = (s: Settings, managed: ModelConfigPath | null): ModelValue
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 type CoreView = AppState["core"];
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-2" aria-label={title}>
-      <h3 className="text-[13px] font-semibold text-muted-foreground">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 function Row({ title, detail, children, className }: { title: string; detail?: ReactNode; children?: ReactNode; className?: string }) {
   return (
@@ -112,10 +114,10 @@ function Row({ title, detail, children, className }: { title: string; detail?: R
 }
 
 /**
- * Settings: the AI that translates (provider, sign-in or key, model, review pass) and the app (theme, update, translation core). Changes only apply when "Lưu cài đặt"
- * is pressed; closing without Save discards everything, including the theme (previewed as soon as it is picked), except the two explicit writes of the
- * model configuration ("Lưu và kiểm tra", "Lưu và tải danh sách model") and signing in to or out of an account. The app never reads a key value or a token:
- * Rust only reports which key variables hold one and which accounts are signed in.
+ * Settings, two sections. "AI dịch" (provider, sign-in or key, model, review pass) only applies when "Lưu cài đặt" is pressed: closing without
+ * Save discards it, except the two explicit writes of the model configuration ("Lưu và kiểm tra", "Lưu và tải danh sách model") and signing in
+ * to or out of an account. "Ứng dụng" (theme, update, shortcuts, guide, translation core) applies as soon as it is changed. The app never
+ * reads a key value or a token: Rust only reports which key variables hold one and which accounts are signed in.
  */
 export function SettingsDialog({
   open,
@@ -123,7 +125,7 @@ export function SettingsDialog({
   core,
   services = appSettingsServices,
   onSave,
-  onPreviewTheme,
+  onAppChange,
   onOnboarding,
   onClose,
   modelConfig = null,
@@ -134,9 +136,10 @@ export function SettingsDialog({
   onAccountsChanged,
   catalogTimeoutMs,
 }: Props) {
-  // Draft captured when the dialog opens; `base` tells which theme to restore when closing without Save.
-  const [base, setBase] = useState<SettingsDraft>(() => draftOf(settings));
-  const [draft, setDraft] = useState<SettingsDraft>(base);
+  // Draft of the "AI dịch" section, captured when the dialog opens.
+  const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(settings));
+  const [tab, setTab] = useState<Tab>(() => firstTab(core));
+  const [corePath, setCorePath] = useState(settings.corePath);
   const [wasOpen, setWasOpen] = useState(open);
   const [coreView, setCoreView] = useState<CoreView>(core);
   const [copied, setCopied] = useState(false);
@@ -147,7 +150,7 @@ export function SettingsDialog({
     services: modelServices,
     accounts,
     managed: modelConfig,
-    corePath: draft.corePath,
+    corePath,
     timeoutMs: catalogTimeoutMs,
     onWritten: onModelSaved,
     onKeyCleared,
@@ -155,28 +158,30 @@ export function SettingsDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      const fresh = draftOf(settings);
-      setBase(fresh);
-      setDraft(fresh);
+      setDraft(draftOf(settings));
+      setTab(firstTab(core));
+      setCorePath(settings.corePath);
       form.reset(modelValuesOf(settings, modelConfig));
       setCoreView(core);
       setCopied(false);
     }
   }
-  const patch = (p: Partial<SettingsDraft>) => setDraft((d) => ({ ...d, ...p }));
+  const changeCorePath = (path: string | null) => {
+    setCorePath(path);
+    onAppChange({ corePath: path });
+    recheckCore(path);
+  };
 
-  const recheckCore = (corePath: string | null) => {
+  const recheckCore = (path: string | null) => {
     setCoreView({ status: "checking" });
-    services.checkCore(corePath).then(
+    services.checkCore(path).then(
       (info) => setCoreView({ status: "ok", info }),
       (error: unknown) => setCoreView({ status: "missing", error: message(error) }),
     );
   };
   const pickCore = async () => {
     const path = await services.pickFile("Chọn chương trình twinlex").catch(() => null);
-    if (!path) return;
-    patch({ corePath: path });
-    recheckCore(path);
+    if (path) changeCorePath(path);
   };
   const copyInstall = () => {
     services.copyText(INSTALL_COMMAND).then(
@@ -185,10 +190,6 @@ export function SettingsDialog({
     );
   };
 
-  const close = () => {
-    if (draft.theme !== base.theme) onPreviewTheme(base.theme);
-    onClose();
-  };
   // Nothing of the model configuration changed since it was saved: Save keeps it without a write (a missing core must not block saving the theme).
   const modelUnchanged =
     isAppMode(settings.envFile, modelConfig?.path) &&
@@ -206,13 +207,14 @@ export function SettingsDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>Cài đặt</DialogTitle>
-        </DialogHeader>
-        <div className="grid min-h-0 flex-auto gap-6 overflow-y-auto p-4" data-testid="settings-body">
-          <Section title="AI dịch">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogFrame>
+        <DialogTop title="Cài đặt" />
+        <div className="flex-none px-6 pb-3">
+          <Segmented label="Mục cài đặt" stretch value={tab} onChange={(next: Tab) => setTab(next)} items={TABS} />
+        </div>
+        <DialogBody data-testid="settings-body">
+          {tab === "ai" ? (
             <div className="grid gap-4" aria-label="Cấu hình model" role="group">
               <ModelSettings form={form} accounts={accounts} legacyEnvFile={isLegacyEnvFile(settings.envFile, modelConfig?.path)} />
               <AccountNote note={accounts.note} />
@@ -221,35 +223,35 @@ export function SettingsDialog({
                   <FieldLabel htmlFor="settings-review">Soát lại bản dịch</FieldLabel>
                   <FieldDescription>Đọc lại để sửa lỗi. Chậm và tốn gần gấp đôi.</FieldDescription>
                 </FieldContent>
-                <Switch id="settings-review" checked={!draft.noReview} onCheckedChange={(on) => patch({ noReview: !on })} />
+                <Switch id="settings-review" checked={!draft.noReview} onCheckedChange={(on) => setDraft({ noReview: !on })} />
               </Field>
             </div>
-          </Section>
-
-          <Section title="Ứng dụng">
+          ) : (
             <div className="divide-y rounded-lg border">
-              <Row title="Chủ đề">
-                <ToggleGroup
-                  aria-label="Chủ đề"
-                  value={[draft.theme]}
-                  onValueChange={(value: unknown[]) => {
-                    const next = THEMES.find((t) => t.value === value[0]);
-                    if (!next) return;
-                    patch({ theme: next.value });
-                    onPreviewTheme(next.value);
-                  }}
-                  variant="outline"
-                  size="sm"
-                  spacing={0}
-                >
-                  {THEMES.map((t) => (
-                    <ToggleGroupItem key={t.value} value={t.value}>
-                      {t.label}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
+              <Row title="Giao diện">
+                <Segmented label="Giao diện" value={settings.theme} onChange={(theme) => onAppChange({ theme })} items={THEMES} />
               </Row>
               <UpdateSettingsRow />
+              <Row title="Phím tắt">
+                <Button type="button" variant="outline" size="sm" onClick={() => setShortcuts(true)}>
+                  Xem phím tắt
+                </Button>
+              </Row>
+              {onOnboarding && (
+                <Row title="Hướng dẫn cài đặt">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      onClose();
+                      onOnboarding();
+                    }}
+                  >
+                    Mở hướng dẫn
+                  </Button>
+                </Row>
+              )}
               {/* The path of the core is for troubleshooting: folded away unless the core is missing. */}
               <details key={coreView.status === "missing" ? "missing" : "found"} open={coreView.status === "missing" || undefined}>
                 <summary className="flex cursor-pointer items-center gap-3 px-3 py-2.5">
@@ -270,7 +272,7 @@ export function SettingsDialog({
                       {coreView.info.skipped.length > 0 && <span>Đã bỏ qua: {coreView.info.skipped.join("; ")}</span>}
                     </div>
                   ) : (
-                    <span className="truncate text-xs text-muted-foreground">{draft.corePath ?? "Tự tìm"}</span>
+                    <span className="truncate text-xs text-muted-foreground">{corePath ?? "Tự tìm"}</span>
                   )}
                   {coreView.status === "missing" && (
                     <div className="grid gap-2" role="alert">
@@ -289,16 +291,8 @@ export function SettingsDialog({
                     <Button type="button" variant="outline" size="sm" onClick={() => void pickCore()}>
                       Chọn…
                     </Button>
-                    {draft.corePath && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          patch({ corePath: null });
-                          recheckCore(null);
-                        }}
-                      >
+                    {corePath && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => changeCorePath(null)}>
                         Về tự tìm
                       </Button>
                     )}
@@ -307,7 +301,7 @@ export function SettingsDialog({
                       variant="outline"
                       size="sm"
                       disabled={coreView.status === "checking"}
-                      onClick={() => recheckCore(draft.corePath ?? null)}
+                      onClick={() => recheckCore(corePath)}
                     >
                       Kiểm tra lại
                     </Button>
@@ -315,31 +309,27 @@ export function SettingsDialog({
                 </div>
               </details>
             </div>
-          </Section>
-        </div>
-        <DialogFooter className="m-0 rounded-b-xl">
-          <Button type="button" variant="ghost" className="sm:mr-auto" onClick={() => setShortcuts(true)}>
-            Phím tắt
-          </Button>
-          {onOnboarding && (
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                close();
-                onOnboarding();
-              }}
-            >
-              Hướng dẫn cài đặt
+          )}
+        </DialogBody>
+        <DialogBottom>
+          {tab === "ai" ? (
+            <>
+              <Button type="button" variant="outline" onClick={onClose}>
+                Hủy
+              </Button>
+              <Button type="button" disabled={form.busy !== null || (!modelUnchanged && !!form.problem)} onClick={() => void save()}>
+                Lưu cài đặt
+              </Button>
+            </>
+          ) : (
+            <Button type="button" onClick={onClose}>
+              Đóng
             </Button>
           )}
-          <Button type="button" disabled={form.busy !== null || (!modelUnchanged && !!form.problem)} onClick={() => void save()}>
-            Lưu cài đặt
-          </Button>
-        </DialogFooter>
+        </DialogBottom>
         <AccountSignInDialog signIn={accounts.signIn} />
         <ShortcutsDialog open={shortcuts} onClose={() => setShortcuts(false)} />
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }

@@ -66,7 +66,7 @@ function fakeModelServices(): ModelServices {
 }
 
 function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; services?: SettingsServices; onboarding?: boolean } = {}) {
-  const props = { onSave: vi.fn(), onPreviewTheme: vi.fn(), onClose: vi.fn(), onOnboarding: over.onboarding ? vi.fn() : undefined };
+  const props = { onSave: vi.fn(), onAppChange: vi.fn(), onClose: vi.fn(), onOnboarding: over.onboarding ? vi.fn() : undefined };
   const services = over.services ?? fakeServices();
   const modelServices = fakeModelServices();
   const accountServices = fakeAccountServices([{ id: "claude", label: "Claude", billing: "plan", signed_in: false, expired: false }]);
@@ -88,6 +88,7 @@ function setup(over: { settings?: Partial<Settings>; core?: AppState["core"]; se
 }
 
 const save = () => screen.getByRole("button", { name: "Lưu cài đặt" }) as HTMLButtonElement;
+const openApp = () => fireEvent.click(screen.getByRole("button", { name: "Ứng dụng" }));
 
 describe("Cài đặt", () => {
   it("đăng nhập Claude được khi chọn Claude; Hủy chỉ đóng hộp đăng nhập, Cài đặt vẫn mở", async () => {
@@ -101,43 +102,49 @@ describe("Cài đặt", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("là hộp thoại mang pt-ui; nhóm AI dịch và Ứng dụng; chỉ có cấu hình model trong ứng dụng, không có file .env", async () => {
+  it("là hộp thoại mang pt-ui; hai mục AI dịch và Ứng dụng; chỉ có cấu hình model trong ứng dụng, không có file .env", async () => {
     const { modelServices } = setup();
     const dialog = await screen.findByRole("dialog", { name: "Cài đặt" });
     expect(dialog.classList.contains("pt-ui")).toBe(true);
-    for (const name of ["AI dịch", "Ứng dụng"]) expect(screen.getByRole("region", { name })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Cấu hình model" })).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByText(/Dùng file \.env|File cấu hình|TWINLEX_REVIEW_MODEL/)).toBeNull();
     expect(await screen.findByText("Đã lưu key")).toBeTruthy();
-    expect(screen.getByText("Sẵn sàng")).toBeTruthy();
-    expect(screen.getByText(/bản cài trên máy · 0\.9\.0/)).toBeTruthy();
     // the managed file is checked when the dialog opens
     await waitFor(() => expect(modelServices.checkEnv).toHaveBeenCalledWith(MANAGED, "anthropic/claude-haiku-4-5", null));
+    openApp();
+    expect(screen.queryByRole("group", { name: "Cấu hình model" })).toBeNull();
+    expect(screen.getByText("Sẵn sàng")).toBeTruthy();
+    expect(screen.getByText(/bản cài trên máy · 0\.9\.0/)).toBeTruthy();
   });
 
-  it("chỉ áp khi bấm Lưu cài đặt: đổi lượt soát và chủ đề rồi Lưu; cấu hình model không đổi thì không ghi lại", async () => {
-    const { onSave, onClose, onPreviewTheme, modelServices } = setup();
+  it("AI dịch chỉ áp khi bấm Lưu cài đặt; cấu hình model không đổi thì không ghi lại", async () => {
+    const { onSave, onClose, modelServices } = setup();
     await screen.findByRole("combobox", { name: "Nhà cung cấp" });
     fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
-    fireEvent.click(screen.getByRole("button", { name: "Tối" }));
-    expect(onPreviewTheme).toHaveBeenLastCalledWith("dark");
     expect(onSave).not.toHaveBeenCalled();
     fireEvent.click(save());
-    expect(onSave).toHaveBeenCalledWith({ corePath: null, noReview: true, theme: "dark" });
+    expect(onSave).toHaveBeenCalledWith({ noReview: true });
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(onPreviewTheme).toHaveBeenCalledTimes(1);
     expect(modelServices.save).not.toHaveBeenCalled();
   });
 
-  it("đóng mà không Lưu thì không đổi gì, chủ đề xem trước quay lại như cũ", async () => {
-    const { onSave, onClose, onPreviewTheme, modelServices } = setup({ settings: { theme: "light" } });
-    fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
+  it("Ứng dụng: đổi giao diện là áp ngay, chỉ có nút Đóng", async () => {
+    const { onSave, onClose, onAppChange } = setup({ settings: { theme: "light" } });
+    openApp();
     fireEvent.click(screen.getByRole("button", { name: "Tối" }));
-    expect(onPreviewTheme).toHaveBeenLastCalledWith("dark");
+    expect(onAppChange).toHaveBeenLastCalledWith({ theme: "dark" });
+    expect(screen.queryByRole("button", { name: "Lưu cài đặt" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("đóng mà không Lưu thì không đổi gì ở mục AI dịch", async () => {
+    const { onSave, onClose, modelServices } = setup();
+    fireEvent.change(await screen.findByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.keyDown(await screen.findByRole("dialog", { name: "Cài đặt" }), { key: "Escape" });
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-    expect(onPreviewTheme).toHaveBeenLastCalledWith("light");
     expect(onSave).not.toHaveBeenCalled();
     expect(modelServices.save).not.toHaveBeenCalled();
   });
@@ -162,9 +169,9 @@ describe("Cài đặt", () => {
     for (const [file] of vi.mocked(modelServices.checkEnv).mock.calls) expect(file).toBe(MANAGED);
   });
 
-  it("thiếu lõi: lệnh cài kèm Sao chép lệnh; Kiểm tra lại tìm thấy lõi; Chọn… và Về tự tìm đổi đường dẫn khi Lưu", async () => {
+  it("thiếu lõi: mở thẳng mục Ứng dụng; lệnh cài kèm Sao chép lệnh; Kiểm tra lại tìm thấy lõi; Chọn… và Về tự tìm đổi đường dẫn ngay", async () => {
     const services = fakeServices({ pickFile: vi.fn(async () => "/opt/twinlex") });
-    const { onSave } = setup({ core: { status: "missing", error: "không có trên PATH" }, services });
+    const { onAppChange } = setup({ core: { status: "missing", error: "không có trên PATH" }, services });
     expect(screen.getByText("Chưa tìm thấy")).toBeTruthy();
     expect(screen.getByText(INSTALL_COMMAND)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Sao chép lệnh" }));
@@ -175,21 +182,23 @@ describe("Cài đặt", () => {
     expect(services.checkCore).toHaveBeenLastCalledWith(null);
     fireEvent.click(screen.getByRole("button", { name: "Chọn…" }));
     await waitFor(() => expect(services.checkCore).toHaveBeenLastCalledWith("/opt/twinlex"));
+    expect(onAppChange).toHaveBeenLastCalledWith({ corePath: "/opt/twinlex" });
     fireEvent.click(screen.getByRole("button", { name: "Về tự tìm" }));
     expect(services.checkCore).toHaveBeenLastCalledWith(null);
-    fireEvent.click(save());
-    expect(onSave.mock.calls[0][0]).toMatchObject({ corePath: null });
+    expect(onAppChange).toHaveBeenLastCalledWith({ corePath: null });
   });
 
-  it("chân hộp: Phím tắt mở bảng phím tắt; Hướng dẫn cài đặt mở Màn chào; thân cuộn, chân cố định", async () => {
+  it("Phím tắt mở bảng phím tắt; Hướng dẫn cài đặt mở Màn chào; thân cuộn, chân cố định", async () => {
     const { onOnboarding, onClose } = setup({ onboarding: true });
     expect(screen.getByTestId("settings-body").className).toContain("overflow-y-auto");
     expect(screen.getByTestId("settings-body").contains(save())).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Phím tắt" }));
+    openApp();
+    fireEvent.click(screen.getByRole("button", { name: "Xem phím tắt" }));
     expect(await screen.findByRole("dialog", { name: "Phím tắt" })).toBeTruthy();
     cleanup();
     const second = setup({ onboarding: true });
-    fireEvent.click(screen.getByRole("button", { name: "Hướng dẫn cài đặt" }));
+    openApp();
+    fireEvent.click(screen.getByRole("button", { name: "Mở hướng dẫn" }));
     expect(second.onClose).toHaveBeenCalled();
     expect(second.onOnboarding).toHaveBeenCalledTimes(1);
     expect(onOnboarding).not.toHaveBeenCalled();

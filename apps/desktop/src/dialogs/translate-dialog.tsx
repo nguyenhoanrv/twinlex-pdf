@@ -1,21 +1,23 @@
 import { ChevronDown } from "lucide-react";
-import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
+import { Segmented } from "@/components/shared/segmented";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { type Chapter, chapterOf, chapterSet, chapterStatus } from "../pdf/chapters";
-import { count, intersect, isEmpty, minus, type PageSet, toSpec, union, wholeDoc } from "../pdf/page-set";
+import { count, emptySet, intersect, isEmpty, minus, type PageSet, toSpec, union, wholeDoc } from "../pdf/page-set";
 import type { ModelContext } from "../state/settings";
 import type { AppState, Settings, Translation } from "../state/store";
 import type { EnvCheck, RetranslateMode } from "../translate/client";
 import { type Estimate, estimate as estimateOf } from "../translate/estimate";
 import type { RunRecord } from "../translate/sidecar";
-import { sourceLangOf } from "../translate/source-lang";
+import { SOURCE_NAMES, sourceLangOf } from "../translate/source-lang";
 import { readPageInput } from "./page-input";
 import {
   BlockerAlert,
@@ -23,7 +25,7 @@ import {
   EstimateStats,
   effectiveSource,
   modelInUse,
-  QueueAlert,
+  NewSentencesSwitch,
   type RunChoice,
   RunSwitches,
   SourceLangField,
@@ -67,10 +69,17 @@ interface Props {
   preselectScope?: PreselectScope;
   /** Another document is translating: this translation goes into the queue. */
   queueBusy?: boolean;
+  /** Cover of the document, next to the title. */
+  media?: ReactNode;
+  /** Choosing the model in the dialog: `row` in the body; `setup` (when set up another AI) replaces the whole dialog content. */
+  modelChoice?: { row: ReactNode; setup: ReactNode | null };
   onOpenSettings(): void;
   onStart(request: TranslateRequest): void;
   onClose(): void;
 }
+
+/** "rest": every page not translated yet; "pick": the chapters and pages chosen in the dialog. */
+type Scope = "rest" | "pick";
 
 type RowStatus = "done" | "queued" | "partial" | "none";
 
@@ -106,6 +115,8 @@ export function TranslateDialog({
   preselectPage = null,
   preselectScope = "chapter",
   queueBusy = false,
+  media,
+  modelChoice,
   onOpenSettings,
   onStart,
   onClose,
@@ -117,6 +128,9 @@ export function TranslateDialog({
   const hasTranslation = translation !== null && !legacy;
 
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
+  // the chosen chapters and pages are kept while looking at "rest"
+  const [scope, setScope] = useState<Scope>(preselectPage === null ? "rest" : "pick");
+  const [more, setMore] = useState(false);
   const [text, setText] = useState(preselectPage === null ? "" : String(preselectPage));
   const [showError, setShowError] = useState(false);
   const [choice, setChoice] = useState<RunChoice>(defaultChoice(!settings.noReview));
@@ -142,16 +156,19 @@ export function TranslateDialog({
   const all = useMemo(() => flatten(chapters), [chapters]);
   const typed = useMemo(() => readPageInput(text, numPages), [text, numPages]);
   const done = useMemo(() => union(translated, queued), [translated, queued]);
+  /** Pages neither translated nor pending. */
+  const rest = useMemo<PageSet>(() => (numPages ? minus(wholeDoc(numPages), done) : []), [numPages, done]);
+  const picking = scope === "pick" || (numPages > 0 && isEmpty(rest));
   const selection = useMemo(
-    () => all.filter((c) => chosen.has(c.id)).reduce<PageSet>((acc, c) => union(acc, chapterSet(c)), typed.set),
-    [all, chosen, typed.set],
+    () => (picking ? all.filter((c) => chosen.has(c.id)).reduce<PageSet>((acc, c) => union(acc, chapterSet(c)), typed.set) : emptySet),
+    [picking, all, chosen, typed.set],
   );
 
-  // Nothing chosen: every page neither translated nor pending (the whole document on a first translation). Already translated pages are only translated again when chosen.
-  const wholeFirst = !hasTranslation && isEmpty(selection) && isEmpty(queued);
+  // Already translated pages are only translated again when chosen.
+  const wholeFirst = !hasTranslation && !picking && isEmpty(queued);
   const fresh = useMemo<PageSet>(
-    () => (numPages ? minus(isEmpty(selection) ? wholeDoc(numPages) : selection, done) : []),
-    [numPages, selection, done],
+    () => (picking ? (numPages ? minus(selection, done) : []) : rest),
+    [picking, numPages, selection, done, rest],
   );
   const redo = useMemo<PageSet>(
     () => (hasTranslation ? minus(intersect(selection, translated), queued) : []),
@@ -178,7 +195,7 @@ export function TranslateDialog({
   );
 
   const blocker = startBlocker(settings, envCheck, core, modelContext);
-  const inputError = legacy ? null : typed.error;
+  const inputError = legacy || !picking ? null : typed.error;
   const n = count(pages);
   const ready = numPages > 0 && n > 0 && !inputError && !blocker;
 
@@ -204,6 +221,7 @@ export function TranslateDialog({
     submit();
   };
   const pick = (spec: string) => {
+    setScope("pick");
     setChosen(new Set());
     setText(spec);
     setShowError(false);
@@ -226,7 +244,7 @@ export function TranslateDialog({
     const locked = status === "queued";
     const id = `chapter-${c.id}`;
     return (
-      <li key={c.id} data-status={status} className="flex flex-col gap-1">
+      <li key={c.id} data-status={status} className="flex flex-col gap-1 py-0.5">
         <div className="flex items-center gap-2">
           <Checkbox id={id} checked={chosen.has(c.id) || locked} disabled={locked} onCheckedChange={() => toggle(c)} />
           <Label htmlFor={id} className="flex min-w-0 flex-1 items-center gap-2 font-normal">
@@ -257,139 +275,170 @@ export function TranslateDialog({
   const allDone = numPages > 0 && isEmpty(minus(wholeDoc(numPages), translated));
   const nothing = numPages > 0 && n === 0 && !inputError;
 
+  const lang = locked ?? (choice.sourceLang === "auto" ? null : choice.sourceLang);
+  const summary = [
+    lang ? SOURCE_NAMES[lang] : "Tự nhận ngôn ngữ",
+    choice.review ? "có soát lại" : "không soát lại",
+    ...(choice.fresh && !hasTranslation ? ["dịch lại từ đầu"] : []),
+  ].join(", ");
+  const top = (
+    <DialogTop title="Dịch sang tiếng Việt" description={numPages ? `${fileName} · ${numPages} trang` : fileName} media={media} />
+  );
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl" onKeyDown={onKeyDown}>
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>Dịch tài liệu</DialogTitle>
-          <DialogDescription className="truncate">{numPages ? `${fileName} · ${numPages} trang` : fileName}</DialogDescription>
-        </DialogHeader>
-        <form className="flex min-h-0 flex-auto flex-col" onSubmit={onSubmit} noValidate>
-          <div className="grid min-h-0 flex-auto gap-4 overflow-y-auto p-4" data-testid="translate-body">
-            <EstimateStats pages={inputError ? null : numPages ? n : null} estimate={inputError ? null : estimate} />
+      <DialogFrame onKeyDown={modelChoice?.setup ? undefined : onKeyDown}>
+        {modelChoice?.setup ?? (
+          <form className="contents" onSubmit={onSubmit} noValidate>
+            {top}
+            <DialogBody data-testid="translate-body">
+              {legacy && (
+                <p className="text-sm text-muted-foreground" data-testid="translate-legacy">
+                  Bản dịch này chưa có bản đồ đoạn nên không dịch thêm hay dịch lại từng trang được. Dịch lại cả phần đã dịch để có bản đồ
+                  đoạn, rồi chọn trang như bình thường.
+                </p>
+              )}
 
-            {legacy && (
-              <p className="text-sm text-muted-foreground" data-testid="translate-legacy">
-                Bản dịch này chưa có bản đồ đoạn nên không dịch thêm hay dịch lại từng trang được. Dịch lại cả phần đã dịch để có bản đồ
-                đoạn, rồi chọn trang như bình thường.
-              </p>
-            )}
+              {!legacy && numPages > 0 && (
+                <div className="grid gap-3">
+                  <h3 className="text-sm font-medium">Trang cần dịch</h3>
+                  {!isEmpty(rest) && (
+                    <Segmented
+                      label="Chọn trang cần dịch"
+                      stretch
+                      value={scope}
+                      onChange={(next: Scope) => setScope(next)}
+                      items={[
+                        {
+                          value: "rest",
+                          label: `${count(rest) === numPages ? "Cả tài liệu" : "Phần chưa dịch"}, ${count(rest)} trang`,
+                        },
+                        { value: "pick", label: "Chọn trang" },
+                      ]}
+                    />
+                  )}
 
-            {!legacy && chapters.length > 0 && (
-              <Field>
-                <FieldLabel>Chương</FieldLabel>
-                <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto rounded-md border p-2" aria-label="Chương của tài liệu">
-                  {chapters.map(row)}
-                </ul>
-              </Field>
-            )}
+                  {picking && chapters.length > 0 && (
+                    <ul className="max-h-56 overflow-y-auto rounded-md border p-2" aria-label="Chương của tài liệu">
+                      {chapters.map(row)}
+                    </ul>
+                  )}
 
-            {!legacy && (
-              <Field data-invalid={(showError && !!inputError) || undefined}>
-                <FieldLabel htmlFor="translate-pages">{chapters.length ? "Thêm trang gõ tay" : "Trang cần dịch"}</FieldLabel>
-                <Input
-                  ref={input}
-                  id="translate-pages"
-                  placeholder="Ví dụ 1-3, 7"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={text}
-                  aria-invalid={(showError && !!inputError) || undefined}
-                  aria-describedby="translate-pages-help"
-                  onChange={(e) => setText(e.target.value)}
-                  onBlur={() => setShowError(true)}
-                />
-                {showError && inputError ? (
-                  <FieldError>{inputError}</FieldError>
-                ) : (
-                  <FieldDescription id="translate-pages-help">
-                    {chapters.length ? "Cộng thêm vào các chương đã chọn. " : ""}
-                    {hasTranslation
-                      ? "Gõ được cả trang đã dịch. Để trống là mọi trang chưa dịch."
-                      : isEmpty(queued)
-                        ? "Để trống là cả tài liệu."
-                        : "Để trống là mọi trang chưa dịch."}
-                  </FieldDescription>
-                )}
-                {hasTranslation && !isEmpty(translated) && (
-                  <div className="flex flex-wrap gap-x-3 text-xs">
-                    <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => pick("")}>
-                      Mọi trang chưa dịch
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      className="h-auto p-0"
-                      onClick={() => pick(toSpec(translated, numPages) ?? "")}
-                    >
-                      Mọi trang đã dịch
-                    </Button>
-                  </div>
-                )}
-              </Field>
-            )}
+                  {picking && (
+                    <Field data-invalid={(showError && !!inputError) || undefined}>
+                      <FieldLabel htmlFor="translate-pages">{chapters.length ? "Hoặc gõ số trang" : "Số trang"}</FieldLabel>
+                      <Input
+                        ref={input}
+                        id="translate-pages"
+                        placeholder="Ví dụ 1-3, 7"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={text}
+                        aria-invalid={(showError && !!inputError) || undefined}
+                        aria-describedby="translate-pages-help"
+                        onChange={(e) => setText(e.target.value)}
+                        onBlur={() => setShowError(true)}
+                      />
+                      {showError && inputError ? (
+                        <FieldError>{inputError}</FieldError>
+                      ) : (
+                        <FieldDescription id="translate-pages-help">
+                          {chapters.length ? "Cộng thêm vào các chương đã chọn. " : ""}
+                          {hasTranslation ? "Gõ được cả trang đã dịch." : ""}
+                        </FieldDescription>
+                      )}
+                      {hasTranslation && !isEmpty(translated) && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          className="h-auto justify-self-start p-0"
+                          onClick={() => pick(toSpec(translated, numPages) ?? "")}
+                        >
+                          Chọn mọi trang đã dịch
+                        </Button>
+                      )}
+                    </Field>
+                  )}
 
-            {hasTranslation && n > 0 && !inputError && (
-              <div className="grid gap-1 rounded-lg border p-3 text-sm" data-testid="translate-summary">
-                {!isEmpty(fresh) && (
-                  <p>
-                    Dịch mới {count(fresh)} trang: <span className="text-muted-foreground">{pretty(fresh, numPages)}</span>
-                  </p>
-                )}
-                {!isEmpty(redo) && (
-                  <>
-                    <p>
-                      Dịch lại {count(redo)} trang: <span className="text-muted-foreground">{pretty(redo, numPages)}</span>
+                  {!picking && !isEmpty(done) && (
+                    <p className="text-sm text-muted-foreground">
+                      Trang <span className="tabular-nums">{pretty(rest, numPages)}</span>
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      Trang dịch lại thay bản cũ. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp; ghi chú và đánh dấu trên các trang này có thể
-                      cần xem lại.
-                    </p>
-                  </>
-                )}
-              </div>
-            )}
-            {nothing && (
-              <p className="text-sm text-muted-foreground" role="status">
-                {allDone && isEmpty(selection) ? "Mọi trang đã dịch. Chọn trang để dịch lại." : "Các trang đã chọn đang chờ dịch."}
-              </p>
-            )}
+                  )}
 
-            <SourceLangField
-              choice={choice.sourceLang}
-              detected={detected}
-              locked={locked}
-              onChange={(next) => setChoice({ ...choice, sourceLang: next })}
-            />
-            <RunSwitches
-              choice={choice}
-              onChange={setChoice}
-              showFresh={!hasTranslation}
-              newSentences={isEmpty(redo) ? undefined : { checked: newSentences, onChange: setNewSentences }}
-            />
-            <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>
-            {queueBusy && <QueueAlert />}
-            {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
-            {!numPages && (
-              <p className="text-sm text-muted-foreground" role="status">
-                Đang đọc tài liệu…
-              </p>
-            )}
-          </div>
-          <DialogFooter className="m-0 rounded-b-xl">
-            <Button type="button" variant="ghost" className="sm:mr-auto" onClick={onOpenSettings}>
-              Đổi model…
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Hủy
-            </Button>
-            <Button type="submit" disabled={!ready && !inputError}>
-              {n > 0 && !inputError ? `Dịch ${n} trang` : "Bắt đầu dịch"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+                  {picking && hasTranslation && n > 0 && !inputError && (
+                    <div className="grid gap-1 rounded-md bg-muted p-3 text-sm" data-testid="translate-summary">
+                      {!isEmpty(fresh) && (
+                        <p>
+                          Dịch mới {count(fresh)} trang: <span className="text-muted-foreground">{pretty(fresh, numPages)}</span>
+                        </p>
+                      )}
+                      {!isEmpty(redo) && (
+                        <>
+                          <p>
+                            Dịch lại {count(redo)} trang: <span className="text-muted-foreground">{pretty(redo, numPages)}</span>
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Trang dịch lại thay bản cũ. Chỗ bạn sửa (đoạn và thuật ngữ) vẫn được áp; ghi chú và đánh dấu trên các trang này
+                            có thể cần xem lại.
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {!isEmpty(redo) && <NewSentencesSwitch checked={newSentences} onChange={setNewSentences} />}
+                  {nothing && (!picking || !isEmpty(selection) || allDone) && (
+                    <p className="text-sm text-muted-foreground" role="status">
+                      {allDone && isEmpty(selection) ? "Mọi trang đã dịch. Chọn trang để dịch lại." : "Các trang đã chọn đang chờ dịch."}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {modelChoice?.row ?? <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>}
+              {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
+
+              <Collapsible open={more} onOpenChange={setMore} className="border-t pt-3">
+                <CollapsibleTrigger
+                  render={<Button type="button" variant="ghost" className="h-auto w-full justify-between py-1.5 text-left" />}
+                >
+                  <span className="grid min-w-0">
+                    <b className="font-medium">Tùy chọn khác</b>
+                    <small className="truncate text-xs font-normal text-muted-foreground">{summary}</small>
+                  </span>
+                  <ChevronDown className={more ? "rotate-180" : undefined} />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="grid gap-4 px-2.5 pt-3">
+                  <SourceLangField
+                    choice={choice.sourceLang}
+                    detected={detected}
+                    locked={locked}
+                    onChange={(next) => setChoice({ ...choice, sourceLang: next })}
+                  />
+                  <RunSwitches choice={choice} onChange={setChoice} showFresh={!hasTranslation} />
+                </CollapsibleContent>
+              </Collapsible>
+
+              {!numPages && (
+                <p className="text-sm text-muted-foreground" role="status">
+                  Đang đọc tài liệu…
+                </p>
+              )}
+            </DialogBody>
+            <DialogBottom>
+              {queueBusy && <p className="w-full text-xs text-muted-foreground">Đang dịch bài khác. Bài này sẽ tự chạy khi tới lượt.</p>}
+              <EstimateStats pages={inputError ? null : numPages ? n : null} estimate={inputError ? null : estimate} />
+              <Button type="button" variant="outline" onClick={onClose}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={!ready && !inputError}>
+                {n > 0 && !inputError ? `Dịch ${n} trang` : numPages && picking ? "Chưa chọn trang" : "Bắt đầu dịch"}
+              </Button>
+            </DialogBottom>
+          </form>
+        )}
+      </DialogFrame>
     </Dialog>
   );
 }
