@@ -81,7 +81,12 @@ export function CoverImage({
       {cover === undefined ? (
         <Skeleton className="absolute inset-0 rounded-none" aria-label="Đang dựng bìa" />
       ) : cover.status === "ok" ? (
-        <img src={cover.url} alt="" className={cn("absolute inset-0 size-full", contain ? "object-contain" : "object-cover object-top")} draggable={false} />
+        <img
+          src={cover.url}
+          alt=""
+          className={cn("absolute inset-0 size-full", contain ? "object-contain" : "object-cover object-top")}
+          draggable={false}
+        />
       ) : (
         <div
           className={cn(

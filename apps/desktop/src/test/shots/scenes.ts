@@ -46,7 +46,11 @@ export const SCENES: Scene[] = [
   { name: "queue-empty", steps: [{ press: "Hàng đợi" }, { pause: 300 }] },
   { name: "queue", data: "job", steps: [...startJob, { wait: "section[aria-label^='Đang dịch'] img" }, { pause: 800 }] },
   { name: "queue-failed", data: "failed", steps: [...startJob, { wait: "[role=alert]" }, { pause: 800 }] },
-  { name: "queue-mini", data: "job", steps: [...startJob, { wait: "section[aria-label^='Đang dịch']" }, { press: "Thư viện" }, { pause: 800 }] },
+  {
+    name: "queue-mini",
+    data: "job",
+    steps: [...startJob, { wait: "section[aria-label^='Đang dịch']" }, { press: "Thư viện" }, { pause: 800 }],
+  },
   { name: "reader", steps: openDoc },
   { name: "stats", steps: [{ press: "Thống kê" }, { pause: 500 }] },
   { name: "settings", steps: [{ key: ",", meta: true }, { wait: "[role=dialog]" }, { pause: 400 }] },
