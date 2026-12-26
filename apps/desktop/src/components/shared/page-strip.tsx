@@ -28,6 +28,7 @@ export function PageStrip({
   current = null,
   className,
   onHero = false,
+  onPick,
 }: {
   pages: number;
   isDone(page: number): boolean;
@@ -35,20 +36,40 @@ export function PageStrip({
   className?: string;
   /** On the dark "reading now" block. */
   onHero?: boolean;
+  /** Makes each tick clickable (mouse only: the page field does the same for the keyboard). */
+  onPick?(page: number): void;
 }) {
+  const tick = (cell: StripCell) =>
+    cn(
+      "block min-w-0 rounded-[1px]",
+      onHero ? "bg-hero-foreground/25" : "bg-tick",
+      cell.done && (onHero ? "bg-hero-accent" : "bg-primary"),
+      cell.current && (onHero ? "bg-white" : "bg-foreground"),
+    );
+  const cells = stripCells(pages, isDone, current);
   return (
-    <span className={cn("flex h-1.5 items-stretch gap-px", className)} aria-hidden="true">
-      {stripCells(pages, isDone, current).map((cell) => (
-        <i
-          key={cell.from}
-          className={cn(
-            "block min-w-0 flex-1 rounded-[1px]",
-            onHero ? "bg-hero-foreground/25" : "bg-tick",
-            cell.done && (onHero ? "bg-hero-accent" : "bg-primary"),
-            cell.current && cn("scale-y-160", onHero ? "bg-white" : "bg-foreground"),
-          )}
-        />
-      ))}
+    <span
+      className={cn("flex items-stretch gap-px", onPick ? "h-8" : "h-1.5", className)}
+      // a short document keeps narrow ticks instead of stretching two of them across the bar
+      style={onPick ? { maxWidth: `${cells.length}rem` } : undefined}
+      aria-hidden="true"
+    >
+      {cells.map((cell) =>
+        onPick ? (
+          <button
+            key={cell.from}
+            type="button"
+            tabIndex={-1}
+            title={cell.from === cell.to ? `Trang ${cell.from}` : `Trang ${cell.from}–${cell.to}`}
+            className="group/tick grid min-w-0 flex-1 cursor-pointer items-center"
+            onClick={() => onPick(cell.from)}
+          >
+            <i className={cn(tick(cell), "h-2.5 transition-transform group-hover/tick:scale-y-160", cell.current && "scale-y-180")} />
+          </button>
+        ) : (
+          <i key={cell.from} className={cn(tick(cell), "flex-1", cell.current && "scale-y-160")} />
+        ),
+      )}
     </span>
   );
 }

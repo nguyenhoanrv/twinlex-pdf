@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EDITS_LOCKED as LOCKED } from "../dialogs/edit-dialogs";
 import type { PreselectScope } from "../dialogs/translate-dialog";
@@ -34,6 +35,8 @@ interface Props {
   focus: boolean;
   onExitFocus(): void;
   narrow: boolean;
+  /** The page is translated (for the page strip); absent while the document has no translation. */
+  isPageDone?(page: number): boolean;
   pane: NarrowPane;
   onPane(pane: NarrowPane): void;
   /** Show one side alone in a wide window (null: two panes). */
@@ -59,6 +62,7 @@ export function ReaderScreen({
   focus,
   onExitFocus,
   narrow,
+  isPageDone,
   pane,
   onPane,
   solo,
@@ -96,7 +100,7 @@ export function ReaderScreen({
 
   return (
     <>
-      <div className="relative flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1 bg-sidebar">
         <Sidebar
           reader={reader}
           notes={controller.notes}
@@ -115,7 +119,14 @@ export function ReaderScreen({
           onOpenReview={onOpenReview}
         />
         {/* overflow-clip: the page bar hides itself by sliding below the bottom of this area; without clipping it makes the whole window taller */}
-        <div ref={setArea} className="relative min-w-0 flex-1 overflow-clip bg-desk" data-reader-area>
+        <div
+          ref={setArea}
+          className={cn(
+            "relative min-w-0 flex-1 overflow-clip bg-desk",
+            !focus && "mr-2 mb-2 ml-1 rounded-lg max-[760px]:m-0 max-[760px]:rounded-none",
+          )}
+          data-reader-area
+        >
           <Panes
             onReader={onReader}
             narrow={narrow}
@@ -130,7 +141,7 @@ export function ReaderScreen({
             onOpenSettings={onOpenSettings}
             onShowLog={(job) => onShowLog(job.error ? { tail: job.error.tail, logPath: job.error.logPath } : null)}
           />
-          <PageBar reader={reader} area={area} canSync={canSync} />
+          <PageBar reader={reader} area={area} canSync={canSync} isPageDone={isPageDone} />
           {focus && <FocusExit area={area} onExit={onExitFocus} />}
         </div>
       </div>

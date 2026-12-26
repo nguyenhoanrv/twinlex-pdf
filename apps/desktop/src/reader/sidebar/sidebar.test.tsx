@@ -121,21 +121,31 @@ describe("thanh bên", () => {
   it("cửa sổ hẹp hơn 1100px: mở tài liệu thì thanh bên đóng sẵn", async () => {
     stubWidth(1050);
     await show({ sidebar: { open: true, tab: "outline" } });
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.getByRole("tablist", { name: "Công cụ" })).toBeTruthy();
   });
 
   it("≤900px: mở ra là sheet phủ lên trang, đóng sheet thì đóng thanh bên", async () => {
     stubWidth(880);
     await show();
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
     act(() => dispatchRef({ type: "set_sidebar", open: true }));
     await act(() => settle());
     const sheet = screen.getByRole("dialog");
     expect(sheet.getAttribute("data-slot")).toBe("sheet-content");
-    expect(within(sheet).getByRole("tablist", { name: "Công cụ" })).toBeTruthy();
+    expect(within(sheet).getByRole("tabpanel")).toBeTruthy();
     fireEvent.keyDown(sheet, { key: "Escape" });
     await act(() => settle());
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("cột công cụ luôn hiện: bấm mục đang mở thì đóng bảng, bấm lại thì mở", async () => {
+    stubWidth(1400);
+    await show({ sidebar: { open: true, tab: "outline" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Mục lục" }));
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Mục lục" }));
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
   });
 
   it("bài chưa dịch đang ở tab cần bản dịch: chuyển sang Mục lục; bấm lại tab đó thì thấy lời giải thích", async () => {

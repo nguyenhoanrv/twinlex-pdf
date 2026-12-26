@@ -41,6 +41,7 @@ class FakeReader {
 vi.mock("../pdf/reader", () => ({ Reader: FakeReader }));
 
 const { Panes } = await import("./panes");
+const { ViewMode } = await import("./view-mode");
 
 afterEach(cleanup);
 
@@ -63,7 +64,6 @@ const translated: AppState = {
 const untranslated: AppState = { ...initialState, doc: { path: "/d/a.pdf" } };
 
 async function show(state: AppState, { solo = null, narrow = false }: { solo?: Solo; narrow?: boolean } = {}) {
-  const onSolo = vi.fn();
   const view = render(
     <StateContext.Provider value={state}>
       <DispatchContext.Provider value={vi.fn()}>
@@ -73,7 +73,7 @@ async function show(state: AppState, { solo = null, narrow = false }: { solo?: S
           pane="dst"
           onPane={vi.fn()}
           solo={solo}
-          onSolo={onSolo}
+          onSolo={vi.fn()}
           onReportPage={vi.fn()}
           onTranslate={vi.fn()}
           onRetry={vi.fn()}
@@ -86,40 +86,41 @@ async function show(state: AppState, { solo = null, narrow = false }: { solo?: S
   await act(async () => undefined);
   const root = view.container.firstElementChild!;
   const section = (name: string) => screen.getByRole("region", { name });
-  return { onSolo, root, section };
+  return { root, section };
 }
 
-describe("xem riêng một bên ở đầu khung", () => {
+describe("xem riêng một bên", () => {
   it("chưa có bản dịch: chỉ xem bản dịch vẫn hiện trạng thái chưa có bản dịch, khung gốc bị ẩn và không nhận focus", async () => {
-    const { onSolo } = await show(untranslated);
-    fireEvent.click(screen.getByRole("button", { name: "Chỉ xem bản dịch" }));
-    expect(onSolo).toHaveBeenLastCalledWith("dst");
-    fireEvent.click(screen.getByRole("button", { name: "Chỉ xem bản gốc" }));
-    expect(onSolo).toHaveBeenLastCalledWith("src");
-    cleanup();
-
     const solo = await show(untranslated, { solo: "dst" });
     expect(solo.root.getAttribute("data-pane")).toBe("dst");
     expect(screen.getByText("Chưa có bản dịch")).toBeTruthy();
     expect(solo.section("Bản gốc").hasAttribute("inert")).toBe(true);
     expect(solo.section("Bản dịch").hasAttribute("inert")).toBe(false);
-    const back = screen.getByRole("button", { name: "Về hai khung" });
-    expect(back.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(back);
-    expect(solo.onSolo).toHaveBeenLastCalledWith(null);
   });
 
-  it("có bản dịch, chỉ xem bản gốc: khung bản dịch bị ẩn, bấm Chỉ xem bản dịch thì chuyển thẳng", async () => {
-    const { root, section, onSolo } = await show(translated, { solo: "src" });
+  it("có bản dịch, chỉ xem bản gốc: khung bản dịch bị ẩn", async () => {
+    const { root, section } = await show(translated, { solo: "src" });
     expect(root.getAttribute("data-pane")).toBe("src");
     expect(section("Bản dịch").hasAttribute("inert")).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Chỉ xem bản dịch" }));
-    expect(onSolo).toHaveBeenLastCalledWith("dst");
   });
 
-  it("cửa sổ hẹp: không có nút, khung hiện theo khung đang chọn", async () => {
+  it("cửa sổ hẹp: khung hiện theo khung đang chọn", async () => {
     const { root } = await show(translated, { narrow: true, solo: "src" });
     expect(root.getAttribute("data-pane")).toBe("dst");
-    expect(screen.queryByRole("button", { name: /Chỉ xem|Về hai khung/ })).toBeNull();
+  });
+
+  it("nút Cách xem trên thanh đọc: chọn một bên, về song song; cửa sổ hẹp không có Song song", () => {
+    const onSolo = vi.fn();
+    const onPane = vi.fn();
+    const view = render(<ViewMode narrow={false} pane="src" onPane={onPane} solo={null} onSolo={onSolo} />);
+    fireEvent.click(screen.getByRole("button", { name: "Dịch" }));
+    expect(onSolo).toHaveBeenLastCalledWith("dst");
+    view.rerender(<ViewMode narrow={false} pane="src" onPane={onPane} solo="dst" onSolo={onSolo} />);
+    fireEvent.click(screen.getByRole("button", { name: "Song song" }));
+    expect(onSolo).toHaveBeenLastCalledWith(null);
+    view.rerender(<ViewMode narrow pane="src" onPane={onPane} solo={null} onSolo={onSolo} />);
+    expect(screen.queryByRole("button", { name: "Song song" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dịch" }));
+    expect(onPane).toHaveBeenLastCalledWith("dst");
   });
 });

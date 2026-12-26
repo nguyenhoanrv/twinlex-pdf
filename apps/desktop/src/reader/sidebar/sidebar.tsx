@@ -116,91 +116,105 @@ export function Sidebar(props: SidebarProps) {
     };
   }, [map, rejected, review, edited, notesSnap.items]);
 
-  if (hidden || !sidebar.open) return null;
+  if (hidden) return null;
 
-  const body = (
-    <Tabs
-      orientation="vertical"
-      value={sidebar.tab}
-      onValueChange={(tab) => dispatch({ type: "set_sidebar", tab: tab as SidebarTab })}
-      className="flex h-full min-h-0 flex-row gap-0 bg-sidebar text-sidebar-foreground"
-    >
-      <TabsList
-        variant="line"
-        activateOnFocus
-        aria-label="Công cụ"
-        className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3"
-      >
-        {READ_TABS.map((t) => (
-          <RailTab key={t.id} tab={t} />
-        ))}
-        <span className="my-1.5 h-px w-6 bg-border" aria-hidden />
-        {WORK_TABS.map((t) => (
-          <RailTab key={t.id} tab={t} badge={t.id === "notes" && notesSnap.items.length > 0 ? notesSnap.items.length : null} />
-        ))}
-      </TabsList>
-      <div className="flex w-[300px] min-w-0 flex-col border-l max-[1180px]:w-[248px]">
-        <TabsContent value="outline" className="flex min-h-0 flex-col">
-          <OutlineTab reader={reader} />
-        </TabsContent>
-        <TabsContent value="search" className="flex min-h-0 flex-col">
-          <SearchTab reader={reader} />
-        </TabsContent>
-        <TabsContent value="pages" className="flex min-h-0 flex-col">
-          <PagesTab reader={reader} side={props.pagesSide} marks={marks} onTranslatePage={(page) => props.onTranslatePage(page, "page")} />
-        </TabsContent>
-        <TabsContent value="report" className="flex min-h-0 flex-col">
-          <ReportTab
-            reader={reader}
-            map={map}
-            rejected={rejected}
-            review={review}
-            onTranslate={props.onTranslate}
-            onRetry={props.onRetry}
-            onOpenReview={props.onOpenReview}
-          />
-        </TabsContent>
-        <TabsContent value="glossary" className="flex min-h-0 flex-col">
-          <GlossaryTab store={props.glossary} />
-        </TabsContent>
-        <TabsContent value="notes" className="flex min-h-0 flex-col">
-          <NotesTab
-            store={notes}
-            reader={reader}
-            onEditNote={props.onEditNote}
-            onExport={props.onExport}
-            onOpenExported={props.onOpenExported}
-          />
-        </TabsContent>
-        <TabsContent value="chat" className="flex min-h-0 flex-col">
-          <ChatTab chat={props.chat} reader={reader} onTranslatePage={props.onTranslatePage} />
-        </TabsContent>
-      </div>
-    </Tabs>
+  // pressing the open tab again closes the panel
+  const press = (tab: SidebarTab) => {
+    if (sidebar.open && sidebar.tab === tab) dispatch({ type: "set_sidebar", open: false });
+  };
+
+  const panel = (
+    <div className="flex w-[300px] min-w-0 flex-col max-[1180px]:w-[248px]">
+      <TabsContent value="outline" className="flex min-h-0 flex-col">
+        <OutlineTab reader={reader} />
+      </TabsContent>
+      <TabsContent value="search" className="flex min-h-0 flex-col">
+        <SearchTab reader={reader} />
+      </TabsContent>
+      <TabsContent value="pages" className="flex min-h-0 flex-col">
+        <PagesTab reader={reader} side={props.pagesSide} marks={marks} onTranslatePage={(page) => props.onTranslatePage(page, "page")} />
+      </TabsContent>
+      <TabsContent value="report" className="flex min-h-0 flex-col">
+        <ReportTab
+          reader={reader}
+          map={map}
+          rejected={rejected}
+          review={review}
+          onTranslate={props.onTranslate}
+          onRetry={props.onRetry}
+          onOpenReview={props.onOpenReview}
+        />
+      </TabsContent>
+      <TabsContent value="glossary" className="flex min-h-0 flex-col">
+        <GlossaryTab store={props.glossary} />
+      </TabsContent>
+      <TabsContent value="notes" className="flex min-h-0 flex-col">
+        <NotesTab
+          store={notes}
+          reader={reader}
+          onEditNote={props.onEditNote}
+          onExport={props.onExport}
+          onOpenExported={props.onOpenExported}
+        />
+      </TabsContent>
+      <TabsContent value="chat" className="flex min-h-0 flex-col">
+        <ChatTab chat={props.chat} reader={reader} onTranslatePage={props.onTranslatePage} />
+      </TabsContent>
+    </div>
   );
 
-  if (overlay)
-    return (
-      <Sheet open onOpenChange={(open) => !open && dispatch({ type: "set_sidebar", open: false })}>
-        <SheetContent
-          side="left"
-          showCloseButton={false}
-          className="w-auto max-w-[calc(100vw-24px)] gap-0 bg-sidebar p-0 sm:max-w-none"
-          aria-label="Thanh bên"
-        >
-          <SheetTitle className="sr-only">Thanh bên</SheetTitle>
-          {body}
-        </SheetContent>
-      </Sheet>
-    );
   return (
-    <aside className="flex shrink-0 border-r" aria-label="Thanh bên">
-      {body}
+    <aside className="flex min-h-0 shrink-0" aria-label="Thanh bên">
+      <Tabs
+        orientation="vertical"
+        value={sidebar.open ? sidebar.tab : null}
+        onValueChange={(tab) => dispatch({ type: "set_sidebar", open: true, tab: tab as SidebarTab })}
+        className="flex h-full min-h-0 flex-row gap-0 bg-sidebar text-sidebar-foreground"
+      >
+        <TabsList
+          variant="line"
+          // with the panel closed, moving focus along the column must not open it
+          activateOnFocus={sidebar.open}
+          aria-label="Công cụ"
+          className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3"
+        >
+          {READ_TABS.map((t) => (
+            <RailTab key={t.id} tab={t} onPress={() => press(t.id)} />
+          ))}
+          <span className="my-1.5 h-px w-6 bg-border" aria-hidden />
+          {WORK_TABS.map((t) => (
+            <RailTab
+              key={t.id}
+              tab={t}
+              onPress={() => press(t.id)}
+              badge={t.id === "notes" && notesSnap.items.length > 0 ? notesSnap.items.length : null}
+            />
+          ))}
+        </TabsList>
+        {sidebar.open &&
+          (overlay ? (
+            <Sheet open onOpenChange={(open) => !open && dispatch({ type: "set_sidebar", open: false })}>
+              <SheetContent
+                side="left"
+                showCloseButton={false}
+                className="w-auto max-w-[calc(100vw-24px)] flex-row gap-0 bg-sidebar p-0 sm:max-w-none"
+                aria-label="Bảng bên"
+              >
+                <SheetTitle className="sr-only">Bảng bên</SheetTitle>
+                {panel}
+              </SheetContent>
+            </Sheet>
+          ) : (
+            <div className="flex min-h-0 pb-2">
+              <div className="flex overflow-hidden rounded-lg border bg-background">{panel}</div>
+            </div>
+          ))}
+      </Tabs>
     </aside>
   );
 }
 
-function RailTab({ tab, badge = null }: { tab: TabDef; badge?: number | null }) {
+function RailTab({ tab, badge = null, onPress }: { tab: TabDef; badge?: number | null; onPress(): void }) {
   const Icon = tab.icon;
   return (
     <Tooltip>
@@ -208,6 +222,7 @@ function RailTab({ tab, badge = null }: { tab: TabDef; badge?: number | null }) 
         render={
           <TabsTrigger
             value={tab.id}
+            onClick={onPress}
             aria-label={badge ? `${tab.label}, ${badge} mục` : tab.label}
             className="relative size-10 flex-none justify-center! rounded-lg p-0 text-muted-foreground hover:bg-sidebar-accent data-active:bg-background data-active:text-primary data-active:shadow-sm after:hidden [&_svg:not([class*='size-'])]:size-[18px]"
           />

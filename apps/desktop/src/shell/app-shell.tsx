@@ -223,6 +223,9 @@ export function AppShell({
     zoomFit: () => reader?.setZoom("page-width"),
     sidebar: toggleSidebar,
     help: () => setHelpOpen(true),
+    save: () => {
+      if (inReader && !dialogOpen()) saveCopy.actions.save?.();
+    },
     palette: () => setPaletteOpen((on) => !on && !dialogOpen()),
     nextPage: () => turn(1),
     prevPage: () => turn(-1),
@@ -307,13 +310,15 @@ export function AppShell({
           {inReader && !focus && (
             <ReaderTitleBar
               onLibrary={controller.closeDoc}
-              onToggleSidebar={toggleSidebar}
               onToggleFocus={() => setFocusMode(true)}
               onTranslate={() => openFromReader()}
               onSettings={openSettings}
               narrow={narrow}
               pane={pane}
               onPane={setPane}
+              solo={solo}
+              onSolo={setSolo}
+              onSave={saveCopy.actions.save}
               windowButtons={windowButtons}
               status={
                 <StatusButton
@@ -337,6 +342,7 @@ export function AppShell({
               focus={focus}
               onExitFocus={() => setFocusMode(false)}
               narrow={narrow}
+              isPageDone={state.translation ? (page) => !partial || has(translatedPages, page) : undefined}
               pane={pane}
               onPane={setPane}
               solo={solo}

@@ -6,12 +6,16 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   readTextFile: vi.fn(async () => "source,target,tgt_lng\r\nencoder,bộ mã hóa,vi\r\nself-attention,tự chú ý,vi\r\n"),
 }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(async () => undefined) }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(async () => "/tai-ve/thuat-ngu.csv") }));
+vi.mock("../../translate/library-api", () => ({ saveGlossaryCsv: vi.fn(async (_dir: string, dest: string) => dest) }));
 
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { readTextFile } from "@tauri-apps/plugin-fs";
 import { UserGlossaryStore } from "../../state/edits";
 import { emptyQueue, type QueueAction, type QueueState, queueReducer } from "../../state/queue";
 import type { AppState } from "../../state/store";
 import { settle } from "../../test/fake-assist";
+import { saveGlossaryCsv } from "../../translate/library-api";
 import type { UserTerm } from "../../translate/sidecar";
 import { GlossaryTab } from "./glossary-tab";
 import { translationOf, withState } from "./test-utils";
@@ -110,13 +114,16 @@ describe("tab Thuật ngữ", () => {
     expect((within(cell("encoder")).getByRole("button", { name: "bộ mã hóa" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("lọc theo cả gốc lẫn bản dịch; Xuất CSV mở bảng hiệu lực nếu lõi đã ghi", async () => {
+  it("lọc theo cả gốc lẫn bản dịch; Xuất CSV lưu bảng hiệu lực nếu lõi đã ghi", async () => {
     await setup([], { translation: translationOf({ glossary_effective: "/a/b-vi/b.glossary.effective.csv" }) });
     fireEvent.change(screen.getByRole("searchbox", { name: "Lọc thuật ngữ" }), { target: { value: "chú ý" } });
     expect(screen.getAllByRole("row")).toHaveLength(1);
     expect(screen.getByRole("status").textContent).toContain("1/2 thuật ngữ");
     fireEvent.click(screen.getByRole("button", { name: "Xuất CSV" }));
-    expect(revealItemInDir).toHaveBeenCalledWith("/a/b-vi/b.glossary.effective.csv");
+    await act(async () => settle());
+    expect(saveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "b.glossary.effective.csv" }));
+    expect(readTextFile).toHaveBeenLastCalledWith("/a/b-vi/b.glossary.effective.csv");
+    expect(saveGlossaryCsv).toHaveBeenCalledWith("/a/b-vi", "/tai-ve/thuat-ngu.csv", expect.stringContaining("encoder"));
   });
 
   it("chưa có bản dịch: giải thích", async () => {

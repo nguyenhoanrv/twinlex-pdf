@@ -6,6 +6,7 @@ declare global {
     __scenes: typeof SCENES;
     __errors: string[];
     __ready?: boolean;
+    __paragraphs?: Record<string, unknown>[];
   }
 }
 

@@ -1,9 +1,10 @@
 import { cn } from "cn";
-import { ArrowLeft, Languages, Maximize2, PanelLeft, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Download, Languages, Maximize2, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { keyHint } from "@/lib/platform";
+import type { Solo } from "../reader/split-view";
+import { ViewMode } from "../reader/view-mode";
 import { docJob, useAppState } from "../state/store";
 import { baseName } from "../translate/client";
 import { UpdateButton } from "../update/update-button";
@@ -27,7 +28,6 @@ export function docTitle(
 
 interface ReaderProps {
   onLibrary(): void;
-  onToggleSidebar(): void;
   onToggleFocus(): void;
   onTranslate(): void;
   onSettings(): void;
@@ -35,12 +35,16 @@ interface ReaderProps {
   narrow: boolean;
   pane: NarrowPane;
   onPane(pane: NarrowPane): void;
+  solo: Solo;
+  onSolo(solo: Solo): void;
+  /** Saves a copy of the translation; null while there is none. */
+  onSave: (() => void) | null;
   status: ReactNode;
   /** macOS window buttons sit at the left end of this bar. */
   windowButtons?: boolean;
 }
 
-const BAR = "pt-ui flex h-16 shrink-0 items-center gap-2 bg-background px-3 shadow-[0_1px_0_var(--border)]";
+const BAR = "pt-ui flex h-13 shrink-0 items-center gap-2 bg-sidebar px-2 text-sidebar-foreground";
 
 function SettingsButton({ onSettings }: { onSettings(): void }) {
   return (
@@ -57,13 +61,14 @@ function SettingsButton({ onSettings }: { onSettings(): void }) {
  */
 export function ReaderTitleBar(props: ReaderProps) {
   const state = useAppState();
-  const { doc, translation, sidebar, core } = state;
+  const { doc, translation, core } = state;
   if (!doc) return null;
   const recent = state.recents.find((r) => r.pdf === doc.path);
   const { main, sub } = docTitle(doc.path, translation?.result.title ?? recent?.title, translation?.result.title_vi ?? recent?.title_vi);
   const running = docJob(state) !== null;
   const translateBlocked = running ? "Đang dịch hoặc dựng lại tài liệu này" : core.status !== "ok" ? "Chưa tìm thấy lõi dịch" : null;
-  const showPanes = props.narrow && !!translation;
+  // a narrow window shows one pane: without a translation there is nothing to switch to
+  const showModes = !props.narrow || !!translation;
 
   return (
     <header data-tauri-drag-region={props.windowButtons || undefined} className={cn(BAR, props.windowButtons && "pl-20")}>
@@ -71,37 +76,27 @@ export function ReaderTitleBar(props: ReaderProps) {
         <Button variant="ghost" size="icon" onClick={props.onLibrary} aria-label="Về Thư viện" title="Về Thư viện">
           <ArrowLeft />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={props.onToggleSidebar}
-          aria-pressed={sidebar.open}
-          aria-label="Thanh bên"
-          title={`Thanh bên (${keyHint(["⌘", "\\"])})`}
-        >
-          <PanelLeft />
-        </Button>
         <div className="ml-1 flex min-w-0 flex-col leading-tight max-[900px]:hidden" title={doc.path}>
-          <strong className="truncate text-sm font-medium">{main}</strong>
+          <strong className="truncate font-heading text-base font-semibold">{main}</strong>
           {sub && <span className="truncate text-[13px] text-muted-foreground max-[1180px]:hidden">{sub}</span>}
         </div>
       </div>
 
-      {showPanes && (
-        <ToggleGroup
-          value={[props.pane]}
-          onValueChange={(v: string[]) => v[0] && props.onPane(v[0] as NarrowPane)}
-          variant="outline"
-          spacing={0}
-          aria-label="Khung đang xem"
-        >
-          <ToggleGroupItem value="src">Gốc</ToggleGroupItem>
-          <ToggleGroupItem value="dst">Dịch</ToggleGroupItem>
-        </ToggleGroup>
-      )}
-
       <div data-tauri-drag-region={props.windowButtons || undefined} className="flex flex-1 items-center justify-end gap-1">
         {props.status}
+        {showModes && <ViewMode narrow={props.narrow} pane={props.pane} onPane={props.onPane} solo={props.solo} onSolo={props.onSolo} />}
+        {props.onSave && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={props.onSave}
+            aria-label="Lưu bản dịch"
+            title={`Lưu bản dịch (${keyHint(["⌘", "S"])})`}
+            className="max-[560px]:hidden"
+          >
+            <Download />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"

@@ -41,6 +41,19 @@ const startJob: Step[] = [
   { click: "[role=dialog] [data-slot=dialog-footer] button:last-child" },
 ];
 
+/** One scene per panel of the reading screen (the contents panel is what "reader" shows). */
+function panelScenes(): Scene[] {
+  const panels = [
+    ["search", "Tìm trong tài liệu"],
+    ["pages", "Ảnh các trang"],
+    ["report", "Thông tin bản dịch"],
+    ["glossary", "Thuật ngữ"],
+    ["notes", "Highlight và ghi chú"],
+    ["chat", "Hỏi AI"],
+  ];
+  return panels.map(([id, name]) => ({ name: `reader-${id}`, steps: [...openDoc, { press: name }, { pause: 800 }] }));
+}
+
 export const SCENES: Scene[] = [
   // covers below the fold of a short window are not drawn, so wait for the items and give the images a moment
   { name: "library", steps: [{ wait: "ul[aria-label] li:nth-child(2)" }, { pause: 1500 }] },
@@ -65,6 +78,12 @@ export const SCENES: Scene[] = [
     steps: [...startJob, { wait: "section[aria-label^='Đang dịch']" }, { press: "Thư viện" }, { pause: 800 }],
   },
   { name: "reader", steps: openDoc },
+  ...panelScenes(),
+  { name: "reader-translation", steps: [...openDoc, { click: "[aria-label='Cách xem'] > :last-child" }, { pause: 1000 }] },
+  {
+    name: "reader-untranslated",
+    steps: [{ press: "An Older Technical Report" }, { wait: ".textLayer span" }, { wait: "img[src^='blob:']" }, { pause: 800 }],
+  },
   { name: "stats", steps: [{ press: "Thống kê" }, { pause: 500 }] },
   { name: "translate", steps: openTranslate },
   { name: "translate-pick", steps: [...openTranslate, { press: "Chọn trang" }, { pause: 400 }] },

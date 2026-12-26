@@ -331,7 +331,11 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
     save_user_glossary: () => null,
     load_paragraph_map: async (a) => {
       const book = bookOfPath(String(a.outDir));
-      return book ? await paragraphsOf(book) : null;
+      if (!book) return null;
+      const map = await paragraphsOf(book);
+      // the layout checks compare the text layer with these boxes
+      window.__paragraphs = map.paragraphs;
+      return map;
     },
     load_rebuild_baseline: () => ({ applied: null, memory: null }),
     load_review: () => [],

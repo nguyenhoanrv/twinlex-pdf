@@ -14,6 +14,8 @@ export interface ShortcutHandlers {
   zoomFit(): void;
   sidebar(): void;
   help(): void;
+  /** ⌘S: save a copy of the translation. */
+  save(): void;
   /** ⌘K: works from a text field too. */
   palette(): void;
   nextPage(): void;
@@ -29,7 +31,8 @@ export interface ShortcutHandlers {
 
 type ModifierKey = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
 type SoloAction = "soloSource" | "soloTranslation" | "bothPanes";
-type ModAction = "open" | "settings" | "find" | "findNext" | "findPrev" | "zoomIn" | "zoomOut" | "zoomFit" | "sidebar" | "help" | "palette";
+type ModAction =
+  "open" | "settings" | "find" | "findNext" | "findPrev" | "zoomIn" | "zoomOut" | "zoomFit" | "sidebar" | "help" | "palette" | "save";
 type PlainAction = "nextPage" | "prevPage" | "focus" | "help";
 
 /** Action name for a ⌘ (or Ctrl) combination, or null if it is not an app shortcut. */
@@ -38,6 +41,7 @@ export function shortcutFor(e: ModifierKey): ModAction | null {
   const key = e.key.toLowerCase();
   if (key === "o" && !e.shiftKey) return "open";
   if (key === "k" && !e.shiftKey) return "palette";
+  if (key === "s" && !e.shiftKey) return "save";
   if (key === "," && !e.shiftKey) return "settings";
   if (key === "f" && !e.shiftKey) return "find";
   if (key === "g") return e.shiftKey ? "findPrev" : "findNext";

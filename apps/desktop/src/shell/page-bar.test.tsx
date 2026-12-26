@@ -45,6 +45,13 @@ describe("thanh trang", () => {
     vi.useFakeTimers();
   });
 
+  it("dải trang: mỗi vạch là một trang, bấm thì tới trang đó", () => {
+    const reader = fakeReader();
+    render(<PageBar reader={reader} area={null} canSync={false} isPageDone={(page) => page <= 4} />);
+    fireEvent.click(screen.getByTitle("Trang 7"));
+    expect(reader.goToPage).toHaveBeenCalledWith(7);
+  });
+
   it("ẩn khi đang cuộn, hiện lại sau khi ngừng cuộn", () => {
     render(<Area reader={fakeReader()} />);
     expect(bar().dataset.hidden).toBe("false");

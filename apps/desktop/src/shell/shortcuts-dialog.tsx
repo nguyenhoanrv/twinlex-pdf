@@ -23,6 +23,7 @@ const GROUPS: readonly (readonly [title: string, rows: readonly Row[]])[] = [
     [
       ["Trang sau", ["→"], ["Space"], ["PageDown"]],
       ["Trang trước", ["←"], ["⇧", "Space"], ["PageUp"]],
+      ["Lưu bản dịch", ["⌘", "S"]],
       ["Chế độ tập trung", ["F"]],
       ["Thoát tập trung, đóng thanh nổi, về hai khung", ["Esc"]],
       ["Chỉ xem bản gốc (bấm lại để về hai khung)", ["⇧", "⌘", "1"]],

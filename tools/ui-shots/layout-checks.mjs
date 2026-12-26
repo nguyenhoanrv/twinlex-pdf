@@ -46,7 +46,7 @@ export function layoutProblems() {
   }
 
   const controls = [...document.querySelectorAll("button, input, select, textarea")].filter((el) => {
-    if (!shown(el) || el.closest("[aria-hidden=true], [inert], .textLayer, [data-overlap-ok]")) return false;
+    if (!shown(el) || el.closest("[aria-hidden=true], [inert], .textLayer, [data-overlap-ok], [data-sonner-toaster]")) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || getComputedStyle(el).opacity === "0") return false;
     // Only what is really on top at its own center: a dialog covering the page is not an overlap.
@@ -64,6 +64,41 @@ export function layoutProblems() {
       const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
       const y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
       if (x > 4 && y > 4) problems.push(`hai control đè nhau: ${label(a)} và ${label(b)}`);
+    }
+  }
+  // Highlights and hover boxes are placed from the paragraph map, selections from the PDF.js text layer. The text layer positions its
+  // lines with the font the engine falls back to, so the two can drift apart on another system: allow 0.4 of a line at the top and bottom.
+  const TOLERANCE = 0.4;
+  for (const layer of document.querySelectorAll(".page .textLayer")) {
+    const frame = layer.getBoundingClientRect();
+    const page = Number(layer.closest(".page").dataset.pageNumber);
+    if (!frame.height || !shown(layer) || layer.closest("[inert]")) continue;
+    const spans = [...layer.querySelectorAll("span")].filter((s) => s.textContent.trim()).map((s) => s.getBoundingClientRect());
+    // an image-only page has no text to compare
+    if (!spans.length) continue;
+    for (const paragraph of window.__paragraphs ?? []) {
+      if (paragraph.page !== page) continue;
+      const [x0, y0, x1, y1] = paragraph.src_box;
+      const box = {
+        left: frame.left + x0 * frame.width,
+        top: frame.top + y0 * frame.height,
+        right: frame.left + x1 * frame.width,
+        bottom: frame.top + y1 * frame.height,
+      };
+      const inside = spans.filter((r) => {
+        const x = r.x + r.width / 2;
+        const y = r.y + r.height / 2;
+        return x > box.left && x < box.right && y > box.top && y < box.bottom;
+      });
+      if (!inside.length) {
+        problems.push(`không có chữ nào trong ô đoạn ${paragraph.id}`);
+        continue;
+      }
+      const line = inside.map((r) => r.height).sort((a, b) => a - b)[inside.length >> 1];
+      const top = Math.min(...inside.map((r) => r.top)) - box.top;
+      const bottom = Math.max(...inside.map((r) => r.bottom)) - box.bottom;
+      if (Math.abs(top) > TOLERANCE * line || Math.abs(bottom) > TOLERANCE * line)
+        problems.push(`lớp chữ lệch ô đoạn ${paragraph.id}: trên ${(top / line).toFixed(2)}, dưới ${(bottom / line).toFixed(2)} dòng`);
     }
   }
   return [...new Set(problems)];
