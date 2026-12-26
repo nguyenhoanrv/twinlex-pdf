@@ -114,6 +114,7 @@ pub fn run() {
             recents::list_recents,
             recents::add_recent,
             recents::remove_recent,
+            recents::relink_recent,
             recents::set_last_page,
             translate::core_info,
             translate::start_translate,

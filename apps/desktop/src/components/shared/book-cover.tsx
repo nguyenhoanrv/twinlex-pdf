@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { Cover, CoverLoader } from "@/library/doc-cover";
 
 /**
- * Page 1 image of the PDF: rendered when the element enters the viewport (`IntersectionObserver`), with a `skeleton` while rendering; on
+ * Image of one page of a PDF (the cover by default): rendered when the element enters the viewport (`IntersectionObserver`), with a `skeleton` while rendering; on
  * render failure or an oversized file, a text tile with the document name is shown. `onCover` reports the result (so search can read
  * the author). The box is as wide as its parent.
  */
@@ -13,11 +13,16 @@ export function CoverImage({
   pdf,
   title,
   loader,
+  page = 1,
+  width,
   onCover,
   small = false,
   className,
 }: {
   pdf: string;
+  page?: number;
+  /** Pixel width to render at; the cover width when absent. */
+  width?: number;
   title: string;
   loader: CoverLoader;
   onCover?(pdf: string, cover: Cover): void;
@@ -25,12 +30,12 @@ export function CoverImage({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [cover, setCover] = useState<Cover | undefined>(() => loader.peek(pdf));
+  const [cover, setCover] = useState<Cover | undefined>(() => loader.peek(pdf, page, width));
   const report = useRef(onCover);
   report.current = onCover;
 
   useEffect(() => {
-    const known = loader.peek(pdf);
+    const known = loader.peek(pdf, page, width);
     if (known) {
       setCover(known);
       report.current?.(pdf, known);
@@ -39,7 +44,7 @@ export function CoverImage({
     setCover(undefined);
     let alive = true;
     const start = () => {
-      void loader.load(pdf).then((c) => {
+      void loader.load(pdf, page, width).then((c) => {
         if (!alive) return;
         setCover(c);
         report.current?.(pdf, c);
@@ -63,7 +68,7 @@ export function CoverImage({
       alive = false;
       io.disconnect();
     };
-  }, [pdf, loader]);
+  }, [pdf, page, width, loader]);
 
   return (
     <div

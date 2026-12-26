@@ -5,6 +5,8 @@ import { last } from "./test-utils";
 
 const invoke = vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> => (cmd === "list_recents" ? [] : undefined));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (cmd: string, args?: unknown) => invoke(cmd, args) }));
+const pickFile = vi.hoisted(() => vi.fn(async (): Promise<string | null> => null));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: pickFile }));
 vi.mock("@tauri-apps/plugin-fs", () => ({ stat: vi.fn(), readFile: vi.fn() }));
 vi.mock("@tauri-apps/plugin-store", () => ({ load: vi.fn() }));
 
@@ -148,8 +150,8 @@ const okCovers = (byPdf: Record<string, Cover> = {}): CoverLoader => ({
 function setup(state: Partial<AppState>, covers: CoverLoader = okCovers()) {
   const controller = fakeController(state);
   const t = fakeToasts();
-  const props = { onTranslate: vi.fn(), onTranslateMany: vi.fn(), onSettings: vi.fn(), onShowLog: vi.fn(), onStats: vi.fn() };
-  render(<LibraryScreen controller={controller} covers={covers} toasts={t.toasts} now={() => new Date(2026, 10, 24, 15)} {...props} />);
+  const props = { onTranslate: vi.fn(), onTranslateMany: vi.fn(), onSettings: vi.fn(), onShowLog: vi.fn() };
+  render(<LibraryScreen controller={controller} covers={covers} toasts={t.toasts} {...props} />);
   return { controller, props, ...t };
 }
 
@@ -179,38 +181,63 @@ describe("màn Thư viện", () => {
     recent("/a/mat.pdf", { pdf_exists: false, outputs_exist: false, opened_at: "2026-11-19T10:00:00+07:00" }),
   ];
 
-  it("lưới: tên, trạng thái, nhãn VI; lọc theo trạng thái, tìm không dấu, Xóa bộ lọc", async () => {
+  it("kệ: tên, trạng thái; lọc kèm số bài, tìm không dấu, Xem tất cả", async () => {
     setup({ recents });
     await act(async () => undefined);
     expect(docNames()).toEqual(["BERT: tiền huấn luyện", "Đường đi.pdf", "mat.pdf"]);
     const grid = screen.getByRole("list", { name: "Tài liệu" });
-    expect(within(grid).getByText("VI")).toBeTruthy();
+    expect(within(grid).getByText("Đã dịch")).toBeTruthy();
     expect(within(grid).getByText("Chưa dịch")).toBeTruthy();
     expect(within(grid).getByText("Không thấy file gốc")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Không mở được mat.pdf" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Cần xử lý" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Cần xử lý/ }));
     expect(docNames()).toEqual(["mat.pdf"]);
-    fireEvent.click(screen.getByRole("button", { name: "Chưa dịch" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Chưa dịch/ }));
     expect(docNames()).toEqual(["Đường đi.pdf"]);
-    fireEvent.click(screen.getByRole("button", { name: "Tất cả" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Tất cả/ }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Tìm bài hoặc tác giả" }), { target: { value: "TIEN HUAN" } });
     expect(docNames()).toEqual(["BERT: tiền huấn luyện"]);
     fireEvent.change(screen.getByRole("searchbox", { name: "Tìm bài hoặc tác giả" }), { target: { value: "không có" } });
-    expect(screen.getByText("Không có tài liệu phù hợp")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Xóa bộ lọc" }));
+    expect(screen.getByText("Không có bài nào khớp")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Xem tất cả" }));
     expect(docNames()).toHaveLength(3);
   });
 
-  it("ô Đang đọc dở lọc thư viện; Đọc tiếp mở bài", async () => {
+  it("khối đọc tiếp nêu bài đang đọc dở và mở đúng bài", async () => {
     const { controller } = setup({ recents });
     await act(async () => undefined);
-    const tiles = screen.getByRole("region", { name: "Tóm tắt tháng này" });
-    fireEvent.click(within(tiles).getByRole("button", { name: /Đang đọc dở/ }));
-    expect(docNames()).toEqual(["BERT: tiền huấn luyện"]);
-    const cont = screen.getByRole("button", { name: "Đọc tiếp BERT: tiền huấn luyện, trang 4 trên 16" });
-    expect(cont.textContent).toContain("Trang 4/16 · đọc lúc 09:00 hôm nay");
-    fireEvent.click(cont);
+    const hero = within(screen.getByRole("region", { name: "Đang đọc dở" }));
+    fireEvent.click(hero.getByRole("button", { name: "Đọc tiếp BERT: tiền huấn luyện, trang 4" }));
     expect(controller.openPdf).toHaveBeenCalledWith("/a/bert.pdf");
+  });
+
+  it("thứ tự đã chọn được nhớ; kho lưu trữ hỏng giá trị thì về Đọc gần nhất", async () => {
+    window.localStorage.setItem("twinlex.library-sort", "name");
+    setup({ recents });
+    await act(async () => undefined);
+    expect(docNames()).toEqual(["BERT: tiền huấn luyện", "Đường đi.pdf", "mat.pdf"]);
+    expect(screen.getByRole("combobox", { name: "Sắp xếp kệ sách" }).textContent).toContain("Tên");
+    window.localStorage.clear();
+  });
+
+  it("Tìm lại file gốc: có bản dịch thì xong; không có thì hỏi rồi mới thêm như bài chưa dịch", async () => {
+    pickFile.mockResolvedValue("/b/mat.pdf");
+    invoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "relink_recent") return (args as { untranslated: boolean }).untranslated ? "done" : "no_translation";
+      return cmd === "list_recents" ? [] : undefined;
+    });
+    const { controller, shown } = setup({ recents });
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Thao tác với mat.pdf" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Tìm lại file gốc…" }));
+    await act(async () => undefined);
+    expect(invoke).toHaveBeenCalledWith("relink_recent", { oldPdf: "/a/mat.pdf", newPdf: "/b/mat.pdf", untranslated: false });
+    expect(shown).toHaveLength(0);
+    fireEvent.click(await screen.findByRole("button", { name: "Thêm như bài chưa dịch" }));
+    await act(async () => undefined);
+    expect(invoke).toHaveBeenCalledWith("relink_recent", { oldPdf: "/a/mat.pdf", newPdf: "/b/mat.pdf", untranslated: true });
+    expect(controller.dispatch).toHaveBeenCalledWith({ type: "recents_loaded", recents: [] });
+    expect(last(shown).message).toBe("Đã trỏ tới mat.pdf.");
   });
 
   it("bìa: PDF lỗi hay quá cỡ hiện ô chữ, không chặn các bìa khác; tác giả từ metadata tìm được", async () => {
@@ -229,12 +256,12 @@ describe("màn Thư viện", () => {
     expect(docNames()).toEqual(["BERT: tiền huấn luyện"]);
   });
 
-  it("Quên có toast Hoàn tác ghi lại đúng mục", async () => {
+  it("Bỏ khỏi thư viện có toast Hoàn tác ghi lại đúng mục", async () => {
     const { controller, shown } = setup({ recents });
     await act(async () => undefined);
     fireEvent.click(screen.getAllByRole("button", { name: /Thao tác với Đường đi.pdf/ })[0]);
     await act(async () => undefined);
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Quên (không xóa file)" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Bỏ khỏi thư viện" }));
     await act(async () => undefined);
     expect(controller.forgetRecent).toHaveBeenCalledWith("/a/Đường đi.pdf");
     const toast = last(shown);

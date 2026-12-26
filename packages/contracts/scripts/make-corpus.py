@@ -178,6 +178,7 @@ RECENT = {
     "pdf": PDF, "out_dir": OUT, "date": "2026-11-20T09:00:00+07:00", "total_pages": 12, "model": "openai/gpt-5-mini", "pages": None, "status": "ok",
     "opened_at": "2026-11-21T08:00:00+07:00", "last_page": 4, "last_read_at": "2026-11-21T08:30:00+07:00",
     "title": "Sparse Routing for Efficient Document Translation", "title_vi": "Định tuyến thưa cho dịch tài liệu hiệu quả",
+    "added_at": "2026-11-20T08:50:00+07:00",
 }
 UNREAD = {"last_page": None, "last_read_at": None, "title": None, "title_vi": None}
 RECENTS = [

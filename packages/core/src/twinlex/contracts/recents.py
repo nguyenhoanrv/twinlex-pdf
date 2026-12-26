@@ -62,6 +62,10 @@ class RecentEntry(BaseModel):
     """
     Always written (null when unknown); missing in older files.
     """
+    added_at: StrictStr | None = None
+    """
+    ISO 8601 time the item entered the library; missing in items added by older versions (never written as null).
+    """
 
 
 class RecentsFile(RootModel[list[RecentEntry]]):

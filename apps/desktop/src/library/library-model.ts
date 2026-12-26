@@ -1,20 +1,18 @@
 // Pure part of the Library screen: per-document status derived from library entries (`recents.json`) and the queue, the five filters,
-// diacritic-insensitive search, the Continue reading row, and the numbers of the monthly summary tiles (from the run log `runs.jsonl`).
+// diacritic-insensitive search, sorting and the "reading now" document.
 import type { StatusTone } from "../components/shared/status-dot";
-import { count, parseSpec } from "../pdf/page-set";
+import { count, has, parseSpec } from "../pdf/page-set";
 import { foldText } from "../state/library";
 import { isActivePhase, type QueueJob, type QueueState } from "../state/queue";
-import { monthOf, type RunSummary, summarizeRuns } from "../state/run-stats";
-import { baseName, type RecentView } from "../translate/client";
+import { baseName, joinPath, type RecentView, stem } from "../translate/client";
 import { planOf, planText } from "../translate/plans";
-import type { RunRecord } from "../translate/sidecar";
 
 export type LibraryFilter = "all" | "reading" | "done" | "new" | "issue";
 
 export const FILTERS: readonly { value: LibraryFilter; label: string }[] = [
   { value: "all", label: "Tất cả" },
   { value: "reading", label: "Đang đọc" },
-  { value: "done", label: "Đã dịch" },
+  { value: "done", label: "Có bản dịch" },
   { value: "new", label: "Chưa dịch" },
   { value: "issue", label: "Cần xử lý" },
 ];
@@ -140,45 +138,46 @@ const time = (iso: string | null): number => {
 /** Most recently opened first. */
 export const byOpened = (a: RecentView, b: RecentView): number => time(b.opened_at) - time(a.opened_at);
 
-export const CONTINUE_MAX = 3;
+export type LibrarySort = "read" | "added" | "name";
 
-/** Continue reading row: at most three in-progress documents whose source file still exists, most recently read first. */
-export function continueReading(recents: readonly RecentView[]): RecentView[] {
-  return recents
-    .filter((r) => r.pdf_exists && isReading(r))
-    .sort((a, b) => time(b.last_read_at) - time(a.last_read_at))
-    .slice(0, CONTINUE_MAX);
+export const SORTS: readonly { value: LibrarySort; label: string }[] = [
+  { value: "read", label: "Mới đọc" },
+  { value: "added", label: "Mới thêm" },
+  { value: "name", label: "Tên A–Z" },
+];
+
+/** Last opened first; newest in the library first (items from older versions have no date: by opening); or by shown title. */
+export function sortDocs(docs: readonly DocView[], sort: LibrarySort): DocView[] {
+  const added = (r: RecentView) => time(r.added_at ?? r.opened_at);
+  return [...docs].sort((a, b) =>
+    sort === "name"
+      ? a.title.localeCompare(b.title, "vi")
+      : sort === "added"
+        ? added(b.recent) - added(a.recent)
+        : byOpened(a.recent, b.recent),
+  );
 }
 
-/** "YYYY-MM" of a timestamp in local machine time. */
-export const monthKey = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-
-export interface MonthTiles {
-  month: string;
-  previousMonth: string;
-  current: RunSummary & { docs: number };
-  previous: RunSummary;
-  /** Number of documents in progress. */
-  reading: number;
+/** The document of the "reading now" block: the one read most recently whose original is still there. */
+export function readingNow(recents: readonly RecentView[]): RecentView | null {
+  const read = recents.filter((r) => r.pdf_exists && r.last_page !== null && (!r.total_pages || r.last_page < r.total_pages));
+  return read.sort((a, b) => time(b.last_read_at) - time(a.last_read_at))[0] ?? null;
 }
 
-const EMPTY: RunSummary = summarizeRuns([]).total;
-
-/** Numbers for the summary tiles: this month (per `now`) and last month, from the run log. */
-export function monthTiles(runs: readonly RunRecord[], recents: readonly RecentView[], now: Date): MonthTiles {
-  const month = monthKey(now);
-  const previousMonth = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-  const { months } = summarizeRuns(runs);
-  const find = (m: string) => months.find((x) => x.month === m) ?? EMPTY;
-  const docs = new Set(runs.filter((r) => monthOf(r) === month && r.status === "ok" && r.kind !== "rebuild").map((r) => r.pdf)).size;
-  return {
-    month,
-    previousMonth,
-    current: { ...find(month), docs },
-    previous: find(previousMonth),
-    reading: recents.filter(isReading).length,
-  };
+/** Which pages of the original have a translation on disk. */
+export function translatedPageOf(r: Pick<RecentView, "pages" | "total_pages" | "status" | "outputs_exist">): (page: number) => boolean {
+  if (r.status !== "ok" || !r.outputs_exist) return () => false;
+  if (!r.pages) return () => true;
+  try {
+    const set = parseSpec(r.pages, r.total_pages ?? Number.MAX_SAFE_INTEGER);
+    return (page) => has(set, page);
+  } catch {
+    return () => true;
+  }
 }
+
+/** The translated PDF of an entry, at the path Rust and the core use. */
+export const monoOf = (r: Pick<RecentView, "pdf" | "out_dir">): string => joinPath(r.out_dir, `${stem(r.pdf)}.vi.mono.pdf`);
 
 /** Compact read time: "14:30 hôm nay", "hôm qua", or a date. */
 export function readAt(iso: string | null, now: Date): string {

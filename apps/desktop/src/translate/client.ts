@@ -76,7 +76,7 @@ export type RecentStatus = recents.RecentStatus;
  * here every key is required. `last_page`, `last_read_at`: the page being read (from 1) and the time of the last page change, set only by `setLastPage`; Rust keeps
  * the old values when the entry is rewritten. `title`, `title_vi`: document title taken from result.json (Rust cleans it and cuts it to 300 characters).
  */
-export type RecentEntry = Required<recents.RecentEntry>;
+export type RecentEntry = Required<Omit<recents.RecentEntry, "added_at">> & Pick<recents.RecentEntry, "added_at">;
 
 export interface RecentView extends RecentEntry {
   pdf_exists: boolean;
@@ -87,6 +87,9 @@ export const probeTranslation = (pdfPath: string) => invoke<Probe | null>("probe
 export const listRecents = () => invoke<RecentView[]>("list_recents");
 export const addRecent = (entry: RecentEntry) => invoke<void>("add_recent", { entry });
 export const removeRecent = (pdf: string) => invoke<void>("remove_recent", { pdf });
+/** Points the `oldPdf` entry at the file the user chose; `no_translation`: nothing changed, ask again with `untranslated`. */
+export const relinkRecent = (oldPdf: string, newPdf: string, untranslated: boolean) =>
+  invoke<"done" | "no_translation">("relink_recent", { oldPdf, newPdf, untranslated });
 /** Remembers the page being read for the `pdf` entry already in the library; true if an entry was updated (Rust does not create new entries). */
 export const setLastPage = (pdf: string, page: number) => invoke<boolean>("set_last_page", { pdf, page });
 

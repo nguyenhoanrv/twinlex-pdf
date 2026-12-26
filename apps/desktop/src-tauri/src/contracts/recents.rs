@@ -7,6 +7,9 @@
 #[doc = "`RecentEntry`"]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct RecentEntry {
+    #[doc = "ISO 8601 time the item entered the library; missing in items added by older versions (never written as null)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub added_at: ::std::option::Option<::std::string::String>,
     #[doc = "ISO 8601 date of the translation."]
     pub date: ::std::string::String,
     #[doc = "Always written (null when never read); missing in older files. 1-based page being read, set only by `set_last_page`."]

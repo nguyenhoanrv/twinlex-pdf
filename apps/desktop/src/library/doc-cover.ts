@@ -1,4 +1,4 @@
-// Document card cover: page 1 rendered with PDF.js at a small width, plus the author from the PDF metadata (read at the same time).
+// Page images outside the reader (book covers, small pages of the Library): a page (by default page 1) rendered with PDF.js at a small width, plus the author from the PDF metadata (read at the same time).
 //
 // - Covers are rendered one at a time (a queue), only when the card enters the viewport (the component calls `load` itself).
 // - Files larger than `MAX_COVER_BYTES` are not read (`stat` first); `getDocument` has image and canvas-area limits; each cover has a
@@ -15,6 +15,8 @@ export const MAX_COVER_BYTES = 200 * 1024 * 1024;
 export const COVER_TIMEOUT_MS = 15_000;
 /** Cover image width (image px, already including Retina screen density). */
 export const COVER_WIDTH = 360;
+/** Width of the two large pages of "reading now", which are shown zoomed in. */
+export const WIDE_WIDTH = 1000;
 /** PDF.js skips images in the PDF with more pixels than this; the canvas may not exceed this many bytes. */
 export const MAX_IMAGE_PIXELS = 4096 * 4096;
 export const CANVAS_MAX_BYTES = 32 * 1024 * 1024;
@@ -35,17 +37,17 @@ export interface FailedCovers {
 export interface CoverDeps {
   stat(pdf: string): Promise<{ size: number; mtime: number | null }>;
   read(pdf: string): Promise<Uint8Array>;
-  /** Renders page 1; `signal` is aborted on timeout (PDF.js must stop). */
-  render(data: Uint8Array, signal: AbortSignal): Promise<Rendered>;
+  /** Renders `page` (from 1); `signal` is aborted on timeout (PDF.js must stop). */
+  render(data: Uint8Array, signal: AbortSignal, page: number, width: number): Promise<Rendered>;
   failed: FailedCovers;
   timeoutMs?: number;
 }
 
 export interface CoverLoader {
-  /** Cover of `pdf`; calling it many times renders only once. Never throws. */
-  load(pdf: string): Promise<Cover>;
-  /** An already rendered cover (shown immediately, without the placeholder). */
-  peek(pdf: string): Cover | undefined;
+  /** Image of `page` of `pdf`; calling it many times renders only once. Never throws. */
+  load(pdf: string, page?: number, width?: number): Promise<Cover>;
+  /** An already rendered image (shown immediately, without the placeholder). */
+  peek(pdf: string, page?: number, width?: number): Cover | undefined;
 }
 
 class Timeout extends Error {}
@@ -56,13 +58,17 @@ export function createCoverLoader(deps: CoverDeps): CoverLoader {
   let tail: Promise<unknown> = Promise.resolve();
   const timeoutMs = deps.timeoutMs ?? COVER_TIMEOUT_MS;
 
-  async function build(pdf: string): Promise<Cover> {
+  const keyOf = (pdf: string, page: number, width: number) =>
+    `${page === 1 ? pdf : `${pdf}#${page}`}${width === COVER_WIDTH ? "" : `@${width}`}`;
+
+  async function build(pdf: string, page: number, width: number): Promise<Cover> {
+    const key = keyOf(pdf, page, width);
     let mtime: number | null = null;
     try {
       const info = await deps.stat(pdf);
       mtime = info.mtime;
       if (info.size > MAX_COVER_BYTES) return { status: "too_big" };
-      const failedAt = await deps.failed.get(pdf).catch(() => null);
+      const failedAt = await deps.failed.get(key).catch(() => null);
       if (failedAt !== null && failedAt === mtime) return { status: "failed" };
       const data = await deps.read(pdf);
       const abort = new AbortController();
@@ -74,32 +80,33 @@ export function createCoverLoader(deps: CoverDeps): CoverLoader {
         }, timeoutMs);
       });
       try {
-        const rendered = await Promise.race([deps.render(data, abort.signal), expired]);
+        const rendered = await Promise.race([deps.render(data, abort.signal, page, width), expired]);
         return { status: "ok", ...rendered };
       } finally {
         clearTimeout(timer);
       }
     } catch (error) {
       console.warn(`Không dựng được bìa của ${pdf}:`, error);
-      if (mtime !== null) await deps.failed.set(pdf, mtime).catch((e) => console.warn("Không ghi được covers.json:", e));
+      if (mtime !== null) await deps.failed.set(key, mtime).catch((e) => console.warn("Không ghi được covers.json:", e));
       return { status: "failed" };
     }
   }
 
   return {
-    load(pdf) {
-      const known = pending.get(pdf);
+    load(pdf, page = 1, width = COVER_WIDTH) {
+      const key = keyOf(pdf, page, width);
+      const known = pending.get(key);
       if (known) return known;
-      const next = tail.then(() => build(pdf));
+      const next = tail.then(() => build(pdf, page, width));
       tail = next.catch(() => undefined);
       const settled = next.then((cover) => {
-        done.set(pdf, cover);
+        done.set(key, cover);
         return cover;
       });
-      pending.set(pdf, settled);
+      pending.set(key, settled);
       return settled;
     },
-    peek: (pdf) => done.get(pdf),
+    peek: (pdf, page = 1, width = COVER_WIDTH) => done.get(keyOf(pdf, page, width)),
   };
 }
 
@@ -127,17 +134,20 @@ function storeFailedCovers(): FailedCovers {
   };
 }
 
-/** Renders page 1 with PDF.js into a small JPEG image. */
-async function renderFirstPage(data: Uint8Array, signal: AbortSignal): Promise<Rendered> {
+/** Renders one page with PDF.js into a small JPEG image. */
+async function renderPage(data: Uint8Array, signal: AbortSignal, pageNumber: number, width: number): Promise<Rendered> {
   if (!GlobalWorkerOptions.workerSrc) GlobalWorkerOptions.workerSrc = workerUrl;
   const task = getDocument({ data, ...PDFJS_ASSETS, maxImageSize: MAX_IMAGE_PIXELS, canvasMaxAreaInBytes: CANVAS_MAX_BYTES });
   const stop = () => void task.destroy();
   signal.addEventListener("abort", stop, { once: true });
   try {
     const doc = await task.promise;
-    const [page, meta] = await Promise.all([doc.getPage(1), doc.getMetadata().catch(() => null)]);
+    const [page, meta] = await Promise.all([
+      doc.getPage(Math.min(Math.max(1, pageNumber), doc.numPages)),
+      doc.getMetadata().catch(() => null),
+    ]);
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: COVER_WIDTH / base.width });
+    const viewport = page.getViewport({ scale: width / base.width });
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(viewport.width);
     canvas.height = Math.ceil(viewport.height);
@@ -161,6 +171,6 @@ export const covers: CoverLoader = createCoverLoader({
     return { size: info.size, mtime: info.mtime ? info.mtime.getTime() : null };
   },
   read: (pdf) => readFile(pdf),
-  render: renderFirstPage,
+  render: renderPage,
   failed: storeFailedCovers(),
 });

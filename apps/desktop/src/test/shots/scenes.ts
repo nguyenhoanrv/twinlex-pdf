@@ -22,7 +22,16 @@ export const DOC_TITLE = "Định tuyến thưa cho dịch tài liệu hiệu qu
 const openDoc: Step[] = [{ press: DOC_TITLE }, { wait: ".textLayer span" }, { pause: 800 }];
 
 export const SCENES: Scene[] = [
-  { name: "library" },
+  { name: "library", steps: [{ wait: "ul[aria-label] li:nth-child(2) img" }, { pause: 800 }] },
+  {
+    name: "library-relink",
+    steps: [
+      { click: "li[data-status=missing_pdf] [aria-haspopup=menu]" },
+      { press: "Tìm lại file gốc…" },
+      { wait: "[role=dialog]" },
+      { pause: 400 },
+    ],
+  },
   { name: "library-empty", data: "empty" },
   { name: "reader", steps: openDoc },
   { name: "stats", steps: [{ press: "Thống kê" }, { pause: 500 }] },

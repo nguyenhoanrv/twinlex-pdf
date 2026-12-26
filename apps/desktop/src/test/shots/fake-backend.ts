@@ -291,7 +291,7 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
     add_recent: () => null,
     remove_recent: () => null,
     set_last_page: () => true,
-    relink_recent: () => null,
+    relink_recent: (a) => (a.untranslated ? "done" : "no_translation"),
     core_info: () => ({
       command: { source: "installed", program: "twinlex", prefix: [], cwd: null, display: "twinlex" },
       version: "0.4.4",
@@ -371,7 +371,7 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
       readonly: false,
     }),
     "plugin:fs|exists": (a) => !bookOfPath(String(a.path))?.missing,
-    "plugin:dialog|open": () => null,
+    "plugin:dialog|open": () => "/books/khac/moved-paper.pdf",
     "plugin:dialog|save": () => null,
     "plugin:app|version": () => "0.4.4",
     "plugin:updater|check": () => null,

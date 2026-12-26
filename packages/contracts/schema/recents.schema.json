@@ -21,7 +21,8 @@
         "last_page": { "description": "Always written (null when never read); missing in older files. 1-based page being read, set only by `set_last_page`.", "type": ["integer", "null"], "minimum": 0, "maximum": 4294967295 },
         "last_read_at": { "description": "Always written (null when never read); missing in older files.", "type": ["string", "null"] },
         "title": { "description": "Always written (null when unknown); missing in older files. Title from `result.json`, cleaned and cut to 300 characters.", "type": ["string", "null"] },
-        "title_vi": { "description": "Always written (null when unknown); missing in older files.", "type": ["string", "null"] }
+        "title_vi": { "description": "Always written (null when unknown); missing in older files.", "type": ["string", "null"] },
+        "added_at": { "description": "ISO 8601 time the item entered the library; missing in items added by older versions (never written as null).", "type": ["string", "null"] }
       }
     },
     "RecentStatus": {

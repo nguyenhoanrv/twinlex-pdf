@@ -1,30 +1,34 @@
-import { FileText, Plus, Search } from "lucide-react";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { Plus, Search } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { PageHeader } from "@/components/shared/page-header";
+import { Segmented } from "@/components/shared/segmented";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LogSnapshot } from "../shell/log-dialog";
 import type { Controller } from "../state/controller";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
-import { addRecent, baseName, listRecents, type RecentEntry, type RecentView } from "../translate/client";
-import { ContinueRow } from "./continue-row";
+import { addRecent, baseName, listRecents, type RecentEntry, type RecentView, relinkRecent } from "../translate/client";
 import { covers as appCovers, type Cover, type CoverLoader } from "./doc-cover";
 import { DocGrid } from "./doc-grid";
 import {
-  byOpened,
-  continueReading,
   type DocView,
   docTitle,
   docView,
   FILTERS,
   type LibraryFilter,
+  type LibrarySort,
   matchesFilter,
   matchesQuery,
-  monthTiles,
+  readingNow,
+  SORTS,
+  sortDocs,
 } from "./library-model";
 import { QueueList } from "./queue-list";
-import { SummaryTiles } from "./summary-tiles";
+import { ReadingHero } from "./reading-hero";
+import { RelinkDialog } from "./relink-dialog";
 
 export interface LibraryScreenProps {
   controller: Controller;
@@ -39,13 +43,23 @@ export interface LibraryScreenProps {
   onFilter?(filter: LibraryFilter): void;
   covers?: CoverLoader;
   toasts?: Toasts;
-  now?: () => Date;
+}
+
+const SORT_KEY = "twinlex.library-sort";
+
+function storedSort(): LibrarySort {
+  try {
+    const value = window.localStorage.getItem(SORT_KEY);
+    return SORTS.find((s) => s.value === value)?.value ?? "read";
+  } catch {
+    return "read";
+  }
 }
 
 /** A writable library entry (without the two fields Rust computes itself). */
 const entryOf = ({ pdf_exists: _p, outputs_exist: _o, ...entry }: RecentView): RecentEntry => entry;
 
-/** Library screen: filter and search, monthly summary tiles, Continue reading, the three-step queue, the document grid with covers. */
+/** Library screen: what is being read, the queue, and the shelf with its filter, order and search. */
 export function LibraryScreen({
   controller,
   onTranslate,
@@ -56,20 +70,29 @@ export function LibraryScreen({
   onFilter,
   covers = appCovers,
   toasts = appToasts,
-  now = () => new Date(),
 }: LibraryScreenProps) {
   const { state, dispatch } = controller;
-  const { recents, queue, runStats } = state;
+  const { recents, queue } = state;
   const [filterState, setFilterState] = useState<LibraryFilter>("all");
   const filter = filterProp ?? filterState;
   const setFilter = (next: LibraryFilter) => {
     setFilterState(next);
     onFilter?.(next);
   };
+  const [sort, setSortState] = useState<LibrarySort>(storedSort);
+  const setSort = (next: LibrarySort) => {
+    setSortState(next);
+    try {
+      window.localStorage.setItem(SORT_KEY, next);
+    } catch {
+      // storage unavailable: the order is kept until the app closes
+    }
+  };
   const [query, setQuery] = useState("");
   const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(new Map());
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const today = now();
+  /** A moved original whose new place has no translation: waits for the user. */
+  const [relinking, setRelinking] = useState<{ from: string; to: string } | null>(null);
 
   const onCover = useCallback((pdf: string, cover: Cover) => {
     if (cover.status !== "ok" || !cover.author) return;
@@ -77,7 +100,14 @@ export function LibraryScreen({
     setAuthors((m) => (m.get(pdf) === author ? m : new Map(m).set(pdf, author)));
   }, []);
 
-  const docs = useMemo(() => [...recents].sort(byOpened).map((r) => docView(r, queue)), [recents, queue]);
+  const docs = useMemo(
+    () =>
+      sortDocs(
+        recents.map((r) => docView(r, queue)),
+        sort,
+      ),
+    [recents, queue, sort],
+  );
   // Drop selected documents that are no longer in the Library (Forgotten) from the selection
   const selected = useMemo(() => new Set([...picked].filter((pdf) => recents.some((r) => r.pdf === pdf))), [picked, recents]);
   const select = useCallback((pdf: string, on: boolean) => {
@@ -89,12 +119,13 @@ export function LibraryScreen({
     });
   }, []);
   const shown = docs.filter((d) => matchesFilter(d, filter) && matchesQuery(d, query, authors.get(d.recent.pdf) ?? null));
-  const tiles = monthTiles(runStats?.runs ?? [], recents, today);
+  const now = readingNow(recents);
   const titleOf = (pdf: string) => {
     const r = recents.find((x) => x.pdf === pdf);
     return r ? docTitle(r) : baseName(pdf);
   };
 
+  const refresh = async () => dispatch({ type: "recents_loaded", recents: await listRecents() });
   const forget = async (doc: DocView) => {
     const entry = entryOf(doc.recent);
     try {
@@ -106,10 +137,25 @@ export function LibraryScreen({
     toasts.show(`Đã bỏ “${doc.title}” khỏi thư viện. File vẫn còn trên máy.`, {
       undo: async () => {
         await addRecent(entry);
-        dispatch({ type: "recents_loaded", recents: await listRecents() });
+        await refresh();
         return true;
       },
     });
+  };
+  const moveTo = async (from: string, to: string, untranslated: boolean) => {
+    try {
+      if ((await relinkRecent(from, to, untranslated)) === "no_translation") return setRelinking({ from, to });
+      setRelinking(null);
+      await refresh();
+      toasts.show(`Đã trỏ tới ${baseName(to)}.`);
+    } catch (error) {
+      setRelinking(null);
+      toasts.error("Không đổi được chỗ của file gốc", { description: String(error) });
+    }
+  };
+  const relink = async (doc: DocView) => {
+    const to = await openDialog({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (typeof to === "string") await moveTo(doc.recent.pdf, to, false);
   };
   const unqueue = async (id: string) => {
     const removed = await controller.cancelJob(id);
@@ -119,53 +165,18 @@ export function LibraryScreen({
     const removed = controller.removeJob(id);
     if (removed) toasts.show(`Đã bỏ thẻ lỗi của “${titleOf(removed.job.pdf)}”.`, { undo: () => controller.restoreJob(removed) });
   };
-  const clearFilters = () => {
-    setFilter("all");
-    setQuery("");
-  };
 
   return (
-    <main className="h-full overflow-y-auto bg-background" aria-label="Thư viện">
-      <div className="mx-auto grid max-w-[1160px] gap-8 px-8 pt-8 pb-10 *:min-w-0 max-[900px]:px-6 max-[900px]:pt-6 max-[560px]:px-3 max-[560px]:pt-4">
-        <div className="flex flex-wrap items-end justify-between gap-4 max-[760px]:items-stretch">
-          <h1 className="text-[28px] leading-tight font-bold tracking-tight max-[560px]:text-2xl">Thư viện</h1>
-          <div className="flex flex-wrap items-center gap-2 max-[760px]:w-full max-[760px]:flex-col max-[760px]:items-stretch">
-            <ToggleGroup
-              aria-label="Lọc theo trạng thái"
-              value={[filter]}
-              onValueChange={(value: unknown[]) => {
-                const next = value[0];
-                if (typeof next === "string") setFilter(next as LibraryFilter);
-              }}
-              variant="outline"
-              size="sm"
-              spacing={0}
-              className="max-[760px]:w-full max-[760px]:overflow-x-auto"
-            >
-              {FILTERS.map((f) => (
-                <ToggleGroupItem key={f.value} value={f.value} className="max-[760px]:flex-1">
-                  {f.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <InputGroup className="w-60 max-[760px]:w-full">
-              <InputGroupInput
-                type="search"
-                placeholder="Tìm bài hoặc tác giả"
-                aria-label="Tìm bài hoặc tác giả"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-            </InputGroup>
-          </div>
-        </div>
-
-        <SummaryTiles tiles={tiles} onReading={() => setFilter("reading")} />
-
-        <ContinueRow items={continueReading(recents)} loader={covers} now={today} onOpen={controller.openPdf} />
+    <main className="h-full overflow-y-auto" aria-label="Thư viện">
+      <div className="mx-auto grid max-w-[1360px] gap-8 px-10 pt-8 pb-12 *:min-w-0 max-[1024px]:px-6 max-[1024px]:pt-6 max-[760px]:px-4 max-[760px]:pt-4">
+        {docs.length === 0 ? (
+          <PageHeader title="Thư viện" />
+        ) : (
+          <>
+            <h1 className="sr-only">Thư viện</h1>
+            {now && <ReadingHero recent={now} loader={covers} author={authors.get(now.pdf) ?? null} onOpen={controller.openPdf} />}
+          </>
+        )}
 
         <QueueList
           jobs={queue.jobs}
@@ -180,75 +191,116 @@ export function LibraryScreen({
           onShowLog={onShowLog}
         />
 
-        <section aria-labelledby="docs-h">
-          <h2 id="docs-h" className="mb-2 flex items-baseline gap-2 text-[15px] font-semibold">
-            Tài liệu
-            <span className="font-medium text-muted-foreground">
-              {filter === "all" && !query.trim() ? docs.length : `${shown.length}/${docs.length}`}
-            </span>
-          </h2>
-          {onTranslateMany && selected.size > 0 && (
-            <div
-              className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2"
-              role="region"
-              aria-label="Các bài đã chọn"
-            >
-              <span className="mr-auto text-sm font-medium">Đã chọn {selected.size} bài</span>
-              <Button size="sm" onClick={() => onTranslateMany([...selected])}>
-                Dịch…
+        {docs.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Thư viện còn trống</EmptyTitle>
+              <EmptyDescription>
+                Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF. Thả nhiều file thì chúng được thêm vào Thư viện; mỗi bài được dịch qua hộp thoại
+                Dịch.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={() => void controller.pickPdf()}>
+                <Plus data-icon="inline-start" />
+                Mở PDF
               </Button>
-              <Button size="sm" variant="outline" onClick={() => setPicked(new Set())}>
-                Bỏ chọn
-              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <section aria-labelledby="docs-h" className="grid gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="docs-h" className="font-heading text-2xl font-semibold tracking-tight">
+                  Kệ sách
+                </h2>
+                {onTranslateMany && selected.size > 0 && (
+                  <div className="flex flex-wrap items-center gap-2" role="region" aria-label="Các bài đã chọn">
+                    <span className="text-sm font-medium">Đã chọn {selected.size} bài</span>
+                    <Button size="sm" onClick={() => onTranslateMany([...selected])}>
+                      Dịch…
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setPicked(new Set())}>
+                      Bỏ chọn
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+                <Segmented
+                  label="Lọc kệ sách"
+                  value={filter}
+                  onChange={setFilter}
+                  items={FILTERS.map((f) => ({ ...f, count: docs.filter((d) => matchesFilter(d, f.value)).length }))}
+                />
+                <Select items={SORTS} value={sort} onValueChange={(v) => v && setSort(v as LibrarySort)}>
+                  <SelectTrigger aria-label="Sắp xếp kệ sách" className="w-36">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SORTS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <InputGroup className="w-56 max-[760px]:w-full">
+                  <InputGroupInput
+                    type="search"
+                    placeholder="Tìm bài hoặc tác giả"
+                    aria-label="Tìm bài hoặc tác giả"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <InputGroupAddon>
+                    <Search />
+                  </InputGroupAddon>
+                </InputGroup>
+              </div>
             </div>
-          )}
-          {shown.length > 0 ? (
-            <DocGrid
-              docs={shown}
-              loader={covers}
-              onOpen={controller.openPdf}
-              onTranslate={onTranslate}
-              onForget={(d) => void forget(d)}
-              onCover={onCover}
-              selected={onTranslateMany ? selected : undefined}
-              onSelect={onTranslateMany ? select : undefined}
-            />
-          ) : docs.length === 0 ? (
-            <Empty className="border-[1.5px] border-dashed border-border py-12">
-              <EmptyHeader>
-                <EmptyMedia variant="icon" className="size-12 rounded-xl bg-primary/10 text-primary">
-                  <FileText className="size-[22px]" />
-                </EmptyMedia>
-                <EmptyTitle>Thư viện còn trống</EmptyTitle>
-                <EmptyDescription>
-                  Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF. Thả nhiều file thì chúng được thêm vào Thư viện; mỗi bài được dịch qua hộp thoại
-                  Dịch.
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button onClick={() => void controller.pickPdf()}>
-                  <Plus data-icon="inline-start" />
-                  Mở PDF
-                </Button>
-              </EmptyContent>
-            </Empty>
-          ) : (
-            <Empty className="border-[1.5px] border-dashed border-border py-12">
-              <EmptyHeader>
-                <EmptyTitle>Không có tài liệu phù hợp</EmptyTitle>
-                <EmptyDescription>
-                  {query.trim() ? `Không có bài nào khớp “${query.trim()}”.` : "Không có bài nào ở trạng thái này."}
-                </EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Button variant="outline" onClick={clearFilters}>
-                  Xóa bộ lọc
-                </Button>
-              </EmptyContent>
-            </Empty>
-          )}
-        </section>
+            {shown.length > 0 ? (
+              <DocGrid
+                docs={shown}
+                loader={covers}
+                authors={authors}
+                onOpen={controller.openPdf}
+                onTranslate={onTranslate}
+                onForget={(d) => void forget(d)}
+                onRelink={(d) => void relink(d)}
+                onCover={onCover}
+                selected={onTranslateMany ? selected : undefined}
+                onSelect={onTranslateMany ? select : undefined}
+              />
+            ) : (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyTitle>Không có bài nào khớp</EmptyTitle>
+                  <EmptyDescription>
+                    {query.trim() ? `Không thấy bài nào có “${query.trim()}”.` : "Không có bài nào ở trạng thái này."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setFilter("all");
+                      setQuery("");
+                    }}
+                  >
+                    Xem tất cả
+                  </Button>
+                </EmptyContent>
+              </Empty>
+            )}
+          </section>
+        )}
       </div>
+      <RelinkDialog
+        file={relinking?.to ?? null}
+        onConfirm={() => relinking && void moveTo(relinking.from, relinking.to, true)}
+        onClose={() => setRelinking(null)}
+      />
     </main>
   );
 }

@@ -48,6 +48,10 @@ pub struct RecentEntry {
     pub title: Option<String>,
     #[serde(default)]
     pub title_vi: Option<String>,
+    /// When the item first entered the library (ISO 8601), set only by `upsert`. Items written by older versions have none, and are not
+    /// rewritten just to add it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<String>,
 }
 
 /// Item sent to the UI: with a flag telling whether the file is still on disk.
@@ -210,9 +214,54 @@ pub fn upsert(list: &mut Vec<RecentEntry>, mut entry: RecentEntry) {
     if let Some(old) = list.iter().find(|e| e.pdf == entry.pdf) {
         entry.last_page = old.last_page;
         entry.last_read_at = old.last_read_at.clone();
+        entry.added_at = old.added_at.clone();
+    } else {
+        entry.added_at = Some(now_iso());
     }
     list.retain(|e| e.pdf != entry.pdf);
     list.insert(0, entry);
+}
+
+/// What `relink` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Relink {
+    Done,
+    /// The item was translated but no translation sits next to the chosen file: nothing changed, the user decides.
+    NoTranslation,
+}
+
+/// The user points at the new place of an original that was moved. The item keeps its place in the library (when it was added, the page
+/// being read, titles); the translation is taken only from `<name>-vi/` next to the new file (`probe`), like any other item. With no
+/// translation there, the item becomes "not translated" only when `untranslated` says so.
+pub fn relink(list: &mut [RecentEntry], old_pdf: &str, new_pdf: &str, untranslated: bool) -> Result<Relink, String> {
+    let new = Path::new(new_pdf);
+    if !new.is_absolute() || !new.is_file() || !new.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+        return Err("Hãy chọn một file PDF.".into());
+    }
+    if list.iter().any(|e| e.pdf == new_pdf && e.pdf != old_pdf) {
+        return Err("File này đã có trong thư viện.".into());
+    }
+    let found = probe(new);
+    let out_dir = expected_out_dir(new_pdf, None).ok_or("Đường dẫn không hợp lệ.")?;
+    let entry = list.iter_mut().find(|e| e.pdf == old_pdf).ok_or("Bài này không còn trong thư viện.")?;
+    if found.is_none() && entry.status != RecentStatus::New && !untranslated {
+        return Ok(Relink::NoTranslation);
+    }
+    entry.pdf = new_pdf.to_string();
+    match found {
+        Some(found) => {
+            entry.out_dir = found.out_dir;
+            entry.status = RecentStatus::Ok;
+        }
+        None => {
+            entry.out_dir = out_dir.to_string_lossy().into_owned();
+            entry.status = RecentStatus::New;
+            entry.model = None;
+            entry.pages = None;
+        }
+    }
+    Ok(Relink::Done)
 }
 
 /// Sets the page being read on the item matching `pdf`, clamped to `1..=total_pages`. Without a matching item it does nothing (no new item is created);
@@ -392,6 +441,17 @@ pub async fn add_recent(app: AppHandle, mut entry: RecentEntry) -> Result<(), St
 /// Remembers the page being read for an item already in the library. Takes no `out_dir` and creates no new item, so it cannot widen the set of
 /// "known" directories (`sidecar_files::recent_dirs`).
 #[tauri::command]
+pub async fn relink_recent(app: AppHandle, old_pdf: String, new_pdf: String, untranslated: bool) -> Result<Relink, String> {
+    let path = recents_path(&app)?;
+    blocking(move || {
+        let mut outcome = Err("Bài này không còn trong thư viện.".to_string());
+        update_recents(&path, |list| outcome = relink(list, &old_pdf, &new_pdf, untranslated))?;
+        outcome
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn set_last_page(app: AppHandle, pdf: String, page: u32) -> Result<bool, String> {
     let path = recents_path(&app)?;
     blocking(move || {
@@ -451,6 +511,64 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[test]
+    fn upsert_sets_added_at_once_and_leaves_old_items_alone() {
+        let mut list = Vec::new();
+        upsert(&mut list, entry("/a/x.pdf"));
+        let added = list[0].added_at.clone();
+        assert!(added.is_some());
+        upsert(&mut list, entry("/a/x.pdf"));
+        assert_eq!(list[0].added_at, added);
+        // written by an older version: no date, and translating again does not invent one
+        let mut list = vec![entry("/a/old.pdf")];
+        upsert(&mut list, entry("/a/old.pdf"));
+        assert_eq!(list[0].added_at, None);
+        assert!(!serde_json::to_string(&list[0]).unwrap().contains("added_at"));
+    }
+
+    #[test]
+    fn relink_takes_only_a_translation_next_to_the_new_file() {
+        let root = scratch("relink");
+        let moved = root.join("moved");
+        fs::create_dir_all(&moved).unwrap();
+        let old = root.join("paper.pdf").to_string_lossy().into_owned();
+        let new = moved.join("paper.pdf");
+        fs::write(&new, b"%PDF-1.7").unwrap();
+        let new = new.to_string_lossy().into_owned();
+        let other = root.join("other.pdf");
+        fs::write(&other, b"%PDF-1.7").unwrap();
+        let other = other.to_string_lossy().into_owned();
+        let start = || {
+            let mut kept = entry(&old);
+            kept.last_page = Some(5);
+            kept.added_at = Some("2026-01-01T00:00:00+07:00".into());
+            vec![kept, entry(&other)]
+        };
+
+        // only the PDF was moved: nothing changes until the user says so
+        let mut list = start();
+        assert_eq!(relink(&mut list, &old, &new, false), Ok(Relink::NoTranslation));
+        assert_eq!(list, start());
+        assert_eq!(relink(&mut list, &old, &new, true), Ok(Relink::Done));
+        assert_eq!((list[0].status, list[0].last_page, list[0].added_at.as_deref()), (RecentStatus::New, Some(5), Some("2026-01-01T00:00:00+07:00")));
+
+        // the translation moved along
+        let out = moved.join("paper-vi");
+        fs::create_dir_all(&out).unwrap();
+        fs::write(out.join("result.json"), r#"{"status":"ok","finished_at":"2026-11-20T00:00:00+07:00","paragraph_map_error":"x"}"#).unwrap();
+        fs::write(out.join("paper.vi.mono.pdf"), b"%PDF-1.7").unwrap();
+        let mut list = start();
+        assert_eq!(relink(&mut list, &old, &new, false), Ok(Relink::Done));
+        assert_eq!((list[0].pdf.as_str(), list[0].status), (new.as_str(), RecentStatus::Ok));
+        assert!(same_dir(Path::new(&list[0].out_dir), &out));
+
+        // a file already in the library, a missing file, a file that is no PDF
+        assert!(relink(&mut start(), &old, &other, true).is_err());
+        assert!(relink(&mut start(), &old, &root.join("gone.pdf").to_string_lossy(), true).is_err());
+        assert!(relink(&mut start(), &old, &out.join("result.json").to_string_lossy(), true).is_err());
+        let _ = fs::remove_dir_all(&root);
+    }
+
     fn entry(pdf: &str) -> RecentEntry {
         RecentEntry {
             pdf: pdf.into(),
@@ -465,6 +583,7 @@ mod tests {
             last_read_at: None,
             title: None,
             title_vi: None,
+            added_at: None,
         }
     }
 
@@ -602,7 +721,7 @@ mod tests {
         let future = serde_json::json!({"pdf": "/tương lai.pdf", "out_dir": "/tương lai-vi", "date": "d", "total_pages": 4, "model": null, "pages": null, "status": "queued_remote", "opened_at": "o", "extra": {"x": 1}});
         let good = serde_json::to_value(entry("/a.pdf")).unwrap();
         fs::write(&path, serde_json::to_string(&vec![future.clone(), good]).unwrap()).unwrap();
-        assert_eq!(read_recents(&path), vec![entry("/a.pdf")]);
+        assert_eq!(without_added_at(read_recents(&path)), vec![entry("/a.pdf")]);
         update_recents(&path, |list| assert!(set_last_page_in(list, "/a.pdf", 2, "t".into()))).unwrap();
         update_recents(&path, |list| upsert(list, entry("/b.pdf"))).unwrap();
         update_recents(&path, |list| list.retain(|e| e.pdf != "/b.pdf")).unwrap();
@@ -617,6 +736,11 @@ mod tests {
         assert!(!raw.contains(&future));
     }
 
+    /// `upsert` stamps the time a new item was added; drop it to compare the rest.
+    fn without_added_at(list: Vec<RecentEntry>) -> Vec<RecentEntry> {
+        list.into_iter().map(|e| RecentEntry { added_at: None, ..e }).collect()
+    }
+
     #[test]
     fn a_corrupt_file_is_backed_up_before_the_first_write() {
         let dir = scratch("backup");
@@ -624,7 +748,7 @@ mod tests {
         fs::write(&path, "[{ hỏng").unwrap();
         update_recents(&path, |list| upsert(list, entry("/a.pdf"))).unwrap();
         assert_eq!(fs::read_to_string(dir.join("recents.json.corrupt")).unwrap(), "[{ hỏng");
-        assert_eq!(read_recents(&path), vec![entry("/a.pdf")]);
+        assert_eq!(without_added_at(read_recents(&path)), vec![entry("/a.pdf")]);
     }
 
     #[test]
@@ -676,7 +800,7 @@ mod tests {
         let mut list = read_recents(&path);
         upsert(&mut list, entry("/a.pdf"));
         write_recents(&path, &list).unwrap();
-        assert_eq!(read_recents(&path), vec![entry("/a.pdf")]);
+        assert_eq!(without_added_at(read_recents(&path)), vec![entry("/a.pdf")]);
     }
 
     #[test]
@@ -844,8 +968,8 @@ mod tests {
                 for item in items {
                     let mine = serde_json::from_value::<RecentEntry>(item.clone()).ok();
                     let theirs = serde_json::from_value::<generated::RecentEntry>(item.clone()).ok().map(|g| {
-                        let generated::RecentEntry { date, last_page, last_read_at, model, opened_at, out_dir, pages, pdf, status, title, title_vi, total_pages } = g;
-                        RecentEntry { pdf, out_dir, date, total_pages, model, pages, status, opened_at, last_page, last_read_at, title, title_vi }
+                        let generated::RecentEntry { date, last_page, last_read_at, model, opened_at, out_dir, pages, pdf, status, title, title_vi, total_pages, added_at } = g;
+                        RecentEntry { pdf, out_dir, date, total_pages, model, pages, status, opened_at, last_page, last_read_at, title, title_vi, added_at }
                     });
                     assert_eq!(mine, theirs, "{rel}/{name}: {item}");
                     compared += 1;

@@ -1129,6 +1129,7 @@ mod tests {
             last_read_at: None,
             title: None,
             title_vi: None,
+            added_at: None,
         }
     }
 
@@ -1796,6 +1797,7 @@ mod tests {
             last_read_at: None,
             title: None,
             title_vi: None,
+            added_at: None,
         }
     }
 
