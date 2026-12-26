@@ -61,7 +61,7 @@ fn side_arg(side: Side) -> &'static str {
 }
 
 /// The original recorded in the translation directory's `result.json` (canonicalized); None if it cannot be read.
-fn original_of(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn original_of(dir: &Path) -> Option<PathBuf> {
     let bytes = sidecar_files::read_limited(&dir.join(sidecar_files::RESULT_FILE), sidecar_files::MAX_RESULT_BYTES).ok()??;
     let value: serde_json::Value = serde_json::from_slice(sidecar_files::strip_bom(&bytes)).ok()?;
     dunce::canonicalize(value.get("input")?.as_str()?).ok()
@@ -80,7 +80,7 @@ fn file_id(path: &Path) -> Option<same_file::Handle> {
 
 /// Whether `out` (parent directory canonicalized, name not) is the original, the file being exported, or a translation of `dir` under another
 /// name: same directory and same name ignoring case, or (when the target file already exists) the same file identity (`file_id`).
-fn clobbers_protected(out: &Path, dir: &Path, pdf_real: &Path, original: Option<&Path>) -> bool {
+pub(crate) fn clobbers_protected(out: &Path, dir: &Path, pdf_real: &Path, original: Option<&Path>) -> bool {
     let (Some(parent), Some(name)) = (out.parent(), out.file_name().and_then(|n| n.to_str())) else {
         return true;
     };

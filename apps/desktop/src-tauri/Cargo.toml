@@ -29,6 +29,8 @@ tauri-plugin-store = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros", "time", "sync"] }
 same-file = "1"
+unicode-normalization = "0.1"
+tauri-plugin-notification = "2"
 # std::fs::canonicalize on Windows returns the `\\?\C:\...` form; dunce returns `C:\...` when possible (on macOS it is plain std).
 dunce = "1"
 tauri-plugin-process = "2"
