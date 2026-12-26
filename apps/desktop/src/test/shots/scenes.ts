@@ -24,6 +24,8 @@ export const DOC_TITLE = "Định tuyến thưa cho dịch tài liệu hiệu qu
 /** A span inside a paragraph of the translated page. */
 const CARD_PARAGRAPH = "[data-pane-scroll=dst] .textLayer span:nth-of-type(8)";
 
+const OTHER_PARAGRAPH = "[data-pane-scroll=dst] .textLayer span:nth-of-type(3)";
+
 const openDoc: Step[] = [{ press: DOC_TITLE }, { wait: ".textLayer span" }, { pause: 800 }];
 
 const openTranslate: Step[] = [
@@ -85,6 +87,17 @@ export const SCENES: Scene[] = [
   { name: "reader", steps: openDoc },
   ...panelScenes(),
   { name: "reader-hint", steps: [...openDoc, { wait: "[role=note] button" }, { pause: 500 }] },
+  {
+    name: "reader-card-switch",
+    steps: [
+      ...openDoc,
+      { tap: CARD_PARAGRAPH },
+      { wait: "[role=dialog] [data-quote=dst]" },
+      { pause: 400 },
+      { tap: OTHER_PARAGRAPH },
+      { pause: 800 },
+    ],
+  },
   { name: "reader-card", steps: [...openDoc, { tap: CARD_PARAGRAPH }, { wait: "[role=dialog] [data-quote=dst]" }, { pause: 800 }] },
   {
     name: "reader-card-note",
