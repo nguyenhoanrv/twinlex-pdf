@@ -1,0 +1,31 @@
+// Every screen the screenshot tool captures. A scene is a starting set of fake data plus the clicks and keys that reach the view. The page
+// runs the steps itself, so Playwright and WebKitGTK's WebDriver drive it the same way.
+
+/** `click`/`hover`/`wait` take a CSS selector; `press` takes the visible text or accessible name of a button, tab, link or menu item. */
+export type Step =
+  | { click: string }
+  | { press: string }
+  | { key: string; meta?: boolean; shift?: boolean }
+  | { hover: string }
+  | { wait: string }
+  | { pause: number };
+
+export interface Scene {
+  name: string;
+  /** Data set of the fake backend. */
+  data?: "full" | "empty" | "fresh" | "job" | "failed";
+  steps?: Step[];
+}
+
+export const DOC_TITLE = "Định tuyến thưa cho dịch tài liệu hiệu quả";
+
+const openDoc: Step[] = [{ press: DOC_TITLE }, { wait: ".textLayer span" }, { pause: 800 }];
+
+export const SCENES: Scene[] = [
+  { name: "library" },
+  { name: "library-empty", data: "empty" },
+  { name: "reader", steps: openDoc },
+  { name: "stats", steps: [{ press: "Thống kê" }, { pause: 500 }] },
+  { name: "settings", steps: [{ key: ",", meta: true }, { wait: "[role=dialog]" }, { pause: 400 }] },
+  { name: "onboarding", data: "fresh", steps: [{ pause: 400 }] },
+];

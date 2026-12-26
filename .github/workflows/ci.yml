@@ -39,6 +39,7 @@ jobs:
     outputs:
       names: ${{ steps.list.outputs.names }}
       core: ${{ steps.changes.outputs.core }}
+      ui: ${{ steps.changes.outputs.ui }}
     steps:
       - uses: actions/checkout@v7
 
@@ -52,15 +53,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           core=true
+          ui=true
           if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
             passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success \
               --limit 1 --json headSha --jq '.[0].headSha // ""') || passed=""
             if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed"; then
               core=$(python3 tools/run-test-shards.py --needed-since "$passed")
+              if git diff --quiet "$passed" HEAD -- apps/desktop tools/ui-shots tools/golden/fixtures package-lock.json .github/workflows/ci.yml; then ui=false; fi
             fi
           fi
           echo "run the core tests: $core"
           echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "run the layout checks: $ui"
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
 
   core:
     needs: shards
@@ -219,3 +224,67 @@ jobs:
       # the toolchain pinned in gen.mjs (the script installs a minimal one itself), not the job's stable toolchain.
       - name: Code generated from the schemas matches the committed files
         run: npm run gen --workspace @twinlex/contracts -- --check
+
+  # Every screen of the app over a fake backend (apps/desktop/shots.html), with the engines the app ships on: the system WebKitGTK on
+  # Ubuntu 22.04 (the AppImage is built there) and Edge on Windows (WebView2). vitest draws no layout, so only this catches a squeezed dialog.
+  # Screenshots are an artifact to look at, not compared. The data is synthetic: the repo is public, so are the artifacts.
+  ui-layout:
+    needs: shards
+    name: ui-layout (${{ matrix.os }})
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-22.04
+            engine: --engine webkitgtk
+          - os: windows
+            runner: windows-latest
+            engine: --engine chromium --channel msedge
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Nothing to check
+        if: needs.shards.outputs.ui != 'true'
+        run: echo "Neither the app nor tools/ui-shots changed since the last green run on main, see the shards job."
+
+      - uses: actions/setup-node@v7
+        if: needs.shards.outputs.ui == 'true'
+        with:
+          node-version: 22
+
+      - name: Install WebKitGTK's driver and a virtual display
+        if: needs.shards.outputs.ui == 'true' && matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y webkit2gtk-driver xvfb
+
+      - name: Install npm packages
+        if: needs.shards.outputs.ui == 'true'
+        run: |
+          npm ci --workspace @twinlex/desktop --workspace @twinlex/contracts --include-workspace-root
+          npm ci --prefix tools/ui-shots
+
+      - name: Layout checks
+        if: needs.shards.outputs.ui == 'true'
+        shell: bash
+        run: >-
+          ${{ matrix.os == 'linux' && 'xvfb-run -s "-screen 0 2560x1600x24"' || '' }}
+          node tools/ui-shots/shoot.mjs ${{ matrix.engine }} --check --theme light
+          --size 1440x900,1024x700,760x700,420x560 --scale 1,1.25,1.5
+
+      - name: Screenshots
+        if: needs.shards.outputs.ui == 'true' && !cancelled()
+        shell: bash
+        run: >-
+          ${{ matrix.os == 'linux' && 'xvfb-run -s "-screen 0 2560x1600x24"' || '' }}
+          node tools/ui-shots/shoot.mjs ${{ matrix.engine }} --out shots
+
+      - uses: actions/upload-artifact@v7
+        if: needs.shards.outputs.ui == 'true' && !cancelled()
+        with:
+          name: ui-shots-${{ matrix.os }}
+          path: shots
+          retention-days: 7

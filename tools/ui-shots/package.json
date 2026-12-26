@@ -1,0 +1,9 @@
+{
+  "name": "twinlex-ui-shots",
+  "private": true,
+  "type": "module",
+  "description": "Screenshots and layout checks of apps/desktop over a fake backend. Not an npm workspace, like tools/gui-e2e.",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}
