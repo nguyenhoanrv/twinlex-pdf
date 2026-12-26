@@ -1,4 +1,5 @@
-import { ArrowLeft, ChartColumn, Languages, Maximize2, PanelLeft, Plus, SlidersHorizontal } from "lucide-react";
+import { cn } from "cn";
+import { ArrowLeft, Languages, Maximize2, PanelLeft, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -35,6 +36,8 @@ interface ReaderProps {
   pane: NarrowPane;
   onPane(pane: NarrowPane): void;
   status: ReactNode;
+  /** macOS window buttons sit at the left end of this bar. */
+  windowButtons?: boolean;
 }
 
 const BAR = "pt-ui flex h-16 shrink-0 items-center gap-2 bg-background px-3 shadow-[0_1px_0_var(--border)]";
@@ -44,36 +47,6 @@ function SettingsButton({ onSettings }: { onSettings(): void }) {
     <Button variant="ghost" size="icon" onClick={onSettings} aria-label="Cài đặt" title={`Cài đặt (${keyHint(["⌘", ","])})`}>
       <SlidersHorizontal />
     </Button>
-  );
-}
-
-/** Title bar of Library and Stats: brand, Open PDF (icon-only in windows ≤560px), Stats, Settings; buttons without a handler are hidden. */
-export function LibraryTitleBar({ onOpen, onStats, onSettings }: { onOpen?(): void; onStats?(): void; onSettings(): void }) {
-  return (
-    <header className={BAR}>
-      <div className="flex min-w-0 flex-1 items-center gap-2 font-medium">
-        <span
-          className="flex size-7 items-center justify-center rounded-md bg-primary font-mono text-xs text-primary-foreground"
-          aria-hidden
-        >
-          VI
-        </span>
-        Twinlex PDF
-      </div>
-      {onOpen && (
-        <Button onClick={onOpen} title={`Mở PDF (${keyHint(["⌘", "O"])})`} aria-label="Mở PDF">
-          <Plus />
-          <span className="max-[560px]:hidden">Mở PDF</span>
-        </Button>
-      )}
-      {onStats && (
-        <Button variant="ghost" size="icon" onClick={onStats} aria-label="Thống kê" title="Thống kê: chi phí theo tháng, so sánh model">
-          <ChartColumn />
-        </Button>
-      )}
-      <UpdateButton />
-      <SettingsButton onSettings={onSettings} />
-    </header>
   );
 }
 
@@ -93,8 +66,8 @@ export function ReaderTitleBar(props: ReaderProps) {
   const showPanes = props.narrow && !!translation;
 
   return (
-    <header className={BAR}>
-      <div className="flex min-w-0 flex-1 items-center gap-1">
+    <header data-tauri-drag-region={props.windowButtons || undefined} className={cn(BAR, props.windowButtons && "pl-20")}>
+      <div data-tauri-drag-region={props.windowButtons || undefined} className="flex min-w-0 flex-1 items-center gap-1">
         <Button variant="ghost" size="icon" onClick={props.onLibrary} aria-label="Về Thư viện" title="Về Thư viện">
           <ArrowLeft />
         </Button>
@@ -127,7 +100,7 @@ export function ReaderTitleBar(props: ReaderProps) {
         </ToggleGroup>
       )}
 
-      <div className="flex flex-1 items-center justify-end gap-1">
+      <div data-tauri-drag-region={props.windowButtons || undefined} className="flex flex-1 items-center justify-end gap-1">
         {props.status}
         <Button
           variant="ghost"

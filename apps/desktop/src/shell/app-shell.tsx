@@ -4,6 +4,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAppDialogs } from "../dialogs/app-dialogs";
 import { useEditDialogs } from "../dialogs/edit-dialogs";
 import { useBookPlan } from "../dialogs/use-book-plan";
+import { docView, type LibraryFilter, matchesFilter } from "../library/library-model";
 import { LibraryScreen } from "../library/library-screen";
 import { useJobToasts } from "../library/use-job-toasts";
 import { chapterOf } from "../pdf/chapters";
@@ -20,15 +21,17 @@ import { StatsScreen } from "../stats/stats-screen";
 import { onAppMenu } from "../translate/client";
 import { useUpdateCheck } from "../update/update-context";
 import type { UpdateActions } from "../update/use-app-update";
+import { AppSidebar, type View } from "./app-sidebar";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
 import { escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { linkOffReason, StatusButton, statusOf } from "./status-button";
-import { LibraryTitleBar, type NarrowPane, ReaderTitleBar } from "./title-bar";
+import { type NarrowPane, ReaderTitleBar } from "./title-bar";
 import { useNoticeToasts } from "./use-notice-toasts";
+import { DragStrip, useWindowButtons } from "./window-chrome";
 
 /** The screen currently shown; App picks it from state. */
-export type Screen = "library" | "reader" | "stats";
+export type Screen = View | "reader";
 
 /**
  * App breakpoints of the redesign, written with the Tailwind prefix `max-[…px]:` (width below the value):
@@ -96,15 +99,17 @@ function useAppMenu(openSettings: () => void, checkUpdates: UpdateActions["check
 export function AppShell({
   controller,
   screen,
-  onStats,
+  onNavigate,
   onOnboarding,
 }: {
   controller: Controller;
   screen: Screen;
-  onStats?(open: boolean): void;
+  onNavigate?(view: View): void;
   onOnboarding?(): void;
 }) {
   const { state, dispatch } = controller;
+  const [libraryFilter, setLibraryFilter] = useState<LibraryFilter>("all");
+  const windowButtons = useWindowButtons();
   const [reader, setReader] = useState<Reader | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [log, setLog] = useState<{ open: boolean; snapshot: LogSnapshot | null }>({ open: false, snapshot: null });
@@ -247,6 +252,7 @@ export function AppShell({
               narrow={narrow}
               pane={pane}
               onPane={setPane}
+              windowButtons={windowButtons}
               status={
                 <StatusButton
                   view={status}
@@ -259,22 +265,7 @@ export function AppShell({
               }
             />
           )}
-          {screen === "library" && (
-            <LibraryTitleBar
-              onOpen={() => void controller.pickPdf()}
-              onStats={onStats && (() => onStats(true))}
-              onSettings={openSettings}
-            />
-          )}
-          {screen === "stats" && <LibraryTitleBar onSettings={openSettings} />}
-          {screen === "stats" ? (
-            <StatsScreen
-              stats={state.runStats}
-              recents={state.recents}
-              onLibrary={() => onStats?.(false)}
-              onOpen={() => void controller.pickPdf()}
-            />
-          ) : inReader ? (
+          {screen === "reader" ? (
             <ReaderScreen
               controller={controller}
               reader={reader}
@@ -295,18 +286,42 @@ export function AppShell({
               onOpenReview={editDialogs.openReview}
             />
           ) : (
-            <div className="relative min-h-0 flex-1">
-              <LibraryScreen
-                controller={controller}
-                onTranslate={(pdf) => {
-                  controller.openPdf(pdf);
-                  openOptions();
+            <div className="flex min-h-0 flex-1 bg-sidebar max-[760px]:flex-col">
+              <AppSidebar
+                view={screen}
+                issues={state.recents.filter((r) => matchesFilter(docView(r, state.queue), "issue")).length}
+                windowButtons={windowButtons}
+                narrow={narrow}
+                onNavigate={(view) => onNavigate?.(view)}
+                onOpen={() => void controller.pickPdf()}
+                onIssues={() => {
+                  setLibraryFilter("issue");
+                  onNavigate?.("library");
                 }}
-                onTranslateMany={dialogs.openBatch}
                 onSettings={openSettings}
-                onShowLog={showLog}
-                onStats={onStats && (() => onStats(true))}
+                onShortcuts={() => setHelpOpen(true)}
               />
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                {windowButtons && <DragStrip className="hidden max-[760px]:block" />}
+                <div className="my-2 mr-2 min-h-0 flex-1 overflow-hidden rounded-lg bg-background shadow-sheet max-[760px]:m-0 max-[760px]:rounded-none">
+                  {screen === "stats" ? (
+                    <StatsScreen stats={state.runStats} recents={state.recents} onOpen={() => void controller.pickPdf()} />
+                  ) : (
+                    <LibraryScreen
+                      controller={controller}
+                      filter={libraryFilter}
+                      onFilter={setLibraryFilter}
+                      onTranslate={(pdf) => {
+                        controller.openPdf(pdf);
+                        openOptions();
+                      }}
+                      onTranslateMany={dialogs.openBatch}
+                      onSettings={openSettings}
+                      onShowLog={showLog}
+                    />
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

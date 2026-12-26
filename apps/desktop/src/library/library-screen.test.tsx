@@ -201,14 +201,12 @@ describe("màn Thư viện", () => {
     expect(docNames()).toHaveLength(3);
   });
 
-  it("ô Đang đọc dở lọc thư viện; Đọc tiếp mở bài; ô Thống kê", async () => {
-    const { controller, props } = setup({ recents });
+  it("ô Đang đọc dở lọc thư viện; Đọc tiếp mở bài", async () => {
+    const { controller } = setup({ recents });
     await act(async () => undefined);
     const tiles = screen.getByRole("region", { name: "Tóm tắt tháng này" });
     fireEvent.click(within(tiles).getByRole("button", { name: /Đang đọc dở/ }));
     expect(docNames()).toEqual(["BERT: tiền huấn luyện"]);
-    fireEvent.click(within(tiles).getByRole("button", { name: /Xem thống kê/ }));
-    expect(props.onStats).toHaveBeenCalled();
     const cont = screen.getByRole("button", { name: "Đọc tiếp BERT: tiền huấn luyện, trang 4 trên 16" });
     expect(cont.textContent).toContain("Trang 4/16 · đọc lúc 09:00 hôm nay");
     fireEvent.click(cont);

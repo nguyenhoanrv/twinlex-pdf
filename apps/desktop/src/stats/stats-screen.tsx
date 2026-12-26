@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartColumn, Plus } from "lucide-react";
+import { ChartColumn, Plus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +16,6 @@ interface Props {
   /** Run logs of all Library documents; null until reading finishes. */
   stats: RunStats | null;
   recents: readonly RecentView[];
-  onLibrary(): void;
   onOpen(): void;
   /** The "today" reference (tests pass it in to pin the current month). */
   now?: Date;
@@ -39,7 +38,7 @@ function Tile({ label, value, sub }: { label: string; value: string; sub: string
 }
 
 /** Stats screen: cost by month, by pass, and model comparison, computed from the `runs.jsonl` of Library documents. */
-export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }: Props) {
+export function StatsScreen({ stats, recents, onOpen, now: fixedNow }: Props) {
   const [range, setRange] = useState<StatsRange>(6);
   const now = useMemo(() => fixedNow ?? new Date(), [fixedNow]);
   const runs = stats?.runs;
@@ -50,13 +49,7 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
 
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="flex flex-col items-start gap-1">
-        <Button variant="ghost" size="sm" onClick={onLibrary} className="-ml-2">
-          <ArrowLeft />
-          Thư viện
-        </Button>
-        <h1 className="text-2xl font-semibold">Thống kê</h1>
-      </div>
+      <h1 className="font-heading text-4xl font-semibold tracking-tight">Thống kê</h1>
       {runs && runs.length > 0 && (
         <ToggleGroup
           value={[String(range)]}

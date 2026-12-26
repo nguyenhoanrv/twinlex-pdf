@@ -34,10 +34,9 @@ const recent = (over: Partial<RecentView>): RecentView => ({
 });
 
 function setup(stats: RunStats | null = { runs: RUNS, skipped: 0 }, recents: RecentView[] = []) {
-  const onLibrary = vi.fn();
   const onOpen = vi.fn();
-  const view = render(<StatsScreen stats={stats} recents={recents} onLibrary={onLibrary} onOpen={onOpen} now={NOW} />);
-  return { ...view, onLibrary, onOpen };
+  const view = render(<StatsScreen stats={stats} recents={recents} onOpen={onOpen} now={NOW} />);
+  return { ...view, onOpen };
 }
 
 // Metric tiles at the top of the screen, before the model comparison blocks with the same metric names
@@ -45,7 +44,7 @@ const tile = (label: string) => screen.getAllByText(label)[0].parentElement!;
 
 describe("StatsScreen", () => {
   it("bốn ô số liệu của 6 tháng gần nhất, gồm cả lần bị hủy", () => {
-    const { onLibrary } = setup();
+    setup();
     expect(within(tile("Tổng chi phí")).getByText("0,81 USD")).toBeTruthy();
     expect(within(tile("Tổng chi phí")).getByText(/gồm 1 lần lỗi hoặc bị hủy/)).toBeTruthy();
     expect(within(tile("Số trang đã dịch")).getByText("62 trang")).toBeTruthy();
@@ -54,8 +53,6 @@ describe("StatsScreen", () => {
     expect(within(tile("Tháng tốn nhiều nhất")).getByText("Tháng 10")).toBeTruthy();
     expect(within(tile("Tháng tốn nhiều nhất")).getByText("0,35 USD")).toBeTruthy();
     expect(screen.getByText(/Tháng này 0,14 USD, cao hơn 6% so với trung bình 0,13 USD mỗi tháng của 5 tháng trước/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
-    expect(onLibrary).toHaveBeenCalledOnce();
   });
 
   it("đổi khoảng thời gian thì đổi số", () => {

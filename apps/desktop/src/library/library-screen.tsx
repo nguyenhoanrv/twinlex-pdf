@@ -34,7 +34,9 @@ export interface LibraryScreenProps {
   onTranslateMany?(pdfs: string[]): void;
   onSettings(): void;
   onShowLog(snapshot: LogSnapshot): void;
-  onStats?(): void;
+  /** The chosen filter, when the owner keeps it (the sidebar can ask for "needs attention"). */
+  filter?: LibraryFilter;
+  onFilter?(filter: LibraryFilter): void;
   covers?: CoverLoader;
   toasts?: Toasts;
   now?: () => Date;
@@ -50,14 +52,20 @@ export function LibraryScreen({
   onTranslateMany,
   onSettings,
   onShowLog,
-  onStats,
+  filter: filterProp,
+  onFilter,
   covers = appCovers,
   toasts = appToasts,
   now = () => new Date(),
 }: LibraryScreenProps) {
   const { state, dispatch } = controller;
   const { recents, queue, runStats } = state;
-  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [filterState, setFilterState] = useState<LibraryFilter>("all");
+  const filter = filterProp ?? filterState;
+  const setFilter = (next: LibraryFilter) => {
+    setFilterState(next);
+    onFilter?.(next);
+  };
   const [query, setQuery] = useState("");
   const [authors, setAuthors] = useState<ReadonlyMap<string, string>>(new Map());
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -155,7 +163,7 @@ export function LibraryScreen({
           </div>
         </div>
 
-        <SummaryTiles tiles={tiles} onReading={() => setFilter("reading")} onStats={onStats} />
+        <SummaryTiles tiles={tiles} onReading={() => setFilter("reading")} />
 
         <ContinueRow items={continueReading(recents)} loader={covers} now={today} onOpen={controller.openPdf} />
 

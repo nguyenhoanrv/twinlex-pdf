@@ -80,7 +80,7 @@ describe("khung ứng dụng: kéo thả", () => {
     const controller = fakeController();
     render(<AppShell controller={controller} screen="library" />);
     await act(async () => undefined);
-    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Mở PDF" })).toBeTruthy();
+    expect(within(screen.getByRole("complementary", { name: "Điều hướng" })).getByRole("button", { name: "Mở PDF" })).toBeTruthy();
     act(() => dropHandler?.({ payload: { type: "enter", paths: ["/d/a.pdf"] } }));
     expect(screen.getByText("Thả PDF để thêm vào Thư viện")).toBeTruthy();
     act(() => dropHandler?.({ payload: { type: "drop", paths: ["/d/a.pdf", "/d/b.pdf"] } }));

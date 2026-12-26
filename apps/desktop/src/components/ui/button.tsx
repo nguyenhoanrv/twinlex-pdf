@@ -12,6 +12,8 @@ const buttonVariants = cva(
         outline: "bg-card text-foreground shadow-outline hover:bg-muted aria-expanded:bg-muted dark:hover:bg-muted",
         secondary: "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_srgb,var(--secondary),var(--foreground)_6%)] aria-expanded:bg-secondary",
         ghost: "text-muted-foreground hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-primary",
+        // An item of the navigation column.
+        nav: "text-foreground hover:bg-sidebar-accent aria-[current=page]:bg-card aria-[current=page]:shadow-raised aria-[current=page]:[&_svg]:text-primary",
         destructive: "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:ring-destructive/30",
         // An underline slides out from the left on hover (1px gradient background); the button background does not change.
         link: "bg-linear-to-r from-current to-current bg-size-[0%_1px] bg-position-[0_calc(100%-5px)] bg-no-repeat text-primary duration-200 hover:bg-size-[100%_1px] active:opacity-80",
