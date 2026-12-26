@@ -125,9 +125,11 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
       const { paragraph } = selection;
       if (selection.origin !== "click" || !paragraph || !selection.side) return false;
       const now = cardRef.current;
-      // a note being typed or an explanation stays; keep lighting its paragraph, not the one just clicked
-      if (now && now.mode !== "view") reader.overlay.activate(now.selection.paragraph.id, ["src", "dst"]);
-      else
+      const busy = now && now.mode !== "view" ? now : null;
+      // a note being typed or an explanation stays, lit instead of the one just clicked. Lighting here also undoes the previous card's
+      // outside-press close, which may have run after the click lit the new paragraph.
+      reader.overlay.activate((busy?.selection.paragraph ?? paragraph).id, ["src", "dst"]);
+      if (!busy)
         setCard({
           key: newRequestId(),
           selection: { ...selection, paragraph },
@@ -150,7 +152,6 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     const offRejected = reader.overlay.onRejectedClick(({ id, anchor }) => {
       const selection = reader.overlay.paragraphAt(id, "dst");
       if (!selection) return;
-      reader.overlay.activate(id, ["src", "dst"]);
       open({ ...selection, anchor });
       setSelection(null);
     });

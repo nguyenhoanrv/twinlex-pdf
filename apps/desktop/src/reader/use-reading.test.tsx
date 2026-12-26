@@ -241,6 +241,7 @@ describe("useReading: thẻ đoạn", () => {
     t.select(clicked());
     expect(t.hook.result.current.selection).toBeNull();
     expect(t.hook.result.current.card).toMatchObject({ mode: "view", highlightId: null });
+    expect(t.overlay.activate).toHaveBeenLastCalledWith(para.id, ["src", "dst"]);
     act(() => t.hook.result.current.cardActions.color("blue"));
     await act(() => settle());
     expect(t.notes.items.map((h) => h.color)).toEqual(["blue"]);
