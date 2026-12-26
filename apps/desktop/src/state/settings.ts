@@ -14,6 +14,7 @@ export const settingsSchema = z.object({
   corePath: z.string().nullable(),
   pages: z.string(),
   noReview: z.boolean(),
+  notify: z.boolean(),
   ignoreCache: z.boolean(),
   theme: z.enum(["system", "light", "dark"]),
   provider: z.string().nullable(),

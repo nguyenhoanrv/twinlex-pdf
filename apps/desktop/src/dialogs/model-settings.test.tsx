@@ -96,6 +96,7 @@ const fresh: Settings = {
   corePath: null,
   pages: "",
   noReview: false,
+  notify: true,
   ignoreCache: false,
   theme: "system",
   provider: null,

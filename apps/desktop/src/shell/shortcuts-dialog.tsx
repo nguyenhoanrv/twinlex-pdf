@@ -13,6 +13,7 @@ const GROUPS: readonly (readonly [title: string, rows: readonly Row[]])[] = [
     "Chung",
     [
       ["Mở PDF", ["⌘", "O"]],
+      ["Tìm nhanh", ["⌘", "K"]],
       ["Cài đặt", ["⌘", ","]],
       ["Bảng phím tắt", ["⌘", "/"], ["?"]],
     ],

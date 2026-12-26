@@ -29,6 +29,7 @@ function Harness({ children }: { children?: React.ReactNode }) {
     zoomFit: () => setFit((n) => n + 1),
     sidebar: noop,
     help: () => setHelp((n) => n + 1),
+    palette: () => undefined,
     nextPage: () => setPage((p) => p + 1),
     prevPage: () => setPage((p) => p - 1),
     focus: () => setFocus((on) => !on),

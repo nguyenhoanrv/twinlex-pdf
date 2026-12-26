@@ -33,7 +33,8 @@ export interface AppDialogs {
   openTranslate(page?: number | null, scope?: PreselectScope): void;
   /** Batch Translate dialog for the documents selected in the Library. */
   openBatch(pdfs: string[]): void;
-  openSettings(): void;
+  /** `tab` picks the section to open on. */
+  openSettings(tab?: unknown): void;
   element: ReactNode;
 }
 
@@ -68,11 +69,17 @@ export function useAppDialogs(
     setTarget({ key: Date.now(), kind: "batch", pdfs });
     setTranslateOpen(true);
   }, []);
-  const openSettings = useCallback(() => {
-    setBackToTranslate(translateOpen);
-    setTranslateOpen(false);
-    setSettingsOpen(true);
-  }, [translateOpen]);
+  const [settingsTab, setSettingsTab] = useState<"ai" | "app">();
+  const openSettings = useCallback(
+    (tab?: unknown) => {
+      // also used as a click handler, so anything else means the usual section
+      setSettingsTab(tab === "ai" || tab === "app" ? tab : undefined);
+      setBackToTranslate(translateOpen);
+      setTranslateOpen(false);
+      setSettingsOpen(true);
+    },
+    [translateOpen],
+  );
   const closeSettings = () => {
     setSettingsOpen(false);
     if (backToTranslate) setTranslateOpen(true);
@@ -160,6 +167,7 @@ export function useAppDialogs(
       )}
       <SettingsDialog
         open={settingsOpen}
+        initialTab={settingsTab}
         settings={state.settings}
         core={state.core}
         services={settingsServices}

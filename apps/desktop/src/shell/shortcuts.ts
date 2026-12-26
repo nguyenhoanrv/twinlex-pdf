@@ -14,6 +14,8 @@ export interface ShortcutHandlers {
   zoomFit(): void;
   sidebar(): void;
   help(): void;
+  /** ⌘K: works from a text field too. */
+  palette(): void;
   nextPage(): void;
   prevPage(): void;
   focus(): void;
@@ -27,7 +29,7 @@ export interface ShortcutHandlers {
 
 type ModifierKey = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">;
 type SoloAction = "soloSource" | "soloTranslation" | "bothPanes";
-type ModAction = "open" | "settings" | "find" | "findNext" | "findPrev" | "zoomIn" | "zoomOut" | "zoomFit" | "sidebar" | "help";
+type ModAction = "open" | "settings" | "find" | "findNext" | "findPrev" | "zoomIn" | "zoomOut" | "zoomFit" | "sidebar" | "help" | "palette";
 type PlainAction = "nextPage" | "prevPage" | "focus" | "help";
 
 /** Action name for a ⌘ (or Ctrl) combination, or null if it is not an app shortcut. */
@@ -35,6 +37,7 @@ export function shortcutFor(e: ModifierKey): ModAction | null {
   if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
   const key = e.key.toLowerCase();
   if (key === "o" && !e.shiftKey) return "open";
+  if (key === "k" && !e.shiftKey) return "palette";
   if (key === "," && !e.shiftKey) return "settings";
   if (key === "f" && !e.shiftKey) return "find";
   if (key === "g") return e.shiftKey ? "findPrev" : "findNext";
@@ -75,6 +78,9 @@ const KEY_OWNERS = "[role='tablist'], [role='separator'], [role='radiogroup'], [
 /** A dialog is open (blocks even when focus is not yet inside it). */
 const OPEN_DIALOG =
   "[data-slot='dialog-content'], [data-slot='sheet-content'], [data-slot='drawer-content'], [role='alertdialog'], dialog[open]";
+
+/** A dialog is open. */
+export const dialogOpen = (doc: Document = document): boolean => doc.querySelector(OPEN_DIALOG) !== null;
 
 /** Focus is in an input, textarea, contenteditable (CodeMirror), or a dialog is open (blocks even when focus is not yet inside it). */
 export function typingOrDialog(target: EventTarget | null, doc: Document = document): boolean {

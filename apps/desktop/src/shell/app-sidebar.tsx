@@ -1,17 +1,19 @@
 // The navigation column of every screen but the Reader: full width, icons only at ≤1024px, a bar at the bottom at ≤760px.
 import { cn } from "cn";
-import { BookOpen, ChartColumn, Keyboard, Layers, type LucideIcon, Plus, Settings, TriangleAlert } from "lucide-react";
+import { BookOpen, ChartColumn, Keyboard, Layers, type LucideIcon, PenLine, Plus, Search, Settings, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { keyHint } from "@/lib/platform";
 import { UpdateButton } from "../update/update-button";
 import { DragStrip } from "./window-chrome";
 
 /** The screens reached from the sidebar. */
-export type View = "library" | "queue" | "stats";
+export type View = "library" | "notes" | "queue" | "stats";
 
 const ITEMS: readonly { view: View; label: string; icon: LucideIcon }[] = [
   { view: "library", label: "Thư viện", icon: BookOpen },
+  { view: "notes", label: "Sổ tay", icon: PenLine },
   { view: "queue", label: "Hàng đợi", icon: Layers },
   { view: "stats", label: "Thống kê", icon: ChartColumn },
 ];
@@ -38,6 +40,7 @@ export function AppSidebar({
   narrow,
   onNavigate,
   onOpen,
+  onSearch,
   onIssues,
   onSettings,
   onShortcuts,
@@ -54,6 +57,7 @@ export function AppSidebar({
   narrow: boolean;
   onNavigate(view: View): void;
   onOpen(): void;
+  onSearch(): void;
   onIssues(): void;
   onSettings(): void;
   onShortcuts(): void;
@@ -88,6 +92,19 @@ export function AppSidebar({
         >
           <Plus />
           <span className={LABEL}>Mở PDF</span>
+        </Button>
+      )}
+      {!narrow && (
+        <Button
+          variant="outline"
+          onClick={onSearch}
+          aria-label="Tìm và chạy lệnh"
+          title={`Tìm nhanh (${keyHint(["⌘", "K"])})`}
+          className="justify-start text-muted-foreground max-[1024px]:size-11 max-[1024px]:justify-center max-[1024px]:px-0"
+        >
+          <Search />
+          <span className={cn("flex-1 text-left", LABEL)}>Tìm nhanh</span>
+          <Kbd className={LABEL}>{keyHint(["⌘", "K"])}</Kbd>
         </Button>
       )}
       <nav aria-label="Màn hình" className="grid gap-0.5 max-[760px]:flex max-[760px]:gap-2">

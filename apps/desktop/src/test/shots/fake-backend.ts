@@ -335,6 +335,23 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
     },
     load_rebuild_baseline: () => ({ applied: null, memory: null }),
     load_review: () => [],
+    list_all_notes: () =>
+      books
+        .filter((b) => b.name === "sparse-routing" || b.name === "toc-book")
+        .map((b) => {
+          const outDir = outOf(b);
+          return { pdf: pdfOf(b), out_dir: outDir, highlights: (notesOf(outDir) as { highlights: unknown[] }).highlights, error: null };
+        }),
+    search_library: (a) =>
+      books.slice(0, 3).map((b, i) => ({
+        pdf: pdfOf(b),
+        page: 1,
+        paragraph_id: "p1-01-abc",
+        side: "dst",
+        before: "… chi phí của ",
+        hit: String(a.query),
+        after: ` tăng theo độ dài tài liệu, nên bộ định tuyến chọn mô hình nhỏ cho đoạn dễ (${i + 1}).`,
+      })),
     list_run_stats: () => ({ runs: books.length ? runs() : [], skipped: 0 }),
     exit_after_flush: () => null,
     update_support: () => ({ supported: true, reason: null }),

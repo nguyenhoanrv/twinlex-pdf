@@ -36,6 +36,7 @@ const settings: Settings = {
   corePath: null,
   pages: "",
   noReview: false,
+  notify: true,
   ignoreCache: false,
   theme: "system",
   provider: "openai",

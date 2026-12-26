@@ -12,6 +12,7 @@ import { ShortcutsDialog } from "../shell/shortcuts-dialog";
 import { INSTALL_COMMAND } from "../shell/use-notice-toasts";
 import { isAppMode, isLegacyEnvFile } from "../state/settings";
 import type { AppState, Settings } from "../state/store";
+import { notificationsDenied } from "../state/system-notice";
 import { type AccountServices, appAccountServices } from "../translate/accounts";
 import { type CoreInfo, type CoreSource, coreInfo, type ModelConfigPath } from "../translate/client";
 import { UpdateSettingsRow } from "../update/update-settings-row";
@@ -28,7 +29,7 @@ import { appModelServices, type ModelServices } from "./use-model-catalog";
 export type SettingsDraft = Pick<Settings, "noReview"> & Partial<Pick<Settings, "envFile" | "model" | "provider" | "apiBase">>;
 
 /** Fields of the "Ứng dụng" section: applied and saved as soon as they are changed. */
-export type AppPatch = Partial<Pick<Settings, "corePath" | "theme">>;
+export type AppPatch = Partial<Pick<Settings, "corePath" | "theme" | "notify">>;
 
 /** What the Settings dialog does to the machine besides the model configuration (tests replace it with a fake). */
 export interface SettingsServices {
@@ -48,6 +49,8 @@ export const appSettingsServices: SettingsServices = {
 
 interface Props {
   open: boolean;
+  /** Section to open on; without it, the one that needs attention. */
+  initialTab?: Tab;
   settings: Settings;
   core: AppState["core"];
   services?: SettingsServices;
@@ -135,10 +138,11 @@ export function SettingsDialog({
   onKeyCleared,
   onAccountsChanged,
   catalogTimeoutMs,
+  initialTab,
 }: Props) {
   // Draft of the "AI dịch" section, captured when the dialog opens.
   const [draft, setDraft] = useState<SettingsDraft>(() => draftOf(settings));
-  const [tab, setTab] = useState<Tab>(() => firstTab(core));
+  const [tab, setTab] = useState<Tab>(() => initialTab ?? firstTab(core));
   const [corePath, setCorePath] = useState(settings.corePath);
   const [wasOpen, setWasOpen] = useState(open);
   const [coreView, setCoreView] = useState<CoreView>(core);
@@ -159,7 +163,7 @@ export function SettingsDialog({
     setWasOpen(open);
     if (open) {
       setDraft(draftOf(settings));
-      setTab(firstTab(core));
+      setTab(initialTab ?? firstTab(core));
       setCorePath(settings.corePath);
       form.reset(modelValuesOf(settings, modelConfig));
       setCoreView(core);
@@ -231,6 +235,14 @@ export function SettingsDialog({
               <Row title="Giao diện">
                 <Segmented label="Giao diện" value={settings.theme} onChange={(theme) => onAppChange({ theme })} items={THEMES} />
               </Row>
+              <Row title="Báo khi dịch xong">
+                <Switch aria-label="Báo khi dịch xong" checked={settings.notify} onCheckedChange={(notify) => onAppChange({ notify })} />
+              </Row>
+              <p className="px-4 py-2 text-xs text-muted-foreground">
+                {notificationsDenied()
+                  ? "Hệ điều hành đang chặn thông báo của Twinlex. Bật lại trong cài đặt thông báo của máy."
+                  : "Hiện thông báo của máy khi bạn đang ở app khác, cả khi bài bị dừng giữa chừng."}
+              </p>
               <UpdateSettingsRow />
               <Row title="Phím tắt">
                 <Button type="button" variant="outline" size="sm" onClick={() => setShortcuts(true)}>

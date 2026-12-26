@@ -3,9 +3,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAppDialogs } from "../dialogs/app-dialogs";
 import { useEditDialogs } from "../dialogs/edit-dialogs";
+import { useSaveCopy } from "../dialogs/save-copy";
 import { useBookPlan } from "../dialogs/use-book-plan";
 import { docView, type LibraryFilter, matchesFilter } from "../library/library-model";
 import { LibraryScreen } from "../library/library-screen";
+import { NotebookScreen } from "../notebook/notebook-screen";
+import { useAllNotes } from "../notebook/use-all-notes";
+import { CommandPalette } from "../palette/command-palette";
+import { commandsOf } from "../palette/commands";
 import { chapterOf } from "../pdf/chapters";
 import { has } from "../pdf/page-set";
 import type { Reader } from "../pdf/reader";
@@ -14,6 +19,7 @@ import { useJobToasts } from "../queue/use-job-toasts";
 import { ReaderScreen } from "../reader/reader-screen";
 import { ChatRuntimeHost, type ChatThread } from "../reader/sidebar/chat-runtime";
 import { type Solo, toggleSolo } from "../reader/split-view";
+import { useGoTo } from "../reader/use-go-to";
 import { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
 import { activeJob } from "../state/queue";
@@ -26,7 +32,7 @@ import type { UpdateActions } from "../update/use-app-update";
 import { AppSidebar, type View } from "./app-sidebar";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
 import { QueueMini } from "./queue-mini";
-import { escapeStep, useShortcuts } from "./shortcuts";
+import { dialogOpen, escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { linkOffReason, StatusButton, statusOf } from "./status-button";
 import { type NarrowPane, ReaderTitleBar } from "./title-bar";
@@ -115,6 +121,7 @@ export function AppShell({
   const windowButtons = useWindowButtons();
   const [reader, setReader] = useState<Reader | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [log, setLog] = useState<{ open: boolean; snapshot: LogSnapshot | null }>({ open: false, snapshot: null });
   const [focusMode, setFocusMode] = useState(false);
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -216,6 +223,7 @@ export function AppShell({
     zoomFit: () => reader?.setZoom("page-width"),
     sidebar: toggleSidebar,
     help: () => setHelpOpen(true),
+    palette: () => setPaletteOpen((on) => !on && !dialogOpen()),
     nextPage: () => turn(1),
     prevPage: () => turn(-1),
     focus: () => inReader && setFocusMode((on) => !on),
@@ -230,6 +238,8 @@ export function AppShell({
     },
   });
 
+  const allNotes = useAllNotes(!inReader, state.recents, controller.notes);
+  const goTo = useGoTo(reader, state.doc?.path ?? null, controller.openPdf);
   const running = activeJob(state.queue);
   const mini =
     running && screen !== "queue" ? (
@@ -251,6 +261,35 @@ export function AppShell({
   };
   // Edit the translation, preview before rebuilding ("Dựng lại · N" opens this dialog), the spots the review pass fixed
   const editDialogs = useEditDialogs(controller, reading, { onGo: showRejected });
+
+  const saveCopy = useSaveCopy(state.translation, reading.pending.total, editDialogs.openRebuild);
+  const openScreen = (view: View) => {
+    if (inReader) controller.closeDoc();
+    onNavigate?.(view);
+  };
+  const commands = commandsOf({
+    dark: typeof document !== "undefined" && document.documentElement.classList.contains("dark"),
+    go: openScreen,
+    openPdf: () => void controller.pickPdf(),
+    settings: openSettings,
+    theme: (theme) => controller.changeSettings({ theme }),
+    shortcuts: () => setHelpOpen(true),
+    reader: inReader
+      ? {
+          translate: () => openFromReader(),
+          find: () => {
+            setFocusMode(false);
+            dispatch({ type: "focus_search" });
+          },
+          focus: () => setFocusMode((on) => !on),
+          chat: () => {
+            setFocusMode(false);
+            dispatch({ type: "set_sidebar", open: true, tab: "chat" });
+          },
+          ...saveCopy.actions,
+        }
+      : null,
+  });
 
   return (
     <StateContext.Provider value={state}>
@@ -312,12 +351,13 @@ export function AppShell({
             <div className="flex min-h-0 flex-1 bg-sidebar max-[760px]:flex-col">
               <AppSidebar
                 view={screen}
-                counts={{ queue: state.queue.jobs.filter((j) => j.phase !== "done").length }}
+                counts={{ notes: allNotes.count, queue: state.queue.jobs.filter((j) => j.phase !== "done").length }}
                 mini={mini}
                 issues={state.recents.filter((r) => matchesFilter(docView(r, state.queue), "issue")).length}
                 windowButtons={windowButtons}
                 narrow={narrow}
                 onNavigate={(view) => onNavigate?.(view)}
+                onSearch={() => setPaletteOpen(true)}
                 onOpen={() => void controller.pickPdf()}
                 onIssues={() => {
                   setLibraryFilter("issue");
@@ -331,6 +371,8 @@ export function AppShell({
                 <div className="my-2 mr-2 min-h-0 flex-1 overflow-hidden rounded-lg bg-background shadow-sheet max-[760px]:m-0 max-[760px]:rounded-none">
                   {screen === "stats" ? (
                     <StatsScreen stats={state.runStats} recents={state.recents} onOpen={() => void controller.pickPdf()} />
+                  ) : screen === "notes" ? (
+                    <NotebookScreen notes={allNotes} recents={state.recents} onOpen={goTo} onLibrary={() => onNavigate?.("library")} />
                   ) : screen === "queue" ? (
                     <QueueScreen
                       controller={controller}
@@ -368,6 +410,15 @@ export function AppShell({
           </div>
         )}
         {dialogs.element}
+        {saveCopy.element}
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          recents={state.recents}
+          commands={commands}
+          onOpenDoc={(pdf) => controller.openPdf(pdf)}
+          onOpenHit={(hit) => goTo({ pdf: hit.pdf, page: hit.page, paragraphId: hit.paragraph_id })}
+        />
         {inReader && editDialogs.element}
         <ShortcutsDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
         <LogDialog open={log.open} snapshot={log.snapshot} onClose={() => setLog((l) => ({ ...l, open: false }))} />

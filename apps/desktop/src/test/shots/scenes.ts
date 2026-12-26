@@ -42,7 +42,8 @@ const startJob: Step[] = [
 ];
 
 export const SCENES: Scene[] = [
-  { name: "library", steps: [{ wait: "ul[aria-label] li:nth-child(2) img" }, { pause: 800 }] },
+  // covers below the fold of a short window are not drawn, so wait for the items and give the images a moment
+  { name: "library", steps: [{ wait: "ul[aria-label] li:nth-child(2)" }, { pause: 1500 }] },
   {
     name: "library-relink",
     steps: [
@@ -53,6 +54,8 @@ export const SCENES: Scene[] = [
     ],
   },
   { name: "library-empty", data: "empty" },
+  { name: "notes", steps: [{ press: "Sổ tay" }, { pause: 1500 }] },
+  { name: "palette", steps: [{ key: "k", meta: true }, { wait: "[role=dialog] [role=option]" }, { pause: 600 }] },
   { name: "queue-empty", steps: [{ press: "Hàng đợi" }, { pause: 300 }] },
   { name: "queue", data: "job", steps: [...startJob, { wait: "section[aria-label^='Đang dịch'] img" }, { pause: 800 }] },
   { name: "queue-failed", data: "failed", steps: [...startJob, { wait: "[role=alert]" }, { pause: 800 }] },
