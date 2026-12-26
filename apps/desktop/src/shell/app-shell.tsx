@@ -1,5 +1,6 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAppDialogs } from "../dialogs/app-dialogs";
 import { useEditDialogs } from "../dialogs/edit-dialogs";
 import { useBookPlan } from "../dialogs/use-book-plan";
@@ -38,19 +39,6 @@ export type Screen = "library" | "reader" | "stats";
 const NARROW_QUERY = "(max-width: 759.98px)";
 /** The swipe hint in single-pane mode is only shown the first time (persisted across app launches). */
 const SWIPE_HINT_KEY = "twinlex.swipe-hint-shown";
-
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (fn: () => void) => {
-      if (typeof window.matchMedia !== "function") return () => undefined;
-      const mq = window.matchMedia(query);
-      mq.addEventListener("change", fn);
-      return () => mq.removeEventListener("change", fn);
-    },
-    [query],
-  );
-  return useSyncExternalStore(subscribe, () => typeof window.matchMedia === "function" && window.matchMedia(query).matches);
-}
 
 function swipeHintShown(): boolean {
   try {

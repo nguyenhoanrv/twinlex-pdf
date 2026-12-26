@@ -1,5 +1,6 @@
 // Pure part of the Library screen: per-document status derived from library entries (`recents.json`) and the queue, the five filters,
 // diacritic-insensitive search, the Continue reading row, and the numbers of the monthly summary tiles (from the run log `runs.jsonl`).
+import type { StatusTone } from "../components/shared/status-dot";
 import { count, parseSpec } from "../pdf/page-set";
 import { foldText } from "../state/library";
 import { isActivePhase, type QueueJob, type QueueState } from "../state/queue";
@@ -21,9 +22,6 @@ export const FILTERS: readonly { value: LibraryFilter; label: string }[] = [
 /** Status shown on the document card, in priority order when several apply at once. */
 export type DocStatus =
   "missing_pdf" | "running" | "waiting" | "needs_retranslate" | "error" | "missing_outputs" | "new" | "partial" | "done";
-
-/** Tone of the status dot: ok green, busy accent color, danger red, none gray. */
-export type StatusTone = "ok" | "busy" | "danger" | "none";
 
 export interface DocView {
   recent: RecentView;

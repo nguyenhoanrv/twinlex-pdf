@@ -1,8 +1,9 @@
 import { BarChart3, Highlighter, Languages, LayoutGrid, List, type LucideIcon, Search as SearchIcon, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { keyHint } from "@/lib/platform";
 import type { PreselectScope } from "../../dialogs/translate-dialog";
 import type { Reader } from "../../pdf/reader";
@@ -48,19 +49,6 @@ export const OPEN_BY_DEFAULT_QUERY = "(min-width: 1100px)";
 export const OVERLAY_QUERY = "(max-width: 900px)";
 
 const matches = (query: string) => typeof window.matchMedia === "function" && window.matchMedia(query).matches;
-
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback(
-    (fn: () => void) => {
-      if (typeof window.matchMedia !== "function") return () => undefined;
-      const mq = window.matchMedia(query);
-      mq.addEventListener("change", fn);
-      return () => mq.removeEventListener("change", fn);
-    },
-    [query],
-  );
-  return useSyncExternalStore(subscribe, () => matches(query));
-}
 
 export interface SidebarProps {
   reader: Reader | null;

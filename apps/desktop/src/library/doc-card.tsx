@@ -1,6 +1,7 @@
 import { cn } from "cn";
-import { EllipsisVertical, FileText } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { EllipsisVertical } from "lucide-react";
+import { CoverImage } from "@/components/shared/book-cover";
+import { StatusDot } from "@/components/shared/status-dot";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,117 +13,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
-import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate } from "../state/library";
 import type { Cover, CoverLoader } from "./doc-cover";
-import type { DocView, StatusTone } from "./library-model";
-
-const DOT: Record<StatusTone, string> = { ok: "bg-success", busy: "bg-primary", danger: "bg-destructive", none: "bg-muted-foreground/40" };
-const TEXT: Record<StatusTone, string> = {
-  ok: "text-foreground/80",
-  busy: "text-primary",
-  danger: "text-destructive",
-  none: "text-muted-foreground",
-};
-
-/** Status dot with a label. */
-export function StatusDot({ tone, label }: { tone: StatusTone; label: string }) {
-  return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap", TEXT[tone])} data-tone={tone}>
-      <span aria-hidden="true" className={cn("size-[7px] flex-none rounded-full", DOT[tone])} />
-      <span className="truncate" title={label}>
-        {label}
-      </span>
-    </span>
-  );
-}
-
-/**
- * Page 1 image of the PDF: rendered when the element enters the viewport (`IntersectionObserver`), with a `skeleton` while rendering; on
- * render failure or an oversized file, a text tile with the document name is shown. `onCover` reports the result (so search can read
- * the author).
- */
-export function CoverImage({
-  pdf,
-  title,
-  loader,
-  onCover,
-  small = false,
-}: {
-  pdf: string;
-  title: string;
-  loader: CoverLoader;
-  onCover?(pdf: string, cover: Cover): void;
-  small?: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [cover, setCover] = useState<Cover | undefined>(() => loader.peek(pdf));
-  const report = useRef(onCover);
-  report.current = onCover;
-
-  useEffect(() => {
-    const known = loader.peek(pdf);
-    if (known) {
-      setCover(known);
-      report.current?.(pdf, known);
-      return;
-    }
-    setCover(undefined);
-    let alive = true;
-    const start = () => {
-      void loader.load(pdf).then((c) => {
-        if (!alive) return;
-        setCover(c);
-        report.current?.(pdf, c);
-      });
-    };
-    const el = ref.current;
-    if (!el || typeof IntersectionObserver !== "function") {
-      start();
-      return () => {
-        alive = false;
-      };
-    }
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        io.disconnect();
-        start();
-      }
-    });
-    io.observe(el);
-    return () => {
-      alive = false;
-      io.disconnect();
-    };
-  }, [pdf, loader]);
-
-  return (
-    <div
-      ref={ref}
-      className={cn(
-        "relative aspect-[8.5/11] overflow-hidden bg-paper text-paper-foreground shadow-[0_1px_2px_rgb(0_0_0/12%),0_0_0_1px_rgb(0_0_0/6%)]",
-        small ? "rounded-[2px]" : "rounded-[4px]",
-      )}
-    >
-      {cover === undefined ? (
-        <Skeleton className="absolute inset-0 rounded-none" aria-label="Đang dựng bìa" />
-      ) : cover.status === "ok" ? (
-        <img src={cover.url} alt="" className="absolute inset-0 size-full object-cover object-top" draggable={false} />
-      ) : (
-        <div
-          className={cn(
-            "absolute inset-0 grid content-start justify-items-center gap-2 text-center font-serif font-bold",
-            small ? "p-1.5 text-[6.5px] leading-tight" : "p-[13%_11%] text-[11.5px] leading-tight",
-          )}
-          data-cover={cover.status}
-        >
-          {!small && <FileText className="size-5 text-muted-foreground" aria-hidden="true" />}
-          <span className="line-clamp-4 break-words">{title}</span>
-        </div>
-      )}
-    </div>
-  );
-}
+import type { DocView } from "./library-model";
 
 interface CardProps {
   doc: DocView;

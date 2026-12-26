@@ -1,6 +1,6 @@
+import { CoverImage } from "@/components/shared/book-cover";
 import { Progress } from "@/components/ui/progress";
 import type { RecentView } from "../translate/client";
-import { CoverImage } from "./doc-card";
 import type { CoverLoader } from "./doc-cover";
 import { docTitle, readAt } from "./library-model";
 
