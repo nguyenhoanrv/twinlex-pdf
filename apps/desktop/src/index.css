@@ -83,7 +83,6 @@
   --radius-4xl: 26px;
   --shadow-sheet: var(--elevation-sheet);
   --shadow-cover: var(--elevation-cover);
-  --shadow-page: var(--elevation-page);
   --shadow-pop: var(--elevation-pop);
   --shadow-btn-lift: var(--elevation-btn);
   --shadow-raised: var(--elevation-raised);
@@ -152,7 +151,6 @@
   --page-dim: none;
   --elevation-sheet: 0 0 0 1px rgb(19 26 42 / 7%), 0 1px 2px rgb(19 26 42 / 12%), 0 10px 30px -12px rgb(19 26 42 / 30%);
   --elevation-cover: 0 1px 1px rgb(19 26 42 / 22%), 0 6px 10px -3px rgb(19 26 42 / 26%), 0 18px 24px -12px rgb(19 26 42 / 34%);
-  --elevation-page: 0 1px 2px rgb(19 26 42 / 22%), 0 14px 34px -10px rgb(19 26 42 / 38%);
   --elevation-pop: 0 0 0 1px rgb(19 26 42 / 10%), 0 18px 48px -8px rgb(19 26 42 / 36%);
   --elevation-btn: inset 0 1px 0 rgb(255 255 255 / 24%), 0 1px 2px rgb(19 26 42 / 26%);
   --elevation-raised: 0 1px 2px rgb(19 26 42 / 14%);
@@ -210,7 +208,6 @@
   --page-dim: brightness(0.9);
   --elevation-sheet: 0 0 0 1px rgb(220 230 255 / 9%), 0 12px 32px -12px rgb(0 0 0 / 80%);
   --elevation-cover: 0 1px 1px rgb(0 0 0 / 50%), 0 10px 20px -6px rgb(0 0 0 / 70%);
-  --elevation-page: 0 14px 40px -8px rgb(0 0 0 / 80%);
   --elevation-pop: 0 0 0 1px rgb(220 230 255 / 14%), 0 20px 56px -8px rgb(0 0 0 / 80%);
   --elevation-btn: inset 0 1px 0 rgb(255 255 255 / 30%), 0 1px 2px rgb(0 0 0 / 50%);
   --elevation-raised: 0 1px 2px rgb(0 0 0 / 40%);

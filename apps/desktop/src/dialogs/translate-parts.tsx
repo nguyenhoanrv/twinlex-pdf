@@ -1,5 +1,5 @@
 // Parts shared by the Translate dialog (single document) and the batch Translate dialog (several documents): the three estimate tiles, the two run switches, the reason the Start button is locked.
-import { Clock, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -195,20 +195,6 @@ export function BlockerAlert({ reason, onOpenSettings }: { reason: string; onOpe
         <Button type="button" variant="outline" size="sm" onClick={onOpenSettings}>
           Mở Cài đặt
         </Button>
-      </AlertDescription>
-    </Alert>
-  );
-}
-
-/** Another document is translating: this translation goes into the queue. */
-export function QueueAlert({ many = false }: { many?: boolean }) {
-  return (
-    <Alert>
-      <Clock />
-      <AlertDescription>
-        {many
-          ? "Một tài liệu khác đang dịch. Các bài này sẽ vào hàng đợi và tự chạy khi tới lượt."
-          : "Một tài liệu khác đang dịch. Tài liệu này sẽ vào hàng đợi và tự chạy khi tới lượt."}
       </AlertDescription>
     </Alert>
   );

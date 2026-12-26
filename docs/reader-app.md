@@ -15,7 +15,8 @@ The app's interface is in Vietnamese; this page names its buttons and screens in
 ## Settings
 
 On first launch, the welcome screen walks through the steps below; afterwards they are changed in Settings (the button
-on the title bar, or Cmd+,), and changes apply only when you click Save:
+in the left bar or on the reader's title bar, or Cmd+,). Settings has two groups: the app group applies each change at
+once, the translation group applies only when you click Save:
 
 - **Connection**: pick a provider and a model, and paste the key or sign in. The provider list can be searched and has three groups:
   plans you may already have, about 30 providers paid by API key (OpenRouter, OpenAI, Anthropic, Gemini, DeepSeek, Groq,
@@ -134,18 +135,26 @@ The reading assistant runs `twinlex assist --stdio`; see [cli.md](cli.md#assist)
 
 ## Library and translating
 
-- **Library.** The first screen is the Library: a grid of covers (built from page 1) of every document translated in
-  or added to the app (translations made on the command line do not appear on their own). It has status filters, a
-  search by title or author that ignores accents and case, a "Continue reading" row and three summary tiles for the
-  month. An item whose source file is gone cannot be opened and has a Forget button (with Undo). The Library shows
-  "N/total pages translated".
+- Main screens: the bar on the left (at the bottom in a narrow window) switches between Library, Notebook, Queue and
+  Statistics, and holds Open PDF, quick search, Settings and the shortcut sheet.
+- The Library is the first screen: a "Continue reading" block for the last document and a shelf of covers (built from
+  page 1) of every document translated in or added to the app (translations made on the command line do not appear on
+  their own). It has status filters, sorting (recently read, recently added, name; remembered) and a search by title or
+  author that ignores accents and case. An item whose source file was moved offers to find the original file, and can be
+  removed from the library (with Undo).
+- Quick search (Cmd+K) finds documents, commands, and text inside the translated documents of the library (original and
+  translation, ignoring accents); choosing a text result opens the document at that paragraph.
+- The Notebook lists every highlight and note of every document, each leading back to its paragraph.
 - **Opening.** Open a PDF (the Open PDF button, Cmd+O, or drag a file into the window) to open the reader; click
   Translate… → choose chapters (or type a page range) → Start. The Translate dialog always shows the estimated pages,
   time and money of that run; with nothing selected it translates the whole document. When it finishes the two panes
   open. The next time the same PDF is opened, the app finds the `<name>-vi/` directory next to it and opens both panes
   right away without calling the LLM, at the page you were reading.
-- **Statistics.** The title bar has a Statistics button: cost per month, per pass, a model comparison and a table of
-  figures, read from the `runs.jsonl` of the documents in the Library.
+- The Statistics screen shows cost per month and per pass, a model comparison and a table of figures, read from the
+  `runs.jsonl` of the documents in the Library.
+- Saving: "Save translation" (Cmd+S, or the button on the reader's title bar) writes a copy of the translated PDF where
+  you choose, and warns when edits have not been rebuilt into it yet. The copy never overwrites the original or a
+  translation the app is using.
 
 ### Long books
 
@@ -171,7 +180,7 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   translated") without translating: every translation goes through the Translate dialog with its estimate. Select
   several documents in the Library and click Translate… to open the batch dialog (an estimate per document and in
   total).
-- The queue lives in the Library: the running document shows three steps (OCR when needed, extracting the glossary,
+- The queue has its own screen (with a small progress card in the left bar): the running document shows three steps (OCR when needed, extracting the glossary,
   translating and building the PDF; from 95% of the last step on, the text is translated and the line names what is being finished), the elapsed and remaining time, and the money spent against the estimate. Stop has
   to be clicked twice; a waiting document can be removed (with Undo).
 - A failed or stopped document becomes an error card with the cause, the number of pages translated, Open Settings,
@@ -179,11 +188,12 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   so nothing is paid twice. When the quota or the money ran out, or the key was refused, the button reads Continue; after a used-up quota or balance, a
   model chosen in Settings since then can finish the document.
 - One core runs at a time; meanwhile other documents can still be opened and read. When done, a "Translation
-  finished" notification shows the amount spent and an Open button. The queue is not kept after the app quits.
+  finished" notification shows the amount spent and an Open button, and a system notification is sent when the app is in
+  the background (can be switched off in Settings). The queue is not kept after the app quits.
 
 ## Editing the translation
 
-- Click a paragraph on the translated side (or select text inside it) and choose "Edit translation". The dialog shows
+- Click a paragraph (or select text on the translated side) and choose "Edit translation". The dialog shows
   the source text and the raw translation with its placeholders (`{v1}`, `<style>` tags) as chips. Deleting a
   placeholder, changing a number or leaving it empty is reported immediately (naming exactly the missing or extra
   number) and saving is blocked (the same guard as the core).
@@ -197,7 +207,7 @@ How appending works in the core is in [translation-runs.md](translation-runs.md#
   cancel that edit) with an estimate, then build the PDF from the translation memory plus the edits (only paragraphs
   containing an edited term call the LLM), reopening at the page you were reading.
 - If a rebuild fails or is cancelled, the old version stays intact. An edit the core refused gets a wavy underline on
-  the page, the status button shows "N edits refused", and a card gives the reason with Edit again or Drop edit.
+  the page, the status button shows "N edits refused", and the paragraph card gives the reason with Edit again or Drop edit.
 - While another file is translating, a rebuild jumps to the front of the queue. Edits survive Translate again, even
   with another model.
 
@@ -205,14 +215,20 @@ What the core does with the edits is in [cli.md](cli.md#--rebuild) and [file-for
 
 ## Highlights, notes and the sidebar
 
-- Selecting text on a page shows a floating bar: four highlight colours (yellow key point, blue needs review, red wrong
-  translation, green memo), Note, Explain, Ask (and Edit translation on the translated side). H highlights with the
-  colour used last, N opens the note box, E explains.
+- Clicking a paragraph on either side opens its card: the translation, your note, the glossary terms it contains and the
+  original, with four highlight colours (yellow key point, blue needs review, red wrong translation, green memo), Note,
+  Explain, Ask AI and Edit translation. Note and Explain open inside the card, and words selected inside the card are
+  what Explain and Ask AI use. While the card only shows the paragraph, clicking outside or scrolling closes it; while a
+  note is being typed or an answer is shown, only Esc or ✕ do. In a narrow window the card is a drawer from the bottom.
+- Selecting text on a page shows a small floating bar with the same colours, Note, Explain, Ask (and Edit translation on
+  the translated side). On the bar and on the card, H highlights with the colour used last, N opens the note, E explains.
+- With both panes shown, the paragraph under the pointer (or the one clicked) is lit on both sides and joined by a thin
+  line. A one-time hint says that paragraphs can be clicked.
 - Selected or highlighted text also lights the matching sentence on the other side. Sentences are paired in order, so when a
   paragraph and its translation do not have the same number of sentences, the whole paragraph is lit instead.
-- Clicking a highlight opens the Note card to change its colour, write a note (Cmd+Enter saves) or remove the highlight
-  (with Undo); Esc closes the card, clicking outside does not.
-- The sidebar (icon column, Cmd+\\) has Contents, Search, Pages (thumbnails with dots in highlight colours), Translation
+- Clicking a highlight opens the card of its paragraph, working on that highlight: change its colour, edit the note
+  (Cmd+Enter saves) or remove it (with Undo).
+- The reader's title bar switches between original, both and translation. The sidebar (icon column, Cmd+\\) has Contents, Search, Pages (thumbnails with dots in highlight colours), Translation
   (needs checking, review pass, cost per pass), Glossary, Notes (filter by colour; "Export PDF": choose the original or
   the translation and where to save, and the core writes a PDF with highlights in the right colours and notes as
   annotations to open in Preview) and Ask AI.
@@ -240,7 +256,7 @@ What the core does with the edits is in [cli.md](cli.md#--rebuild) and [file-for
 
 On Windows use Ctrl instead of Cmd; the reference sheet opens with Cmd+/ or ?.
 
-Cmd+O open, Cmd+, Settings, Cmd+F search, Cmd+G and Cmd+Shift+G next and previous result, Cmd+= and Cmd+- zoom, Cmd+0
+Cmd+O open, Cmd+, Settings, Cmd+K quick search, Cmd+S save the translation, Cmd+F search, Cmd+G and Cmd+Shift+G next and previous result, Cmd+= and Cmd+- zoom, Cmd+0
 fit width, Cmd+\\ sidebar, ← → Space turn pages, F Focus mode (Esc leaves). Viewing one side only and how single-key
 shortcuts behave while typing are in [apps/desktop/README.md](../apps/desktop/README.md#shortcuts).
 
