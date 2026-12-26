@@ -10,7 +10,7 @@ import { docJob, editsLocked } from "../state/store";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { loadReview as loadReviewFile, type ReviewEntry } from "../translate/sidecar";
 import { EditParagraphDialog } from "./edit-paragraph-dialog";
-import { cancelChanges, paragraphLabel, type RebuildItem, rebuildItems, summarize } from "./rebuild-plan";
+import { cancelChanges, paragraphLabel, type RebuildItem, rebuildItems, summarize, termsIn } from "./rebuild-plan";
 import { RebuildPreviewDialog } from "./rebuild-preview-dialog";
 import { ReviewChangesDialog } from "./review-changes-dialog";
 import { modelInUse } from "./translate-parts";
@@ -81,7 +81,7 @@ export function useEditDialogs(
       ? (reading.overrides.error ?? "Không đọc được overrides.json.")
       : null;
   const terms = useSyncExternalStore(userGlossary?.subscribe ?? none, userGlossary?.getSnapshot ?? (() => NO_TERMS));
-  const base = useBaseGlossary(rebuildKey !== null ? (state.translation?.result.glossary ?? null) : null);
+  const base = useBaseGlossary(rebuildKey !== null || reading.editParagraph ? (state.translation?.result.glossary ?? null) : null);
   const history = state.runStats?.runs;
   const input = useMemo(
     () => ({ history: history ?? [], model: modelInUse(state.settings, state.envCheck), review: !state.settings.noReview }),
@@ -143,6 +143,7 @@ export function useEditDialogs(
           current={reading.overrides.items.find((o) => o.id === editing.id) ?? null}
           rejected={reading.rejected.get(editing.id) ?? null}
           sameSource={sameSourceCount(map, editing)}
+          terms={termsIn(editing.src_raw, base ?? [], terms.items)}
           locked={locked}
           onSave={(text) => overrides.save(editing, text)}
           onSaved={() =>

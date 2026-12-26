@@ -1,5 +1,6 @@
 import { Fragment } from "react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogBody, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
+import { Dialog } from "@/components/ui/dialog";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { platformKeys } from "@/lib/platform";
 
@@ -45,12 +46,9 @@ const GROUPS: readonly (readonly [title: string, rows: readonly Row[]])[] = [
 export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
   return (
     <Dialog open={open} onOpenChange={(next) => next || onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Phím tắt</DialogTitle>
-          <DialogDescription>Phím không có {platformKeys(["⌘"])[0]} không chạy khi đang gõ trong ô nhập.</DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-[60dvh] flex-col gap-5 overflow-y-auto">
+      <DialogFrame className="sm:max-w-lg">
+        <DialogTop title="Phím tắt" description={`Phím không có ${platformKeys(["⌘"])[0]} không chạy khi đang gõ trong ô nhập.`} />
+        <DialogBody>
           {GROUPS.map(([title, rows]) => (
             <section key={title} className="flex flex-col gap-2" aria-label={title}>
               <h3 className="text-[13px] font-medium text-muted-foreground">{title}</h3>
@@ -75,8 +73,8 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose(): v
               </dl>
             </section>
           ))}
-        </div>
-      </DialogContent>
+        </DialogBody>
+      </DialogFrame>
     </Dialog>
   );
 }

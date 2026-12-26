@@ -21,6 +21,16 @@ export const DOC_TITLE = "Định tuyến thưa cho dịch tài liệu hiệu qu
 
 const openDoc: Step[] = [{ press: DOC_TITLE }, { wait: ".textLayer span" }, { pause: 800 }];
 
+const openTranslate: Step[] = [
+  { wait: "li[data-status=new] [aria-haspopup=menu]" },
+  { click: "li[data-status=new] [aria-haspopup=menu]" },
+  { press: "Dịch…" },
+  { wait: "[role=dialog] [data-slot=dialog-footer] button:last-child" },
+  { pause: 800 },
+];
+
+const openSettings: Step[] = [{ key: ",", meta: true }, { wait: "[role=dialog]" }, { pause: 600 }];
+
 /** Translate a document that has no translation yet: ends on the Queue screen. */
 const startJob: Step[] = [
   { wait: "li[data-status=new] [aria-haspopup=menu]" },
@@ -53,6 +63,15 @@ export const SCENES: Scene[] = [
   },
   { name: "reader", steps: openDoc },
   { name: "stats", steps: [{ press: "Thống kê" }, { pause: 500 }] },
-  { name: "settings", steps: [{ key: ",", meta: true }, { wait: "[role=dialog]" }, { pause: 400 }] },
+  { name: "translate", steps: openTranslate },
+  { name: "translate-pick", steps: [...openTranslate, { press: "Chọn trang" }, { pause: 400 }] },
+  { name: "settings", steps: openSettings },
+  { name: "settings-app", steps: [...openSettings, { press: "Ứng dụng" }, { pause: 300 }] },
+  { name: "shortcuts", steps: [{ key: "/", meta: true }, { wait: "[role=dialog]" }, { pause: 400 }] },
   { name: "onboarding", data: "fresh", steps: [{ pause: 400 }] },
+  {
+    name: "onboarding-key",
+    data: "fresh",
+    steps: [{ wait: "[role=group] [aria-pressed]:nth-child(2)" }, { click: "[role=group] [aria-pressed]:nth-child(2)" }, { pause: 600 }],
+  },
 ];

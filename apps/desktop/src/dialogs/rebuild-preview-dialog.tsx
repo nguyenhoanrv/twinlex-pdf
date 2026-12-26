@@ -1,8 +1,9 @@
 import { cn } from "cn";
 import { useId, useMemo, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { PendingChanges } from "../state/edits";
@@ -122,19 +123,17 @@ export function RebuildPreviewDialog({ open, items, map, summarize, locked, onCo
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>Xem lại trước khi dựng lại</DialogTitle>
-          <DialogDescription>
-            {items.length ? `${describePending(counts)}. ` : ""}Bỏ chọn mục nào thì chỗ sửa đó bị hủy. Chỉ các đoạn liên quan được dịch lại.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-4 overflow-auto p-4">
+      <DialogFrame className="sm:max-w-3xl">
+        <DialogTop
+          title="Xem lại trước khi dựng lại"
+          description={`${items.length ? `${describePending(counts)}. ` : ""}Bỏ chọn mục nào thì chỗ sửa đó bị hủy. Chỉ các đoạn liên quan được dịch lại.`}
+        />
+        <DialogBody>
           {items.length === 0 && <p className="text-sm text-muted-foreground">Không còn chỗ sửa nào chưa dựng lại.</p>}
           {group("Đoạn đã sửa", paragraphs)}
           {group("Thuật ngữ đã sửa", terms)}
-        </div>
-        <DialogFooter className="mx-0 mb-0 items-center">
+        </DialogBody>
+        <DialogBottom>
           <p className="mr-auto text-xs text-muted-foreground" role="status">
             {locked ?? (keep.length ? summaryText(summary) : "Không còn mục nào được chọn.")}
           </p>
@@ -154,8 +153,8 @@ export function RebuildPreviewDialog({ open, items, map, summarize, locked, onCo
           >
             {keep.length ? `Dựng lại ${keep.length} mục` : "Hủy mọi chỗ sửa"}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </DialogBottom>
+      </DialogFrame>
     </Dialog>
   );
 }

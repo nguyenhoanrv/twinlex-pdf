@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { ExternalLink } from "../dialogs/external-link";
 import { SafeMarkdown } from "../reader/safe-markdown";
@@ -126,37 +127,36 @@ export function UpdateDialog({ update }: { update: AppUpdate }) {
   const percent = state.kind === "downloading" ? percentOf(state.downloaded, state.total) : null;
   return (
     <Dialog open={update.dialogOpen && state.kind !== "idle"} onOpenChange={(next) => !next && !locked && update.closeDialog()}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={!locked}>
-        <DialogHeader>
-          <DialogTitle>{titleOf(state)}</DialogTitle>
-          <DialogDescription>{descriptionOf(update)}</DialogDescription>
-        </DialogHeader>
-        {(state.kind === "available" || state.kind === "ready") && state.notes && <Notes text={state.notes} />}
-        {state.kind === "downloading" && (
-          <Progress value={percent} aria-label="Tiến độ tải bản cập nhật">
-            <span className="text-sm tabular-nums text-muted-foreground">
-              {state.total ? `${megabytes(state.downloaded)} / ${megabytes(state.total)} · ${percent}%` : megabytes(state.downloaded)}
-            </span>
-          </Progress>
-        )}
-        {(state.kind === "installing" || state.kind === "checking") && <Progress value={null} aria-label={titleOf(state)} />}
-        {(state.kind === "error" || state.kind === "unsupported") && (
-          <div className="grid justify-items-start gap-2">
-            <ExternalLink url={RELEASES_URL}>Tải thủ công ở trang Releases</ExternalLink>
-            {state.kind === "error" && (
-              <details className="w-full text-xs text-muted-foreground">
-                <summary>Chi tiết lỗi</summary>
-                <p className="mt-1 break-all select-text">{state.detail}</p>
-              </details>
-            )}
-          </div>
-        )}
+      <DialogFrame showCloseButton={!locked}>
+        <DialogTop title={titleOf(state)} description={descriptionOf(update)} />
+        <DialogBody>
+          {(state.kind === "available" || state.kind === "ready") && state.notes && <Notes text={state.notes} />}
+          {state.kind === "downloading" && (
+            <Progress value={percent} aria-label="Tiến độ tải bản cập nhật">
+              <span className="text-sm tabular-nums text-muted-foreground">
+                {state.total ? `${megabytes(state.downloaded)} / ${megabytes(state.total)} · ${percent}%` : megabytes(state.downloaded)}
+              </span>
+            </Progress>
+          )}
+          {(state.kind === "installing" || state.kind === "checking") && <Progress value={null} aria-label={titleOf(state)} />}
+          {(state.kind === "error" || state.kind === "unsupported") && (
+            <div className="grid justify-items-start gap-2">
+              <ExternalLink url={RELEASES_URL}>Tải thủ công ở trang Releases</ExternalLink>
+              {state.kind === "error" && (
+                <details className="w-full text-xs text-muted-foreground">
+                  <summary>Chi tiết lỗi</summary>
+                  <p className="mt-1 break-all select-text">{state.detail}</p>
+                </details>
+              )}
+            </div>
+          )}
+        </DialogBody>
         {!locked && (
-          <DialogFooter>
+          <DialogBottom>
             <Actions update={update} />
-          </DialogFooter>
+          </DialogBottom>
         )}
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }
@@ -166,17 +166,15 @@ export function WhatsNewDialog({ update }: { update: AppUpdate }) {
   const { whatsNew } = update;
   return (
     <Dialog open={!!whatsNew?.open} onOpenChange={(next) => !next && update.closeWhatsNew()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Có gì mới trong bản {whatsNew?.version}</DialogTitle>
-        </DialogHeader>
-        {whatsNew && <Notes text={whatsNew.notes} />}
-        <DialogFooter>
+      <DialogFrame>
+        <DialogTop title={`Có gì mới trong bản ${whatsNew?.version ?? ""}`} />
+        <DialogBody>{whatsNew && <Notes text={whatsNew.notes} />}</DialogBody>
+        <DialogBottom>
           <Button type="button" onClick={update.closeWhatsNew}>
             Đóng
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </DialogBottom>
+      </DialogFrame>
     </Dialog>
   );
 }

@@ -6,9 +6,10 @@ import { cn } from "cn";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Progress, ProgressLabel } from "@/components/ui/progress";
 import type { ModelWrite } from "../dialogs/model-settings";
 import { appModelServices, type ModelServices } from "../dialogs/use-model-catalog";
+import { Logo } from "../shell/app-sidebar";
+import { DragStrip, useWindowButtons } from "../shell/window-chrome";
 import type { Controller } from "../state/controller";
 import { isAppMode, managedEnvFile, modelArg, settingsNotices } from "../state/settings";
 import type { AppState } from "../state/store";
@@ -46,25 +47,18 @@ export function setupDone(state: Pick<AppState, "settings" | "envCheck" | "model
 
 function StepBar({ step }: { step: number }) {
   return (
-    <ol className="grid grid-cols-2 gap-2" aria-label="Các bước cài đặt">
+    <ol className="grid grid-cols-2 gap-2 text-[13px]" aria-label="Các bước cài đặt">
       {STEPS.map((title, i) => (
-        <li key={title} aria-current={i === step ? "step" : undefined}>
-          <Progress
-            value={i <= step ? 100 : 0}
-            className={cn("flex-col-reverse gap-1.5", i < step && "[&_[data-slot=progress-indicator]]:bg-emerald-600")}
-          >
-            <ProgressLabel
-              className={
-                i === step
-                  ? "text-[13px] font-semibold text-foreground"
-                  : i < step
-                    ? "text-[13px] font-semibold text-emerald-700 dark:text-emerald-400"
-                    : "text-[13px] font-semibold text-muted-foreground"
-              }
-            >
-              {i + 1}. {title}
-            </ProgressLabel>
-          </Progress>
+        <li
+          key={title}
+          aria-current={i === step ? "step" : undefined}
+          className={cn(
+            "border-t-[3px] pt-2",
+            i <= step ? "border-primary" : "border-tick",
+            i === step ? "font-semibold text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {i + 1}. {title}
         </li>
       ))}
     </ol>
@@ -80,6 +74,7 @@ export function OnboardingScreen({
   onClose,
 }: Props) {
   const { state, dispatch, changeSettings } = controller;
+  const windowButtons = useWindowButtons();
   const [step, setStep] = useState(0);
   const [connection, setConnection] = useState<ConnectionCheck | null>(null);
   const [trialBusy, setTrialBusy] = useState(false);
@@ -118,59 +113,55 @@ export function OnboardingScreen({
   };
 
   return (
-    <main className="h-screen overflow-y-auto bg-background" aria-label="Cài đặt lần đầu">
-      <div className="mx-auto grid max-w-[640px] gap-5 px-5 py-10">
-        <div className="grid justify-items-start gap-2">
-          <span
-            className="mb-2 grid size-10 place-items-center rounded-[11px] bg-primary text-sm font-bold text-primary-foreground"
-            aria-hidden
-          >
-            VI
-          </span>
-          <h1 className="text-2xl leading-tight font-bold tracking-tight">Chào mừng tới Twinlex PDF</h1>
+    <main className="flex h-screen flex-col bg-background" aria-label="Cài đặt lần đầu">
+      {windowButtons && <DragStrip className="h-11" />}
+      <div className="min-h-0 flex-auto overflow-y-auto">
+        <div className="mx-auto grid max-w-[672px] gap-5 px-4 pt-8 pb-12">
+          <Logo className="size-13" />
+          <h1 className="font-serif text-4xl leading-tight font-semibold tracking-tight">Chào mừng tới Twinlex PDF</h1>
           <p className="max-w-[60ch] text-base leading-relaxed text-muted-foreground">
             Twinlex dịch PDF bằng một dịch vụ AI do bạn chọn, như Claude hay ChatGPT. Cài đặt có hai bước và chỉ làm một lần. Thông tin đăng
             nhập nằm trên máy này và chỉ được gửi tới dịch vụ bạn chọn.
           </p>
-        </div>
-        <StepBar step={step} />
-        <Card className="gap-4 rounded-[14px] bg-muted p-5 ring-0" aria-live="polite">
-          {step === 0 && (
-            <StepModel
-              state={state}
-              services={modelServices}
-              onWritten={onWritten}
-              onKeyCleared={recheck}
-              onAccountsChanged={recheck}
-              accountServices={accountServices}
-              onChecked={setConnection}
-              onPickCore={() => void pickCore()}
-              catalogTimeoutMs={catalogTimeoutMs}
-            />
-          )}
-          {step === 1 && (
-            <StepTrial
-              controller={controller}
-              services={services}
-              priceKnown={connection?.price_known ?? null}
-              onBusy={setTrialBusy}
-              onOpened={onClose}
-            />
-          )}
-        </Card>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Bỏ qua, cài đặt sau
-          </Button>
-          <span className="flex-1" />
-          {step > 0 && (
-            <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
-              Quay lại
+          <StepBar step={step} />
+          <Card className="gap-5 p-6 shadow-sheet" aria-live="polite">
+            {step === 0 && (
+              <StepModel
+                state={state}
+                services={modelServices}
+                onWritten={onWritten}
+                onKeyCleared={recheck}
+                onAccountsChanged={recheck}
+                accountServices={accountServices}
+                onChecked={setConnection}
+                onPickCore={() => void pickCore()}
+                catalogTimeoutMs={catalogTimeoutMs}
+              />
+            )}
+            {step === 1 && (
+              <StepTrial
+                controller={controller}
+                services={services}
+                priceKnown={connection?.price_known ?? null}
+                onBusy={setTrialBusy}
+                onOpened={onClose}
+              />
+            )}
+          </Card>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Bỏ qua, cài đặt sau
             </Button>
-          )}
-          <Button type="button" disabled={blocked} onClick={next}>
-            {NEXT_LABELS[step]}
-          </Button>
+            <span className="flex-1" />
+            {step > 0 && (
+              <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
+                Quay lại
+              </Button>
+            )}
+            <Button type="button" disabled={blocked} onClick={next}>
+              {NEXT_LABELS[step]}
+            </Button>
+          </div>
         </div>
       </div>
     </main>

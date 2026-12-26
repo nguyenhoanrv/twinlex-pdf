@@ -1,7 +1,8 @@
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { docJob, useAppState } from "../state/store";
 import { defaultOutDir, joinPath } from "../translate/client";
@@ -39,32 +40,34 @@ export function LogDialog({ open, snapshot, onClose }: { open: boolean; snapshot
   };
   return (
     <Dialog open={open} onOpenChange={(next) => next || onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Nhật ký lõi dịch</DialogTitle>
-          <DialogDescription>
-            {live
+      <DialogFrame className="sm:max-w-2xl">
+        <DialogTop
+          title="Nhật ký lõi dịch"
+          description={
+            live
               ? "Đang chạy, nhật ký cập nhật trực tiếp."
               : lines.length
                 ? `${lines.length} dòng cuối của lần chạy.`
-                : "Chưa có dòng nhật ký nào."}
-          </DialogDescription>
-        </DialogHeader>
-        <ScrollArea className="h-72 rounded-md bg-muted">
-          <pre className="p-3 font-mono text-xs whitespace-pre-wrap" aria-live={live ? "polite" : undefined}>
-            {lines.map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: log lines repeat and have no id
-              <div key={i}>{line}</div>
-            ))}
-            <div ref={end} />
-          </pre>
-        </ScrollArea>
-        <DialogFooter>
+                : "Chưa có dòng nhật ký nào."
+          }
+        />
+        <DialogBody>
+          <ScrollArea className="h-72 rounded-md bg-muted">
+            <pre className="p-3 font-mono text-xs whitespace-pre-wrap" aria-live={live ? "polite" : undefined}>
+              {lines.map((line, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: log lines repeat and have no id
+                <div key={i}>{line}</div>
+              ))}
+              <div ref={end} />
+            </pre>
+          </ScrollArea>
+        </DialogBody>
+        <DialogBottom>
           <Button variant="outline" onClick={reveal} disabled={!snapshot?.logPath && !state.doc}>
             Mở trong Finder
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </DialogBottom>
+      </DialogFrame>
     </Dialog>
   );
 }

@@ -123,12 +123,12 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
 
   return (
     <>
-      <h2 className="text-lg font-semibold">Dịch thử một trang</h2>
+      <h2 className="font-serif text-[22px] leading-snug font-semibold">Dịch thử một trang</h2>
       <p className="text-base leading-relaxed text-muted-foreground">
         Chọn một PDF để dịch trang đầu tiên, xem chất lượng và chi phí trước khi dịch cả bài. Ứng dụng chỉ dịch khi bạn bấm Dịch thử.
       </p>
       {doc ? (
-        <div className="flex items-center gap-3 rounded-lg bg-background px-4 py-3 shadow-sm">
+        <div className="flex items-center gap-3 rounded-lg border px-4 py-3">
           <FileText className="size-5 shrink-0 text-primary" aria-hidden />
           <span className="min-w-0 flex-1 truncate font-medium" title={doc.pdf}>
             {baseName(doc.pdf)}
@@ -170,10 +170,7 @@ export function StepTrial({ controller, services, priceKnown, onBusy, onOpened }
         </Alert>
       )}
       {doc?.status === "ready" && (
-        <dl
-          className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-background px-4 py-3 text-sm shadow-sm"
-          aria-label="Ước tính của trang 1"
-        >
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg border px-4 py-3 text-sm" aria-label="Ước tính của trang 1">
           <dt className="text-muted-foreground">Model</dt>
           <dd className="font-mono break-all">{model ?? "mặc định của lõi"}</dd>
           <dt className="text-muted-foreground">Chi phí trang 1</dt>

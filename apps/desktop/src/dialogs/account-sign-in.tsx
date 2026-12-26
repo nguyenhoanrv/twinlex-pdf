@@ -2,10 +2,11 @@
 // a box for the address of the last page), so a new account needs no new screen.
 import { ChevronDown } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
@@ -155,28 +156,30 @@ export function AccountSignInDialog({ signIn }: { signIn: AccountSignIn }) {
   return (
     <Dialog open={view !== null} onOpenChange={(next) => !next && signIn.close()}>
       {view && (
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{`Đăng nhập ${view.account.label}`}</DialogTitle>
-            <DialogDescription>
-              {view.failure
+        <DialogFrame className="sm:max-w-md">
+          <DialogTop
+            title={`Đăng nhập ${view.account.label}`}
+            description={
+              view.failure
                 ? "Tài khoản chưa được đăng nhập."
                 : view.device
                   ? "Mở trang của nhà cung cấp và nhập mã này. Ứng dụng tự nhận biết khi bạn đồng ý xong."
                   : view.url
                     ? "Trang đăng nhập mở trong trình duyệt. Đồng ý ở đó rồi quay lại đây; ứng dụng tự nhận biết khi xong."
-                    : "Đang chuẩn bị trang đăng nhập…"}
-            </DialogDescription>
-          </DialogHeader>
-          {view.failure ? (
-            <Alert variant="destructive">
-              <AlertTitle>{FAILURE_TITLES[view.failure.code] ?? FAILURE_TITLES.failed}</AlertTitle>
-              <AlertDescription>{sentence(view.failure.message)}</AlertDescription>
-            </Alert>
-          ) : (
-            <Steps view={view} signIn={signIn} />
-          )}
-          <DialogFooter>
+                    : "Đang chuẩn bị trang đăng nhập…"
+            }
+          />
+          <DialogBody>
+            {view.failure ? (
+              <Alert variant="destructive">
+                <AlertTitle>{FAILURE_TITLES[view.failure.code] ?? FAILURE_TITLES.failed}</AlertTitle>
+                <AlertDescription>{sentence(view.failure.message)}</AlertDescription>
+              </Alert>
+            ) : (
+              <Steps view={view} signIn={signIn} />
+            )}
+          </DialogBody>
+          <DialogBottom>
             <Button type="button" variant="outline" onClick={signIn.close}>
               {view.failure ? "Đóng" : "Hủy"}
             </Button>
@@ -185,8 +188,8 @@ export function AccountSignInDialog({ signIn }: { signIn: AccountSignIn }) {
                 Thử lại
               </Button>
             )}
-          </DialogFooter>
-        </DialogContent>
+          </DialogBottom>
+        </DialogFrame>
       )}
     </Dialog>
   );

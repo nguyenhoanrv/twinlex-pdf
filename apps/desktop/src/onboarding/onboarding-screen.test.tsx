@@ -186,8 +186,12 @@ describe("Màn chào tự hiện", () => {
 describe("Màn chào: các bước", () => {
   it("thanh bước có nhãn; Bỏ qua ở mọi bước; Quay lại; nhãn Tiếp tục theo bước", () => {
     const { onClose } = setup();
-    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "2. Dịch thử một trang (tùy chọn)" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Các bước cài đặt" }).textContent)
+      .toContain("1. Chọn AI để dịch")
+      .toBeTruthy();
+    expect(screen.getByRole("list", { name: "Các bước cài đặt" }).textContent)
+      .toContain("2. Dịch thử một trang (tùy chọn)")
+      .toBeTruthy();
     expect(screen.queryByRole("progressbar", { name: /Kiểm tra kết nối/ })).toBeNull();
     expect(
       within(screen.getByRole("list", { name: "Các bước cài đặt" }))
@@ -335,7 +339,9 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
 
   it("người mới: lưu cấu hình và kiểm kết nối ngay ở bước 1 bằng file được quản lý", async () => {
     const { app, modelServices, changeSettings } = setupApp(newUser(), fakeModelServices());
-    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Các bước cài đặt" }).textContent)
+      .toContain("1. Chọn AI để dịch")
+      .toBeTruthy();
     expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
     expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     await chooseAnthropic();

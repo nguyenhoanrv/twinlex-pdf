@@ -81,7 +81,7 @@ export function StepModel({
   );
   return (
     <>
-      <h2 className="text-lg font-semibold">Chọn AI để dịch</h2>
+      <h2 className="font-serif text-[22px] leading-snug font-semibold">Chọn AI để dịch</h2>
       <p className="text-base leading-relaxed text-muted-foreground">
         Nếu bạn đã có gói Claude hay ChatGPT, chỉ cần đăng nhập. Nếu chưa, hãy tạo một API key trên trang của nhà cung cấp AI rồi dán vào
         đây. API key là một mã bí mật, giống mật khẩu, cho phép ứng dụng gọi AI bằng tài khoản của bạn.
@@ -105,7 +105,7 @@ export function StepModel({
           </Button>
         ))}
       </div>
-      <div className="rounded-lg bg-background px-4 py-3 shadow-sm" hidden={!way && form.catalog.providers.status === "ready"}>
+      <div className="rounded-lg border px-4 py-3" hidden={!way && form.catalog.providers.status === "ready"}>
         <ModelSettings
           form={form}
           accounts={accounts}

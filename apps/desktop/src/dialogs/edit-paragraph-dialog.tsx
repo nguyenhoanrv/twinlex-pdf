@@ -3,9 +3,10 @@ import { CircleAlert, RotateCcw, TriangleAlert } from "lucide-react";
 import { useMemo, useRef } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import {
   editProblem,
@@ -17,7 +18,7 @@ import {
   tokenDiff,
   tokensOf,
 } from "../state/edits";
-import type { ParagraphRecord } from "../translate/sidecar";
+import type { ParagraphRecord, UserTerm } from "../translate/sidecar";
 import { TokenEditor, type TokenEditorHandle, tokenLabel } from "./token-editor";
 
 interface Props {
@@ -32,6 +33,8 @@ interface Props {
   locked: string | null;
   /** Number of other paragraphs with the same source text (`sameSourceCount`): edits are keyed by source text, so they change too. */
   sameSource?: number;
+  /** Glossary terms found in this paragraph. */
+  terms?: readonly UserTerm[];
   /** Save; returns the reason if it could not be saved. */
   onSave(translation: string): string | null;
   /** Saved via "Lưu chỗ sửa" (no immediate rebuild). */
@@ -83,6 +86,7 @@ export function EditParagraphDialog({
   rejected,
   locked,
   sameSource = 0,
+  terms = [],
   onSave,
   onSaved,
   onRestore,
@@ -128,8 +132,8 @@ export function EditParagraphDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl"
+      <DialogFrame
+        className="sm:max-w-4xl"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -137,107 +141,122 @@ export function EditParagraphDialog({
           }
         }}
       >
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle className="flex items-center gap-2">
-            Sửa bản dịch
-            {current && <Badge variant="secondary">Đã sửa tay</Badge>}
-          </DialogTitle>
-          <DialogDescription>{label}</DialogDescription>
-        </DialogHeader>
+        <DialogTop
+          title={
+            <span className="flex items-center gap-2">
+              Sửa bản dịch
+              {current && <Badge variant="secondary">Đã sửa tay</Badge>}
+            </span>
+          }
+          description={label}
+        />
 
-        <form className="flex min-h-0 flex-col overflow-auto" onSubmit={save(!!onRebuild)}>
-          <div className="grid gap-4 p-4 md:grid-cols-2">
-            <section className="flex min-w-0 flex-col gap-2">
-              <h3 className="text-sm font-medium">Bản gốc</h3>
-              <p
-                className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap"
-                role="group"
-                aria-label="Chữ gốc (chỉ đọc)"
-              >
-                {paragraph.src_text || "(không có chữ gốc)"}
-              </p>
-            </section>
-            <Controller
-              name="text"
-              control={control}
-              render={({ field }) => (
-                <Field data-invalid={!!problem} className="min-w-0">
-                  <FieldLabel id="edit-dst-label" onClick={() => editor.current?.focus()}>
-                    Bản dịch
-                  </FieldLabel>
-                  {required.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Placeholder và thẻ phải giữ">
-                      <span className="text-xs text-muted-foreground">Giữ nguyên:</span>
-                      {required.map((t) =>
-                        tokens.missing.includes(t) ? (
-                          <Button
-                            key={t}
-                            type="button"
-                            variant="destructive"
-                            size="xs"
-                            onClick={() => insert(t)}
-                            disabled={!!locked}
-                            aria-label={`${t} +`}
-                            title={`Đã bị xóa. Bấm để chèn lại ${t} vào chỗ con trỏ.`}
-                          >
-                            {tokenLabel(t)} +
-                          </Button>
-                        ) : (
-                          <code key={t} className="rounded bg-muted px-1 font-mono text-xs" title={`${t} (còn đủ)`}>
-                            {tokenLabel(t)}
-                          </code>
-                        ),
-                      )}
-                    </div>
-                  )}
-                  <TokenEditor
-                    ref={editor}
-                    value={field.value}
-                    labelledBy="edit-dst-label"
-                    invalid={!!problem}
-                    known={required}
-                    autoFocus
-                    onChange={(next) => {
-                      field.onChange(next);
-                      clearErrors("root");
-                    }}
-                  />
-                  <FieldDescription>
-                    Giữ nguyên các con số và ký hiệu như bản gốc, nếu không lõi dịch sẽ từ chối chỗ sửa. Lưu xong, chữ mới hiện ngay trên
-                    trang.
-                  </FieldDescription>
-                  {problem && <FieldError>{explainProblem(problem, tokens, numbers)}</FieldError>}
-                  {saveError && !problem && <FieldError>{saveError}</FieldError>}
-                </Field>
+        <form className="contents" onSubmit={save(!!onRebuild)}>
+          <DialogBody>
+            <div className="grid gap-4 *:min-w-0 md:grid-cols-2">
+              <section className="flex min-w-0 flex-col gap-2">
+                <h3 className="text-sm font-medium">Bản gốc</h3>
+                <p
+                  className="max-h-72 overflow-auto rounded-md bg-muted/50 p-3 font-serif text-[15px] leading-relaxed whitespace-pre-wrap"
+                  role="group"
+                  aria-label="Chữ gốc (chỉ đọc)"
+                >
+                  {paragraph.src_text || "(không có chữ gốc)"}
+                </p>
+                {terms.length > 0 && (
+                  <ul className="flex flex-wrap gap-2" aria-label="Thuật ngữ trong đoạn">
+                    {terms.map((t) => (
+                      <li key={t.source} className="flex items-baseline gap-1.5 rounded-md border px-2 py-1">
+                        <b className="text-sm font-medium">{t.target}</b>
+                        <span className="text-xs text-muted-foreground">{t.source}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              <Controller
+                name="text"
+                control={control}
+                render={({ field }) => (
+                  <Field data-invalid={!!problem} className="min-w-0">
+                    <FieldLabel id="edit-dst-label" onClick={() => editor.current?.focus()}>
+                      Bản dịch
+                    </FieldLabel>
+                    {required.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Placeholder và thẻ phải giữ">
+                        <span className="text-xs text-muted-foreground">Giữ nguyên:</span>
+                        {required.map((t) =>
+                          tokens.missing.includes(t) ? (
+                            <Button
+                              key={t}
+                              type="button"
+                              variant="destructive"
+                              size="xs"
+                              onClick={() => insert(t)}
+                              disabled={!!locked}
+                              aria-label={`${t} +`}
+                              title={`Đã bị xóa. Bấm để chèn lại ${t} vào chỗ con trỏ.`}
+                            >
+                              {tokenLabel(t)} +
+                            </Button>
+                          ) : (
+                            <code key={t} className="rounded bg-muted px-1 font-mono text-xs" title={`${t} (còn đủ)`}>
+                              {tokenLabel(t)}
+                            </code>
+                          ),
+                        )}
+                      </div>
+                    )}
+                    <TokenEditor
+                      ref={editor}
+                      value={field.value}
+                      labelledBy="edit-dst-label"
+                      invalid={!!problem}
+                      known={required}
+                      autoFocus
+                      onChange={(next) => {
+                        field.onChange(next);
+                        clearErrors("root");
+                      }}
+                    />
+                    <FieldDescription>
+                      Giữ nguyên các con số và ký hiệu như bản gốc, nếu không lõi dịch sẽ từ chối chỗ sửa. Lưu xong, chữ mới hiện ngay trên
+                      trang.
+                    </FieldDescription>
+                    {problem && <FieldError>{explainProblem(problem, tokens, numbers)}</FieldError>}
+                    {saveError && !problem && <FieldError>{saveError}</FieldError>}
+                  </Field>
+                )}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 empty:hidden">
+              {rejected && (
+                <p className="flex items-start gap-2 rounded-md bg-destructive/10 p-2 text-sm text-destructive" role="alert">
+                  <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Lần sửa trước bị từ chối: {rejected}. Trang đang hiện bản máy dịch; sửa lại cho đúng rồi lưu.
+                </p>
               )}
-            />
-          </div>
+              {sameSource > 0 && (
+                <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-sm" role="note">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                  Có {sameSource} đoạn khác có chữ gốc giống hệt. Chúng cũng đổi theo.
+                </p>
+              )}
+              {locked && (
+                <p className="text-sm text-destructive" role="status">
+                  {locked}
+                </p>
+              )}
+            </div>
+          </DialogBody>
 
-          <div className="flex flex-col gap-2 px-4 pb-4 empty:hidden">
-            {rejected && (
-              <p className="flex items-start gap-2 rounded-md bg-destructive/10 p-2 text-sm text-destructive" role="alert">
-                <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                Lần sửa trước bị từ chối: {rejected}. Trang đang hiện bản máy dịch; sửa lại cho đúng rồi lưu.
-              </p>
-            )}
-            {sameSource > 0 && (
-              <p className="flex items-start gap-2 rounded-md bg-warning/10 p-2 text-sm" role="note">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
-                Có {sameSource} đoạn khác có chữ gốc giống hệt. Chúng cũng đổi theo.
-              </p>
-            )}
-            {locked && (
-              <p className="text-sm text-destructive" role="status">
-                {locked}
-              </p>
-            )}
-          </div>
-
-          <DialogFooter className="mx-0 mb-0 items-center sm:justify-start">
+          <DialogBottom>
             {current && (
               <Button
                 type="button"
                 variant="ghost"
+                className="mr-auto"
                 onClick={() => {
                   onRestore();
                   onClose();
@@ -249,7 +268,6 @@ export function EditParagraphDialog({
                 Về bản máy dịch
               </Button>
             )}
-            <span className="flex-1" />
             <Button type="button" variant="outline" onClick={onClose}>
               Hủy
             </Button>
@@ -272,9 +290,9 @@ export function EditParagraphDialog({
                 Lưu và dựng lại
               </Button>
             )}
-          </DialogFooter>
+          </DialogBottom>
         </form>
-      </DialogContent>
+      </DialogFrame>
     </Dialog>
   );
 }
