@@ -278,3 +278,14 @@ export function nextModel(job: QueueJob, settingsModel: string): string | null {
 /** Every model that worked on the job, once it has gone on with another one; empty for the usual single model. */
 export const modelsUsed = (job: Pick<QueueJob, "earlierModels" | "options">): string[] =>
   job.earlierModels?.length ? [...job.earlierModels, ...(job.options.model ? [job.options.model] : [])] : [];
+
+/** Subline of the running job: current step and remaining time. */
+export function runningLine(job: QueueJob): { text: string; left: number | null } {
+  if (job.phase === "starting" || !job.stage) return { text: "Đang khởi động lõi dịch…", left: null };
+  if (job.phase === "cancelling") return { text: "Đang dừng…", left: null };
+  if (isFinishing(job)) return { text: `Bước 3/3: Đang hoàn tất${job.message ? ` · ${job.message}` : ""}`, left: null };
+  const i = STEPS.findIndex((s) => s.stage === job.stage);
+  // the translate step has parts of its own (reading the layout, waiting for the AI, writing the PDF)
+  const doing = job.stage === "translate" && job.message ? job.message : STEPS[i].label;
+  return { text: `Bước ${i + 1}/3: ${doing}`, left: remainingSeconds(job) };
+}

@@ -35,6 +35,8 @@ export interface AppDialogs {
 
 interface Options {
   onOnboarding?(): void;
+  /** A translation chosen in one of the dialogs went into the queue. */
+  onStarted?(): void;
   countPdf?: CountPdf;
   settingsServices?: SettingsServices;
   modelServices?: ModelServices;
@@ -44,7 +46,7 @@ interface Options {
 export function useAppDialogs(
   controller: Controller,
   book: BookView,
-  { onOnboarding, countPdf = countPdfChars, settingsServices, modelServices, accountServices }: Options = {},
+  { onOnboarding, onStarted, countPdf = countPdfChars, settingsServices, modelServices, accountServices }: Options = {},
 ): AppDialogs {
   const { state, dispatch } = controller;
   const [target, setTarget] = useState<Target | null>(null);
@@ -105,7 +107,7 @@ export function useAppDialogs(
           onOpenSettings={openSettings}
           onStart={(request) => {
             closeTranslate();
-            void startTranslation(controller, request);
+            void startTranslation(controller, request).then((queued) => queued && onStarted?.());
           }}
           onClose={closeTranslate}
         />
@@ -125,7 +127,7 @@ export function useAppDialogs(
           onOpenSettings={openSettings}
           onStart={(items, choice) => {
             closeTranslate();
-            void controller.translateFiles(items, choice);
+            void controller.translateFiles(items, choice).then((added) => added > 0 && onStarted?.());
           }}
           onClose={closeTranslate}
         />

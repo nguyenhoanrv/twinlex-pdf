@@ -6,15 +6,17 @@ import { useEditDialogs } from "../dialogs/edit-dialogs";
 import { useBookPlan } from "../dialogs/use-book-plan";
 import { docView, type LibraryFilter, matchesFilter } from "../library/library-model";
 import { LibraryScreen } from "../library/library-screen";
-import { useJobToasts } from "../library/use-job-toasts";
 import { chapterOf } from "../pdf/chapters";
 import { has } from "../pdf/page-set";
 import type { Reader } from "../pdf/reader";
+import { QueueScreen } from "../queue/queue-screen";
+import { useJobToasts } from "../queue/use-job-toasts";
 import { ReaderScreen } from "../reader/reader-screen";
 import { ChatRuntimeHost, type ChatThread } from "../reader/sidebar/chat-runtime";
 import { type Solo, toggleSolo } from "../reader/split-view";
 import { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
+import { activeJob } from "../state/queue";
 import { DispatchContext, docJob, docWaiting, StateContext } from "../state/store";
 import { toasts } from "../state/toasts";
 import { StatsScreen } from "../stats/stats-screen";
@@ -23,6 +25,7 @@ import { useUpdateCheck } from "../update/update-context";
 import type { UpdateActions } from "../update/use-app-update";
 import { AppSidebar, type View } from "./app-sidebar";
 import { LogDialog, type LogSnapshot } from "./log-dialog";
+import { QueueMini } from "./queue-mini";
 import { escapeStep, useShortcuts } from "./shortcuts";
 import { ShortcutsDialog } from "./shortcuts-dialog";
 import { linkOffReason, StatusButton, statusOf } from "./status-button";
@@ -128,12 +131,26 @@ export function AppShell({
   const focus = focusMode && inReader;
 
   // Translate dialog (one document, or a batch) and Settings: every translation goes through here
-  const dialogs = useAppDialogs(controller, book, { onOnboarding });
+  // A translation asked for from the Library goes to the Queue; one asked for while reading stays with the page.
+  const fromLibrary = useRef(false);
+  const dialogs = useAppDialogs(controller, book, {
+    onOnboarding,
+    onStarted: () => {
+      if (!fromLibrary.current) return;
+      fromLibrary.current = false;
+      controller.closeDoc();
+      onNavigate?.("queue");
+    },
+  });
   const { openSettings, openTranslate: openOptions } = dialogs;
+  const openFromReader = (...args: Parameters<typeof openOptions>) => {
+    fromLibrary.current = false;
+    openOptions(...args);
+  };
   const showLog = useCallback((snapshot: LogSnapshot | null) => setLog({ open: true, snapshot }), []);
   useAppMenu(openSettings, useUpdateCheck());
   useJobToasts(controller);
-  useNoticeToasts(state, dispatch, { onShowLog: showLog, onOpenSettings: openSettings, onTranslate: () => openOptions() });
+  useNoticeToasts(state, dispatch, { onShowLog: showLog, onOpenSettings: openSettings, onTranslate: () => openFromReader() });
 
   // Dropping or picking one file opens it; several files are only added to the Library (all translations go through the Translate dialog).
   const { openOrAdd } = controller;
@@ -151,7 +168,7 @@ export function AppShell({
         ? {
             titleOf: (page) => chapterOf(bookChapters, page)?.title ?? null,
             queued: (page) => has(queuedPages, page),
-            onTranslate: (page) => openOptions(page),
+            onTranslate: (page) => openFromReader(page),
           }
         : null,
     );
@@ -213,6 +230,12 @@ export function AppShell({
     },
   });
 
+  const running = activeJob(state.queue);
+  const mini =
+    running && screen !== "queue" ? (
+      <QueueMini job={running} recent={state.recents.find((r) => r.pdf === running.pdf)} onOpen={() => onNavigate?.("queue")} />
+    ) : null;
+
   const status = statusOf({
     job: docJob(state),
     waiting: docWaiting(state),
@@ -247,7 +270,7 @@ export function AppShell({
               onLibrary={controller.closeDoc}
               onToggleSidebar={toggleSidebar}
               onToggleFocus={() => setFocusMode(true)}
-              onTranslate={() => openOptions()}
+              onTranslate={() => openFromReader()}
               onSettings={openSettings}
               narrow={narrow}
               pane={pane}
@@ -279,8 +302,8 @@ export function AppShell({
               onPane={setPane}
               solo={solo}
               onSolo={setSolo}
-              onTranslate={() => openOptions()}
-              onTranslatePage={openOptions}
+              onTranslate={() => openFromReader()}
+              onTranslatePage={openFromReader}
               onOpenSettings={openSettings}
               onShowLog={showLog}
               onOpenReview={editDialogs.openReview}
@@ -289,6 +312,8 @@ export function AppShell({
             <div className="flex min-h-0 flex-1 bg-sidebar max-[760px]:flex-col">
               <AppSidebar
                 view={screen}
+                counts={{ queue: state.queue.jobs.filter((j) => j.phase !== "done").length }}
+                mini={mini}
                 issues={state.recents.filter((r) => matchesFilter(docView(r, state.queue), "issue")).length}
                 windowButtons={windowButtons}
                 narrow={narrow}
@@ -306,18 +331,30 @@ export function AppShell({
                 <div className="my-2 mr-2 min-h-0 flex-1 overflow-hidden rounded-lg bg-background shadow-sheet max-[760px]:m-0 max-[760px]:rounded-none">
                   {screen === "stats" ? (
                     <StatsScreen stats={state.runStats} recents={state.recents} onOpen={() => void controller.pickPdf()} />
+                  ) : screen === "queue" ? (
+                    <QueueScreen
+                      controller={controller}
+                      onSettings={openSettings}
+                      onShowLog={showLog}
+                      onPickNew={() => {
+                        setLibraryFilter("new");
+                        onNavigate?.("library");
+                      }}
+                    />
                   ) : (
                     <LibraryScreen
                       controller={controller}
                       filter={libraryFilter}
                       onFilter={setLibraryFilter}
                       onTranslate={(pdf) => {
+                        fromLibrary.current = true;
                         controller.openPdf(pdf);
                         openOptions();
                       }}
-                      onTranslateMany={dialogs.openBatch}
-                      onSettings={openSettings}
-                      onShowLog={showLog}
+                      onTranslateMany={(pdfs) => {
+                        fromLibrary.current = true;
+                        dialogs.openBatch(pdfs);
+                      }}
                     />
                   )}
                 </div>

@@ -344,10 +344,13 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
       const id = String(a.jobId);
       const send = (event: unknown) => emit("translate://event", { job_id: id, event });
       window.setTimeout(async () => {
-        await send({ event: "stage", stage: "glossary", cost_usd: 0.001 });
-        await send({ event: "stage", stage: "translate", cost_usd: 0.002 });
-        await send({ event: "progress", stage: "translate", percent: 62, cost_usd: 0.011 });
-        if (data === "failed") await send({ event: "error", code: "auth", message: "401 invalid x-api-key" });
+        await send({ type: "stage", stage: "glossary", cost_usd: 0.001 });
+        await send({ type: "stage", stage: "translate", cost_usd: 0.002 });
+        await send({ type: "progress", stage: "translate", percent: 62, cost_usd: 0.011 });
+        if (data === "failed") {
+          await send({ type: "error", code: "auth", message: "401 invalid x-api-key", log_path: null });
+          await emit("translate://exit", { job_id: id, code: 1, cancelled: false });
+        }
       }, 200);
       return null;
     },

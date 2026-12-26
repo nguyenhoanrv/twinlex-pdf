@@ -31,7 +31,7 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
   const config = modelChartConfig(rows);
   if (!rows.length) return <p className="text-sm text-muted-foreground">Chưa có lần chạy nào.</p>;
   return (
-    <div data-chart={id} className="flex flex-col gap-5">
+    <div data-chart={id} className="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-x-12 gap-y-6">
       <ChartStyle id={id} config={config} />
       {METRICS.map((metric) => {
         const values = rows.map((r) => r[metric.key]).filter((v): v is number => v !== null);
@@ -46,9 +46,9 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
                 <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: rows are stateless, and every list uses the same order
                   key={i}
-                  className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_minmax(7.5rem,auto)] items-center gap-3 text-sm max-[760px]:grid-cols-[minmax(0,1fr)_auto] max-[760px]:gap-y-1"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm"
                 >
-                  <span className="flex min-w-0 flex-col leading-tight max-[760px]:col-span-2" title={row.model ?? undefined}>
+                  <span className="col-span-2 flex min-w-0 flex-col leading-tight" title={row.model ?? undefined}>
                     <span className="truncate font-medium">{shortName(row.model)}</span>
                     <small className="text-xs text-muted-foreground">
                       {row.docs} bài · {row.pages} trang
@@ -61,7 +61,11 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
                     />
                   </span>
                   <span className="flex items-center justify-end gap-1.5 font-mono">
-                    {value === null ? <span className="text-muted-foreground">chưa có số</span> : metric.format(value)}
+                    {value === null ? (
+                      <span className="text-muted-foreground">{metric.key === "usdPerPage" && row.plan ? "theo gói" : "chưa có số"}</span>
+                    ) : (
+                      metric.format(value)
+                    )}
                     {min !== null && value === min && (
                       <Badge variant="secondary" className="font-sans">
                         thấp nhất
@@ -74,7 +78,7 @@ export function ModelCompare({ rows }: { rows: ModelRow[] }) {
           </section>
         );
       })}
-      <p className="flex gap-2 text-[13px] text-muted-foreground">
+      <p className="col-span-full flex gap-2 text-[13px] text-muted-foreground">
         <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
         <span>
           Tỉ lệ đoạn phải sửa thấp nghĩa là bản dịch nháp tốt hơn. Thời gian tính từ lúc bắt đầu tới lúc xong của các lần dịch thành công.

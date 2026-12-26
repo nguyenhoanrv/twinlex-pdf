@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { LogSnapshot } from "../shell/log-dialog";
 import type { Controller } from "../state/controller";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { addRecent, baseName, listRecents, type RecentEntry, type RecentView, relinkRecent } from "../translate/client";
@@ -15,7 +14,6 @@ import { covers as appCovers, type Cover, type CoverLoader } from "./doc-cover";
 import { DocGrid } from "./doc-grid";
 import {
   type DocView,
-  docTitle,
   docView,
   FILTERS,
   type LibraryFilter,
@@ -26,7 +24,6 @@ import {
   SORTS,
   sortDocs,
 } from "./library-model";
-import { QueueList } from "./queue-list";
 import { ReadingHero } from "./reading-hero";
 import { RelinkDialog } from "./relink-dialog";
 
@@ -36,8 +33,6 @@ export interface LibraryScreenProps {
   onTranslate(pdf: string): void;
   /** Opens the batch Translate dialog for the selected documents (does not translate directly); when absent, cards have no checkbox. */
   onTranslateMany?(pdfs: string[]): void;
-  onSettings(): void;
-  onShowLog(snapshot: LogSnapshot): void;
   /** The chosen filter, when the owner keeps it (the sidebar can ask for "needs attention"). */
   filter?: LibraryFilter;
   onFilter?(filter: LibraryFilter): void;
@@ -59,13 +54,11 @@ function storedSort(): LibrarySort {
 /** A writable library entry (without the two fields Rust computes itself). */
 const entryOf = ({ pdf_exists: _p, outputs_exist: _o, ...entry }: RecentView): RecentEntry => entry;
 
-/** Library screen: what is being read, the queue, and the shelf with its filter, order and search. */
+/** Library screen: what is being read and the shelf with its filter, order and search. */
 export function LibraryScreen({
   controller,
   onTranslate,
   onTranslateMany,
-  onSettings,
-  onShowLog,
   filter: filterProp,
   onFilter,
   covers = appCovers,
@@ -120,11 +113,6 @@ export function LibraryScreen({
   }, []);
   const shown = docs.filter((d) => matchesFilter(d, filter) && matchesQuery(d, query, authors.get(d.recent.pdf) ?? null));
   const now = readingNow(recents);
-  const titleOf = (pdf: string) => {
-    const r = recents.find((x) => x.pdf === pdf);
-    return r ? docTitle(r) : baseName(pdf);
-  };
-
   const refresh = async () => dispatch({ type: "recents_loaded", recents: await listRecents() });
   const forget = async (doc: DocView) => {
     const entry = entryOf(doc.recent);
@@ -157,14 +145,6 @@ export function LibraryScreen({
     const to = await openDialog({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (typeof to === "string") await moveTo(doc.recent.pdf, to, false);
   };
-  const unqueue = async (id: string) => {
-    const removed = await controller.cancelJob(id);
-    if (removed) toasts.show(`Đã bỏ “${titleOf(removed.job.pdf)}” khỏi hàng đợi.`, { undo: () => controller.restoreJob(removed) });
-  };
-  const dismiss = (id: string) => {
-    const removed = controller.removeJob(id);
-    if (removed) toasts.show(`Đã bỏ thẻ lỗi của “${titleOf(removed.job.pdf)}”.`, { undo: () => controller.restoreJob(removed) });
-  };
 
   return (
     <main className="h-full overflow-y-auto" aria-label="Thư viện">
@@ -177,19 +157,6 @@ export function LibraryScreen({
             {now && <ReadingHero recent={now} loader={covers} author={authors.get(now.pdf) ?? null} onOpen={controller.openPdf} />}
           </>
         )}
-
-        <QueueList
-          jobs={queue.jobs}
-          titleOf={titleOf}
-          settingsModel={state.settings.model}
-          onOpen={controller.openPdf}
-          onStop={(id) => void controller.cancelJob(id)}
-          onUnqueue={(id) => void unqueue(id)}
-          onRetry={controller.retryJob}
-          onDismiss={dismiss}
-          onSettings={onSettings}
-          onShowLog={onShowLog}
-        />
 
         {docs.length === 0 ? (
           <Empty>

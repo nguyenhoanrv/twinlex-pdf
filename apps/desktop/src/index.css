@@ -265,6 +265,26 @@
   }
 }
 
+/* The light passing down the page being translated: transform and opacity only */
+.page-scan {
+  animation: page-scan 2.6s ease-in-out infinite;
+}
+
+@keyframes page-scan {
+  from {
+    transform: translateY(-100%);
+    opacity: 0.4;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+}
+
 @keyframes progress-sheen {
   from {
     transform: translateX(-100%);

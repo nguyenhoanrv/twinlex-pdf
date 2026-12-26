@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
+import { docTitle, formatUsd } from "../library/library-model";
 import type { Controller } from "../state/controller";
 import { isFinishedPhase, type QueueJob } from "../state/queue";
 import { costText, paragraphSources } from "../state/run-cost";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { baseName } from "../translate/client";
 import { explainError } from "./job-view";
-import { docTitle, formatUsd } from "./library-model";
 
 const DONE: Record<QueueJob["kind"], string> = { translate: "Đã dịch xong", rebuild: "Đã dựng lại xong", append: "Đã dịch thêm xong" };
 

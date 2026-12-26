@@ -17,6 +17,7 @@ export function CoverImage({
   width,
   onCover,
   small = false,
+  contain = false,
   className,
 }: {
   pdf: string;
@@ -27,6 +28,8 @@ export function CoverImage({
   loader: CoverLoader;
   onCover?(pdf: string, cover: Cover): void;
   small?: boolean;
+  /** Shows the whole page (a landscape page leaves blank paper above and below) instead of filling the book shape. */
+  contain?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -78,7 +81,7 @@ export function CoverImage({
       {cover === undefined ? (
         <Skeleton className="absolute inset-0 rounded-none" aria-label="Đang dựng bìa" />
       ) : cover.status === "ok" ? (
-        <img src={cover.url} alt="" className="absolute inset-0 size-full object-cover object-top" draggable={false} />
+        <img src={cover.url} alt="" className={cn("absolute inset-0 size-full", contain ? "object-contain" : "object-cover object-top")} draggable={false} />
       ) : (
         <div
           className={cn(

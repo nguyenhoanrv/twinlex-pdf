@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { explainError, type StepState, stepViews } from "../library/job-view";
-import { ResumeActions } from "../library/resume-actions";
+import { explainError, type StepState, stepViews } from "../queue/job-view";
+import { ResumeActions } from "../queue/resume-actions";
 import type { QueueJob } from "../state/queue";
 import { type AppState, docJob } from "../state/store";
 

@@ -1,6 +1,6 @@
 // The navigation column of every screen but the Reader: full width, icons only at ≤1024px, a bar at the bottom at ≤760px.
 import { cn } from "cn";
-import { BookOpen, ChartColumn, Keyboard, type LucideIcon, Plus, Settings, TriangleAlert } from "lucide-react";
+import { BookOpen, ChartColumn, Keyboard, Layers, type LucideIcon, Plus, Settings, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { keyHint } from "@/lib/platform";
@@ -8,10 +8,11 @@ import { UpdateButton } from "../update/update-button";
 import { DragStrip } from "./window-chrome";
 
 /** The screens reached from the sidebar. */
-export type View = "library" | "stats";
+export type View = "library" | "queue" | "stats";
 
 const ITEMS: readonly { view: View; label: string; icon: LucideIcon }[] = [
   { view: "library", label: "Thư viện", icon: BookOpen },
+  { view: "queue", label: "Hàng đợi", icon: Layers },
   { view: "stats", label: "Thống kê", icon: ChartColumn },
 ];
 
