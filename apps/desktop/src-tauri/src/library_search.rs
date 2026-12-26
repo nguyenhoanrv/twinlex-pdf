@@ -233,4 +233,18 @@ mod tests {
         assert!(search(&entries, &cache, "  ", 10).is_empty());
         fs::remove_dir_all(&root).unwrap();
     }
+
+    /// Timing on a real library, run by hand: `TWINLEX_BENCH_RECENTS=<recents.json> cargo test --lib library_search -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "needs a real library"]
+    fn time_on_a_real_library() {
+        let path = std::env::var("TWINLEX_BENCH_RECENTS").expect("TWINLEX_BENCH_RECENTS");
+        let entries = recents::read_recents(Path::new(&path));
+        let cache = SearchCache::default();
+        for (label, query) in [("first", "yêu cầu"), ("again", "yêu cầu"), ("no accents", "nghiep vu"), ("nothing found", "zzzzqqq")] {
+            let start = std::time::Instant::now();
+            let hits = search(&entries, &cache, query, 6).len();
+            println!("{label}: {hits} hits in {:?} over {} documents", start.elapsed(), entries.len());
+        }
+    }
 }
