@@ -1,4 +1,4 @@
-// "Reading now": the last read document, zoomed into the passage on the page where reading stopped, original and translation side by side.
+// "Reading now": the last read document, the whole page where reading stopped with its passage marked, original and translation side by side.
 import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { CoverImage } from "@/components/shared/book-cover";
@@ -30,13 +30,8 @@ export async function passageOf(r: Pick<RecentView, "out_dir">, page: number): P
   return { quote: highlight?.text ?? at?.dst_text ?? null, src: at?.src_box ?? null, dst: at?.dst_boxes?.[0] ?? null };
 }
 
-/** How far to shift a page shown at 150% so that `box` is in view, in percent of the page. */
-function shift(box: Box | null): [number, number] {
-  if (!box) return [16, 0];
-  const x = Math.max(0, Math.min(33, (box[0] + box[2]) * 50 - 33.3));
-  const y = Math.max(0, Math.min(28, box[1] * 100 - 10));
-  return [x, y];
-}
+/** The shape assumed until the page is drawn (width divided by height). */
+const BOOK_RATIO = 1120 / 1584;
 
 function Leaf({
   pdf,
@@ -53,7 +48,7 @@ function Leaf({
   loader: CoverLoader;
   className?: string;
 }) {
-  const [x, y] = shift(box);
+  const [ratio, setRatio] = useState(BOOK_RATIO);
   return (
     <div
       className={cn(
@@ -66,9 +61,18 @@ function Leaf({
         {title}
         <span className="font-normal text-[#434e64]">Trang {page}</span>
       </p>
-      <div className="overflow-hidden">
-        <div className="relative w-[150%]" style={{ transform: `translate(${-x}%, ${-y}%)` }}>
-          <CoverImage pdf={pdf} page={page} width={WIDE_WIDTH} title={title} loader={loader} natural className="rounded-none shadow-none" />
+      {/* The page is as large as fits both ways, so nothing of it is cut off */}
+      <div className="flex min-h-0 items-start justify-center overflow-hidden [container-type:size]">
+        <div className="relative shrink-0" style={{ aspectRatio: ratio, width: `min(100cqw, ${100 * ratio}cqh)` }} data-page="">
+          <CoverImage
+            pdf={pdf}
+            page={page}
+            width={WIDE_WIDTH}
+            title={title}
+            loader={loader}
+            onCover={(_, cover) => setRatio((cover.status === "ok" && cover.ratio) || BOOK_RATIO)}
+            className="size-full rounded-none shadow-none"
+          />
           {box && (
             <i
               className="absolute rounded-[3px] bg-[#1a4be0]/15 mix-blend-multiply"
