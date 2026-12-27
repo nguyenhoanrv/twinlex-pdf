@@ -6,15 +6,19 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.5] - 2026-12-27
+
 - Giao diện mới: thanh điều hướng bên trái, Thư viện có khối đọc tiếp và kệ sách sắp xếp được, Hàng đợi và Thống kê thành màn riêng.
 - Bấm vào một đoạn để mở thẻ: bản dịch, bản gốc, thuật ngữ, ghi chú, giải thích và sửa bản dịch ở một chỗ; hai đoạn khớp nhau được nối bằng một sợi.
 - Sổ tay gom ghi chú của mọi tài liệu, và ⌘K tìm trong cả thư viện, kể cả chữ trong trang đã dịch.
 - Lưu bản dịch ra file (⌘S), xuất bảng thuật ngữ ra CSV, thông báo của máy khi dịch xong.
+- Màn chào mới: kéo thanh để so bản gốc với bản dịch, đăng nhập Claude hoặc ChatGPT bằng một lần bấm, dịch thử trang đầu của một bài mẫu.
 
 ### Chi tiết
 
-- Thanh trên của màn đọc chuyển giữa Gốc, Song song và Dịch; thanh công cụ dọc luôn hiện, bấm mục đang mở để đóng bảng.
+- Thanh trên của màn đọc chuyển giữa Gốc, Song song và Dịch. Bảng bên đóng sẵn để trang rộng hơn; bấm biểu tượng để mở, bấm lần nữa để đóng.
 - Thanh trang có dải trang: trang đã dịch được tô màu, bấm để tới đó.
+- Trang nằm ngang (slide) hiện trọn trên kệ sách và trong khối đọc tiếp.
 
 ## [0.4.4] - 2026-12-25
 
