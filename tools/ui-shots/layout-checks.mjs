@@ -28,7 +28,10 @@ export function layoutProblems() {
       const s = getComputedStyle(body);
       if (body.scrollHeight > body.clientHeight + 1 && !/(auto|scroll)/.test(s.overflowY))
         problems.push(`thân hộp thoại thấp hơn nội dung mà không cuộn được: ${label(body)}`);
-      if (body.scrollHeight > 0 && body.clientHeight < 24) problems.push(`thân hộp thoại cao gần bằng 0: ${label(body)}`);
+      // A body only needs to scroll once the dialog has grown to the window. One that scrolls in a short dialog was squeezed (WebKitGTK does
+      // that to a `flex-1` body, down to its padding).
+      if (body.scrollHeight > body.clientHeight + 1 && dialog.offsetHeight < window.innerHeight - 48)
+        problems.push(`thân hộp thoại bị bóp: ${body.clientHeight}/${body.scrollHeight}px trong hộp cao ${dialog.offsetHeight}px: ${label(body)}`);
     }
     for (const el of dialog.querySelectorAll("[data-slot=dialog-footer], [data-slot=dialog-footer] button, [data-slot=dialog-close]")) {
       if (!shown(el)) continue;
