@@ -7,7 +7,7 @@ import { useAppState, useDispatch } from "../state/store";
 import { baseName } from "../translate/client";
 import { sourceLangOf } from "../translate/source-lang";
 import { PageBackdrop } from "./page-backdrop";
-import { PaneHead, translationDetail } from "./pane-head";
+import { PaneHead } from "./pane-head";
 import { announceResume, resumePageOf, usePageReport } from "./resume-reading";
 import { type Solo, SplitView } from "./split-view";
 import { TranslatedPaneState, translatedPaneViewOf } from "./translated-pane-state";
@@ -185,12 +185,9 @@ export function Panes({
 
   usePageReport(mounted, sourceReady, onReportPage);
 
-  const detailOf = (side: NarrowPane) =>
-    side === "src" ? (doc ? baseName(doc.path) : null) : translation ? translationDetail(translation.result.model, translation.date) : null;
-
   const section = (side: NarrowPane, ref: React.RefObject<HTMLDivElement | null>, label: string) => (
     <section className="group/pane flex h-full min-w-0 flex-col bg-desk" aria-label={label} inert={oneShown && shown !== side}>
-      <PaneHead side={side} single={single} detail={detailOf(side)} focus={focus} sourceLang={sourceLangOf(translation?.result)} />
+      <PaneHead side={side} single={single} focus={focus} sourceLang={sourceLangOf(translation?.result)} />
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 overflow-auto" data-pane-scroll={side} ref={ref} />
         {side === "dst" && paneView && (

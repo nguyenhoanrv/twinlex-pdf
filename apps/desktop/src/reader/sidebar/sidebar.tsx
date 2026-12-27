@@ -43,8 +43,6 @@ const WORK_TABS: TabDef[] = [
 
 /** Tabs usable only once a translation exists: an untranslated document on one of these tabs switches to Contents. */
 export const NEEDS_TRANSLATION: ReadonlySet<SidebarTab> = new Set(["glossary", "notes", "chat"]);
-/** Windows narrower than this: the sidebar starts closed when a document opens. */
-export const OPEN_BY_DEFAULT_QUERY = "(min-width: 1100px)";
 /** At or below this width the sidebar overlays the page (sheet) instead of pushing the reading area. */
 export const OVERLAY_QUERY = "(max-width: 900px)";
 
@@ -79,8 +77,8 @@ export interface SidebarProps {
 }
 
 /**
- * Reader sidebar: a 48px icon column (vertical tabs, tooltips, arrows that switch tabs) and the panel of the selected tab. Opening
- * a document in a window narrower than 1100px starts it closed; at ≤900px it opens as a sheet over the page.
+ * Reader sidebar: a 48px icon column (vertical tabs, tooltips, arrows that switch tabs) and the panel of the selected tab, closed
+ * until a tab is pressed; at ≤900px it opens as a sheet over the page.
  */
 export function Sidebar(props: SidebarProps) {
   const { reader, notes, rejected, edited, hidden } = props;
@@ -93,9 +91,9 @@ export function Sidebar(props: SidebarProps) {
   const review = useReview(translation?.result ?? null, props.loadReview);
   const map = parmap.map;
 
-  // document opened: the sidebar starts open when the window is wide enough
+  // the panel starts closed and stays as the user left it; over a narrow page it would cover the new document
   useEffect(() => {
-    if (docPath) dispatch({ type: "set_sidebar", open: matches(OPEN_BY_DEFAULT_QUERY) });
+    if (docPath && matches(OVERLAY_QUERY)) dispatch({ type: "set_sidebar", open: false });
   }, [docPath, dispatch]);
   // untranslated document on a tab that needs a translation: go back to Contents
   const untranslated = !translation;

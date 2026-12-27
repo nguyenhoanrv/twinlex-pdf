@@ -79,14 +79,14 @@ const hl = (id: string): Highlight => ({
 });
 
 describe("thanh bên", () => {
-  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trong nhãn tab Ghi chú; mở sẵn khi cửa sổ rộng", async () => {
+  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trong nhãn tab Ghi chú; bảng đang mở thì giữ nguyên khi cửa sổ rộng", async () => {
     stubWidth(1400);
     const notes = new NotesStore("/a/b-vi", () => undefined, {
       load: async () => ({ version: 2, highlights: [hl("a"), hl("b")] }),
       save: async () => undefined,
     });
     await notes.load();
-    await show({ translation: translationOf() }, { notes });
+    await show({ sidebar: { open: true, tab: "outline" }, translation: translationOf() }, { notes });
     const rail = screen.getByRole("tablist", { name: "Công cụ" });
     expect(rail.getAttribute("aria-orientation")).toBe("vertical");
     const tabs = within(rail).getAllByRole("tab");
@@ -111,7 +111,7 @@ describe("thanh bên", () => {
 
   it("mũi tên chuyển tab", async () => {
     stubWidth(1400);
-    await show({ translation: translationOf() });
+    await show({ sidebar: { open: true, tab: "outline" }, translation: translationOf() });
     const tabs = screen.getAllByRole("tab");
     tabs[0].focus();
     fireEvent.keyDown(tabs[0], { key: "ArrowDown" });
@@ -119,8 +119,8 @@ describe("thanh bên", () => {
     expect(screen.getByRole("heading", { name: "Tìm trong tài liệu" })).toBeTruthy();
   });
 
-  it("cửa sổ hẹp hơn 1100px: mở tài liệu thì thanh bên đóng sẵn", async () => {
-    stubWidth(1050);
+  it("cửa sổ hẹp: mở tài liệu thì bảng đang mở được đóng lại", async () => {
+    stubWidth(880);
     await show({ sidebar: { open: true, tab: "outline" } });
     expect(screen.queryByRole("tabpanel")).toBeNull();
     expect(screen.getByRole("tablist", { name: "Công cụ" })).toBeTruthy();

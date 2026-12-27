@@ -7,8 +7,6 @@ export type SourceLang = "en" | "ja";
 export type SourceChoice = "auto" | SourceLang;
 
 export const SOURCE_NAMES: Record<SourceLang, string> = { en: "Tiếng Anh", ja: "Tiếng Nhật" };
-/** Short label for the original-language field. */
-export const SOURCE_LABELS: Record<SourceLang, string> = { en: "EN", ja: "JA" };
 export const DEFAULT_SOURCE: SourceLang = "en";
 
 export const MIN_LETTERS = 200;
