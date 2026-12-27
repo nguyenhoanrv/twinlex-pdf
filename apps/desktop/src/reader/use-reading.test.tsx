@@ -269,6 +269,35 @@ describe("useReading: thẻ đoạn", () => {
     expect(t.hook.result.current.card).toBeNull();
   });
 
+  it("đoạn đã đánh dấu ở bản dịch: bấm cùng đoạn ở bản gốc vẫn thấy màu và ghi chú, không thêm highlight thứ hai", async () => {
+    const t = await setup();
+    // highlights are tied to their paragraph through the map
+    t.overlay.getMap = () => new ParagraphMap(parseParagraphMap(fixture)!) as never;
+    t.select({ ...selection(para.dst_text), origin: "click", paragraph: para });
+    act(() => t.hook.result.current.cardActions.color("green"));
+    await act(() => settle());
+    t.dismiss();
+    t.select({ ...selection(para.src_text), side: "src", origin: "click", paragraph: para, parts: [] });
+    expect(t.hook.result.current.cardHighlight?.id).toBe(t.notes.items[0].id);
+    act(() => t.hook.result.current.cardActions.color("red"));
+    await act(() => settle());
+    expect(t.notes.items.map((h) => h.color)).toEqual(["red"]);
+  });
+
+  it("lưu giải thích của vài chữ bôi trong thẻ: không thêm highlight cả đoạn, ghi chú nêu rõ chữ nào", async () => {
+    const t = await setup();
+    t.select({ ...selection(para.dst_text), origin: "click", paragraph: para });
+    act(() => t.hook.result.current.cardActions.color("yellow"));
+    await act(() => settle());
+    act(() => t.hook.result.current.cardActions.explain({ text: "BERT", side: "dst" }));
+    const open = t.hook.result.current.card!.explain!;
+    expect(open.saveTo.kind).toBe("words");
+    await act(async () => void (await t.hook.result.current.saveExplain(open, "giải thích")));
+    // no page text in this fake reader, so the words cannot be boxed
+    expect(t.notes.items).toHaveLength(1);
+    expect(t.notes.items[0].note).toBe("“BERT”: giải thích");
+  });
+
   it("bôi đen thì đóng thẻ đang xem và hiện thanh nhỏ", async () => {
     const t = await setup();
     t.select(clicked());

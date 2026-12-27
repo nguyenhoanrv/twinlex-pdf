@@ -9,7 +9,7 @@ import type { Reader } from "../pdf/reader";
 import { ESC_OWNERS, plainKeyBlocked } from "../shell/shortcuts";
 import type { Controller } from "../state/controller";
 import { type OverrideEntry, pendingChanges, refused, rejectedOverrides } from "../state/edits";
-import { highlightsFromSelection, rebindHighlights } from "../state/notes";
+import { highlightOfWords, highlightsFromSelection, paragraphHighlight, rebindHighlights } from "../state/notes";
 import type { ListSnapshot } from "../state/sidecar-list";
 import { toasts } from "../state/toasts";
 import { newRequestId } from "../translate/assist";
@@ -27,7 +27,11 @@ export interface ExplainOpen {
   key: string;
   target: ExplainTarget;
   /** Where to save as a note: create a highlight for the selection, or attach to an existing highlight. */
-  saveTo: { kind: "selection"; selection: PaneSelection } | { kind: "highlight"; id: string };
+  saveTo:
+    | { kind: "selection"; selection: PaneSelection }
+    | { kind: "highlight"; id: string }
+    /** Words picked inside the paragraph card; `selection` is the paragraph, used when the words are not found on the page. */
+    | { kind: "words"; words: string; side: "src" | "dst"; selection: PaneSelection };
 }
 
 /** The open Note card: for a selection (creates a highlight with a note) or for an existing highlight. */
@@ -100,6 +104,8 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const [card, setCard] = useState<ParagraphOpen | null>(null);
   const cardRef = useRef(card);
   cardRef.current = card;
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   /** Most recently used highlight colour (H key). */
   const [lastColor, setLastColor] = useState<HighlightColor>("yellow");
   const snap = useReaderSnapshot(reader);
@@ -133,7 +139,8 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
         setCard({
           key: newRequestId(),
           selection: { ...selection, paragraph },
-          highlightId: selection.highlightId ?? null,
+          // the mark may have been made on the other side, where this click hits no highlight
+          highlightId: selection.highlightId ?? paragraphHighlight(notesRef.current?.items ?? [], paragraph)?.id ?? null,
           mode: "view",
           explain: null,
         });
@@ -418,6 +425,19 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     },
   });
 
+  /** The explanation of words picked in the card goes on a highlight of those words; failing that, on the paragraph's, naming them. */
+  const saveOnWords = async ({ words, side, selection }: Extract<ExplainOpen["saveTo"], { kind: "words" }>, explanation: string) => {
+    const paragraph = selection.paragraph;
+    const map = reader?.overlay.getMap();
+    if (!notes || !reader || !paragraph) return false;
+    const draft = map ? await highlightOfWords(words, side, paragraph, map, (s, p) => reader.overlay.pageText(s, p), lastColor) : null;
+    const existing = draft ? notes.add(draft) : paragraphHighlight(notes.items, paragraph);
+    const note = draft ? explanation : `“${words}”: ${explanation}`;
+    if (!existing) return (await createHighlights(selection, lastColor, note)).length > 0;
+    notes.setNote(existing.id, existing.note ? `${existing.note}\n\n${note}` : note);
+    return true;
+  };
+
   /**
    * Saves the explanation as a note: highlights the selection (most recent colour) or attaches to an existing highlight; then a
    * toast with "Xem" (view).
@@ -425,7 +445,8 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
   const saveExplain = async (open: ExplainOpen, explanation: string): Promise<boolean> => {
     if (!notes) return false;
     let ok: boolean;
-    if (open.saveTo.kind === "selection") ok = (await createHighlights(open.saveTo.selection, lastColor, explanation)).length > 0;
+    if (open.saveTo.kind === "words") ok = await saveOnWords(open.saveTo, explanation);
+    else if (open.saveTo.kind === "selection") ok = (await createHighlights(open.saveTo.selection, lastColor, explanation)).length > 0;
     else {
       const id = open.saveTo.id;
       const h = notes.items.find((x) => x.id === id);
@@ -490,9 +511,12 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
       if (!card) return;
       const { paragraph, anchor, side } = card.selection;
       const target = { text: picked?.text ?? card.selection.text, side: picked?.side ?? side, paragraph, anchor };
-      // the whole paragraph is saved onto its highlight; picked words get a highlight of their own when they are on the clicked side
-      const saveTo: ExplainOpen["saveTo"] =
-        !picked && cardHighlight ? { kind: "highlight", id: cardHighlight.id } : { kind: "selection", selection: card.selection };
+      // the whole paragraph is saved onto its highlight; picked words get a highlight of their own
+      const saveTo: ExplainOpen["saveTo"] = picked
+        ? { kind: "words", words: picked.text, side: picked.side, selection: card.selection }
+        : cardHighlight
+          ? { kind: "highlight", id: cardHighlight.id }
+          : { kind: "selection", selection: card.selection };
       setCard({ ...card, mode: "explain", explain: { key: newRequestId(), target, saveTo } });
     },
     ask: (picked: PickedQuote | null) => {

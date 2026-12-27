@@ -12,6 +12,7 @@ import {
   type HighlightColor,
   loadNotes,
   type NotesFile,
+  type ParagraphRecord,
   saveNotes,
 } from "../translate/sidecar";
 import { type ListSnapshot, SidecarList } from "./sidecar-list";
@@ -256,6 +257,43 @@ export async function highlightsFromSelection(
     });
   }
   return out;
+}
+
+/** A highlight covering at least this share of a paragraph's text marks the paragraph; a shorter one marks some words of it. */
+const WHOLE_SHARE = 0.8;
+
+/** The highlight that marks the whole of `paragraph`, on either side; one with a note wins. */
+export function paragraphHighlight(items: readonly Highlight[], paragraph: ParagraphRecord): Highlight | null {
+  const whole = items.filter(
+    (h) => h.paragraph_id === paragraph.id && h.text.length >= paragraphText(paragraph, h.side).length * WHOLE_SHARE,
+  );
+  return whole.find((h) => h.note) ?? whole[0] ?? null;
+}
+
+/** A highlight of `words` inside `paragraph`, placed from the page text; null when they cannot be found on the page. */
+export async function highlightOfWords(
+  words: string,
+  side: Side,
+  paragraph: ParagraphRecord,
+  map: ParagraphMap,
+  pageText: (side: Side, page: number) => Promise<PageText | null>,
+  color: HighlightColor,
+): Promise<NewHighlight | null> {
+  const text = cleanText(words);
+  const at = findAll(paragraphText(paragraph, side), text)[0];
+  const page = at ? await pageText(side, paragraph.page) : null;
+  if (!at || !page) return null;
+  const occurrences = occurrenceRects(spansIn(page.spans, map.boxes(paragraph, side)), text);
+  if (!occurrences.length) return null;
+  return {
+    paragraph_id: paragraph.id,
+    side,
+    page: paragraph.page,
+    color,
+    rects: mergeRects(occurrences[0]).slice(0, MAX_RECTS),
+    text,
+    offset: at[0],
+  };
 }
 
 /** Paragraph on page `page` whose text on side `side` contains `text`; with several, take the one overlapping `rects` the most. */
