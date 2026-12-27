@@ -9,5 +9,8 @@
   { "text": "Định tuyến", "query": "dinh tuyen", "hit": "Định tuyến" },
   { "text": "Định tuyến", "query": "  ", "hit": null },
   { "text": "tài liệu", "query": "tài liệu", "hit": "tài liệu" },
-  { "text": "機械翻訳の展望", "query": "翻訳", "hit": "翻訳" }
+  { "text": "機械翻訳の展望", "query": "翻訳", "hit": "翻訳" },
+  { "text": "カンとガン", "query": "ガン", "hit": "ガン" },
+  { "text": "ハスの花", "query": "パス", "hit": null },
+  { "text": "ガンの話", "query": "カン", "hit": null }
 ]

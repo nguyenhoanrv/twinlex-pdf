@@ -23,7 +23,9 @@ function fold(text: string, strip: boolean): Folded {
     const folded = strip
       ? m[0]
           .normalize("NFD")
-          .replace(/\p{M}+/gu, "")
+          // Latin marks only: the voicing marks of Japanese kana make a different letter
+          .replace(/[\u0300-\u036f]+/g, "")
+          .normalize("NFC")
           .toLowerCase()
           .replace(/đ/g, "d")
       : m[0].normalize("NFC").toLowerCase();

@@ -148,6 +148,18 @@ describe("thanh bên", () => {
     expect(screen.getByRole("tabpanel")).toBeTruthy();
   });
 
+  it("bấm chuột sang mục khác khi nút nhận focus trước click (Windows): bảng đổi mục, không đóng", async () => {
+    stubWidth(1400);
+    await show({ sidebar: { open: true, tab: "outline" } });
+    const other = screen.getByRole("tab", { name: "Thuật ngữ" });
+    fireEvent.pointerDown(other, { pointerType: "mouse" });
+    act(() => other.focus());
+    fireEvent.click(other);
+    await act(() => settle());
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
+    expect(other.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("bài chưa dịch đang ở tab cần bản dịch: chuyển sang Mục lục; bấm lại tab đó thì thấy lời giải thích", async () => {
     stubWidth(1400);
     await show({ sidebar: { open: true, tab: "notes" } });

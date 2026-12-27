@@ -1,5 +1,5 @@
 import { BarChart3, Highlighter, Languages, LayoutGrid, List, type LucideIcon, Search as SearchIcon, Sparkles } from "lucide-react";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -119,8 +119,9 @@ export function Sidebar(props: SidebarProps) {
   if (hidden) return null;
 
   // pressing the open tab again closes the panel
-  const press = (tab: SidebarTab) => {
-    if (sidebar.open && sidebar.tab === tab) dispatch({ type: "set_sidebar", open: false });
+  const isOpen = (tab: SidebarTab) => sidebar.open && sidebar.tab === tab;
+  const press = (tab: SidebarTab, wasOpen = isOpen(tab)) => {
+    if (wasOpen) dispatch({ type: "set_sidebar", open: false });
   };
 
   const panel = (
@@ -179,14 +180,15 @@ export function Sidebar(props: SidebarProps) {
           className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3"
         >
           {READ_TABS.map((t) => (
-            <RailTab key={t.id} tab={t} onPress={() => press(t.id)} />
+            <RailTab key={t.id} tab={t} isOpen={() => isOpen(t.id)} onPress={(wasOpen) => press(t.id, wasOpen)} />
           ))}
           <span className="my-1.5 h-px w-6 bg-border" aria-hidden />
           {WORK_TABS.map((t) => (
             <RailTab
               key={t.id}
               tab={t}
-              onPress={() => press(t.id)}
+              isOpen={() => isOpen(t.id)}
+              onPress={(wasOpen) => press(t.id, wasOpen)}
               badge={t.id === "notes" && notesSnap.items.length > 0 ? notesSnap.items.length : null}
             />
           ))}
@@ -214,15 +216,33 @@ export function Sidebar(props: SidebarProps) {
   );
 }
 
-function RailTab({ tab, badge = null, onPress }: { tab: TabDef; badge?: number | null; onPress(): void }) {
+function RailTab({
+  tab,
+  badge = null,
+  isOpen,
+  onPress,
+}: {
+  tab: TabDef;
+  badge?: number | null;
+  isOpen(): boolean;
+  onPress(wasOpen?: boolean): void;
+}) {
   const Icon = tab.icon;
+  // Where a click focuses the button (WebView2), the focus selects the tab before the click arrives: judge by the state at the press.
+  const atPress = useRef<boolean | undefined>(undefined);
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <TabsTrigger
             value={tab.id}
-            onClick={onPress}
+            onPointerDown={() => {
+              atPress.current = isOpen();
+            }}
+            onClick={() => {
+              onPress(atPress.current);
+              atPress.current = undefined;
+            }}
             aria-label={badge ? `${tab.label}, ${badge} mục` : tab.label}
             className="relative size-10 flex-none justify-center! rounded-lg p-0 text-muted-foreground hover:bg-sidebar-accent data-active:bg-background data-active:text-primary data-active:shadow-sm after:hidden [&_svg:not([class*='size-'])]:size-[18px]"
           />

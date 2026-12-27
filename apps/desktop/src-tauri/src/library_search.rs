@@ -106,7 +106,14 @@ fn fold(text: &str, strip: bool) -> (Vec<char>, Vec<(usize, usize)>) {
         }
         let cluster = &text[start..end];
         let folded: Vec<char> = if strip {
-            cluster.nfd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).map(|c| if c == 'đ' { 'd' } else { c }).collect()
+            // Latin marks only: the voicing marks of Japanese kana make a different letter
+            cluster
+                .nfd()
+                .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+                .nfc()
+                .flat_map(char::to_lowercase)
+                .map(|c| if c == 'đ' { 'd' } else { c })
+                .collect()
         } else {
             cluster.nfc().flat_map(char::to_lowercase).collect()
         };
