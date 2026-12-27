@@ -414,6 +414,8 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
     "plugin:dialog|open": () => "/books/khac/moved-paper.pdf",
     "plugin:dialog|save": () => null,
     "plugin:app|version": () => "0.4.4",
+    "plugin:notification|is_permission_granted": () => false,
+    "plugin:notification|request_permission": () => "denied",
     "plugin:updater|check": () => null,
   };
 
