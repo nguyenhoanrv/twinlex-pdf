@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { ArrowLeft, Download, Languages, Maximize2, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Download, Languages, Maximize, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { keyHint } from "@/lib/platform";
@@ -56,8 +56,8 @@ function SettingsButton({ onSettings }: { onSettings(): void }) {
 
 /**
  * Reader title bar. Left: back to Library, sidebar, document name (subline hidden at ≤1180px, the whole name hidden at ≤900px).
- * Center: Gốc / Dịch in single pane. Right: status, Focus (hidden at
- * ≤560px), Translate (icon-only at ≤760px), Settings.
+ * Center: Gốc / Dịch in single pane. Right: status, Translate (icon-only at
+ * ≤760px), Focus (hidden at ≤560px), Settings.
  */
 export function ReaderTitleBar(props: ReaderProps) {
   const state = useAppState();
@@ -98,6 +98,16 @@ export function ReaderTitleBar(props: ReaderProps) {
           </Button>
         )}
         <Button
+          variant="outline"
+          onClick={props.onTranslate}
+          disabled={translateBlocked !== null}
+          title={translateBlocked ?? undefined}
+          aria-label="Dịch"
+        >
+          <Languages className="min-[761px]:hidden" />
+          <span className="max-[760px]:hidden">Dịch…</span>
+        </Button>
+        <Button
           variant="ghost"
           size="icon"
           onClick={props.onToggleFocus}
@@ -105,17 +115,7 @@ export function ReaderTitleBar(props: ReaderProps) {
           title="Chế độ tập trung (F)"
           className="max-[560px]:hidden"
         >
-          <Maximize2 />
-        </Button>
-        <Button
-          variant="outline"
-          onClick={props.onTranslate}
-          disabled={translateBlocked !== null}
-          title={translateBlocked ?? undefined}
-          aria-label="Dịch"
-        >
-          <Languages />
-          <span className="max-[760px]:hidden">Dịch</span>
+          <Maximize />
         </Button>
         <UpdateButton />
         <SettingsButton onSettings={props.onSettings} />

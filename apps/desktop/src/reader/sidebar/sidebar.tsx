@@ -1,4 +1,4 @@
-import { BarChart3, Highlighter, Languages, LayoutGrid, List, type LucideIcon, Search as SearchIcon, Sparkles } from "lucide-react";
+import { FileCheck, Languages, LayoutGrid, type LucideIcon, MessageCircle, PenLine, TextAlignStart, TextSearch } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -30,15 +30,15 @@ interface TabDef {
 
 /** The Reading group and the Working group, separated by a divider. */
 const READ_TABS: TabDef[] = [
-  { id: "outline", label: "Mục lục", hint: "Mục lục", icon: List },
-  { id: "search", label: "Tìm trong tài liệu", hint: `Tìm (${keyHint(["⌘", "F"])})`, icon: SearchIcon },
+  { id: "outline", label: "Mục lục", hint: "Mục lục", icon: TextAlignStart },
+  { id: "search", label: "Tìm trong tài liệu", hint: `Tìm (${keyHint(["⌘", "F"])})`, icon: TextSearch },
   { id: "pages", label: "Ảnh các trang", hint: "Ảnh các trang", icon: LayoutGrid },
 ];
 const WORK_TABS: TabDef[] = [
-  { id: "report", label: "Thông tin bản dịch", hint: "Bản dịch: cần kiểm tra, lượt soát, chi phí", icon: BarChart3 },
+  { id: "report", label: "Thông tin bản dịch", hint: "Bản dịch: cần kiểm tra, lượt soát, chi phí", icon: FileCheck },
   { id: "glossary", label: "Thuật ngữ", hint: "Thuật ngữ", icon: Languages },
-  { id: "notes", label: "Highlight và ghi chú", hint: "Highlight và ghi chú", icon: Highlighter },
-  { id: "chat", label: "Hỏi AI", hint: "Hỏi AI về tài liệu", icon: Sparkles },
+  { id: "notes", label: "Highlight và ghi chú", hint: "Highlight và ghi chú", icon: PenLine },
+  { id: "chat", label: "Hỏi AI", hint: "Hỏi AI về tài liệu", icon: MessageCircle },
 ];
 
 /** Tabs usable only once a translation exists: an untranslated document on one of these tabs switches to Contents. */
@@ -79,7 +79,7 @@ export interface SidebarProps {
 }
 
 /**
- * Reader sidebar: a 52px icon column (vertical tabs, tooltips, arrows that switch tabs) and the panel of the selected tab. Opening
+ * Reader sidebar: a 48px icon column (vertical tabs, tooltips, arrows that switch tabs) and the panel of the selected tab. Opening
  * a document in a window narrower than 1100px starts it closed; at ≤900px it opens as a sheet over the page.
  */
 export function Sidebar(props: SidebarProps) {
@@ -177,7 +177,7 @@ export function Sidebar(props: SidebarProps) {
           // with the panel closed, moving focus along the column must not open it
           activateOnFocus={sidebar.open}
           aria-label="Công cụ"
-          className="h-full! w-[52px] shrink-0 justify-start gap-1 rounded-none py-3"
+          className="h-full! w-12 shrink-0 justify-start gap-1 rounded-none px-0 py-2"
         >
           {READ_TABS.map((t) => (
             <RailTab key={t.id} tab={t} isOpen={() => isOpen(t.id)} onPress={(wasOpen) => press(t.id, wasOpen)} />
@@ -187,9 +187,9 @@ export function Sidebar(props: SidebarProps) {
             <RailTab
               key={t.id}
               tab={t}
+              count={t.id === "notes" ? notesSnap.items.length : 0}
               isOpen={() => isOpen(t.id)}
               onPress={(wasOpen) => press(t.id, wasOpen)}
-              badge={t.id === "notes" && notesSnap.items.length > 0 ? notesSnap.items.length : null}
             />
           ))}
         </TabsList>
@@ -218,12 +218,13 @@ export function Sidebar(props: SidebarProps) {
 
 function RailTab({
   tab,
-  badge = null,
+  count = 0,
   isOpen,
   onPress,
 }: {
   tab: TabDef;
-  badge?: number | null;
+  /** Items of the tab: named in the label only, the icons stay bare. */
+  count?: number;
   isOpen(): boolean;
   onPress(wasOpen?: boolean): void;
 }) {
@@ -243,20 +244,12 @@ function RailTab({
               onPress(atPress.current);
               atPress.current = undefined;
             }}
-            aria-label={badge ? `${tab.label}, ${badge} mục` : tab.label}
-            className="relative size-10 flex-none justify-center! rounded-lg p-0 text-muted-foreground hover:bg-sidebar-accent data-active:bg-background data-active:text-primary data-active:shadow-sm after:hidden [&_svg:not([class*='size-'])]:size-[18px]"
+            aria-label={count ? `${tab.label}, ${count} mục` : tab.label}
+            className="size-8 flex-none justify-center! rounded-md p-0 text-muted-foreground after:hidden hover:bg-accent hover:text-accent-foreground data-active:bg-accent data-active:text-accent-foreground data-active:shadow-none [&_svg:not([class*='size-'])]:size-[18px]"
           />
         }
       >
         <Icon aria-hidden />
-        {badge !== null && (
-          <span
-            className="absolute top-0.5 right-0.5 h-[18px] min-w-[18px] rounded-full bg-primary px-1 text-[11px] leading-[18px] font-semibold text-primary-foreground"
-            aria-hidden
-          >
-            {badge}
-          </span>
-        )}
       </TooltipTrigger>
       <TooltipContent side="right">{tab.hint}</TooltipContent>
     </Tooltip>

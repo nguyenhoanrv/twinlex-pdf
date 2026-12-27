@@ -79,7 +79,7 @@ const hl = (id: string): Highlight => ({
 });
 
 describe("thanh bên", () => {
-  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trên tab Ghi chú; mở sẵn khi cửa sổ rộng", async () => {
+  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trong nhãn tab Ghi chú; mở sẵn khi cửa sổ rộng", async () => {
     stubWidth(1400);
     const notes = new NotesStore("/a/b-vi", () => undefined, {
       load: async () => ({ version: 2, highlights: [hl("a"), hl("b")] }),
@@ -99,7 +99,8 @@ describe("thanh bên", () => {
       "Highlight và ghi chú, 2 mục",
       "Hỏi AI",
     ]);
-    expect(tabs[5].textContent).toContain("2");
+    // the icons stay bare: the count is in the label only
+    expect(tabs[5].textContent).toBe("");
     // the divider sits between the Reading group and the Working group
     expect(tabs[2].nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByRole("heading", { name: "Mục lục" })).toBeTruthy();
