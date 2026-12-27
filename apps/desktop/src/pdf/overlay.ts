@@ -164,6 +164,8 @@ export class Overlay {
   private lastScroll = -Infinity;
   /** Paragraph the first-read hint points at. */
   private hint: string | null = null;
+  /** Paragraph whose card is open: everything around it is dimmed, on both sides. */
+  private spot: string | null = null;
   private linkListeners = new Set<() => void>();
   private lastProgrammatic = new Map<PdfPane, number>();
   private selectListeners = new Set<(s: PaneSelection | null) => void>();
@@ -402,6 +404,13 @@ export class Overlay {
     this.redrawAll();
   }
 
+  /** Dim both panes around paragraph `id` (the open paragraph card); null turns it off. */
+  spotlight(id: string | null): void {
+    if (this.spot === id) return;
+    this.spot = id;
+    this.redrawAll();
+  }
+
   /** Turn off cross-highlighting (Esc, click outside). */
   clearActive(): void {
     if (!this.active) return;
@@ -534,6 +543,8 @@ export class Overlay {
   /** Redraws the pages that have pixels, plus the ones that still carry something of ours. Every other page is drawn by `pagerendered`: a
    *  book has highlights on hundreds of pages, and only a handful of them are rendered at any time. */
   private redrawAll(): void {
+    const dim = this.mode === "split" && !!this.spot && !!this.map?.byId(this.spot);
+    for (const side of ["src", "dst"] as const) this.panes[side].container.classList.toggle("pt-dim", dim);
     for (const side of ["src", "dst"] as const) {
       if (side === "dst" && this.holds > 0) continue;
       const pane = this.panes[side];
@@ -790,11 +801,13 @@ export class Overlay {
     }
     const rotation = normalizeRotation(view?.viewport?.rotation ?? 0);
     if (side === "dst") this.drawFlags(div, page, rotation);
+    this.drawSpot(div, side, page, rotation);
     const boxes = this.boxesFor(side, page, rotation);
     let layer = div.querySelector<HTMLDivElement>(":scope > .pt-layer");
     if (!boxes.length) {
       layer?.remove();
-      drawn.delete(page);
+      if (div.querySelector(":scope > .pt-spot")) drawn.add(page);
+      else drawn.delete(page);
       return;
     }
     if (!layer) {
@@ -817,6 +830,31 @@ export class Overlay {
       }),
     );
     drawn.add(page);
+  }
+
+  /** The clear window over the spotlit paragraph: one box around its parts on this page, its shadow dims the rest of the page. */
+  private drawSpot(div: HTMLDivElement, side: Side, page: number, rotation: Rotation): void {
+    let host = div.querySelector<HTMLDivElement>(":scope > .pt-spot");
+    const p = this.mode === "split" && this.spot ? this.map?.byId(this.spot) : undefined;
+    const parts = p && p.page === page ? this.map!.boxes(p, side).map((b) => rotateBox(b, rotation)) : [];
+    if (!parts.length) {
+      host?.remove();
+      return;
+    }
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "pt-spot";
+      host.setAttribute("aria-hidden", "true");
+      host.append(document.createElement("div"));
+      div.append(host);
+    }
+    const [x0, y0] = [Math.min(...parts.map((b) => b[0])), Math.min(...parts.map((b) => b[1]))];
+    const [x1, y1] = [Math.max(...parts.map((b) => b[2])), Math.max(...parts.map((b) => b[3]))];
+    const window = host.firstElementChild as HTMLElement;
+    window.style.left = percent(x0);
+    window.style.top = percent(y0);
+    window.style.width = percent(x1 - x0);
+    window.style.height = percent(y1 - y0);
   }
 
   /**

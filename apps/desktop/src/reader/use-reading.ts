@@ -469,6 +469,10 @@ export function useReading(reader: Reader | null, controller: Controller, chat: 
     setExplain(null);
   };
 
+  // the paragraph with the open card stays clear, the rest of both pages is dimmed
+  const spotId = card?.selection.paragraph?.id ?? null;
+  useEffect(() => reader?.overlay.spotlight(spotId), [reader, spotId]);
+
   const closeCard = useCallback(() => {
     setCard(null);
     reader?.overlay.clearActive();

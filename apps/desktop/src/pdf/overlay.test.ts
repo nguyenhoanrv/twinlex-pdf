@@ -207,6 +207,23 @@ describe("Overlay interaction", () => {
     expect(overlay.getMode()).toBe("split");
   });
 
+  it("spotlight dims both panes around one paragraph and is removed again", () => {
+    const { src, dst, overlay } = setup();
+    click(src.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    const id = map()
+      .onPage(1)
+      .find((p) => p.dst_boxes.length)!.id;
+    overlay.spotlight(id);
+    for (const pane of [src, dst]) {
+      expect(pane.pane.container.classList.contains("pt-dim")).toBe(true);
+      expect(pane.views[0].div.querySelectorAll(".pt-spot > div")).toHaveLength(1);
+      expect(pane.views[1].div.querySelector(".pt-spot")).toBeNull();
+    }
+    overlay.spotlight(null);
+    expect(src.pane.container.classList.contains("pt-dim")).toBe(false);
+    expect(dst.views[0].div.querySelector(".pt-spot")).toBeNull();
+  });
+
   it("a drag is not a click", () => {
     const { src } = setup();
     const el = src.views[0].div.querySelector(".textLayer")!;

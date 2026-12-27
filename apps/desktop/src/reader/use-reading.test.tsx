@@ -31,6 +31,7 @@ function fakeReader() {
     setMarks: vi.fn(),
     setPreviews: vi.fn(),
     clearActive: vi.fn(),
+    spotlight: vi.fn(),
     getMap: () => null,
     pageText: async () => null,
     onSelect: (fn: (s: PaneSelection | null) => void) => ((on.select = fn), () => undefined),
@@ -242,6 +243,7 @@ describe("useReading: thẻ đoạn", () => {
     expect(t.hook.result.current.selection).toBeNull();
     expect(t.hook.result.current.card).toMatchObject({ mode: "view", highlightId: null });
     expect(t.overlay.activate).toHaveBeenLastCalledWith(para.id, ["src", "dst"]);
+    expect(t.overlay.spotlight).toHaveBeenLastCalledWith(para.id);
     act(() => t.hook.result.current.cardActions.color("blue"));
     await act(() => settle());
     expect(t.notes.items.map((h) => h.color)).toEqual(["blue"]);
