@@ -59,6 +59,10 @@ export interface RecentEntry {
    * Always written (null when unknown); missing in older files.
    */
   title_vi?: string | null;
+  /**
+   * ISO 8601 time the item entered the library; missing in items added by older versions (never written as null).
+   */
+  added_at?: string | null;
 }
 
 /** recents.schema.json, with references to other schema files inlined. */
@@ -149,6 +153,13 @@ export const RecentsFileJsonSchema: z.core.JSONSchema.JSONSchema = {
         },
         "title_vi": {
           "description": "Always written (null when unknown); missing in older files.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "added_at": {
+          "description": "ISO 8601 time the item entered the library; missing in items added by older versions (never written as null).",
           "type": [
             "string",
             "null"

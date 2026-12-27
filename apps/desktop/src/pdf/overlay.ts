@@ -39,11 +39,16 @@ export interface PaneSelection {
   paragraph: ParagraphRecord | null;
   /** Box of the selection on screen (px, in the window viewport), to place the toolbar and the Explain card. */
   anchor: { top: number; bottom: number; left: number; right: number };
+  /** `click`: a paragraph clicked without dragging (the whole paragraph); `drag`: text selected by hand. */
+  origin: "click" | "drag";
+  /** The highlight under the click. */
+  highlightId?: string;
 }
 
 /**
- * A click (not a drag) on a paragraph: that paragraph has just been highlighted on both sides. Unless the click is on a highlight, the
- * selection listeners then receive the whole paragraph as a selection (`readSelection`), so the click offers the same bar as selecting it.
+ * A click (not a drag) on a paragraph or a highlight: that paragraph has just been highlighted on both sides. The selection listeners
+ * then receive the whole paragraph as a selection with origin `click` (`readSelection`). `id` is empty for a highlight that belongs
+ * to no paragraph.
  */
 export interface ParagraphClick {
   id: string;
@@ -51,7 +56,7 @@ export interface ParagraphClick {
   /** Click point on screen (px, in the window viewport), to place the "Sửa" (Edit) button. */
   x: number;
   y: number;
-  /** The click point lies on this highlight (a highlight of that same side): the UI offers removing the highlight or opening the note. */
+  /** The click point lies on this highlight (a highlight of that same side). */
   highlightId?: string;
 }
 
@@ -111,6 +116,8 @@ interface SentenceLayout {
 
 const CLICK_SLOP_PX = 4;
 const FLASH_MS = 1600;
+/** The pointer lights a paragraph again this long after the last scroll. */
+const HOVER_AFTER_SCROLL_MS = 150;
 /** Programmatic scrolling fires scroll events; within this window they do not count as user scrolling (the toolbar is not hidden). */
 const PROGRAMMATIC_SCROLL_MS = 400;
 
@@ -151,6 +158,15 @@ export class Overlay {
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   private drawn = new Map<PdfPane, Set<number>>();
   private down: { x: number; y: number } | null = null;
+  /** Paragraph under the pointer, lit more faintly than the active one. */
+  private hover: string | null = null;
+  private hoverFrame = 0;
+  private lastScroll = -Infinity;
+  /** Paragraph the first-read hint points at. */
+  private hint: string | null = null;
+  /** Paragraph whose card is open: everything around it is dimmed, on both sides. */
+  private spot: string | null = null;
+  private linkListeners = new Set<() => void>();
   private lastProgrammatic = new Map<PdfPane, number>();
   private selectListeners = new Set<(s: PaneSelection | null) => void>();
   private dismissListeners = new Set<() => void>();
@@ -184,14 +200,25 @@ export class Overlay {
         this.down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       };
       const onClick = (e: MouseEvent) => this.onClick(side, e);
+      const onMove = (e: PointerEvent) => this.trackPointer(side, e);
+      const onLeave = () => {
+        cancelAnimationFrame(this.hoverFrame);
+        this.setHover(null);
+      };
       const onScroll = () => {
+        this.lastScroll = performance.now();
+        this.setHover(null);
         if (performance.now() - (this.lastProgrammatic.get(pane) ?? -Infinity) < PROGRAMMATIC_SCROLL_MS) return;
         this.dismissListeners.forEach((fn) => fn());
       };
       el.addEventListener("pointerdown", onDown);
       el.addEventListener("click", onClick);
       el.addEventListener("scroll", onScroll, { passive: true });
+      el.addEventListener("pointermove", onMove);
+      el.addEventListener("pointerleave", onLeave);
       this.cleanup.push(() => {
+        el.removeEventListener("pointermove", onMove);
+        el.removeEventListener("pointerleave", onLeave);
         el.removeEventListener("pointerdown", onDown);
         el.removeEventListener("click", onClick);
         el.removeEventListener("scroll", onScroll);
@@ -210,6 +237,7 @@ export class Overlay {
   destroy(): void {
     this.cleanup.forEach((fn) => fn());
     clearTimeout(this.flashTimer);
+    cancelAnimationFrame(this.hoverFrame);
     this.pageFlash.forEach((timer) => clearTimeout(timer));
   }
 
@@ -223,6 +251,81 @@ export class Overlay {
   onSelect(fn: (s: PaneSelection | null) => void): () => void {
     this.selectListeners.add(fn);
     return () => this.selectListeners.delete(fn);
+  }
+
+  /** The paragraph linked across the two panes changed (pointer, click, selection), see `linked`. */
+  onLinkChange(fn: () => void): () => void {
+    this.linkListeners.add(fn);
+    return () => this.linkListeners.delete(fn);
+  }
+
+  /** Paragraph to connect between the panes: the one under the pointer, else the active one. */
+  linked(): string | null {
+    return this.mode === "split" ? (this.hover ?? this.active?.id ?? null) : null;
+  }
+
+  private linkChanged(): void {
+    this.linkListeners.forEach((fn) => fn());
+  }
+
+  /** Box of paragraph `id` on side `side` on screen (px, window viewport); null when its page is not there. */
+  screenBox(id: string, side: Side): { top: number; bottom: number; left: number; right: number } | null {
+    const para = this.map?.byId(id);
+    const pane = this.panes[side];
+    const view = para && pane.doc ? pane.viewer.getPageView(para.page - 1) : null;
+    const div = view?.div as HTMLElement | undefined;
+    if (!para || !div) return null;
+    const rotation = normalizeRotation(view?.viewport?.rotation ?? 0);
+    const boxes = this.map!.boxes(para, side).map((b) => rotateBox(b, rotation));
+    return boxes.length ? boxesOnScreen(boxes, div) : null;
+  }
+
+  /** The whole paragraph `id` on side `side` as a clicked selection; null when its page is not there. */
+  paragraphAt(id: string, side: Side): PaneSelection | null {
+    const para = this.map?.byId(id);
+    const pane = this.panes[side];
+    const view = para && pane.doc ? pane.viewer.getPageView(para.page - 1) : null;
+    const div = view?.div as HTMLElement | undefined;
+    if (!para || !div) return null;
+    return this.paragraphSelection(side, para, div, para.page, normalizeRotation(view?.viewport?.rotation ?? 0));
+  }
+
+  /** Outlines the paragraph the first-read hint talks about (translation side). */
+  setHint(id: string | null): void {
+    if (id === this.hint) return;
+    this.hint = id;
+    this.redrawAll();
+  }
+
+  private trackPointer(side: Side, e: PointerEvent): void {
+    if (this.mode !== "split" || !this.map) return;
+    const { clientX, clientY, buttons, target } = e;
+    cancelAnimationFrame(this.hoverFrame);
+    this.hoverFrame = requestAnimationFrame(() => {
+      // not while a selection is being dragged, nor while the page moves under a still pointer
+      if (buttons !== 0 || performance.now() - this.lastScroll < HOVER_AFTER_SCROLL_MS) return this.setHover(null);
+      const pageDiv = (target as Element | null)?.closest?.<HTMLElement>(".page");
+      const page = Number(pageDiv?.dataset.pageNumber);
+      if (!pageDiv || !page || !this.map) return this.setHover(null);
+      const rotation = normalizeRotation(this.panes[side].viewer.getPageView(page - 1)?.viewport?.rotation ?? 0);
+      const [x, y] = this.pointOnPage(pageDiv, clientX, clientY);
+      this.setHover(this.map.hitTest(side, page, x, y, rotation)?.id ?? null);
+    });
+  }
+
+  /** Redraws only the pages of the two paragraphs involved: this runs as the pointer moves. */
+  private setHover(id: string | null): void {
+    if (id === this.hover) return;
+    const pages = new Set([this.map?.byId(this.hover)?.page, this.map?.byId(id)?.page]);
+    this.hover = id;
+    for (const page of pages) {
+      if (page === undefined) continue;
+      for (const side of ["src", "dst"] as const) {
+        if (side === "dst" && this.holds > 0) continue;
+        this.drawPage(side, page);
+      }
+    }
+    this.linkChanged();
   }
 
   /** Click on a paragraph (the paragraph gets highlighted) or outside any paragraph (null). */
@@ -246,8 +349,9 @@ export class Overlay {
   setMode(mode: OverlayMode): void {
     if (mode === this.mode) return;
     this.mode = mode;
-    if (mode !== "split") this.active = null;
+    if (mode !== "split") this.active = this.hover = null;
     this.redrawAll();
+    this.linkChanged();
   }
 
   getMode(): OverlayMode {
@@ -269,8 +373,9 @@ export class Overlay {
     this.map = map;
     this.sentenceLayouts = new WeakMap();
     this.highlightPages = null;
-    this.active = null;
+    this.active = this.hover = null;
     this.redrawAll();
+    this.linkChanged();
   }
 
   getMap(): ParagraphMap | null {
@@ -299,11 +404,19 @@ export class Overlay {
     this.redrawAll();
   }
 
+  /** Dim both panes around paragraph `id` (the open paragraph card); null turns it off. */
+  spotlight(id: string | null): void {
+    if (this.spot === id) return;
+    this.spot = id;
+    this.redrawAll();
+  }
+
   /** Turn off cross-highlighting (Esc, click outside). */
   clearActive(): void {
     if (!this.active) return;
     this.active = null;
     this.redrawAll();
+    this.linkChanged();
   }
 
   /**
@@ -314,6 +427,7 @@ export class Overlay {
     if (this.mode !== "split" || !this.map?.byId(id)) return false;
     this.active = { id, sides, picked };
     this.redrawAll();
+    this.linkChanged();
     for (const side of scroll) {
       const place = this.map.place(id, side);
       if (place) this.reveal(side, place.page, place.boxes, true);
@@ -429,6 +543,8 @@ export class Overlay {
   /** Redraws the pages that have pixels, plus the ones that still carry something of ours. Every other page is drawn by `pagerendered`: a
    *  book has highlights on hundreds of pages, and only a handful of them are rendered at any time. */
   private redrawAll(): void {
+    const dim = this.mode === "split" && !!this.spot && !!this.map?.byId(this.spot);
+    for (const side of ["src", "dst"] as const) this.panes[side].container.classList.toggle("pt-dim", dim);
     for (const side of ["src", "dst"] as const) {
       if (side === "dst" && this.holds > 0) continue;
       const pane = this.panes[side];
@@ -640,6 +756,14 @@ export class Overlay {
         for (const box of lit) out.push({ box, cls: `pt-active${flash}` });
       }
     }
+    if (map && this.hover && !(this.active?.id === this.hover && this.active.sides.includes(side))) {
+      const p = map.byId(this.hover);
+      if (p && p.page === page) for (const b of map.boxes(p, side)) out.push({ box: rotateBox(b, rotation), cls: "pt-hover" });
+    }
+    if (side === "dst" && map && this.hint) {
+      const p = map.byId(this.hint);
+      if (p && p.page === page) for (const b of map.boxes(p, side)) out.push({ box: rotateBox(b, rotation), cls: "pt-hint" });
+    }
     if (side === "dst" && map) {
       for (const [id, kind] of this.marks) {
         const p = map.byId(id);
@@ -677,11 +801,13 @@ export class Overlay {
     }
     const rotation = normalizeRotation(view?.viewport?.rotation ?? 0);
     if (side === "dst") this.drawFlags(div, page, rotation);
+    this.drawSpot(div, side, page, rotation);
     const boxes = this.boxesFor(side, page, rotation);
     let layer = div.querySelector<HTMLDivElement>(":scope > .pt-layer");
     if (!boxes.length) {
       layer?.remove();
-      drawn.delete(page);
+      if (div.querySelector(":scope > .pt-spot")) drawn.add(page);
+      else drawn.delete(page);
       return;
     }
     if (!layer) {
@@ -704,6 +830,31 @@ export class Overlay {
       }),
     );
     drawn.add(page);
+  }
+
+  /** The clear window over the spotlit paragraph: one box around its parts on this page, its shadow dims the rest of the page. */
+  private drawSpot(div: HTMLDivElement, side: Side, page: number, rotation: Rotation): void {
+    let host = div.querySelector<HTMLDivElement>(":scope > .pt-spot");
+    const p = this.mode === "split" && this.spot ? this.map?.byId(this.spot) : undefined;
+    const parts = p && p.page === page ? this.map!.boxes(p, side).map((b) => rotateBox(b, rotation)) : [];
+    if (!parts.length) {
+      host?.remove();
+      return;
+    }
+    if (!host) {
+      host = document.createElement("div");
+      host.className = "pt-spot";
+      host.setAttribute("aria-hidden", "true");
+      host.append(document.createElement("div"));
+      div.append(host);
+    }
+    const [x0, y0] = [Math.min(...parts.map((b) => b[0])), Math.min(...parts.map((b) => b[1]))];
+    const [x1, y1] = [Math.max(...parts.map((b) => b[2])), Math.max(...parts.map((b) => b[3]))];
+    const window = host.firstElementChild as HTMLElement;
+    window.style.left = percent(x0);
+    window.style.top = percent(y0);
+    window.style.width = percent(x1 - x0);
+    window.style.height = percent(y1 - y0);
   }
 
   /**
@@ -776,9 +927,9 @@ export class Overlay {
     const hit = this.map.hitTest(side, page, x, y, rotation) ?? (highlight ? this.map.byId(highlight.paragraph_id) : null);
     if (hit) this.activate(hit.id, ["src", "dst"], [otherSide(side)]);
     else this.clearActive();
-    // a click on a highlight opens its note instead; otherwise the paragraph counts as selected (handed on by readSelection)
-    if (hit && !highlight) this.clickedParagraph = this.paragraphSelection(side, hit, pageDiv, page, rotation);
-    const click = hit ? { id: hit.id, side, x: e.clientX, y: e.clientY, highlightId: highlight?.id } : null;
+    // the clicked paragraph counts as selected (handed on by readSelection)
+    if (hit) this.clickedParagraph = { ...this.paragraphSelection(side, hit, pageDiv, page, rotation), highlightId: highlight?.id };
+    const click = hit || highlight ? { id: hit?.id ?? "", side, x: e.clientX, y: e.clientY, highlightId: highlight?.id } : null;
     this.clickListeners.forEach((fn) => fn(click));
   }
 
@@ -809,18 +960,8 @@ export class Overlay {
     const found = rects.length > 0 && chunks.length > 0;
     const text = found ? joinChunks(chunks) : cleanText(side === "src" ? para.src_text : para.dst_text);
     const partRects = found ? mergeRects(rects) : (this.map?.boxes(para, side) ?? []).map((b) => rotateBox(b, rotation));
-    const r = pageDiv.getBoundingClientRect();
-    const w = pageDiv.clientWidth || 1;
-    const h = pageDiv.clientHeight || 1;
-    const x0 = r.left + pageDiv.clientLeft;
-    const y0 = r.top + pageDiv.clientTop;
-    const anchor = {
-      top: y0 + Math.min(...partRects.map((b) => b[1])) * h,
-      bottom: y0 + Math.max(...partRects.map((b) => b[3])) * h,
-      left: x0 + Math.min(...partRects.map((b) => b[0])) * w,
-      right: x0 + Math.max(...partRects.map((b) => b[2])) * w,
-    };
-    return { side, text, parts: [{ page, rotation, rects: partRects, text }], paragraph: para, anchor };
+    const anchor = boxesOnScreen(partRects, pageDiv);
+    return { side, text, parts: [{ page, rotation, rects: partRects, text }], paragraph: para, anchor, origin: "click" };
   }
 
   /** Read the window's current selection and notify the listener (null when empty or outside both panes). */
@@ -851,7 +992,8 @@ export class Overlay {
     const box = range.getBoundingClientRect();
     const side = this.mode === "split" ? this.sideOf(pane) : null;
     const paragraph = side && this.map ? this.map.fromSelection(side, parts) : null;
-    return { side, text, parts, paragraph, anchor: { top: box.top, bottom: box.bottom, left: box.left, right: box.right } };
+    const anchor = { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
+    return { side, text, parts, paragraph, anchor, origin: "drag" };
   }
 
   /** Text of page `page` (1-based) on side `side` of the open document; null if not open or unreadable. */
@@ -875,6 +1017,21 @@ export class Overlay {
     }
     return cached;
   }
+}
+
+/** Screen box (px) around boxes normalized to a page div. */
+function boxesOnScreen(boxes: readonly Box[], pageDiv: HTMLElement): PaneSelection["anchor"] {
+  const r = pageDiv.getBoundingClientRect();
+  const w = pageDiv.clientWidth || 1;
+  const h = pageDiv.clientHeight || 1;
+  const x0 = r.left + pageDiv.clientLeft;
+  const y0 = r.top + pageDiv.clientTop;
+  return {
+    top: y0 + Math.min(...boxes.map((b) => b[1])) * h,
+    bottom: y0 + Math.max(...boxes.map((b) => b[3])) * h,
+    left: x0 + Math.min(...boxes.map((b) => b[0])) * w,
+    right: x0 + Math.max(...boxes.map((b) => b[2])) * w,
+  };
 }
 
 const HIGHLIGHT_HIT_PAD = 0.002;

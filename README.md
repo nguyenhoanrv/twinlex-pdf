@@ -114,8 +114,9 @@ chmod +x Twinlex.PDF_*_amd64.AppImage
 
 The app's interface is in Vietnamese, so button names are shown below exactly as they appear.
 
-1. **Connect an AI service.** On the welcome screen, choose a plan you already have or an API key, then a provider and a
-   model. Sign in or paste your key, then click **Lưu và kiểm tra** (Save and check).
+1. **Connect an AI service.** On the welcome screen, press **Claude** or **ChatGPT** to sign in with your subscription.
+   For another plan or an API key, choose **Gói khác** or **API key hoặc AI trên máy**, fill in the form and click
+   **Lưu và kiểm tra** (Save and check). You can then translate page 1 of a sample paper to check the quality.
 2. **Open a PDF.** Click **Mở PDF** (Open PDF), or drag a file into the window.
 3. **Translate.** Click **Dịch…** (Translate) and choose chapters or pages, or leave the selection empty to translate the
    whole document. Check the estimated time and cost, then start.

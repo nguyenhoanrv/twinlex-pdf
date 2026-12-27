@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { last } from "../library/test-utils";
 import { emptyQueue, type QueueJob, type QueueState, queueReducer } from "../state/queue";
 import type { TranslateEvent } from "../translate/client";
 import type { Estimate } from "../translate/estimate";
 import fresh from "./fixtures/progress-fresh.jsonl?raw";
 import reused from "./fixtures/progress-glossary-reused.jsonl?raw";
 import { explainError, formatDuration, isFinishing, overallPercent, pagesDone, remainingSeconds, stepViews } from "./job-view";
-import { last } from "./test-utils";
 
 // Two event streams recorded for real from `twinlex translate --progress-json` (BERT pages 1-2, model stubbed via
 // packages/core/tests/support/stub_llm.py): the first run (the PDF has a text layer, so no OCR) and a rerun in the same directory (the

@@ -96,6 +96,7 @@ const fresh: Settings = {
   corePath: null,
   pages: "",
   noReview: false,
+  notify: true,
   ignoreCache: false,
   theme: "system",
   provider: null,
@@ -111,7 +112,7 @@ function setup(
     accountServices?: AccountServices;
   } = {},
 ) {
-  const props = { onSave: vi.fn(), onPreviewTheme: vi.fn(), onClose: vi.fn(), onModelSaved: vi.fn(), onKeyCleared: vi.fn() };
+  const props = { onSave: vi.fn(), onAppChange: vi.fn(), onClose: vi.fn(), onModelSaved: vi.fn(), onKeyCleared: vi.fn() };
   const modelServices = over.modelServices ?? fakeModelServices();
   const accountServices = over.accountServices ?? fakeAccountServices();
   const settings = { ...fresh, ...over.settings };
@@ -381,16 +382,16 @@ describe("Cấu hình model trong ứng dụng", () => {
     await waitFor(() => expect(onKeyCleared).toHaveBeenCalledTimes(1));
   });
 
-  it("chỉ đổi chủ đề khi đã cấu hình: Lưu không ghi lại file, kể cả khi lõi không trả danh mục", async () => {
+  it("chỉ đổi lượt soát khi đã cấu hình: Lưu không ghi lại file, kể cả khi lõi không trả danh mục", async () => {
     const services = fakeModelServices({ fetchCatalog: vi.fn(async () => Promise.reject("không có lõi")) });
     const { onSave } = setup({
       modelServices: services,
       settings: { envFile: PATH, provider: "anthropic", model: "anthropic/claude-sonnet-4-5" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Tối" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
     fireEvent.click(saveButton());
     // the saved model configuration is left as it is: only the other settings are applied
-    expect(onSave).toHaveBeenCalledWith({ corePath: null, noReview: false, theme: "dark" });
+    expect(onSave).toHaveBeenCalledWith({ noReview: true });
     expect(services.save).not.toHaveBeenCalled();
   });
 

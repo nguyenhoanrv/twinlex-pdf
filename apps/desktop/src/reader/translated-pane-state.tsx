@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { explainError, type StepState, stepViews } from "../library/job-view";
-import { ResumeActions } from "../library/resume-actions";
+import { explainError, type StepState, stepViews } from "../queue/job-view";
+import { ResumeActions } from "../queue/resume-actions";
 import type { QueueJob } from "../state/queue";
 import { type AppState, docJob } from "../state/store";
 
@@ -121,21 +121,23 @@ export function TranslatedPaneState({ view, settingsModel, onTranslate, onRetry,
             text: "Dịch tài liệu này để đọc bản gốc và bản dịch cạnh nhau. Hộp thoại Dịch cho biết ước tính thời gian và chi phí trước khi chạy.",
           };
   return (
-    <Empty className="h-full">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">{content.icon}</EmptyMedia>
-        <EmptyTitle>{content.title}</EmptyTitle>
-        <EmptyDescription>{content.text}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        {view.kind === "running" && <Steps job={view.job} />}
-        {view.kind === "none" && (
-          <Button onClick={onTranslate}>
-            <Languages />
-            Dịch…
-          </Button>
-        )}
-      </EmptyContent>
-    </Empty>
+    <div className="flex min-h-full items-center justify-center p-6">
+      <Empty className="max-w-sm flex-none rounded-xl bg-popover shadow-lg ring-1 ring-foreground/10">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">{content.icon}</EmptyMedia>
+          <EmptyTitle>{content.title}</EmptyTitle>
+          <EmptyDescription>{content.text}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          {view.kind === "running" && <Steps job={view.job} />}
+          {view.kind === "none" && (
+            <Button onClick={onTranslate}>
+              <Languages />
+              Dịch…
+            </Button>
+          )}
+        </EmptyContent>
+      </Empty>
+    </div>
   );
 }

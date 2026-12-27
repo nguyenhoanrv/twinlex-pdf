@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { emptyQueue, type QueueAction, type QueueState, queueReducer } from "../state/queue";
 import type { RecentView } from "../translate/client";
-import type { RunRecord } from "../translate/sidecar";
-import { continueReading, docView, formatUsd, type LibraryFilter, matchesFilter, matchesQuery, monthTiles, readAt } from "./library-model";
+import {
+  docView,
+  formatUsd,
+  type LibraryFilter,
+  matchesFilter,
+  matchesQuery,
+  readAt,
+  readingNow,
+  sortDocs,
+  translatedPageOf,
+} from "./library-model";
 
 const recent = (pdf: string, over: Partial<RecentView> = {}): RecentView => ({
   pdf,
@@ -90,17 +99,35 @@ describe("trạng thái của bài suy từ mục thư viện và hàng đợi",
   });
 });
 
-describe("Đọc tiếp và ô tóm tắt", () => {
-  it("tối đa ba bài đang đọc dở, đọc gần nhất trước; bỏ bài đã đọc hết và bài mất file", () => {
+describe("Đang đọc dở, thứ tự trên kệ", () => {
+  it("bài đang đọc dở đọc gần nhất; bỏ bài đã đọc hết và bài mất file", () => {
     const rs = [
       recent("/a/1.pdf", { last_page: 2, last_read_at: "2026-11-20T10:00:00+07:00" }),
       recent("/a/2.pdf", { last_page: 3, last_read_at: "2026-11-23T10:00:00+07:00" }),
-      recent("/a/3.pdf", { last_page: 4, last_read_at: "2026-11-22T10:00:00+07:00" }),
-      recent("/a/4.pdf", { last_page: 5, last_read_at: "2026-11-21T10:00:00+07:00" }),
       recent("/a/het.pdf", { last_page: 16, last_read_at: "2026-11-24T10:00:00+07:00" }),
       recent("/a/mat.pdf", { last_page: 2, last_read_at: "2026-11-24T11:00:00+07:00", pdf_exists: false }),
     ];
-    expect(continueReading(rs).map((r) => r.pdf)).toEqual(["/a/2.pdf", "/a/3.pdf", "/a/4.pdf"]);
+    expect(readingNow(rs)?.pdf).toBe("/a/2.pdf");
+    expect(readingNow([])).toBeNull();
+  });
+
+  it("ba thứ tự: đọc gần nhất, mới thêm (mục cũ không có added_at đứng sau), tên", () => {
+    const docs = [
+      recent("/a/c.pdf", { last_read_at: "2026-11-24T10:00:00+07:00" }),
+      recent("/a/a.pdf", { added_at: "2026-11-22T10:00:00+07:00" }),
+      recent("/a/b.pdf", { added_at: "2026-11-23T10:00:00+07:00" }),
+    ].map((r) => docView(r, emptyQueue));
+    const names = (sort: Parameters<typeof sortDocs>[1]) => sortDocs(docs, sort).map((d) => d.title);
+    expect(names("read")[0]).toBe("c.pdf");
+    expect(names("added")).toEqual(["b.pdf", "a.pdf", "c.pdf"]);
+    expect(names("name")).toEqual(["a.pdf", "b.pdf", "c.pdf"]);
+  });
+
+  it("trang đã dịch của một mục thư viện", () => {
+    const part = translatedPageOf(recent("/a/x.pdf", { pages: "2-3" }));
+    expect([1, 2, 3, 4].map(part)).toEqual([false, true, true, false]);
+    expect(translatedPageOf(recent("/a/x.pdf"))(9)).toBe(true);
+    expect(translatedPageOf(recent("/a/x.pdf", { status: "new", outputs_exist: false }))(1)).toBe(false);
   });
 
   it("đọc lúc …", () => {
@@ -109,54 +136,6 @@ describe("Đọc tiếp và ô tóm tắt", () => {
     expect(readAt(new Date(2026, 10, 23, 9, 5).toISOString(), now)).toBe("hôm qua");
     expect(readAt(new Date(2026, 10, 2).toISOString(), now)).toBe("ngày 2/11");
     expect(readAt(null, now)).toBe("");
-  });
-
-  const run = (over: Partial<RunRecord>): RunRecord => ({
-    pdf: "/a/a.pdf",
-    out_dir: "/a/a-vi",
-    run_id: "r",
-    kind: "translate",
-    status: "ok",
-    started_at: "2026-11-10T10:00:00+07:00",
-    finished_at: "2026-11-10T10:05:00+07:00",
-    model: "m",
-    review_model: "m",
-    pages: "1-10",
-    page_count: 10,
-    chars: 1000,
-    usage: {
-      glossary: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
-      draft: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
-      review: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 },
-    },
-    cost_usd: 0.2,
-    timing: { ocr_s: null, glossary_s: 1, translate_s: 2, map_s: 1 },
-    reviewed_items: 0,
-    changed_items: 0,
-    ...over,
-  });
-
-  it("chi phí tháng này so với tháng trước, trang tháng này kèm chi phí mỗi trang, số bài đang đọc dở", () => {
-    const runs = [
-      run({}),
-      run({ pdf: "/a/b.pdf", page_count: 6, cost_usd: 0.1 }),
-      run({ pdf: "/a/b.pdf", kind: "rebuild", page_count: 6, cost_usd: 0.05 }),
-      run({ status: "cancelled", page_count: 4, cost_usd: 0.05 }),
-      run({ started_at: "2026-10-30T10:00:00+07:00", cost_usd: 0.6 }),
-      run({ started_at: "2026-09-30T10:00:00+07:00", cost_usd: 9 }),
-    ];
-    const tiles = monthTiles(runs, [recent("/a/a.pdf", { last_page: 3 }), recent("/a/b.pdf")], new Date(2026, 10, 24));
-    expect(tiles.month).toBe("2026-11");
-    expect(tiles.previousMonth).toBe("2026-10");
-    expect(tiles.current.usd).toBeCloseTo(0.4);
-    expect(tiles.current.pages).toBe(16);
-    expect(tiles.current.docs).toBe(2);
-    expect(tiles.current.usdPerPage).toBeCloseTo(0.4 / 16);
-    expect(tiles.previous.usd).toBeCloseTo(0.6);
-    expect(tiles.reading).toBe(1);
-    const january = monthTiles([], [], new Date(2027, 0, 5));
-    expect(january.previousMonth).toBe("2026-12");
-    expect(january.current.usdPerPage).toBeNull();
   });
 
   it("định dạng tiền", () => {

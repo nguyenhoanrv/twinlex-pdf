@@ -174,6 +174,20 @@ async function queueDocs(h: { current: ReturnType<typeof useController> }, pdfs:
 beforeEach(() => tauri.reset());
 afterEach(cleanup);
 
+describe("controller: mở tài liệu", () => {
+  it("mở lại tài liệu đang mở thì không nạp lại", async () => {
+    const { result: h } = await setup();
+    await act(async () => h.current.openPdf("/d/a.pdf"));
+    await flush();
+    const doc = h.current.state.doc;
+    const calls = tauri.calls.length;
+    await act(async () => h.current.openPdf("/d/a.pdf"));
+    await flush();
+    expect(h.current.state.doc).toBe(doc);
+    expect(tauri.calls.length).toBe(calls);
+  });
+});
+
 describe("controller: file cấu hình", () => {
   const envFilesSent = (cmd: string) =>
     tauri.calls

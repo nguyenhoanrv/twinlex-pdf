@@ -48,7 +48,7 @@ export function CostByMonthChart({ months, current }: Props) {
               />
             }
           />
-          <Bar dataKey="usd" fill="var(--color-usd)" radius={4} maxBarSize={24}>
+          <Bar dataKey="usd" fill="var(--color-usd)" radius={4} maxBarSize={96}>
             <LabelList dataKey="value" position="top" offset={6} className="fill-foreground font-mono" fontSize={11} />
           </Bar>
         </BarChart>
@@ -73,7 +73,7 @@ export function CostByMonthChart({ months, current }: Props) {
               {months.map((m) => (
                 <TableRow key={m.month}>
                   <TableCell className="font-sans">{longMonth(m.month)}</TableCell>
-                  <TableCell className="text-right">{usd(m.usd)}</TableCell>
+                  <TableCell className="text-right">{m.usd === 0 && m.planRuns > 0 ? "theo gói" : usd(m.usd)}</TableCell>
                   <TableCell className="text-right">{m.pages}</TableCell>
                   <TableCell className="text-right">{m.docs}</TableCell>
                   <TableCell className="text-right">{m.usdPerPage === null ? "—" : usdPerPage(m.usdPerPage)}</TableCell>

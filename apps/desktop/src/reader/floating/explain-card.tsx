@@ -44,12 +44,43 @@ export const clipQuote = (text: string): string => (text.length > MAX_SELECTION 
 /** Displayed model name: with an empty model the core uses the model from the config file. */
 const modelLabel = (model: string): string => model.trim() || "model trong file cấu hình";
 
+/** The Explain card: the body below in a floating card of its own (from the selection bar). */
+export function ExplainCard(props: Props) {
+  const [finished, setFinished] = useState(false);
+  return (
+    <FloatingCard
+      anchor={props.target.anchor}
+      label="Giải thích"
+      title={
+        <>
+          <Sparkles className="size-4" />
+          Giải thích
+        </>
+      }
+      layoutKey={finished}
+      onClose={props.onClose}
+      estimatedHeight={360}
+    >
+      <ExplainBody {...props} onFinished={() => setFinished(true)} />
+    </FloatingCard>
+  );
+}
+
 /**
- * Explain card: explains the selection in context, with the answer streaming in. Give it a new `key` on every open: unmounting the
+ * Explains the selection in context, with the answer streaming in. Give it a new `key` on every open: unmounting the
  * old card cancels the old request (only one card at a time). Closes with ✕ or Esc; clicking outside does not close it, so a
  * streaming answer is not lost.
  */
-export function ExplainCard({ target, outDir, model, assistDown, onClose, onSaveNote, onFollowUp, ask = realAsk }: Props) {
+export function ExplainBody({
+  target,
+  outDir,
+  model,
+  assistDown,
+  onSaveNote,
+  onFollowUp,
+  onFinished,
+  ask = realAsk,
+}: Omit<Props, "onClose"> & { onFinished?(): void }) {
   const [answer, dispatch] = useReducer(answerReducer, initialAnswer);
   const [expanded, setExpanded] = useState(false);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved" | "failed">("idle");
@@ -90,8 +121,11 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
 
   // Answer finished: move focus to the save button without scrolling (a plain focus scrolls the card and hides the start of the answer);
   // the position is recomputed for the card's new size via `layoutKey`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the moment the answer finishes matters, not a new callback
   useEffect(() => {
-    if (finished) saveButton.current?.focus({ preventScroll: true });
+    if (!finished) return;
+    onFinished?.();
+    saveButton.current?.focus({ preventScroll: true });
   }, [finished]);
 
   const stop = () => {
@@ -122,20 +156,7 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
       : modelLabel(model);
 
   return (
-    <FloatingCard
-      anchor={target.anchor}
-      label="Giải thích"
-      title={
-        <>
-          <Sparkles className="size-4" />
-          Giải thích
-        </>
-      }
-      layoutKey={finished}
-      onClose={onClose}
-      estimatedHeight={360}
-      data-status={answer.status}
-    >
+    <div className="flex flex-col gap-2.5" data-status={answer.status}>
       <div className="rounded-md bg-muted/60 px-2 py-1.5 text-xs text-muted-foreground">
         <p className={expanded ? "whitespace-pre-wrap" : "line-clamp-2"}>
           “{expanded ? clipQuote(target.text) : target.text.slice(0, 400)}”
@@ -193,6 +214,6 @@ export function ExplainCard({ target, outDir, model, assistDown, onClose, onSave
           </>
         )}
       </footer>
-    </FloatingCard>
+    </div>
   );
 }

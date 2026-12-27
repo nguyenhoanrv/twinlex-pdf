@@ -23,7 +23,7 @@ afterEach(() => {
 
 /** Fake reader: keeps the selection and paragraph-click listeners so tests can fire events like `Overlay` does. */
 function fakeReader() {
-  const on: { select?: (s: PaneSelection | null) => void; click?: (c: ParagraphClick | null) => void } = {};
+  const on: { select?: (s: PaneSelection | null) => void; click?: (c: ParagraphClick | null) => void; dismiss?: () => void } = {};
   const overlay = {
     setMode: vi.fn(),
     setMap: vi.fn(),
@@ -31,11 +31,15 @@ function fakeReader() {
     setMarks: vi.fn(),
     setPreviews: vi.fn(),
     clearActive: vi.fn(),
+    spotlight: vi.fn(),
     getMap: () => null,
     pageText: async () => null,
     onSelect: (fn: (s: PaneSelection | null) => void) => ((on.select = fn), () => undefined),
     onParagraphClick: (fn: (c: ParagraphClick | null) => void) => ((on.click = fn), () => undefined),
-    onDismiss: () => () => undefined,
+    onDismiss: (fn: () => void) => ((on.dismiss = fn), () => undefined),
+    onRejectedClick: () => () => undefined,
+    activate: vi.fn(),
+    paragraphAt: () => null,
   };
   const snapshot = { page: 1, pages: 1, scale: 1, syncOn: true, docs: 1 };
   // only the parts `useReading` uses; the rest of Reader is not called in these cases
@@ -45,6 +49,7 @@ function fakeReader() {
     overlay,
     select: (s: PaneSelection | null) => act(() => on.select!(s)),
     click: (c: ParagraphClick | null) => act(() => on.click!(c)),
+    dismiss: () => act(() => on.dismiss!()),
   };
 }
 
@@ -77,6 +82,7 @@ const selection = (text: string, y = 0.1): PaneSelection => ({
   parts: [{ page: 1, rects: [[0.1, y, 0.3, y + 0.02]], rotation: 0, text }],
   paragraph: null,
   anchor: { top: 300, bottom: 320, left: 100, right: 300 },
+  origin: "drag",
 });
 
 const press = (key: string, target: EventTarget = document.body) =>
@@ -138,13 +144,13 @@ describe("useReading: highlight 4 màu", () => {
     expect(t.notes.items.map((h) => h.color)).toEqual(["green"]);
   });
 
-  it("bấm vào highlight mở thẻ Ghi chú của nó; đổi màu lưu đúng color ngay", async () => {
+  it("bấm vào highlight không thuộc đoạn nào mở thẻ Ghi chú của nó; đổi màu lưu đúng color ngay", async () => {
     const t = await setup();
     t.select(selection("BERT"));
     act(() => t.hook.result.current.toolbar.highlight("yellow"));
     await act(() => settle());
     const id = t.notes.items[0].id;
-    t.click({ id: "p", side: "dst", x: 120, y: 310, highlightId: id });
+    t.click({ id: "", side: "dst", x: 120, y: 310, highlightId: id });
     const r = t.hook.result.current;
     expect(r.composing).toMatchObject({ kind: "highlight", id });
     expect(r.composingHighlight?.id).toBe(id);
@@ -165,7 +171,7 @@ describe("useReading: highlight 4 màu", () => {
     act(() => t.hook.result.current.toolbar.highlight("red"));
     await act(() => settle());
     const before = t.notes.items[0];
-    t.click({ id: "p", side: "dst", x: 120, y: 310, highlightId: before.id });
+    t.click({ id: "", side: "dst", x: 120, y: 310, highlightId: before.id });
     act(() => t.hook.result.current.highlightActions(t.hook.result.current.composingHighlight!).remove());
     expect(t.notes.items).toEqual([]);
     expect(t.hook.result.current.composing).toBeNull();
@@ -222,6 +228,87 @@ describe("useReading: highlight 4 màu", () => {
   });
 });
 
+describe("useReading: thẻ đoạn", () => {
+  const para = new ParagraphMap(parseParagraphMap(fixture)!).onPage(1)[0];
+  const clicked = (highlightId?: string): PaneSelection => ({
+    ...selection("Cả đoạn"),
+    origin: "click",
+    paragraph: para,
+    highlightId,
+  });
+
+  it("bấm một đoạn mở thẻ, không mở thanh nhỏ; ô màu đánh dấu đoạn và gắn thẻ với highlight đó", async () => {
+    const t = await setup();
+    t.select(clicked());
+    expect(t.hook.result.current.selection).toBeNull();
+    expect(t.hook.result.current.card).toMatchObject({ mode: "view", highlightId: null });
+    expect(t.overlay.activate).toHaveBeenLastCalledWith(para.id, ["src", "dst"]);
+    expect(t.overlay.spotlight).toHaveBeenLastCalledWith(para.id);
+    act(() => t.hook.result.current.cardActions.color("blue"));
+    await act(() => settle());
+    expect(t.notes.items.map((h) => h.color)).toEqual(["blue"]);
+    expect(t.hook.result.current.cardHighlight?.id).toBe(t.notes.items[0].id);
+    act(() => t.hook.result.current.cardActions.color("red"));
+    expect(t.notes.items.map((h) => h.color)).toEqual(["red"]);
+    act(() => t.hook.result.current.cardActions.unmark());
+    expect(t.notes.items).toEqual([]);
+    expect(t.hook.result.current.card?.highlightId).toBeNull();
+  });
+
+  it("phím N mở ghi chú trong thẻ; đang gõ thì bấm đoạn khác hay cuộn không đổi thẻ", async () => {
+    const t = await setup();
+    t.select(clicked());
+    press("n");
+    const key = t.hook.result.current.card!.key;
+    expect(t.hook.result.current.card?.mode).toBe("note");
+    t.select(clicked());
+    t.dismiss();
+    expect(t.hook.result.current.card).toMatchObject({ key, mode: "note" });
+    await act(() => t.hook.result.current.cardActions.saveNote("ý chính"));
+    expect(t.notes.items).toMatchObject([{ note: "ý chính", color: "yellow" }]);
+    expect(t.hook.result.current.card?.mode).toBe("view");
+    t.dismiss();
+    expect(t.hook.result.current.card).toBeNull();
+  });
+
+  it("đoạn đã đánh dấu ở bản dịch: bấm cùng đoạn ở bản gốc vẫn thấy màu và ghi chú, không thêm highlight thứ hai", async () => {
+    const t = await setup();
+    // highlights are tied to their paragraph through the map
+    t.overlay.getMap = () => new ParagraphMap(parseParagraphMap(fixture)!) as never;
+    t.select({ ...selection(para.dst_text), origin: "click", paragraph: para });
+    act(() => t.hook.result.current.cardActions.color("green"));
+    await act(() => settle());
+    t.dismiss();
+    t.select({ ...selection(para.src_text), side: "src", origin: "click", paragraph: para, parts: [] });
+    expect(t.hook.result.current.cardHighlight?.id).toBe(t.notes.items[0].id);
+    act(() => t.hook.result.current.cardActions.color("red"));
+    await act(() => settle());
+    expect(t.notes.items.map((h) => h.color)).toEqual(["red"]);
+  });
+
+  it("lưu giải thích của vài chữ bôi trong thẻ: không thêm highlight cả đoạn, ghi chú nêu rõ chữ nào", async () => {
+    const t = await setup();
+    t.select({ ...selection(para.dst_text), origin: "click", paragraph: para });
+    act(() => t.hook.result.current.cardActions.color("yellow"));
+    await act(() => settle());
+    act(() => t.hook.result.current.cardActions.explain({ text: "BERT", side: "dst" }));
+    const open = t.hook.result.current.card!.explain!;
+    expect(open.saveTo.kind).toBe("words");
+    await act(async () => void (await t.hook.result.current.saveExplain(open, "giải thích")));
+    // no page text in this fake reader, so the words cannot be boxed
+    expect(t.notes.items).toHaveLength(1);
+    expect(t.notes.items[0].note).toBe("“BERT”: giải thích");
+  });
+
+  it("bôi đen thì đóng thẻ đang xem và hiện thanh nhỏ", async () => {
+    const t = await setup();
+    t.select(clicked());
+    t.select(selection("BERT"));
+    expect(t.hook.result.current.card).toBeNull();
+    expect(t.hook.result.current.selection?.text).toBe("BERT");
+  });
+});
+
 describe("spansParagraphs và selectionKeyFor", () => {
   const map = new ParagraphMap(parseParagraphMap(fixture)!);
   const [a, b] = map.onPage(1).filter((p) => p.dst_boxes.length);
@@ -234,6 +321,7 @@ describe("spansParagraphs và selectionKeyFor", () => {
       parts: [part([map.boxes(a, "dst")[0]])],
       paragraph: a,
       anchor: { top: 0, bottom: 0, left: 0, right: 0 },
+      origin: "drag",
     };
     expect(spansParagraphs(map, one)).toBe(false);
     const two = { ...one, parts: [part([map.boxes(a, "dst")[0], map.boxes(b, "dst")[0]])] };

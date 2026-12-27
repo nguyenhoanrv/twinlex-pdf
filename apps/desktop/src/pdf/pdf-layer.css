@@ -27,6 +27,21 @@
   mix-blend-mode: multiply;
 }
 
+/* The open paragraph card: its paragraph stays clear, the rest of its page is veiled and the other pages are darkened. */
+.pdfViewer .page .pt-spot {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pt-spot > div {
+  position: absolute;
+  border-radius: 3px;
+  box-shadow: 0 0 0 4000px var(--veil);
+}
+
 /* Text of an edit whose PDF has not been rebuilt yet (edit-preview.ts): above the page and its text layer, below the highlights. The text size is
    in percent of the page height (cqh), so it follows the zoom. */
 .pdfViewer .page .pt-previews {
@@ -81,6 +96,22 @@
 /* Paragraph link between the two sides: the theme's link-pair token color. */
 .pt-layer .pt-active {
   background: var(--link-pair);
+}
+
+/* Paragraph under the pointer, on both sides: fainter than the active one. */
+.pt-layer .pt-hover {
+  background: var(--link-pair);
+  opacity: 0.6;
+}
+
+/* Paragraph the first-read hint points at. */
+.pt-layer .pt-hint {
+  outline: 2px dashed var(--primary);
+  outline-offset: 3px;
+}
+
+.pt-layer > .pt-hint {
+  mix-blend-mode: normal;
 }
 
 /* Jump to a paragraph or highlight: flash once. */
@@ -284,4 +315,9 @@
   .pt-layer .pt-flash {
     background: var(--hl-yellow);
   }
+}
+
+/* Pages that do not hold the paragraph of the open card (see `.pt-spot`). */
+.pt-dim .pdfViewer .page:not(:has(> .pt-spot)) {
+  filter: brightness(0.6);
 }

@@ -32,6 +32,12 @@ export function paragraphLabel(map: ParagraphMap | null, p: Pick<ParagraphRecord
   return index >= 0 ? `Trang ${p.page} · đoạn ${index + 1}` : `Trang ${p.page}`;
 }
 
+/** Glossary terms the paragraph contains (matched like the core: case-insensitive substring); the user's terms win over the extracted ones. */
+export function termsIn(srcRaw: string, base: readonly UserTerm[], user: readonly UserTerm[]): UserTerm[] {
+  const text = srcRaw.toLowerCase();
+  return [...byNorm([...base, ...user]).values()].filter((t) => t.source.trim() && text.includes(t.source.toLowerCase()));
+}
+
 /** One edited paragraph: "old → new" from the text currently in the PDF and the text it will have after the rebuild. */
 export interface ParagraphItem {
   kind: "paragraph";

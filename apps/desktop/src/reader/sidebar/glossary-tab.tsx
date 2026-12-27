@@ -1,4 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FileSpreadsheet, RotateCcw } from "lucide-react";
@@ -10,9 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { revealLabel } from "../../palette/commands";
 import { type GlossaryRow, parseGlossary } from "../../pdf/glossary-csv";
 import { type MergedTerm, mergeGlossary, normTerm, pyStrip, type UserGlossaryStore } from "../../state/edits";
 import { editsLocked, useAppState } from "../../state/store";
+import { toasts } from "../../state/toasts";
+import { baseName } from "../../translate/client";
+import { saveGlossaryCsv } from "../../translate/library-api";
 import { PanelBody, PanelHead, PanelNote } from "./panel";
 
 const NO_TERMS = { status: "loading" as const, items: [], error: null };
@@ -87,6 +92,19 @@ export function GlossaryTab({ store }: { store: UserGlossaryStore | null }) {
   };
   // the effective table (pass 0 merged with applied edits) once the core has written it; otherwise the pass-0 table
   const csv = translation?.result.glossary_effective ?? path;
+  const exportCsv = async () => {
+    if (!translation) return;
+    try {
+      const dest = await saveDialog({ defaultPath: baseName(csv), filters: [{ name: "CSV", extensions: ["csv"] }] });
+      if (!dest) return;
+      const written = await saveGlossaryCsv(translation.result.out_dir, dest, await readTextFile(csv));
+      toasts.show(`Đã lưu ${baseName(written)}`, {
+        action: { label: revealLabel, onClick: () => void revealItemInDir(written).catch(() => undefined) },
+      });
+    } catch (e) {
+      toasts.error("Không xuất được bảng thuật ngữ", { description: String(e) });
+    }
+  };
   return (
     <>
       {head}
@@ -136,8 +154,8 @@ export function GlossaryTab({ store }: { store: UserGlossaryStore | null }) {
           variant="outline"
           size="sm"
           className="self-start"
-          onClick={() => void revealItemInDir(csv).catch((e) => setError(`Không mở được file CSV: ${String(e)}`))}
-          title="Mở thư mục chứa bảng thuật ngữ dạng CSV trong Finder"
+          onClick={() => void exportCsv()}
+          title="Lưu bảng thuật ngữ thành file CSV"
         >
           <FileSpreadsheet />
           Xuất CSV

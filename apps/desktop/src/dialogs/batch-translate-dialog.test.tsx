@@ -32,6 +32,7 @@ const settings: Settings = {
   corePath: null,
   pages: "",
   noReview: false,
+  notify: true,
   ignoreCache: false,
   theme: "system",
   provider: "openai",
@@ -98,8 +99,8 @@ function setup(recents: RecentView[], counter: ReturnType<typeof fakeCounter>, o
   return { onStart };
 }
 
-const stat = (label: string) =>
-  within(screen.getByRole("group", { name: "Ước tính" })).getByText(label).previousElementSibling?.textContent;
+const stat = (which: "time" | "cost") =>
+  within(screen.getByRole("group", { name: "Ước tính" })).getByText((_, el) => el?.getAttribute("data-estimate") === which).textContent;
 const usd = (n: number) => `~${n.toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 
 describe("hộp Dịch gộp", () => {
@@ -114,9 +115,9 @@ describe("hộp Dịch gộp", () => {
     expect(list.getByText(/^100 trang · /)).toBeTruthy();
     expect(list.getByText(/^60 trang · /)).toBeTruthy();
     // 160 pages × 1000 characters in total, no history yet: default coefficient
-    expect(stat("trang sẽ dịch")).toBe("160");
-    expect(stat("chi phí ước tính")).toBe(usd(160000 * DEFAULT_USD_PER_CHAR));
-    expect(stat("thời gian ước tính")).toBe(`~${Math.round((160000 * DEFAULT_SECONDS_PER_CHAR) / 60)} phút`);
+    expect(screen.getByText("Tổng cộng 160 trang")).toBeTruthy();
+    expect(stat("cost")).toBe(usd(160000 * DEFAULT_USD_PER_CHAR));
+    expect(stat("time")).toBe(`~${Math.round((160000 * DEFAULT_SECONDS_PER_CHAR) / 60)} phút`);
     expect(screen.getByTestId("estimate-note").textContent).toContain("ước tính thô");
     fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
     fireEvent.click(screen.getByRole("button", { name: "Bắt đầu dịch 2 bài" }));
@@ -142,7 +143,7 @@ describe("hộp Dịch gộp", () => {
     expect(screen.getByText("Đã dịch. Mở bài để dịch thêm hoặc dịch lại.")).toBeTruthy();
     expect(screen.getByText("Không thấy file gốc.")).toBeTruthy();
     expect(screen.getByText(/Không đọc được PDF để ước tính: PDF hỏng/)).toBeTruthy();
-    expect(stat("trang sẽ dịch")).toBe("4");
+    expect(screen.getByText("Tổng cộng 4 trang")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bắt đầu dịch" }));
     expect(onStart.mock.calls[0][0].map((i: { pdf: string }) => i.pdf)).toEqual(["/d/a.pdf"]);
   });

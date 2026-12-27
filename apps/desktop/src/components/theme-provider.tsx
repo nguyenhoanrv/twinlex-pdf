@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useState } from "react";
 import type { Settings } from "@/state/store";
 
@@ -73,6 +74,16 @@ export function ThemeProvider({ theme, children }: { theme: ThemeSetting; childr
   const resolved = resolveTheme(theme, systemDark);
   useLayoutEffect(() => applyTheme(resolved), [resolved]);
   useEffect(() => storeTheme(theme), [theme]);
+  // The system title bar (Windows, Linux) follows the chosen theme too; `null` gives it back to the system
+  useEffect(() => {
+    try {
+      void getCurrentWindow()
+        .setTheme(theme === "system" ? null : theme)
+        .catch(() => {});
+    } catch {
+      // no Tauri window (tests, a plain browser)
+    }
+  }, [theme]);
 
   return <ResolvedThemeContext.Provider value={resolved}>{children}</ResolvedThemeContext.Provider>;
 }

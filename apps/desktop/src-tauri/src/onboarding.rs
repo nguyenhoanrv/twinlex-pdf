@@ -1,17 +1,40 @@
-//! Welcome screen: checks the connection through the core.
+//! Welcome screen: checks the connection through the core, and puts the sample paper of the trial translation on disk.
 //!
 //! `check_connection` runs the core's `twinlex check` and returns the JSON line the core prints verbatim (the core already masks
 //! the key). Rust makes no network calls of its own.
 
 use crate::core_locator::{self, CoreInfo};
 use crate::translate::{normalize_model, prepare_core_child, validate_env_file, NO_ENV_FILE};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
 
 /// The core sends one cheapest request with no retries; the first `uv run` may have to sync the environment.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The sample paper shipped inside the app (CC BY 4.0, see `sample/CREDITS.md`).
+const SAMPLE: &[u8] = include_bytes!("../sample/screen-time.pdf");
+const SAMPLE_NAME: &str = "screen-time.pdf";
+
+/// Writes the sample paper to `<dir>/sample/` unless it is already there, and returns its path. The translation is written next to it,
+/// which the app bundle does not allow.
+pub fn write_sample(dir: &Path) -> Result<PathBuf, String> {
+    let dir = dir.join("sample");
+    let file = dir.join(SAMPLE_NAME);
+    if file.metadata().is_ok_and(|m| m.len() == SAMPLE.len() as u64) {
+        return Ok(file);
+    }
+    std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, SAMPLE)).map_err(|e| format!("Không chép được bài mẫu: {e}"))?;
+    Ok(file)
+}
+
+#[tauri::command]
+pub fn sample_pdf(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
+    Ok(write_sample(&dir)?.to_string_lossy().into_owned())
+}
 
 /// The `check` command as an argument array; the environment is cleaned as for every core spawn (the key only comes from `--env-file`).
 pub fn build_check_command(core: &CoreInfo, env_file: Option<&str>, model: Option<&str>) -> Command {
@@ -131,5 +154,20 @@ mod tests {
         assert!(parse_check("không phải json").is_err());
         assert!(parse_check("{\"ok\": \"yes\"}").unwrap_err().contains("ok"));
         assert_eq!(last_line("a\n  lỗi: không có lệnh check \n\n"), Some("lỗi: không có lệnh check"));
+    }
+}
+
+#[cfg(test)]
+mod sample_tests {
+    use super::*;
+
+    #[test]
+    fn writes_the_sample_once_and_repairs_a_cut_copy() {
+        let dir = std::env::temp_dir().join(format!("twinlex-sample-{}", std::process::id()));
+        let file = write_sample(&dir).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), SAMPLE);
+        std::fs::write(&file, b"cut").unwrap();
+        assert_eq!(std::fs::read(write_sample(&dir).unwrap()).unwrap(), SAMPLE);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

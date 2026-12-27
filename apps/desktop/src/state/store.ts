@@ -37,6 +37,8 @@ export interface Settings {
   corePath: string | null;
   pages: string;
   noReview: boolean;
+  /** Notification of the operating system when a job ends while the app is not in front. */
+  notify: boolean;
   ignoreCache: boolean;
   /** UI theme; `system` follows `prefers-color-scheme`. */
   theme: "system" | "light" | "dark";
@@ -109,6 +111,7 @@ export const initialState: AppState = {
     corePath: null,
     pages: "",
     noReview: true,
+    notify: true,
     ignoreCache: false,
     theme: "system",
     provider: null,

@@ -6,9 +6,10 @@ import type { QueueJob } from "../state/queue";
 import { useAppState, useDispatch } from "../state/store";
 import { baseName } from "../translate/client";
 import { sourceLangOf } from "../translate/source-lang";
-import { PaneHead, translationDetail } from "./pane-head";
+import { PageBackdrop } from "./page-backdrop";
+import { PaneHead } from "./pane-head";
 import { announceResume, resumePageOf, usePageReport } from "./resume-reading";
-import { type Solo, SplitView, toggleSolo } from "./split-view";
+import { type Solo, SplitView } from "./split-view";
 import { TranslatedPaneState, translatedPaneViewOf } from "./translated-pane-state";
 import { translationTag } from "./use-reading";
 
@@ -184,33 +185,24 @@ export function Panes({
 
   usePageReport(mounted, sourceReady, onReportPage);
 
-  const detailOf = (side: NarrowPane) =>
-    side === "src" ? (doc ? baseName(doc.path) : null) : translation ? translationDetail(translation.result.model, translation.date) : null;
-
-  const soloOf = (side: NarrowPane) => ({ active: solo === side, onToggle: () => onSolo(toggleSolo(solo, side)) });
-
   const section = (side: NarrowPane, ref: React.RefObject<HTMLDivElement | null>, label: string) => (
     <section className="group/pane flex h-full min-w-0 flex-col bg-desk" aria-label={label} inert={oneShown && shown !== side}>
-      <PaneHead
-        side={side}
-        single={single}
-        detail={detailOf(side)}
-        focus={focus}
-        solo={single ? undefined : soloOf(side)}
-        sourceLang={sourceLangOf(translation?.result)}
-      />
+      <PaneHead side={side} single={single} focus={focus} sourceLang={sourceLangOf(translation?.result)} />
       <div className="relative min-h-0 flex-1">
         <div className="absolute inset-0 overflow-auto" data-pane-scroll={side} ref={ref} />
         {side === "dst" && paneView && (
-          <div className="absolute inset-0 overflow-auto bg-desk">
-            <TranslatedPaneState
-              view={paneView}
-              settingsModel={state.settings.model}
-              onTranslate={onTranslate}
-              onRetry={onRetry}
-              onOpenSettings={onOpenSettings}
-              onShowLog={onShowLog}
-            />
+          <div className="absolute inset-0 bg-desk">
+            {doc && <PageBackdrop reader={mounted} pdf={doc.path} title={baseName(doc.path)} />}
+            <div className="relative h-full overflow-auto">
+              <TranslatedPaneState
+                view={paneView}
+                settingsModel={state.settings.model}
+                onTranslate={onTranslate}
+                onRetry={onRetry}
+                onOpenSettings={onOpenSettings}
+                onShowLog={onShowLog}
+              />
+            </div>
           </div>
         )}
       </div>

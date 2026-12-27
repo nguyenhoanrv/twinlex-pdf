@@ -71,6 +71,28 @@ function cacheOf(services: ModelServices): Map<string, ProviderInfo[] | ModelLis
   return cache;
 }
 
+/** The models of one provider (from the session cache when there; an account is always asked again: another one may be signed in). */
+export async function loadModels(
+  services: ModelServices,
+  provider: ProviderInfo,
+  corePath: string | null,
+  timeoutMs = CATALOG_TIMEOUT_MS,
+): Promise<ModelInfo[]> {
+  const account = provider.auth === "account";
+  const cache = cacheOf(services);
+  const key = `models|${corePath ?? ""}|${provider.id}`;
+  const hit = account ? undefined : (cache.get(key) as ModelList | undefined);
+  if (hit) return hit.models;
+  const catalog = await withTimeout(
+    services.fetchCatalog({ provider: provider.id, corePath: corePath ?? undefined, ...(account ? { live: true } : {}) }),
+    timeoutMs,
+    TIMEOUT_TEXT,
+  );
+  const list: ModelList = { models: catalog.models ?? [], source: catalog.source === "live" ? "live" : "registry" };
+  cache.set(key, list);
+  return list.models;
+}
+
 interface Options {
   /** Load only while the app's own configuration is shown. */
   active: boolean;

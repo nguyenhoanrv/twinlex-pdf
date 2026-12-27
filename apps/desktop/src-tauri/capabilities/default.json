@@ -8,6 +8,8 @@
   "permissions": [
     "core:default",
     "core:window:allow-set-focus",
+    "core:window:allow-set-theme",
+    "core:window:allow-start-dragging",
     "opener:default",
     "opener:allow-reveal-item-in-dir",
     "dialog:allow-open",
@@ -21,6 +23,9 @@
       "allow": [
         {
           "path": "$HOME/**"
+        },
+        {
+          "path": "$APPLOCALDATA/sample/**"
         },
         {
           "path": "/Volumes/**"
@@ -53,6 +58,7 @@
         }
       ]
     },
-    "store:default"
+    "store:default",
+    "notification:default"
   ]
 }

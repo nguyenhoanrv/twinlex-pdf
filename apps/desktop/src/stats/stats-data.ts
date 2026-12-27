@@ -1,7 +1,7 @@
 // Stats screen data built from the run log: filtering by month range, a contiguous month series (months without runs are 0), the hint
 // sentence, and time per page by model. Summing cost, pages and review rate lives in `state/run-stats.ts`.
 
-import { type MonthStats, monthOf, type RunStatsSummary, summarizeRuns } from "../state/run-stats";
+import { type MonthStats, monthOf, type PassStats, type RunStatsSummary, summarizeRuns } from "../state/run-stats";
 import type { RecentView } from "../translate/client";
 import type { RunRecord, RunStats } from "../translate/sidecar";
 
@@ -145,6 +145,8 @@ export interface ModelRow {
   usdPerPage: number | null;
   secondsPerPage: number | null;
   changedRate: number | null;
+  /** Some runs were paid by a plan: without a price per page it is "by plan", not zero. */
+  plan: boolean;
 }
 
 /** One row per model, in `summarizeRuns` order (most expensive first). */
@@ -163,8 +165,30 @@ export function modelRows(all: readonly RunRecord[]): ModelRow[] {
       usdPerPage: m.usdPerPage,
       secondsPerPage: timedPages > 0 ? timed.reduce((s, [t]) => s + t, 0) / timedPages : null,
       changedRate: m.changedRate,
+      plan: m.planRuns > 0,
     };
   });
+}
+
+export interface DocRow {
+  pdf: string;
+  usd: number;
+  /** Money by pass, in the order glossary, draft, review. */
+  passes: PassStats[];
+  planRuns: number;
+  unpricedRuns: number;
+}
+
+/** What each document cost, most expensive first. */
+export function docRows(runs: readonly RunRecord[]): DocRow[] {
+  const byDoc = new Map<string, RunRecord[]>();
+  for (const r of runs) byDoc.set(r.pdf, [...(byDoc.get(r.pdf) ?? []), r]);
+  return [...byDoc]
+    .map(([pdf, own]) => {
+      const { total, passes } = summarizeRuns(own);
+      return { pdf, usd: total.usd, passes, planRuns: total.planRuns, unpricedRuns: total.unpricedRuns };
+    })
+    .sort((a, b) => b.usd - a.usd);
 }
 
 /**

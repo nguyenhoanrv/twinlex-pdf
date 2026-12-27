@@ -14,6 +14,9 @@ mod contracts;
 mod core_locator;
 mod env_check;
 mod export_notes;
+mod library_notes;
+mod library_search;
+mod save_copy;
 mod model_config;
 mod onboarding;
 mod proc_tree;
@@ -89,11 +92,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(translate::JobState::default())
         .manage(sidecar_files::KnownDirs::default())
         .manage(recents::SourcePdfs::default())
         .manage(sidecar_files::RunStatsCache::default())
         .manage(export_notes::ExportedFiles::default())
+        .manage(library_search::SearchCache::default())
         .manage(ExitGate::default())
         .manage(accounts::SignIns::default())
         .manage(provider_table::ProviderTable::default())
@@ -114,6 +119,7 @@ pub fn run() {
             recents::list_recents,
             recents::add_recent,
             recents::remove_recent,
+            recents::relink_recent,
             recents::set_last_page,
             translate::core_info,
             translate::start_translate,
@@ -144,7 +150,12 @@ pub fn run() {
             sidecar_files::load_review,
             sidecar_files::list_run_stats,
             onboarding::check_connection,
+            onboarding::sample_pdf,
             export_notes::export_notes,
+            library_notes::list_all_notes,
+            library_search::search_library,
+            save_copy::save_translation_copy,
+            save_copy::save_glossary_csv,
             export_notes::open_exported,
             exit_after_flush,
             updates::update_support,

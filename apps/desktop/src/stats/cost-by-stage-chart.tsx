@@ -5,17 +5,18 @@ import type { PassStats } from "../state/run-stats";
 import type { PassName } from "../translate/client";
 import { percent, usd } from "./stats-data";
 
-const LABELS: Record<PassName, string> = { glossary: "Rút thuật ngữ", draft: "Dịch nháp", review: "Soát" };
+export const PASS_LABELS: Record<PassName, string> = { glossary: "Rút thuật ngữ", draft: "Dịch nháp", review: "Soát" };
 
-const config = {
-  glossary: { label: LABELS.glossary, color: "var(--chart-4)" },
-  draft: { label: LABELS.draft, color: "var(--chart-2)" },
-  review: { label: LABELS.review, color: "var(--chart-1)" },
+export const PASS_CONFIG = {
+  glossary: { label: PASS_LABELS.glossary, color: "var(--chart-4)" },
+  draft: { label: PASS_LABELS.draft, color: "var(--chart-2)" },
+  review: { label: PASS_LABELS.review, color: "var(--chart-1)" },
 } satisfies ChartConfig;
 
 /** Cost by pass (from each run's `usage`): one segmented bar, a legend with numbers, and a hint sentence about the review pass. */
 export function CostByStageChart({ passes }: { passes: PassStats[] }) {
   const total = passes.reduce((s, p) => s + p.usd, 0);
+  const plan = passes.some((p) => p.planRuns > 0);
   const unpriced = passes.reduce((s, p) => s + p.unpricedRuns, 0);
   const row = Object.fromEntries(passes.map((p) => [p.pass, p.usd]));
   const review = passes.find((p) => p.pass === "review");
@@ -23,9 +24,9 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
     <div className="flex flex-col gap-4">
       {total > 0 ? (
         <ChartContainer
-          config={config}
-          className="aspect-auto h-10 w-full"
-          aria-label={passes.map((p) => `${LABELS[p.pass]} ${percent(p.usd / total)}`).join(", ")}
+          config={PASS_CONFIG}
+          className="aspect-auto h-16 w-full"
+          aria-label={passes.map((p) => `${PASS_LABELS[p.pass]} ${percent(p.usd / total)}`).join(", ")}
         >
           <BarChart data={[row]} layout="vertical" margin={{ top: 0, right: 0, bottom: 0, left: 0 }} accessibilityLayer>
             <XAxis type="number" hide domain={[0, total]} />
@@ -51,14 +52,16 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
           </BarChart>
         </ChartContainer>
       ) : (
-        <p className="text-sm text-muted-foreground">Chưa có chi phí nào trong khoảng này.</p>
+        <p className="text-sm text-muted-foreground">
+          {plan ? "Các lần trong khoảng này dùng gói, không tính tiền." : "Chưa có chi phí nào trong khoảng này."}
+        </p>
       )}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
         {passes.map((p) => (
           <div key={p.pass} className="contents">
-            <span className="size-2.5 rounded-sm" style={{ background: config[p.pass].color }} aria-hidden />
-            <dt>{LABELS[p.pass]}</dt>
-            <dd className="text-right font-mono">{usd(p.usd)}</dd>
+            <span className="size-2.5 rounded-sm" style={{ background: PASS_CONFIG[p.pass].color }} aria-hidden />
+            <dt>{PASS_LABELS[p.pass]}</dt>
+            <dd className="text-right font-mono">{p.usd === 0 && p.planRuns > 0 ? "theo gói" : usd(p.usd)}</dd>
             <dd className="text-right font-mono text-muted-foreground">{total > 0 ? percent(p.usd / total) : "—"}</dd>
           </div>
         ))}
@@ -80,7 +83,7 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
 function TooltipRow({ name, value, total }: { name: PassName; value: number; total: number }) {
   return (
     <span className="flex w-full justify-between gap-3">
-      <span>{LABELS[name] ?? name}</span>
+      <span>{PASS_LABELS[name] ?? name}</span>
       <span className="font-mono">
         {usd(value)} · {percent(value / total)}
       </span>

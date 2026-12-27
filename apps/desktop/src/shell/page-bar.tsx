@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Link2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
+import { PageStrip } from "@/components/shared/page-strip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -115,10 +116,13 @@ interface Props {
   area: HTMLElement | null;
   /** Two panes exist for synced scrolling (the button is hidden in single-pane mode). */
   canSync: boolean;
+  /** The page has a translation: the strip shows which parts of the document are done. */
+  isPageDone?(page: number): boolean;
 }
 
-/** Floating page bar at the bottom of the reading area: synced scrolling, previous/next page, page field, zoom (hidden at ≤1024px). */
-export function PageBar({ reader, area, canSync }: Props) {
+/** Floating page bar at the bottom of the reading area: page strip and zoom (both hidden at ≤1024px), previous/next page,
+ * page field, synced scrolling. */
+export function PageBar({ reader, area, canSync, isPageDone }: Props) {
   const snap = useReaderSnapshot(reader);
   const bar = useRef<HTMLDivElement>(null);
   const [hidden, show] = useAutoHide(area, bar);
@@ -134,20 +138,14 @@ export function PageBar({ reader, area, canSync }: Props) {
       onFocus={show}
       className="pt-ui absolute inset-x-0 bottom-4 z-20 mx-auto flex w-fit items-center gap-1 rounded-xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 transition-[translate,opacity] duration-200 ease-out data-[hidden=true]:pointer-events-none data-[hidden=true]:translate-y-[calc(100%+1rem)] data-[hidden=true]:opacity-0 data-[hidden=true]:ease-in motion-reduce:transition-none"
     >
-      {canSync && (
-        <>
-          <Toggle
-            size="sm"
-            pressed={snap.syncOn}
-            onPressedChange={(on) => reader?.setSync(on)}
-            aria-label="Cuộn đồng bộ hai khung"
-            title="Cuộn đồng bộ hai khung"
-            className="max-[760px]:hidden"
-          >
-            <Link2 />
-          </Toggle>
-          <Separator orientation="vertical" className="mx-0.5 h-5 max-[760px]:hidden" />
-        </>
+      {isPageDone && snap.pages > 1 && (
+        <PageStrip
+          pages={snap.pages}
+          isDone={isPageDone}
+          current={snap.page}
+          onPick={(page) => reader?.goToPage(page)}
+          className="mx-2 w-[clamp(7.5rem,18vw,16rem)] max-[1024px]:hidden"
+        />
       )}
       <Button
         variant="ghost"
@@ -169,7 +167,7 @@ export function PageBar({ reader, area, canSync }: Props) {
         <ChevronRight />
       </Button>
       <div className="flex items-center gap-1 max-[1024px]:hidden">
-        <Separator orientation="vertical" className="mx-0.5 h-5" />
+        <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -199,6 +197,21 @@ export function PageBar({ reader, area, canSync }: Props) {
           <Plus />
         </Button>
       </div>
+      {canSync && (
+        <>
+          <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center max-[760px]:hidden" />
+          <Toggle
+            size="sm"
+            pressed={snap.syncOn}
+            onPressedChange={(on) => reader?.setSync(on)}
+            aria-label="Cuộn đồng bộ hai khung"
+            title="Cuộn đồng bộ hai khung"
+            className="max-[760px]:hidden"
+          >
+            <Link2 />
+          </Toggle>
+        </>
+      )}
     </div>
   );
 }

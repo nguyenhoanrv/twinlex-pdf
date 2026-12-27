@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
+import { docTitle, formatUsd } from "../library/library-model";
 import type { Controller } from "../state/controller";
 import { isFinishedPhase, type QueueJob } from "../state/queue";
 import { costText, paragraphSources } from "../state/run-cost";
+import { notifyOutside } from "../state/system-notice";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { baseName } from "../translate/client";
 import { explainError } from "./job-view";
-import { docTitle, formatUsd } from "./library-model";
 
 const DONE: Record<QueueJob["kind"], string> = { translate: "Đã dịch xong", rebuild: "Đã dựng lại xong", append: "Đã dịch thêm xong" };
 
@@ -14,7 +15,11 @@ const DONE: Record<QueueJob["kind"], string> = { translate: "Đã dịch xong", 
  * job leaves the queue; on failure or stop the error card stays in the Library, with an error toast that does not auto-dismiss. Jobs of
  * the open document are already reported by the store (error toast, "Đã dừng…"), so this only reports jobs of other documents.
  */
-export function useJobToasts(controller: Pick<Controller, "state" | "openPdf" | "removeJob">, toasts: Toasts = appToasts): void {
+export function useJobToasts(
+  controller: Pick<Controller, "state" | "openPdf" | "removeJob">,
+  toasts: Toasts = appToasts,
+  notify = notifyOutside,
+): void {
   const { state, openPdf, removeJob } = controller;
   const seen = useRef(new Set<string>());
   const latest = useRef(state);
@@ -30,6 +35,8 @@ export function useJobToasts(controller: Pick<Controller, "state" | "openPdf" | 
       if (!isFinishedPhase(job.phase) || seen.current.has(job.id)) continue;
       seen.current.add(job.id);
       const title = titleOf(job.pdf);
+      if (latest.current.settings.notify && job.phase !== "cancelled")
+        void notify(job.phase === "done" ? DONE[job.kind] : "Dịch không thành công", title);
       if (job.phase === "done") {
         // rebuild: summary of segment sources (manual edits, translation memory, LLM calls) from `proxy_stats`
         const sources = job.kind === "rebuild" && job.result ? paragraphSources(job.result) : "";
@@ -45,5 +52,5 @@ export function useJobToasts(controller: Pick<Controller, "state" | "openPdf" | 
       if (job.phase === "cancelled") toasts.show(`Đã dừng dịch “${title}”`, { description: why.hint });
       else toasts.error(`Dịch “${title}” không thành công`, { description: `${why.title}. ${why.hint}` });
     }
-  }, [state.queue.jobs, openPdf, removeJob, toasts]);
+  }, [state.queue.jobs, openPdf, removeJob, toasts, notify]);
 }

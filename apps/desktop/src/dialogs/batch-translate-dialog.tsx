@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import type { DocView } from "../library/library-model";
 import { wholeDoc } from "../pdf/page-set";
 import type { BatchItem } from "../state/controller";
@@ -20,7 +21,6 @@ import {
   estimateCost,
   estimateTime,
   modelInUse,
-  QueueAlert,
   type RunChoice,
   RunSwitches,
   SourceLangField,
@@ -40,6 +40,8 @@ interface Props {
   queueBusy?: boolean;
   /** Count the characters of each page of a PDF that is not open. */
   countPdf: CountPdf;
+  /** Choosing the model in the dialog, as in the single-document dialog. */
+  modelChoice?: { row: ReactNode; setup: ReactNode | null };
   onOpenSettings(): void;
   onStart(items: BatchItem[], choice: RunChoice): void;
   onClose(): void;
@@ -77,6 +79,7 @@ export function BatchTranslateDialog({
   history,
   queueBusy = false,
   countPdf,
+  modelChoice,
   onOpenSettings,
   onStart,
   onClose,
@@ -164,62 +167,64 @@ export function BatchTranslateDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>Dịch {docs.length} tài liệu</DialogTitle>
-          <DialogDescription>Mỗi bài được dịch cả tài liệu với cùng lựa chọn, lần lượt trong hàng đợi.</DialogDescription>
-        </DialogHeader>
-        <form className="flex min-h-0 flex-auto flex-col" onSubmit={submit}>
-          <div className="grid min-h-0 flex-auto gap-4 overflow-y-auto p-4" data-testid="translate-body">
-            <EstimateStats pages={counting ? null : (total?.pages ?? 0)} estimate={total} />
-            {counting && <p className="text-xs text-muted-foreground">Đang đếm chữ từng bài để ước tính…</p>}
-            <ul className="flex flex-col divide-y rounded-lg border" aria-label="Các bài sẽ dịch">
-              {rows.map(({ doc, est, reason, counting: busy, lang }) => (
-                <li key={doc.recent.pdf} className="flex items-center gap-3 px-3 py-2" data-skipped={reason ? "true" : undefined}>
-                  <span className="grid min-w-0 flex-1">
-                    <span className="truncate font-medium" title={doc.recent.pdf}>
-                      {doc.title}
+      <DialogFrame>
+        {modelChoice?.setup ?? (
+          <form className="contents" onSubmit={submit}>
+            <DialogTop
+              title={`Dịch ${docs.length} tài liệu`}
+              description="Mỗi bài được dịch cả tài liệu với cùng lựa chọn, lần lượt trong hàng đợi."
+            />
+            <DialogBody data-testid="translate-body">
+              <ul className="flex flex-col divide-y rounded-md border" aria-label="Các bài sẽ dịch">
+                {rows.map(({ doc, est, reason, counting: busy, lang }) => (
+                  <li key={doc.recent.pdf} className="flex items-center gap-3 px-3 py-2" data-skipped={reason ? "true" : undefined}>
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate font-medium" title={doc.recent.pdf}>
+                        {doc.title}
+                      </span>
+                      {reason && <span className="text-xs text-muted-foreground">{reason}</span>}
+                      {lang && (
+                        <span className="text-xs text-muted-foreground" data-testid="row-source-lang">
+                          {SOURCE_NAMES[lang]}
+                        </span>
+                      )}
                     </span>
-                    {reason && <span className="text-xs text-muted-foreground">{reason}</span>}
-                    {lang && (
-                      <span className="text-xs text-muted-foreground" data-testid="row-source-lang">
-                        {SOURCE_NAMES[lang]}
+                    {est && (
+                      <span className="flex-none text-right font-mono text-xs whitespace-nowrap tabular-nums">
+                        {est.pages} trang · {estimateTime(est.seconds)} · {est.plan ? `dùng gói ${est.plan}` : estimateCost(est.usd)}
                       </span>
                     )}
-                  </span>
-                  {est && (
-                    <span className="flex-none text-right font-mono text-xs whitespace-nowrap tabular-nums">
-                      {est.pages} trang · {estimateTime(est.seconds)} · {est.plan ? `dùng gói ${est.plan}` : estimateCost(est.usd)}
-                    </span>
-                  )}
-                  {busy && <span className="flex-none text-xs text-muted-foreground">đang ước tính…</span>}
-                </li>
-              ))}
-            </ul>
-            <SourceLangField
-              choice={choice.sourceLang}
-              detected={null}
-              line={choice.sourceLang === "auto" ? "Mỗi bài tự nhận ngôn ngữ nguồn riêng (bản scan: khi OCR)." : undefined}
-              onChange={(next) => setChoice({ ...choice, sourceLang: next })}
-            />
-            <RunSwitches choice={choice} onChange={setChoice} />
-            <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>
-            {queueBusy && <QueueAlert many />}
-            {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
-          </div>
-          <DialogFooter className="m-0 rounded-b-xl">
-            <Button type="button" variant="ghost" className="sm:mr-auto" onClick={onOpenSettings}>
-              Đổi model…
-            </Button>
-            <Button type="button" variant="outline" onClick={onClose}>
-              Hủy
-            </Button>
-            <Button type="submit" disabled={!canStart}>
-              {ready.length > 1 ? `Bắt đầu dịch ${ready.length} bài` : "Bắt đầu dịch"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+                    {busy && <span className="flex-none text-xs text-muted-foreground">đang ước tính…</span>}
+                  </li>
+                ))}
+              </ul>
+              {counting && <p className="text-xs text-muted-foreground">Đang đếm chữ từng bài để ước tính…</p>}
+              {total && <p className="text-sm">Tổng cộng {total.pages} trang</p>}
+              {modelChoice?.row ?? <p className="text-xs text-muted-foreground">Model {model ?? "theo file cấu hình"}.</p>}
+              {blocker && <BlockerAlert reason={blocker} onOpenSettings={onOpenSettings} />}
+              <SourceLangField
+                choice={choice.sourceLang}
+                detected={null}
+                line={choice.sourceLang === "auto" ? "Mỗi bài tự nhận ngôn ngữ nguồn riêng (bản scan: khi OCR)." : undefined}
+                onChange={(next) => setChoice({ ...choice, sourceLang: next })}
+              />
+              <RunSwitches choice={choice} onChange={setChoice} />
+            </DialogBody>
+            <DialogBottom>
+              {queueBusy && (
+                <p className="w-full text-xs text-muted-foreground">Đang dịch bài khác. Các bài này sẽ tự chạy khi tới lượt.</p>
+              )}
+              <EstimateStats pages={counting ? null : (total?.pages ?? 0)} estimate={total} />
+              <Button type="button" variant="outline" onClick={onClose}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={!canStart}>
+                {ready.length > 1 ? `Bắt đầu dịch ${ready.length} bài` : "Bắt đầu dịch"}
+              </Button>
+            </DialogBottom>
+          </form>
+        )}
+      </DialogFrame>
     </Dialog>
   );
 }

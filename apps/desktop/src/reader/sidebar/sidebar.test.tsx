@@ -79,14 +79,14 @@ const hl = (id: string): Highlight => ({
 });
 
 describe("thanh bên", () => {
-  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trên tab Ghi chú; mở sẵn khi cửa sổ rộng", async () => {
+  it("cột icon hai nhóm, bảy tab theo thứ tự, số highlight trong nhãn tab Ghi chú; bảng đang mở thì giữ nguyên khi cửa sổ rộng", async () => {
     stubWidth(1400);
     const notes = new NotesStore("/a/b-vi", () => undefined, {
       load: async () => ({ version: 2, highlights: [hl("a"), hl("b")] }),
       save: async () => undefined,
     });
     await notes.load();
-    await show({ translation: translationOf() }, { notes });
+    await show({ sidebar: { open: true, tab: "outline" }, translation: translationOf() }, { notes });
     const rail = screen.getByRole("tablist", { name: "Công cụ" });
     expect(rail.getAttribute("aria-orientation")).toBe("vertical");
     const tabs = within(rail).getAllByRole("tab");
@@ -99,7 +99,8 @@ describe("thanh bên", () => {
       "Highlight và ghi chú, 2 mục",
       "Hỏi AI",
     ]);
-    expect(tabs[5].textContent).toContain("2");
+    // the icons stay bare: the count is in the label only
+    expect(tabs[5].textContent).toBe("");
     // the divider sits between the Reading group and the Working group
     expect(tabs[2].nextElementSibling?.getAttribute("aria-hidden")).toBe("true");
     expect(screen.getByRole("heading", { name: "Mục lục" })).toBeTruthy();
@@ -110,7 +111,7 @@ describe("thanh bên", () => {
 
   it("mũi tên chuyển tab", async () => {
     stubWidth(1400);
-    await show({ translation: translationOf() });
+    await show({ sidebar: { open: true, tab: "outline" }, translation: translationOf() });
     const tabs = screen.getAllByRole("tab");
     tabs[0].focus();
     fireEvent.keyDown(tabs[0], { key: "ArrowDown" });
@@ -118,24 +119,46 @@ describe("thanh bên", () => {
     expect(screen.getByRole("heading", { name: "Tìm trong tài liệu" })).toBeTruthy();
   });
 
-  it("cửa sổ hẹp hơn 1100px: mở tài liệu thì thanh bên đóng sẵn", async () => {
-    stubWidth(1050);
+  it("cửa sổ hẹp: mở tài liệu thì bảng đang mở được đóng lại", async () => {
+    stubWidth(880);
     await show({ sidebar: { open: true, tab: "outline" } });
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    expect(screen.getByRole("tablist", { name: "Công cụ" })).toBeTruthy();
   });
 
   it("≤900px: mở ra là sheet phủ lên trang, đóng sheet thì đóng thanh bên", async () => {
     stubWidth(880);
     await show();
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
     act(() => dispatchRef({ type: "set_sidebar", open: true }));
     await act(() => settle());
     const sheet = screen.getByRole("dialog");
     expect(sheet.getAttribute("data-slot")).toBe("sheet-content");
-    expect(within(sheet).getByRole("tablist", { name: "Công cụ" })).toBeTruthy();
+    expect(within(sheet).getByRole("tabpanel")).toBeTruthy();
     fireEvent.keyDown(sheet, { key: "Escape" });
     await act(() => settle());
-    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+  });
+
+  it("cột công cụ luôn hiện: bấm mục đang mở thì đóng bảng, bấm lại thì mở", async () => {
+    stubWidth(1400);
+    await show({ sidebar: { open: true, tab: "outline" } });
+    fireEvent.click(screen.getByRole("tab", { name: "Mục lục" }));
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Mục lục" }));
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
+  });
+
+  it("bấm chuột sang mục khác khi nút nhận focus trước click (Windows): bảng đổi mục, không đóng", async () => {
+    stubWidth(1400);
+    await show({ sidebar: { open: true, tab: "outline" } });
+    const other = screen.getByRole("tab", { name: "Thuật ngữ" });
+    fireEvent.pointerDown(other, { pointerType: "mouse" });
+    act(() => other.focus());
+    fireEvent.click(other);
+    await act(() => settle());
+    expect(screen.getByRole("tabpanel")).toBeTruthy();
+    expect(other.getAttribute("aria-selected")).toBe("true");
   });
 
   it("bài chưa dịch đang ở tab cần bản dịch: chuyển sang Mục lục; bấm lại tab đó thì thấy lời giải thích", async () => {

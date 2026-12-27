@@ -36,6 +36,7 @@ const settings: Settings = {
   corePath: null,
   pages: "",
   noReview: false,
+  notify: true,
   ignoreCache: false,
   theme: "system",
   provider: "openai",
@@ -138,22 +139,40 @@ function setup(over: Setup = {}) {
   return { onStart, onOpenSettings, book, ...utils };
 }
 
-const checkbox = (name: string) =>
-  within(screen.getByRole("list", { name: "Chương của tài liệu" })).getByRole("checkbox", { name: new RegExp(`^${name}`) });
-const start = () => screen.getByRole("button", { name: /^(Dịch \d+ trang|Bắt đầu dịch)$/ }) as HTMLButtonElement;
-const stats = () => within(screen.getByRole("group", { name: "Ước tính" }));
-const stat = (label: string) => stats().getByText(label).previousElementSibling?.textContent;
-const pagesInput = () => screen.getByLabelText(/Trang cần dịch|Thêm trang gõ tay/) as HTMLInputElement;
+/** Chapters and the page field are behind "Chọn trang". */
+const pickPages = () => {
+  const tab = screen.queryByRole("button", { name: "Chọn trang" });
+  if (tab && tab.getAttribute("aria-pressed") !== "true") fireEvent.click(tab);
+};
+const checkbox = (name: string) => {
+  pickPages();
+  return within(screen.getByRole("list", { name: "Chương của tài liệu" })).getByRole("checkbox", { name: new RegExp(`^${name}`) });
+};
+const start = () => screen.getByRole("button", { name: /^(Dịch \d+ trang|Bắt đầu dịch|Chưa chọn trang)$/ }) as HTMLButtonElement;
+const stat = (which: "pages" | "time" | "cost") =>
+  which === "pages"
+    ? (/\d+/.exec(start().textContent ?? "")?.[0] ?? null)
+    : (within(screen.getByRole("group", { name: "Ước tính" })).queryByText((_, el) => el?.getAttribute("data-estimate") === which)
+        ?.textContent ?? null);
+const pagesInput = () => {
+  pickPages();
+  return screen.getByLabelText(/Hoặc gõ số trang|^Số trang/) as HTMLInputElement;
+};
+/** Source language and the switches are folded under "Tùy chọn khác". */
+const openMore = () => {
+  const trigger = screen.getByRole("button", { name: /^Tùy chọn khác/ });
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+};
 const lastRequest = (fn: ReturnType<typeof setup>["onStart"]) => fn.mock.lastCall?.[0];
 
 describe("hộp Dịch: chọn chương và trang", () => {
-  it("chưa chọn gì và chưa có bản dịch: dịch cả tài liệu, ba ô ước tính cho cả cuốn", async () => {
+  it("chưa chọn gì và chưa có bản dịch: dịch cả tài liệu, ước tính cho cả cuốn", async () => {
     const { onStart } = setup();
-    expect(stat("trang sẽ dịch")).toBe("634");
-    expect(stat("chi phí ước tính")).toMatch(/^~[\d,]+ USD$/);
-    expect(stat("thời gian ước tính")).toMatch(/^~\d+ giờ/);
+    expect(stat("pages")).toBe("634");
+    expect(stat("cost")).toMatch(/^~[\d,]+ USD$/);
+    expect(stat("time")).toMatch(/^~\d+ giờ/);
     expect(start().textContent).toBe("Dịch 634 trang");
-    expect(screen.getByRole("heading", { name: "Dịch tài liệu" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Dịch sang tiếng Việt" })).toBeTruthy();
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(lastRequest(onStart)).toMatchObject({ pages: null, append: false, numPages: 634, choice: { review: true, fresh: false } });
@@ -163,7 +182,7 @@ describe("hộp Dịch: chọn chương và trang", () => {
     const { onStart } = setup();
     fireEvent.click(checkbox("Introduction"));
     fireEvent.click(checkbox("Derivatives and Gradients"));
-    expect(stat("trang sẽ dịch")).toBe("42");
+    expect(stat("pages")).toBe("42");
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "21-62", append: true });
   });
@@ -178,7 +197,7 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(screen.queryByRole("switch", { name: "Dịch lại bằng câu mới" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Dịch lại từ đầu" })).toBeNull();
     fireEvent.click(checkbox("Derivatives and Gradients"));
-    expect(stat("trang sẽ dịch")).toBe("20");
+    expect(stat("pages")).toBe("20");
     const summary = within(screen.getByTestId("translate-summary"));
     expect(summary.getByText(/^Dịch mới 12 trang/).textContent).toContain("51–62");
     expect(summary.getByText(/^Dịch lại 8 trang/).textContent).toContain("43–50");
@@ -200,14 +219,14 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(checkbox("Introduction").getAttribute("aria-disabled")).toBe("true");
     expect(within(checkbox("Introduction").parentElement!).getByText("Trong hàng đợi")).toBeTruthy();
     fireEvent.click(checkbox("Derivatives and Gradients"));
-    expect(stat("trang sẽ dịch")).toBe("12");
+    expect(stat("pages")).toBe("12");
   });
 
   it("trang gõ tay cộng thêm vào chương đã chọn", () => {
     const { onStart } = setup();
     fireEvent.click(checkbox("Derivatives and Gradients"));
     fireEvent.change(pagesInput(), { target: { value: "100-101, 43" } });
-    expect(stat("trang sẽ dịch")).toBe("22");
+    expect(stat("pages")).toBe("22");
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "43-62,100-101", append: true });
   });
@@ -215,7 +234,7 @@ describe("hộp Dịch: chọn chương và trang", () => {
   it("đã có bản dịch một phần mà không chọn gì: mọi trang chưa dịch, không bao giờ ngầm dịch lại", () => {
     const { onStart } = setup({ translation: translation("21-42"), book: { translated: fromRanges([[21, 42]]) } });
     expect(screen.queryByRole("button", { name: "Dịch thêm" })).toBeNull();
-    expect(stat("trang sẽ dịch")).toBe("612");
+    expect(stat("pages")).toBe("612");
     expect(screen.queryByText(/^Dịch lại \d+ trang/)).toBeNull();
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "1-20,43-634", append: true, retranslate: null });
@@ -231,9 +250,9 @@ describe("hộp Dịch: chọn chương và trang", () => {
     expect(screen.getByText(/^Dịch mới 1 trang/).textContent).toContain("31");
     expect(screen.getByText(/^Dịch lại 4 trang/).textContent).toContain("5–8");
     // reuse: only the new page costs money (1000 characters at 0.42 USD per 22 000)
-    expect(stat("chi phí ước tính")).toBe("~0,02 USD");
+    expect(stat("cost")).toBe("~0,02 USD");
     fireEvent.click(screen.getByRole("switch", { name: "Dịch lại bằng câu mới" }));
-    expect(stat("chi phí ước tính")).toBe("~0,10 USD");
+    expect(stat("cost")).toBe("~0,10 USD");
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "5-8,31", append: true, retranslate: "fresh" });
   });
@@ -241,18 +260,17 @@ describe("hộp Dịch: chọn chương và trang", () => {
   it("link chọn nhanh: Mọi trang đã dịch điền ô trang, Mọi trang chưa dịch xóa lựa chọn", () => {
     setup({ translation: translation("21-62"), book: { translated: fromRanges([[21, 62]]) } });
     fireEvent.click(checkbox("Introduction"));
-    fireEvent.click(screen.getByRole("button", { name: "Mọi trang đã dịch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Chọn mọi trang đã dịch" }));
     expect(pagesInput().value).toBe("21-62");
     expect(checkbox("Introduction").getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText(/^Dịch lại 42 trang/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Mọi trang chưa dịch" }));
-    expect(pagesInput().value).toBe("");
-    expect(stat("trang sẽ dịch")).toBe("592");
+    fireEvent.click(screen.getByRole("button", { name: /^Phần chưa dịch/ }));
+    expect(stat("pages")).toBe("592");
   });
 
   it("bản dịch đã phủ cả tài liệu: không có gì để dịch cho tới khi chọn trang dịch lại", () => {
     const { onStart } = setup({ translation: translation(null), book: { translated: fromRanges([[1, 634]]) } });
-    expect(screen.getByRole("heading", { name: "Dịch tài liệu" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Dịch sang tiếng Việt" })).toBeTruthy();
     expect(screen.getByText("Mọi trang đã dịch. Chọn trang để dịch lại.")).toBeTruthy();
     expect(start().disabled).toBe(true);
     fireEvent.click(checkbox("Introduction"));
@@ -264,7 +282,7 @@ describe("hộp Dịch: chọn chương và trang", () => {
     setup({ preselectPage: 50 });
     expect(checkbox("Derivatives and Gradients").getAttribute("aria-checked")).toBe("true");
     expect(pagesInput().value).toBe("");
-    expect(stat("trang sẽ dịch")).toBe("20");
+    expect(stat("pages")).toBe("20");
     cleanup();
     // chapter "Derivatives and Gradients" (43–62) translated in part: only its untranslated pages, no page translated again
     setup({ translation: translation("43-50"), book: { translated: fromRanges([[43, 50]]) }, preselectPage: 55 });
@@ -303,7 +321,8 @@ describe("hộp Dịch: bản dịch không có bản đồ đoạn", () => {
     });
     expect(screen.getByTestId("translate-legacy")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Chương của tài liệu" })).toBeNull();
-    expect(stat("trang sẽ dịch")).toBe("42");
+    expect(stat("pages")).toBe("42");
+    openMore();
     fireEvent.click(screen.getByRole("switch", { name: "Dịch lại từ đầu" }));
     fireEvent.click(start());
     expect(lastRequest(onStart)).toMatchObject({ pages: "21-62", append: false, choice: { fresh: true } });
@@ -318,14 +337,14 @@ describe("hộp Dịch: ô trang", () => {
     fireEvent.blur(pagesInput());
     expect(screen.getByText("Trang 40 vượt quá 26 trang của tài liệu.")).toBeTruthy();
     expect(pagesInput().getAttribute("aria-invalid")).toBe("true");
-    expect(stat("trang sẽ dịch")).toBe("—");
+    expect(stat("pages")).toBeNull();
     fireEvent.change(pagesInput(), { target: { value: "1-3;7" } });
     expect(screen.getByText(/Dùng dấu phẩy hoặc gạch ngang, ví dụ 1-3, 7\./)).toBeTruthy();
     fireEvent.click(start());
     expect(onStart).not.toHaveBeenCalled();
     fireEvent.change(pagesInput(), { target: { value: "1-3, 7" } });
     expect(screen.queryByText(/Dùng dấu phẩy/)).toBeNull();
-    expect(stat("trang sẽ dịch")).toBe("4");
+    expect(stat("pages")).toBe("4");
   });
 
   it("gõ sai rồi bấm Bắt đầu ngay (chưa rời ô): hiện lỗi, đưa focus về ô, không bắt đầu", () => {
@@ -355,9 +374,9 @@ describe("hộp Dịch: ước tính", () => {
     setup({ translation: translation("21-42"), book: { translated: fromRanges([[21, 42]]), chars: () => 1000 }, runs: [run] });
     fireEvent.click(checkbox("Derivatives and Gradients"));
     // 22 000 characters cost 0.42 USD in 420 seconds; 20 new pages × 1000 characters = 20 000 characters
-    expect(stat("trang sẽ dịch")).toBe("20");
-    expect(stat("chi phí ước tính")).toBe("~0,38 USD");
-    expect(stat("thời gian ước tính")).toBe("~6 phút");
+    expect(stat("pages")).toBe("20");
+    expect(stat("cost")).toBe("~0,38 USD");
+    expect(stat("time")).toBe("~6 phút");
     expect(screen.queryByTestId("estimate-note")).toBeNull();
   });
 
@@ -365,6 +384,7 @@ describe("hộp Dịch: ước tính", () => {
     const { onStart } = setup({ book: { chars: () => 1000 }, runs: [run] });
     fireEvent.click(checkbox("Introduction"));
     expect(screen.queryByTestId("estimate-note")).toBeNull();
+    openMore();
     fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
     expect(screen.getByTestId("estimate-note").textContent).toContain(ROUGH_NOTE);
     fireEvent.click(start());
@@ -373,13 +393,14 @@ describe("hộp Dịch: ước tính", () => {
 
   it("lượt soát mặc định lấy từ Cài đặt", () => {
     setup({ settings: { noReview: true } });
+    openMore();
     expect(screen.getByRole("switch", { name: "Soát lại bản dịch" }).getAttribute("aria-checked")).toBe("false");
   });
 
   it("đang đếm chữ: ô ước tính chờ, yêu cầu đếm đúng các trang sẽ dịch", () => {
     const { book } = setup({ book: { chars: () => null } });
     fireEvent.click(checkbox("Introduction"));
-    expect(stat("chi phí ước tính")).toBe("…");
+    expect(screen.queryByRole("group", { name: "Ước tính" })).toBeNull();
     expect(screen.getByTestId("estimate-note").textContent).toContain("Đang đếm chữ");
     expect(book.request).toHaveBeenLastCalledWith(fromRanges([[21, 42]]));
   });
@@ -416,11 +437,9 @@ describe("hộp Dịch: khóa và hàng đợi", () => {
     expect(screen.getByText(/Chưa tìm thấy lõi dịch/)).toBeTruthy();
   });
 
-  it("bài khác đang dịch: báo sẽ vào hàng đợi; Đổi model mở Cài đặt", () => {
-    const { onOpenSettings } = setup({ queueBusy: true });
-    expect(screen.getByText(/sẽ vào hàng đợi/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Đổi model…" }));
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  it("bài khác đang dịch: báo bài này tự chạy khi tới lượt; không có bộ chọn model thì ghi tên model", () => {
+    setup({ queueBusy: true });
+    expect(screen.getByText(/sẽ tự chạy khi tới lượt/)).toBeTruthy();
     expect(screen.getByText("Model openai/stub.")).toBeTruthy();
   });
 
@@ -438,6 +457,7 @@ describe("hộp Dịch: ngôn ngữ nguồn", () => {
 
   it("tài liệu tiếng Nhật: hiện 'Tiếng Nhật (tự nhận)' và gửi auto (lõi tự nhận lại)", async () => {
     const { onStart } = setup({ book: { detected: ja } });
+    openMore();
     expect(sourceLine()).toBe("Ngôn ngữ nguồn: Tiếng Nhật (tự nhận)");
     fireEvent.click(start());
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
@@ -446,14 +466,17 @@ describe("hộp Dịch: ngôn ngữ nguồn", () => {
 
   it("chưa có chữ (bản scan): 'tự nhận khi OCR'; ít chữ: lõi sẽ tự nhận khi dịch", () => {
     const { unmount } = setup();
+    openMore();
     expect(sourceLine()).toBe("Ngôn ngữ nguồn: tự nhận khi OCR");
     unmount();
     setup({ book: { detected: { lang: null, letters: 120, ambiguousCjk: false } } });
+    openMore();
     expect(sourceLine()).toMatch(/chưa đủ chữ để đoán/);
   });
 
   it("chọn tay Tiếng Anh ghi đè điều đoán và đi cùng lần dịch", async () => {
     const { onStart } = setup({ book: { detected: ja } });
+    openMore();
     fireEvent.click(screen.getByRole("button", { name: "Tiếng Anh" }));
     expect(sourceLine()).toBe("Ngôn ngữ nguồn: Tiếng Anh (bạn chọn)");
     fireEvent.click(start());
@@ -463,7 +486,8 @@ describe("hộp Dịch: ngôn ngữ nguồn", () => {
 
   it("ước tính theo ngôn ngữ: tiếng Nhật không dùng hệ số tiếng Anh", () => {
     setup({ book: { detected: ja, chars: () => 3200, numPages: 10 }, runs: [] });
-    expect(stat("chi phí ước tính")).toMatch(/^~0,14 USD$|^~0,15 USD$|^~0,1\d USD$/);
+    openMore();
+    expect(stat("cost")).toMatch(/^~0,14 USD$|^~0,15 USD$|^~0,1\d USD$/);
   });
 
   it("dịch thêm vào bản dịch tiếng Nhật: ngôn ngữ theo bản dịch đã có, không có ô chọn", () => {
@@ -471,6 +495,7 @@ describe("hộp Dịch: ngôn ngữ nguồn", () => {
       translation: { ...translation("1-5"), result: { ...translation("1-5").result, source_lang: "ja" } },
       book: { detected: { lang: "en", letters: 900, ambiguousCjk: false } },
     });
+    openMore();
     expect(sourceLine()).toBe("Ngôn ngữ nguồn: Tiếng Nhật (theo bản dịch đã có)");
     expect(screen.queryByRole("button", { name: "Tiếng Anh" })).toBeNull();
   });

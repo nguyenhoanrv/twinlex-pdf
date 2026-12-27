@@ -5,10 +5,12 @@ import type { PageText, Span } from "../pdf/text-locate";
 import { settle } from "../test/fake-assist";
 import type { Box, Highlight, NotesFile, ParagraphMapFile, ParagraphRecord } from "../translate/sidecar";
 import {
+  highlightOfWords,
   highlightsFromSelection,
   MAX_RECTS,
   type NotesIO,
   NotesStore,
+  paragraphHighlight,
   rebindHighlights,
   rebindOne,
   sameSpot,
@@ -606,5 +608,25 @@ describe("highlightsFromSelection", () => {
     const [second] = await highlightsFromSelection("dst", sel(0.13), m, async () => page, "yellow");
     expect(first.offset).toBe(0);
     expect(second.offset).toBe(12);
+  });
+});
+
+describe("highlightOfWords và paragraphHighlight", () => {
+  const record = rec("p", "the cat and the dog", [[0.1, 0.1, 0.9, 0.2]]);
+  const m = mapOf(record);
+
+  it("tô đúng mấy chữ được chọn, không tô cả đoạn", async () => {
+    const page = pageWith(["the cat and", "the dog"]);
+    const made = await highlightOfWords("cat", "dst", record, m, async () => page, "blue");
+    expect(made).toMatchObject({ paragraph_id: "p", text: "cat", offset: 4, color: "blue" });
+    expect(made!.rects).toHaveLength(1);
+    expect(await highlightOfWords("không có", "dst", record, m, async () => page, "blue")).toBeNull();
+    expect(await highlightOfWords("cat", "dst", record, m, async () => null, "blue")).toBeNull();
+  });
+
+  it("highlight vài chữ không được tính là đánh dấu của cả đoạn", () => {
+    const of = (text: string) => ({ id: text, paragraph_id: "p", side: "dst" as const, text }) as Highlight;
+    expect(paragraphHighlight([of("cat")], record)).toBeNull();
+    expect(paragraphHighlight([of("cat"), of("the cat and the dog")], record)?.id).toBe("the cat and the dog");
   });
 });

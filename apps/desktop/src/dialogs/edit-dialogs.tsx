@@ -1,8 +1,7 @@
 // The Edit translation dialog, Review before rebuild, and Review-pass changes of the open document, plus the paths between them: saving an edit makes the
 // "Xem và dựng lại" toast open the preview dialog; "Dựng lại · N" in the title bar also opens the preview dialog instead of rebuilding right away.
-import { readTextFile } from "@tauri-apps/plugin-fs";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type GlossaryRow, parseGlossary } from "../pdf/glossary-csv";
+import { useBaseGlossary } from "../reader/use-base-glossary";
 import type { useReading } from "../reader/use-reading";
 import type { Controller } from "../state/controller";
 import { sameSourceCount } from "../state/edits";
@@ -10,7 +9,7 @@ import { docJob, editsLocked } from "../state/store";
 import { toasts as appToasts, type Toasts } from "../state/toasts";
 import { loadReview as loadReviewFile, type ReviewEntry } from "../translate/sidecar";
 import { EditParagraphDialog } from "./edit-paragraph-dialog";
-import { cancelChanges, paragraphLabel, type RebuildItem, rebuildItems, summarize } from "./rebuild-plan";
+import { cancelChanges, paragraphLabel, type RebuildItem, rebuildItems, summarize, termsIn } from "./rebuild-plan";
 import { RebuildPreviewDialog } from "./rebuild-preview-dialog";
 import { ReviewChangesDialog } from "./review-changes-dialog";
 import { modelInUse } from "./translate-parts";
@@ -20,25 +19,6 @@ export const EDITS_LOCKED = "Tài liệu này đang được dịch; chờ xong 
 
 const none = () => () => undefined;
 const NO_TERMS = { status: "loading" as const, items: [], error: null };
-
-/** Glossary of pass 0 (`<name>.glossary.csv`) when `path` is not null; a read failure counts as empty. */
-function useBaseGlossary(path: string | null): GlossaryRow[] | null {
-  const [rows, setRows] = useState<{ path: string; rows: GlossaryRow[] } | null>(null);
-  useEffect(() => {
-    if (!path) return;
-    let current = true;
-    readTextFile(path)
-      .then((text) => current && setRows({ path, rows: parseGlossary(text) }))
-      .catch((error) => {
-        console.warn("Không đọc được bảng thuật ngữ:", error);
-        if (current) setRows({ path, rows: [] });
-      });
-    return () => {
-      current = false;
-    };
-  }, [path]);
-  return path && rows?.path === path ? rows.rows : null;
-}
 
 export interface EditDialogs {
   /** Open "Xem lại trước khi dựng lại" (Review before rebuild). */
@@ -81,7 +61,7 @@ export function useEditDialogs(
       ? (reading.overrides.error ?? "Không đọc được overrides.json.")
       : null;
   const terms = useSyncExternalStore(userGlossary?.subscribe ?? none, userGlossary?.getSnapshot ?? (() => NO_TERMS));
-  const base = useBaseGlossary(rebuildKey !== null ? (state.translation?.result.glossary ?? null) : null);
+  const base = useBaseGlossary(rebuildKey !== null || reading.editParagraph ? (state.translation?.result.glossary ?? null) : null);
   const history = state.runStats?.runs;
   const input = useMemo(
     () => ({ history: history ?? [], model: modelInUse(state.settings, state.envCheck), review: !state.settings.noReview }),
@@ -143,6 +123,7 @@ export function useEditDialogs(
           current={reading.overrides.items.find((o) => o.id === editing.id) ?? null}
           rejected={reading.rejected.get(editing.id) ?? null}
           sameSource={sameSourceCount(map, editing)}
+          terms={termsIn(editing.src_raw, base ?? [], terms.items)}
           locked={locked}
           onSave={(text) => overrides.save(editing, text)}
           onSaved={() =>

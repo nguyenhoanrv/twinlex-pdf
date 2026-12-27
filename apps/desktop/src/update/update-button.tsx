@@ -22,17 +22,17 @@ function view(state: UpdateState): { text: string; short?: string; title: string
   }
 }
 
-/** Title bar button of a waiting update; renders nothing when there is none. Only the icon (and the percentage) in windows ≤900px. */
-export function UpdateButton() {
+/** Sidebar and reader bar button of a waiting update; renders nothing when there is none. Only the icon (and the percentage) in windows ≤900px. */
+export function UpdateButton({ className }: { className?: string }) {
   const update = useAppUpdateContext();
   const shown = update && view(update.state);
   if (!shown) return null;
   const Icon = shown.icon;
   return (
-    <Button variant="secondary" onClick={update.openDialog} aria-label={shown.title} title={shown.title}>
+    <Button variant="outline" className={className} onClick={update.openDialog} aria-label={shown.title} title={shown.title}>
       <Icon />
-      <span className="tabular-nums max-[900px]:hidden">{shown.text}</span>
-      {shown.short && <span className="hidden tabular-nums max-[900px]:inline">{shown.short}</span>}
+      <span className="tabular-nums max-[1024px]:hidden">{shown.text}</span>
+      {shown.short && <span className="hidden tabular-nums max-[1024px]:inline">{shown.short}</span>}
     </Button>
   );
 }

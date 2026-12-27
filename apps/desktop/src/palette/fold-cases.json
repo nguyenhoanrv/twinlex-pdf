@@ -1,0 +1,16 @@
+[
+  { "text": "Đường dẫn thưa", "query": "duong dan", "hit": "Đường dẫn" },
+  { "text": "Đường dẫn thưa", "query": "đường", "hit": "Đường" },
+  { "text": "Đường dẫn thưa", "query": "đương", "hit": null },
+  { "text": "Đường dẫn thưa", "query": "duờng", "hit": null },
+  { "text": "ma trận và mạng", "query": "mạng", "hit": "mạng" },
+  { "text": "ma trận và mạng", "query": "ma", "hit": "ma" },
+  { "text": "Attention  is\nall you need", "query": "is ALL", "hit": "is\nall" },
+  { "text": "Định tuyến", "query": "dinh tuyen", "hit": "Định tuyến" },
+  { "text": "Định tuyến", "query": "  ", "hit": null },
+  { "text": "tài liệu", "query": "tài liệu", "hit": "tài liệu" },
+  { "text": "機械翻訳の展望", "query": "翻訳", "hit": "翻訳" },
+  { "text": "カンとガン", "query": "ガン", "hit": "ガン" },
+  { "text": "ハスの花", "query": "パス", "hit": null },
+  { "text": "ガンの話", "query": "カン", "hit": null }
+]

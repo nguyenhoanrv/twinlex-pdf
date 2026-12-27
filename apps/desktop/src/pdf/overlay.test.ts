@@ -207,6 +207,23 @@ describe("Overlay interaction", () => {
     expect(overlay.getMode()).toBe("split");
   });
 
+  it("spotlight dims both panes around one paragraph and is removed again", () => {
+    const { src, dst, overlay } = setup();
+    click(src.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    const id = map()
+      .onPage(1)
+      .find((p) => p.dst_boxes.length)!.id;
+    overlay.spotlight(id);
+    for (const pane of [src, dst]) {
+      expect(pane.pane.container.classList.contains("pt-dim")).toBe(true);
+      expect(pane.views[0].div.querySelectorAll(".pt-spot > div")).toHaveLength(1);
+      expect(pane.views[1].div.querySelector(".pt-spot")).toBeNull();
+    }
+    overlay.spotlight(null);
+    expect(src.pane.container.classList.contains("pt-dim")).toBe(false);
+    expect(dst.views[0].div.querySelector(".pt-spot")).toBeNull();
+  });
+
   it("a drag is not a click", () => {
     const { src } = setup();
     const el = src.views[0].div.querySelector(".textLayer")!;
@@ -250,6 +267,41 @@ describe("Overlay interaction", () => {
     // a highlight on the source side does not catch clicks on the translated side
     click(dst.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
     expect(clicks[2]?.highlightId).toBeUndefined();
+  });
+
+  it("rê chuột làm sáng nhạt đoạn ở hai bên mà không đổi đoạn đang chọn; đang kéo thì tắt", async () => {
+    const { src, dst, overlay } = setup();
+    const frame = () => new Promise((done) => requestAnimationFrame(() => done(null)));
+    const move = (buttons: number, x: number, y: number) =>
+      dst.views[0].div
+        .querySelector(".textLayer")!
+        .dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, buttons }));
+    let changes = 0;
+    overlay.onLinkChange(() => changes++);
+    move(0, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    await frame();
+    expect(overlay.linked()).toBe("p1-03-d79da3");
+    expect(src.views[0].div.querySelectorAll(".pt-hover").length).toBeGreaterThan(0);
+    expect(dst.views[0].div.querySelectorAll(".pt-hover").length).toBeGreaterThan(0);
+    expect(dst.views[0].div.querySelector(".pt-active")).toBeNull();
+    move(0, 0.31 * PAGE_W, 0.272 * PAGE_H);
+    await frame();
+    expect(changes).toBe(1);
+    move(1, 0.3 * PAGE_W, 0.272 * PAGE_H);
+    await frame();
+    expect(overlay.linked()).toBeNull();
+    expect(dst.views[0].div.querySelector(".pt-hover")).toBeNull();
+  });
+
+  it("screenBox và paragraphAt cho vị trí đoạn trên màn hình, và null khi không có đoạn", () => {
+    const { overlay } = setup();
+    const id = "p1-03-d79da3";
+    const box = overlay.screenBox(id, "dst")!;
+    expect(box.top).toBeLessThan(0.272 * PAGE_H);
+    expect(box.bottom).toBeGreaterThan(0.272 * PAGE_H);
+    expect(overlay.paragraphAt(id, "dst")).toMatchObject({ origin: "click", side: "dst", paragraph: { id }, anchor: box });
+    expect(overlay.screenBox("khong-co", "dst")).toBeNull();
+    expect(overlay.paragraphAt("khong-co", "dst")).toBeNull();
   });
 
   it("bấm một đoạn rồi thả chuột: cả đoạn thành vùng chọn (khung và chữ của đoạn khi lớp chữ chưa vẽ), chỉ trao một lần", () => {
@@ -298,7 +350,7 @@ describe("Overlay interaction", () => {
     got[0]!.parts[0].rects[0].forEach((v, i) => expect(v).toBeCloseTo([x0, y0, x1, y1][i], 4));
   });
 
-  it("bấm vào highlight thì không thành vùng chọn (thẻ Ghi chú lo phần đó)", () => {
+  it("bấm vào highlight thành vùng chọn cả đoạn, kèm highlight đó (thẻ đoạn làm việc trên nó)", () => {
     const { src, overlay } = setup();
     overlay.setHighlights([hl()]);
     const got: (PaneSelection | null)[] = [];
@@ -306,7 +358,7 @@ describe("Overlay interaction", () => {
     window.getSelection()!.removeAllRanges();
     click(src.views[0].div.querySelector(".textLayer")!, 0.3 * PAGE_W, 0.272 * PAGE_H);
     overlay.readSelection();
-    expect(got).toEqual([null]);
+    expect(got[0]).toMatchObject({ origin: "click", highlightId: hl().id });
   });
 
   it("hitHighlight: cái tạo sau nằm trên, khác trang hay khác bên thì bỏ qua", () => {

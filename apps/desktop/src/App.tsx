@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { readStoredTheme, ThemeProvider } from "./components/theme-provider";
 import { Toaster } from "./components/ui/sonner";
 import { OnboardingScreen } from "./onboarding/onboarding-screen";
 import { useOnboarding } from "./onboarding/use-onboarding";
 import { AppShell, type Screen } from "./shell/app-shell";
+import type { View } from "./shell/app-sidebar";
 import { useController } from "./state/controller";
 import { activeJob, waitingCount } from "./state/queue";
 import { UpdateProvider } from "./update/update-context";
@@ -17,12 +18,9 @@ function App() {
   // Until settings.json finishes loading, keep the previous run's theme (main.tsx already applied it), so it does not flash to `system`.
   const [storedTheme] = useState(readStoredTheme);
   const theme = state.settingsLoaded ? state.settings.theme : storedTheme;
-  // The Stats screen opens from the Library; opening a document leaves Stats so that closing the document goes back to the Library
-  const [statsOpen, setStatsOpen] = useState(false);
-  useEffect(() => {
-    if (state.doc) setStatsOpen(false);
-  }, [state.doc]);
-  const screen: Screen = state.doc ? "reader" : statsOpen ? "stats" : "library";
+  // The screen picked in the sidebar stays while a document is open, so closing the document returns to it
+  const [view, setView] = useState<View>("library");
+  const screen: Screen = state.doc ? "reader" : view;
   // Welcome screen: shows itself when no model was set up yet; reopened from Settings
   const onboarding = useOnboarding(state);
   const stateRef = useRef(state);
@@ -44,7 +42,7 @@ function App() {
         ) : onboarding.open ? (
           <OnboardingScreen controller={controller} onClose={onboarding.close} />
         ) : (
-          <AppShell controller={controller} screen={screen} onStats={setStatsOpen} onOnboarding={onboarding.show} />
+          <AppShell controller={controller} screen={screen} onNavigate={setView} onOnboarding={onboarding.show} />
         )}
         <Toaster position="bottom-right" visibleToasts={3} />
       </UpdateProvider>

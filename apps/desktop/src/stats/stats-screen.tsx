@@ -1,22 +1,36 @@
-import { ArrowLeft, ChartColumn, Plus } from "lucide-react";
+import { ChartColumn, Plus } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
+import { Metric } from "@/components/shared/metric";
+import { PageHeader } from "@/components/shared/page-header";
+import { Section } from "@/components/shared/section";
+import { Segmented } from "@/components/shared/segmented";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { RecentView } from "../translate/client";
 import type { RunStats } from "../translate/sidecar";
 import { CostByMonthChart } from "./cost-by-month-chart";
 import { CostByStageChart } from "./cost-by-stage-chart";
+import { DocCosts } from "./doc-costs";
 import { ModelCompare } from "./model-compare";
-import { docsWithoutRuns, longMonth, modelRows, monthHint, rangeView, type StatsRange, spanLabel, usd, usdPerPage } from "./stats-data";
+import {
+  docRows,
+  docsWithoutRuns,
+  longMonth,
+  modelRows,
+  monthHint,
+  rangeView,
+  type StatsRange,
+  spanLabel,
+  usd,
+  usdNumber,
+  usdPerPage,
+} from "./stats-data";
 
 interface Props {
   /** Run logs of all Library documents; null until reading finishes. */
   stats: RunStats | null;
   recents: readonly RecentView[];
-  onLibrary(): void;
   onOpen(): void;
   /** The "today" reference (tests pass it in to pin the current month). */
   now?: Date;
@@ -28,61 +42,34 @@ const RANGES: { value: string; range: StatsRange; label: string }[] = [
   { value: "all", range: "all", label: "Tất cả" },
 ];
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-4">
-      <span className="text-[13px] text-muted-foreground">{label}</span>
-      <b className="truncate font-mono text-xl font-semibold">{value}</b>
-      <span className="truncate text-xs text-muted-foreground">{sub}</span>
-    </div>
-  );
-}
-
 /** Stats screen: cost by month, by pass, and model comparison, computed from the `runs.jsonl` of Library documents. */
-export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }: Props) {
+export function StatsScreen({ stats, recents, onOpen, now: fixedNow }: Props) {
   const [range, setRange] = useState<StatsRange>(6);
   const now = useMemo(() => fixedNow ?? new Date(), [fixedNow]);
   const runs = stats?.runs;
   const view = useMemo(() => rangeView(runs ?? [], range, now), [runs, range, now]);
   const models = useMemo(() => modelRows(runs ?? []), [runs]);
+  const docs = useMemo(() => docRows(runs ?? []), [runs]);
   const missing = stats ? docsWithoutRuns(stats, recents) : 0;
   const year = now.getFullYear();
 
-  const head = (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div className="flex flex-col items-start gap-1">
-        <Button variant="ghost" size="sm" onClick={onLibrary} className="-ml-2">
-          <ArrowLeft />
-          Thư viện
-        </Button>
-        <h1 className="text-2xl font-semibold">Thống kê</h1>
-      </div>
-      {runs && runs.length > 0 && (
-        <ToggleGroup
-          value={[String(range)]}
-          onValueChange={(v: string[]) => {
-            const picked = RANGES.find((r) => r.value === v[0]);
-            if (picked) setRange(picked.range);
-          }}
-          variant="outline"
-          spacing={0}
-          aria-label="Khoảng thời gian"
-        >
-          {RANGES.map((r) => (
-            <ToggleGroupItem key={r.value} value={r.value}>
-              {r.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      )}
-    </div>
+  const picker = runs && runs.length > 0 && (
+    <Segmented
+      label="Khoảng thời gian"
+      value={String(range)}
+      onChange={(value) => {
+        const picked = RANGES.find((r) => r.value === value);
+        if (picked) setRange(picked.range);
+      }}
+      items={RANGES}
+    />
   );
 
   let body: ReactNode;
   if (!stats) {
     body = (
-      <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2" role="group" aria-busy="true" aria-label="Đang đọc sổ lần chạy">
-        {[0, 1, 2, 3].map((i) => (
+      <div className="grid grid-cols-3 gap-6 max-[760px]:grid-cols-1" role="group" aria-busy="true" aria-label="Đang đọc sổ lần chạy">
+        {[0, 1, 2].map((i) => (
           <Skeleton key={i} className="h-24" />
         ))}
       </div>
@@ -115,76 +102,64 @@ export function StatsScreen({ stats, recents, onLibrary, onOpen, now: fixedNow }
       total.failedRuns ? `gồm ${total.failedRuns} lần lỗi hoặc bị hủy` : null,
       total.unpricedRuns ? `${total.unpricedRuns} lần không biết giá` : null,
       total.planRuns ? `${total.planRuns} lần dùng gói, không tính tiền` : null,
+      top
+        ? `tốn nhiều nhất: ${top.month.startsWith(`${year}-`) ? `Tháng ${Number(top.month.slice(5))}` : longMonth(top.month)} (${usd(top.usd)})`
+        : null,
     ]
       .filter(Boolean)
       .join(" · ");
+    // Only plan runs: there is no price, which is not the same as costing nothing
+    const byPlan = total.usd === 0 && total.planRuns > 0 && total.unpricedRuns === 0;
     body = (
       <>
-        <div className="grid grid-cols-4 gap-3 max-[900px]:grid-cols-2">
-          <Tile label="Tổng chi phí" value={usd(total.usd)} sub={costSub} />
-          <Tile label="Số trang đã dịch" value={`${total.pages} trang`} sub={`${view.docs} bài`} />
-          <Tile
-            label="Chi phí mỗi trang"
-            value={total.usdPerPage === null ? "—" : usdPerPage(total.usdPerPage)}
-            sub="trung bình mọi model"
-          />
-          <Tile
-            label="Tháng tốn nhiều nhất"
-            value={top ? (top.month.startsWith(`${year}-`) ? `Tháng ${Number(top.month.slice(5))}` : longMonth(top.month)) : "—"}
-            sub={top ? usd(top.usd) : "chưa tốn gì"}
-          />
+        <div className="grid gap-2">
+          <dl className="flex flex-wrap gap-x-18 gap-y-4">
+            <Metric label="Tổng chi phí" value={byPlan ? "theo gói" : usdNumber(total.usd)} unit={byPlan ? undefined : "USD"} />
+            <Metric label="Số trang đã dịch" value={total.pages} unit={`trang, ${view.docs} bài`} />
+            <Metric
+              label="Trung bình mỗi trang"
+              value={total.usdPerPage === null ? (total.planRuns ? "theo gói" : "—") : usdPerPage(total.usdPerPage).replace(" USD", "")}
+              unit={total.usdPerPage === null ? undefined : "USD"}
+            />
+          </dl>
+          <p className="text-[13px] text-muted-foreground">{costSub}</p>
+          {missing > 0 && (
+            <p className="text-[13px] text-muted-foreground">
+              {missing} bài không đủ số liệu (dịch trước khi app ghi sổ lần chạy, hoặc sổ không đọc được).
+            </p>
+          )}
         </div>
-        <p className="text-sm text-muted-foreground">
-          {monthHint(view)}
-          {view.shortOf !== null && ` Mới có ${view.shortOf} tháng dữ liệu, ít hơn khoảng đã chọn.`}
-        </p>
-        {missing > 0 && (
-          <p className="text-[13px] text-muted-foreground">
-            {missing} bài không đủ số liệu (dịch trước khi app ghi sổ lần chạy, hoặc sổ không đọc được).
-          </p>
-        )}
-        <div className="grid grid-cols-2 gap-4 max-[900px]:grid-cols-1">
-          <Card className="col-span-2 max-[900px]:col-span-1">
-            <CardHeader>
-              <CardTitle>Chi phí theo tháng</CardTitle>
-              <CardDescription>
-                {months.length} tháng{view.shortOf !== null ? ` (mới có ${view.shortOf} tháng)` : ""} · rê chuột hoặc Tab vào biểu đồ rồi
-                dùng phím mũi tên để xem số trang
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <CostByMonthChart months={months} current={view.current} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>Chi phí theo lượt</CardTitle>
-              <CardDescription>
-                {span} · tổng {usd(summary.passes.reduce((s, p) => s + p.usd, 0))}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <CostByStageChart passes={summary.passes} />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>So sánh model</CardTitle>
-              <CardDescription>Toàn bộ lịch sử dịch. Thấp hơn là tốt hơn ở cả ba chỉ số.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ModelCompare rows={models} />
-            </CardContent>
-          </Card>
-        </div>
+        <Section
+          title="Chi phí theo tháng"
+          hint={`${monthHint(view)}${view.shortOf !== null ? ` Mới có ${view.shortOf} tháng dữ liệu, ít hơn khoảng đã chọn.` : ""} Rê chuột hoặc Tab vào biểu đồ rồi dùng phím mũi tên để xem số trang.`}
+        >
+          <div className="mt-4">
+            <CostByMonthChart months={months} current={view.current} />
+          </div>
+        </Section>
+        <Section title="Tiền đi vào đâu" hint={`${span} · tổng ${usd(summary.passes.reduce((s, p) => s + p.usd, 0))}`}>
+          <div className="mt-4">
+            <CostByStageChart passes={summary.passes} />
+          </div>
+        </Section>
+        <Section title="So sánh model" hint="Tính trên mọi lần dịch. Thấp hơn là tốt hơn ở cả ba chỉ số.">
+          <div className="mt-4">
+            <ModelCompare rows={models} />
+          </div>
+        </Section>
+        <Section title="Từng bài trong thư viện" hint="Toàn bộ lịch sử dịch.">
+          <DocCosts rows={docs} recents={recents} />
+        </Section>
       </>
     );
   }
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto bg-background" aria-label="Thống kê">
-      <div className="mx-auto flex max-w-6xl flex-col gap-5 p-6 max-[560px]:p-4">
-        {head}
+    <main className="h-full overflow-y-auto" aria-label="Thống kê">
+      <div className="mx-auto grid max-w-[1360px] gap-10 px-10 pt-8 pb-12 *:min-w-0 max-[1024px]:px-6 max-[1024px]:pt-6 max-[760px]:px-4 max-[760px]:pt-4">
+        <div className="-mb-10">
+          <PageHeader title="Thống kê">{picker}</PageHeader>
+        </div>
         {body}
       </div>
     </main>

@@ -1,14 +1,15 @@
-// Welcome screen: two steps (configure and test the model in the app, optionally trial-translate one page). Shown
+// Welcome screen: a real page on the left, what to do on the right, in two steps (choose the AI, then optionally trial-translate page 1 of
+// the sample paper). Shown
 // automatically at startup when no model was ever set up (`useOnboarding`); can be reopened from Settings
 // ("Hướng dẫn cài đặt").
 
-import { cn } from "cn";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Progress, ProgressLabel } from "@/components/ui/progress";
 import type { ModelWrite } from "../dialogs/model-settings";
 import { appModelServices, type ModelServices } from "../dialogs/use-model-catalog";
+import { type CoverLoader, covers } from "../library/doc-cover";
+import { Logo } from "../shell/app-sidebar";
+import { useWindowButtons } from "../shell/window-chrome";
 import type { Controller } from "../state/controller";
 import { isAppMode, managedEnvFile, modelArg, settingsNotices } from "../state/settings";
 import type { AppState } from "../state/store";
@@ -16,12 +17,10 @@ import { toasts } from "../state/toasts";
 import { type AccountServices, appAccountServices } from "../translate/accounts";
 import type { ConnectionCheck } from "../translate/client";
 import { appOnboardingServices, errorText, type OnboardingServices } from "./onboarding-services";
-import { StepModel } from "./step-model";
+import { StepModel, type Way } from "./step-model";
 import { StepTrial } from "./step-trial";
-
-export const STEPS = ["Chọn AI để dịch", "Dịch thử một trang (tùy chọn)"] as const;
-/** Continue button label for each step. */
-export const NEXT_LABELS = ["Sang bước dịch thử", "Vào Thư viện"] as const;
+import { useTrial } from "./use-trial";
+import { WelcomePage } from "./welcome-page";
 
 type OnboardingController = Pick<Controller, "state" | "dispatch" | "changeSettings" | "openPdf" | "cancelJob">;
 
@@ -32,7 +31,9 @@ interface Props {
   accountServices?: AccountServices;
   /** Deadline of a catalog call (tests shorten it). */
   catalogTimeoutMs?: number;
-  /** Leave the Welcome screen (Skip, done, or open the trial-translated document). */
+  /** Renders the trial page (tests replace it). */
+  loader?: CoverLoader;
+  /** Leave the Welcome screen (skip, done, or open a document). */
   onClose(): void;
 }
 
@@ -44,53 +45,37 @@ export function setupDone(state: Pick<AppState, "settings" | "envCheck" | "model
   return !settingsNotices(settings, envCheck, { managedPath }).some((n) => n.level === "error");
 }
 
-function StepBar({ step }: { step: number }) {
-  return (
-    <ol className="grid grid-cols-2 gap-2" aria-label="Các bước cài đặt">
-      {STEPS.map((title, i) => (
-        <li key={title} aria-current={i === step ? "step" : undefined}>
-          <Progress
-            value={i <= step ? 100 : 0}
-            className={cn("flex-col-reverse gap-1.5", i < step && "[&_[data-slot=progress-indicator]]:bg-emerald-600")}
-          >
-            <ProgressLabel
-              className={
-                i === step
-                  ? "text-[13px] font-semibold text-foreground"
-                  : i < step
-                    ? "text-[13px] font-semibold text-emerald-700 dark:text-emerald-400"
-                    : "text-[13px] font-semibold text-muted-foreground"
-              }
-            >
-              {i + 1}. {title}
-            </ProgressLabel>
-          </Progress>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 export function OnboardingScreen({
   controller,
   services = appOnboardingServices,
   modelServices = appModelServices,
   accountServices = appAccountServices,
   catalogTimeoutMs,
+  loader = covers,
   onClose,
 }: Props) {
-  const { state, dispatch, changeSettings } = controller;
+  const { state, dispatch, changeSettings, openPdf, cancelJob } = controller;
+  const windowButtons = useWindowButtons();
   const [step, setStep] = useState(0);
+  const [way, setWay] = useState<Way | null>(null);
   const [connection, setConnection] = useState<ConnectionCheck | null>(null);
-  const [trialBusy, setTrialBusy] = useState(false);
+  const trial = useTrial(controller, services, step === 1);
+  const ready = setupDone(state);
   // only the managed file is checked and handed to the core; an older user's own env file counts as none
   const envFile = managedEnvFile(state.settings.envFile, state.modelConfig?.path);
+  const tried = step === 1 && trial.mono !== null;
 
-  const blocked = step === 0 ? !setupDone(state) : trialBusy;
-  const next = () => {
-    if (step < STEPS.length - 1) return setStep(step + 1);
+  const leave = () => {
     onClose();
-    toasts.show("Đã sẵn sàng. Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF để bắt đầu dịch.");
+    if (ready) toasts.show("Đã sẵn sàng. Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF để bắt đầu dịch.");
+  };
+  const open = (pdf: string) => {
+    openPdf(pdf);
+    onClose();
+  };
+  const openOwn = async () => {
+    const pdf = await services.pickPdf().catch(() => null);
+    if (pdf) open(pdf);
   };
   const pickCore = async () => {
     const path = await services.pickFile("Chọn chương trình twinlex").catch(() => null);
@@ -118,60 +103,72 @@ export function OnboardingScreen({
   };
 
   return (
-    <main className="h-screen overflow-y-auto bg-background" aria-label="Cài đặt lần đầu">
-      <div className="mx-auto grid max-w-[640px] gap-5 px-5 py-10">
-        <div className="grid justify-items-start gap-2">
-          <span
-            className="mb-2 grid size-10 place-items-center rounded-[11px] bg-primary text-sm font-bold text-primary-foreground"
-            aria-hidden
-          >
-            VI
-          </span>
-          <h1 className="text-2xl leading-tight font-bold tracking-tight">Chào mừng tới Twinlex PDF</h1>
-          <p className="max-w-[60ch] text-base leading-relaxed text-muted-foreground">
-            Twinlex dịch PDF bằng một dịch vụ AI do bạn chọn, như Claude hay ChatGPT. Cài đặt có hai bước và chỉ làm một lần. Thông tin đăng
-            nhập nằm trên máy này và chỉ được gửi tới dịch vụ bạn chọn.
-          </p>
-        </div>
-        <StepBar step={step} />
-        <Card className="gap-4 rounded-[14px] bg-muted p-5 ring-0" aria-live="polite">
-          {step === 0 && (
+    <main
+      className="grid h-screen grid-cols-[minmax(0,1.12fr)_minmax(400px,1fr)] grid-rows-[minmax(0,1fr)] bg-background max-[760px]:grid-cols-1 max-[760px]:grid-rows-[250px_minmax(0,1fr)]"
+      aria-label="Cài đặt lần đầu"
+    >
+      {step === 1 && trial.pdf ? (
+        <WelcomePage
+          key={trial.mono ? "done" : "try"}
+          page={{
+            kind: "trial",
+            pdf: trial.pdf,
+            mono: trial.mono,
+            progress: trial.job && trial.busy ? Math.min(100, Math.max(0, trial.job.percent)) : null,
+          }}
+          loader={loader}
+          windowButtons={windowButtons}
+        />
+      ) : (
+        <WelcomePage key="sample" page={{ kind: "sample" }} loader={loader} windowButtons={windowButtons} />
+      )}
+      <div className="grid min-h-0 min-w-0 grid-rows-[60px_minmax(min-content,1fr)_auto] overflow-y-auto bg-card px-[clamp(24px,4vw,56px)]">
+        <header className="flex items-center gap-2">
+          <Logo className="size-[26px]" />
+          <b className="font-serif font-semibold">Twinlex PDF</b>
+          <span className="flex-1" />
+          <span className="text-muted-foreground">Bước {step + 1}/2</span>
+        </header>
+        <div className="mx-auto grid w-full max-w-[460px] content-center gap-5 py-6" aria-live="polite">
+          {step === 0 ? (
             <StepModel
+              key={way ?? "pick"}
               state={state}
               services={modelServices}
+              accountServices={accountServices}
+              way={way}
+              onWay={setWay}
+              ready={ready}
               onWritten={onWritten}
               onKeyCleared={recheck}
               onAccountsChanged={recheck}
-              accountServices={accountServices}
               onChecked={setConnection}
               onPickCore={() => void pickCore()}
+              onNext={() => {
+                setWay(null);
+                setStep(1);
+              }}
               catalogTimeoutMs={catalogTimeoutMs}
             />
-          )}
-          {step === 1 && (
+          ) : (
             <StepTrial
-              controller={controller}
-              services={services}
+              key={trial.mono ? "done" : "try"}
+              state={state}
+              trial={trial}
               priceKnown={connection?.price_known ?? null}
-              onBusy={setTrialBusy}
-              onOpened={onClose}
+              ready={ready}
+              onStop={(id) => void cancelJob(id)}
+              onChangeAi={() => setStep(0)}
+              onOpenOwn={() => void openOwn()}
+              onReadSample={() => trial.pdf && open(trial.pdf)}
             />
           )}
-        </Card>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
-            Bỏ qua, cài đặt sau
-          </Button>
-          <span className="flex-1" />
-          {step > 0 && (
-            <Button type="button" variant="outline" onClick={() => setStep(step - 1)}>
-              Quay lại
-            </Button>
-          )}
-          <Button type="button" disabled={blocked} onClick={next}>
-            {NEXT_LABELS[step]}
-          </Button>
         </div>
+        <footer className="mx-auto w-full max-w-[460px] pb-5">
+          <Button type="button" variant="ghost" className="-ml-2" onClick={leave}>
+            {tried ? "Vào Thư viện" : step === 1 ? "Bỏ qua, vào Thư viện" : "Để sau, vào Thư viện"}
+          </Button>
+        </footer>
       </div>
     </main>
   );

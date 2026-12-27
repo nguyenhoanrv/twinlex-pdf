@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
+import { DialogBody, DialogBottom, DialogFrame, DialogTop } from "@/components/shared/dialog-parts";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ParagraphMap } from "../pdf/parmap";
 import type { ReviewEntry } from "../translate/sidecar";
@@ -81,17 +82,16 @@ export function ReviewChangesDialog({ open, map, entries, loading, onGo, onClose
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b p-4 pr-12">
-          <DialogTitle>Các chỗ lượt soát đã sửa</DialogTitle>
-          <DialogDescription>
-            {loading
+      <DialogFrame className="sm:max-w-3xl">
+        <DialogTop
+          title="Các chỗ lượt soát đã sửa"
+          description={`${
+            loading
               ? "Đang đọc nhật ký lượt soát…"
-              : `${rows.length} đoạn${total ? ` trên ${total}` : ""}. Bản nháp gạch ngang, bản sau khi soát ở dưới.`}{" "}
-            Đoạn lấy từ bộ nhớ đệm không qua lượt soát lần này nên không có trong danh sách.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-3 overflow-auto p-4">
+              : `${rows.length} đoạn${total ? ` trên ${total}` : ""}. Bản nháp gạch ngang, bản sau khi soát ở dưới.`
+          } Đoạn lấy từ bộ nhớ đệm không qua lượt soát lần này nên không có trong danh sách.`}
+        />
+        <DialogBody className="gap-3">
           {rows.length > 0 && (
             <ToggleGroup
               size="sm"
@@ -131,11 +131,11 @@ export function ReviewChangesDialog({ open, map, entries, loading, onGo, onClose
               </li>
             ))}
           </ul>
-        </div>
-        <DialogFooter className="mx-0 mb-0">
+        </DialogBody>
+        <DialogBottom>
           <Button onClick={onClose}>Đóng danh sách</Button>
-        </DialogFooter>
-      </DialogContent>
+        </DialogBottom>
+      </DialogFrame>
     </Dialog>
   );
 }

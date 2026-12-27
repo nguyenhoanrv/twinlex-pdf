@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { useReducer } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelServices } from "../dialogs/use-model-catalog";
+import type { CoverLoader } from "../library/doc-cover";
 import { onboardingNeeded } from "../state/controller";
 import { translateBlocker } from "../state/settings";
 import { type Action, type AppState, initialState, reducer, type Settings } from "../state/store";
@@ -67,6 +68,9 @@ function fakeModelServices(over: Partial<ModelServices> = {}): ModelServices {
   };
 }
 
+const SAMPLE = "/data/sample/screen-time.pdf";
+const loader: CoverLoader = { load: async () => ({ status: "failed" }), peek: () => undefined };
+
 function fakeServices(over: Partial<OnboardingServices> = {}): OnboardingServices {
   return {
     pickFile: vi.fn(async () => "/opt/bin/twinlex"),
@@ -74,6 +78,7 @@ function fakeServices(over: Partial<OnboardingServices> = {}): OnboardingService
     checkEnv: vi.fn(async () => envOk),
     checkCore: vi.fn(async () => core),
     probe: vi.fn(async () => null),
+    samplePdf: vi.fn(async () => SAMPLE),
     countPdf: vi.fn(async () => ({ numPages: 3, chars: [3919, 4000, 4100], detected: NO_DETECTION })),
     ...over,
   };
@@ -121,6 +126,7 @@ function setup(
         modelServices={modelServices}
         accountServices={accountServices}
         catalogTimeoutMs={catalogTimeoutMs}
+        loader={loader}
         onClose={spies.onClose}
       />
     );
@@ -183,31 +189,68 @@ describe("Màn chào tự hiện", () => {
   });
 });
 
+const keyWay = () => screen.getByRole("button", { name: /API key hoặc AI trên máy/ });
+const planWay = () => screen.getByRole("button", { name: /Gói khác/ });
+const blocked = (name: string) => (next(name) as HTMLButtonElement).disabled;
+
 describe("Màn chào: các bước", () => {
-  it("thanh bước có nhãn; Bỏ qua ở mọi bước; Quay lại; nhãn Tiếp tục theo bước", () => {
+  it("mở đầu có trang mẫu kéo so được, hai gói bấm một lần và hai lối khác; bỏ qua được ở mọi bước", () => {
     const { onClose } = setup();
-    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "2. Dịch thử một trang (tùy chọn)" })).toBeTruthy();
-    expect(screen.queryByRole("progressbar", { name: /Kiểm tra kết nối/ })).toBeNull();
-    expect(
-      within(screen.getByRole("list", { name: "Các bước cài đặt" }))
-        .getAllByRole("listitem")[0]
-        .getAttribute("aria-current"),
-    ).toBe("step");
-    expect(screen.queryByRole("button", { name: "Quay lại" })).toBeNull();
-    fireEvent.click(next("Bỏ qua, cài đặt sau"));
+    expect(screen.getByRole("heading", { name: "Đọc PDF nước ngoài bằng tiếng Việt" })).toBeTruthy();
+    expect(screen.getByText("Bước 1/2")).toBeTruthy();
+    expect(screen.getByRole("slider", { name: "Kéo để so bản gốc với bản dịch" })).toBeTruthy();
+    for (const name of [/^Claude/, /^ChatGPT/, /Gói khác/, /API key hoặc AI trên máy/])
+      expect(screen.getByRole("button", { name })).toBeTruthy();
+    fireEvent.click(next("Để sau, vào Thư viện"));
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(next("Sang bước dịch thử"));
+    fireEvent.click(next("Giữ nguyên"));
     expect(screen.getByRole("heading", { name: "Dịch thử một trang" })).toBeTruthy();
-    fireEvent.click(next("Bỏ qua, cài đặt sau"));
+    expect(screen.getByText("Bước 2/2")).toBeTruthy();
+    fireEvent.click(next("Bỏ qua, vào Thư viện"));
     expect(onClose).toHaveBeenCalledTimes(2);
-    fireEvent.click(next("Quay lại"));
-    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
+    fireEvent.click(next("Đổi AI"));
+    expect(screen.getByRole("heading", { name: "Đọc PDF nước ngoài bằng tiếng Việt" })).toBeTruthy();
   });
 
-  it("bước 1 chưa đủ cấu hình (thiếu key) thì khóa Sang bước dịch thử", () => {
+  it("chưa đủ cấu hình (thiếu key) thì không giữ nguyên và không tiếp tục được", () => {
     setup(loaded({ envCheck: envNoKey }));
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Giữ nguyên" })).toBeNull();
+    fireEvent.click(keyWay());
+    expect(blocked("Tiếp tục")).toBe(true);
+    fireEvent.click(next("Quay lại"));
+    expect(planWay()).toBeTruthy();
+  });
+
+  it("gói đã đăng nhập: bấm một lần là lưu và sang bước dịch thử", async () => {
+    const claude = { id: "claude", label: "Claude", billing: "plan", signed_in: true, expired: false };
+    const plan = { ...claudeAccount, default_model: "claude/claude-haiku-4-5" };
+    const modelServices = fakeModelServices({
+      fetchCatalog: vi.fn(async (req: CatalogRequest) => ({ ...(await catalog(req)), providers: [plan] })),
+      checkEnv: vi.fn(async () => ({ ...envOk, model: "claude/claude-haiku-4-5" })),
+    });
+    const accounts = fakeAccountServices([claude]);
+    const { changeSettings } = setup(
+      loaded({ envCheck: envNoFile, modelConfig: { path: MANAGED, exists: false } }, { envFile: null, provider: null, model: "" }),
+      fakeServices(),
+      modelServices,
+      undefined,
+      accounts,
+    );
+    const row = await screen.findByRole("button", { name: /^Claude.*Đã đăng nhập/ });
+    await waitFor(() => expect((row as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(row);
+    expect(await screen.findByRole("heading", { name: "Dịch thử một trang" })).toBeTruthy();
+    expect(changeSettings).toHaveBeenCalledWith(expect.objectContaining({ provider: "claude", model: "claude/claude-haiku-4-5" }));
+    expect(accounts.signIn).not.toHaveBeenCalled();
+  });
+
+  it("gói chưa đăng nhập: bấm thì mở đăng nhập", async () => {
+    const accounts = fakeAccountServices([]);
+    setup(loaded(), fakeServices(), fakeModelServices(), undefined, accounts);
+    const row = screen.getByRole("button", { name: /^ChatGPT/ });
+    await waitFor(() => expect((row as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(row);
+    await waitFor(() => expect(accounts.signIn).toHaveBeenCalledWith("chatgpt", expect.any(Function)));
   });
 });
 
@@ -226,21 +269,24 @@ const doneResult: TranslateResult = {
 
 async function toTrial(services: OnboardingServices, state = loaded(), modelServices = fakeModelServices()) {
   const s = setup(state, services, modelServices);
-  await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(next("Sang bước dịch thử"));
+  fireEvent.click(next("Giữ nguyên"));
   return s;
 }
 
+const translated = {
+  result: doneResult,
+  out_dir: "/data/sample/screen-time-vi",
+  mono: "/data/sample/screen-time-vi/screen-time.vi.mono.pdf",
+};
+
 describe("Màn chào: dịch thử", () => {
-  it("chọn PDF thì hiện model và ước tính thô của trang 1; chưa bấm Dịch thử thì không xếp gì vào hàng đợi", async () => {
+  it("bài mẫu được chép ra máy, hiện model và ước tính; chưa bấm Dịch thử thì không xếp gì vào hàng đợi", async () => {
     const services = fakeServices();
     const { app } = await toTrial(services);
-    fireEvent.click(next("Chọn PDF…"));
-    expect(await screen.findByText("paper.pdf")).toBeTruthy();
-    expect(within(await screen.findByLabelText("Ước tính của trang 1")).getByText("openai/stub")).toBeTruthy();
-    expect(screen.getByTestId("trial-cost").textContent).toMatch(/USD \(ước tính thô\)$/);
+    await waitFor(() => expect(screen.getByTestId("trial-cost").textContent).toMatch(/USD \(ước tính thô\)$/));
+    expect(within(screen.getByLabelText("Ước tính của trang 1")).getByText("openai/stub")).toBeTruthy();
     expect(app.state.queue.jobs).toHaveLength(0);
-    expect(services.countPdf).toHaveBeenCalledWith("/docs/paper.pdf");
+    expect(services.countPdf).toHaveBeenCalledWith(SAMPLE);
   });
 
   it("lõi báo không biết giá model ở lần Lưu và kiểm tra thì ghi rõ", async () => {
@@ -250,73 +296,67 @@ describe("Màn chào: dịch thử", () => {
       fakeServices(),
       modelServices,
     );
-    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    fireEvent.click(keyWay());
     await chooseProvider("Anthropic");
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
-    await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(blocked("Tiếp tục")).toBe(false));
     await waitFor(() => expect(modelServices.checkConnection).toHaveBeenCalled());
-    fireEvent.click(next("Sang bước dịch thử"));
-    fireEvent.click(next("Chọn PDF…"));
-    expect((await screen.findByTestId("trial-cost")).textContent).toBe("không biết giá model này");
+    fireEvent.click(next("Tiếp tục"));
+    await waitFor(() => expect(screen.getByTestId("trial-cost").textContent).toBe("không biết giá model này"));
   });
 
-  it("Dịch thử xếp trang 1 vào hàng đợi thật kèm ước tính; xong thì mở bài và rời Màn chào", async () => {
-    const services = fakeServices();
-    const { app, openPdf, onClose } = await toTrial(services);
-    fireEvent.click(next("Chọn PDF…"));
-    fireEvent.click(await screen.findByRole("button", { name: "Dịch thử" }));
+  it("Dịch thử xếp trang 1 của bài mẫu vào hàng đợi; xong thì cho đọc bài mẫu hoặc mở PDF của mình", async () => {
+    const probe = vi.fn<OnboardingServices["probe"]>(async () => null);
+    const { app, openPdf, onClose } = await toTrial(fakeServices({ probe }));
+    await waitFor(() => expect(blocked("Dịch thử")).toBe(false));
+    fireEvent.click(next("Dịch thử"));
     expect(app.state.queue.jobs).toHaveLength(1);
     const job = app.state.queue.jobs[0];
-    expect(job).toMatchObject({ pdf: "/docs/paper.pdf", outDir: "/docs/paper-vi", pages: "1", kind: "translate", phase: "waiting" });
+    expect(job).toMatchObject({ pdf: SAMPLE, outDir: "/data/sample/screen-time-vi", pages: "1", kind: "translate", phase: "waiting" });
     expect(job.estimate).toMatchObject({ pages: 1, rough: true });
     expect(screen.getByRole("progressbar", { name: "Đang chờ tới lượt trong hàng đợi" })).toBeTruthy();
-    expect((next("Vào Thư viện") as HTMLButtonElement).disabled).toBe(true);
+    probe.mockResolvedValue(translated);
     act(() => {
       app.dispatch({ type: "queue", action: { type: "starting", id: job.id } });
       app.dispatch({ type: "queue", action: { type: "started", id: job.id } });
       app.dispatch({ type: "queue", action: { type: "event", id: job.id, event: { type: "done", result: doneResult } } });
       app.dispatch({ type: "queue", action: { type: "exit", id: job.id, code: 0, cancelled: false } });
     });
-    await waitFor(() => expect(openPdf).toHaveBeenCalledWith("/docs/paper.pdf"));
+    expect(await screen.findByRole("heading", { name: "Trang đầu đã sang tiếng Việt" })).toBeTruthy();
+    expect(next("Vào Thư viện")).toBeTruthy();
+    expect(openPdf).not.toHaveBeenCalled();
+    fireEvent.click(next("Đọc bài mẫu"));
+    expect(openPdf).toHaveBeenCalledWith(SAMPLE);
     expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(next("Mở PDF của bạn"));
+    await waitFor(() => expect(openPdf).toHaveBeenCalledWith("/docs/paper.pdf"));
   });
 
-  it("lần dịch thử lỗi thì nêu nguyên nhân và cho dịch thử lại; Dừng gửi hủy đúng job", async () => {
+  it("dừng phải bấm hai lần; lần dịch thử lỗi thì nêu nguyên nhân và cho dịch lại", async () => {
     const { app, cancelJob } = await toTrial(fakeServices());
-    fireEvent.click(next("Chọn PDF…"));
-    fireEvent.click(await screen.findByRole("button", { name: "Dịch thử" }));
+    await waitFor(() => expect(blocked("Dịch thử")).toBe(false));
+    fireEvent.click(next("Dịch thử"));
     const id = app.state.queue.jobs[0].id;
-    fireEvent.click(next("Dừng"));
+    fireEvent.click(next("Dừng dịch"));
+    expect(cancelJob).not.toHaveBeenCalled();
+    fireEvent.click(next("Bấm lần nữa để dừng"));
     expect(cancelJob).toHaveBeenCalledWith(id);
     act(() => {
       app.dispatch({ type: "queue", action: { type: "starting", id } });
       app.dispatch({ type: "queue", action: { type: "start_failed", id, message: "RateLimitError: 429 Too Many Requests" } });
     });
     expect(await screen.findByText("Nhà cung cấp đang giới hạn số lần gọi")).toBeTruthy();
-    expect((next("Vào Thư viện") as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(next("Dịch thử lại"));
+    fireEvent.click(next("Dịch lại"));
     expect(app.state.queue.jobs.filter((j) => j.phase === "waiting")).toHaveLength(1);
   });
 
-  it("PDF đã có bản dịch thì không dịch thử, chỉ mở bài", async () => {
-    const services = fakeServices({
-      probe: vi.fn(async () => ({ result: doneResult, out_dir: "/docs/paper-vi", mono: "/docs/paper-vi/paper.vi.mono.pdf" })),
-    });
-    const { app, openPdf, onClose } = await toTrial(services);
-    fireEvent.click(next("Chọn PDF…"));
-    fireEvent.click(await screen.findByRole("button", { name: "Mở bài" }));
+  it("bài mẫu đã có bản dịch thì không dịch lại", async () => {
+    const services = fakeServices({ probe: vi.fn(async () => translated) });
+    const { app } = await toTrial(services);
+    expect(await screen.findByRole("heading", { name: "Trang đầu đã sang tiếng Việt" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Dịch thử" })).toBeNull();
     expect(services.countPdf).not.toHaveBeenCalled();
-    expect(app.state.queue.jobs).toHaveLength(0);
-    expect(openPdf).toHaveBeenCalledWith("/docs/paper.pdf");
-    expect(onClose).toHaveBeenCalled();
-  });
-
-  it("Vào Thư viện rời Màn chào mà không dịch gì", async () => {
-    const { app, onClose } = await toTrial(fakeServices());
-    fireEvent.click(next("Vào Thư viện"));
-    expect(onClose).toHaveBeenCalledTimes(1);
     expect(app.state.queue.jobs).toHaveLength(0);
   });
 });
@@ -329,19 +369,17 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     setup(state, services, modelServices, catalogTimeoutMs);
 
   async function chooseAnthropic() {
-    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /API key hoặc AI trên máy/ }));
     await chooseProvider("Anthropic");
   }
 
   it("người mới: lưu cấu hình và kiểm kết nối ngay ở bước 1 bằng file được quản lý", async () => {
     const { app, modelServices, changeSettings } = setupApp(newUser(), fakeModelServices());
-    expect(screen.getByRole("progressbar", { name: "1. Chọn AI để dịch" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     await chooseAnthropic();
+    expect(blocked("Tiếp tục")).toBe(true);
     fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-ant-0123456789" } });
     fireEvent.click(next("Lưu và kiểm tra"));
-    await waitFor(() => expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(blocked("Tiếp tục")).toBe(false));
     expect(modelServices.save).toHaveBeenCalledWith({ values: { ANTHROPIC_API_KEY: "sk-ant-0123456789" } });
     expect(changeSettings).toHaveBeenCalledWith({
       envFile: MANAGED,
@@ -356,23 +394,21 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     expect(screen.queryByRole("heading", { name: /Kiểm tra cấu hình và kết nối/ })).toBeNull();
   });
 
-  it("hai cách ngang nhau: gói đang có chỉ hiện gói, API key chỉ hiện nhà cung cấp dùng key; đổi cách thì bỏ lựa chọn cũ", async () => {
+  it("hai lối: gói khác chỉ hiện gói, API key chỉ hiện nhà cung cấp dùng key; đổi lối thì bỏ lựa chọn cũ", async () => {
     const both = vi.fn(async (req: CatalogRequest) => ({ ...(await catalog(req)), providers: [anthropicProvider, claudeAccount] }));
     setupApp(newUser(), fakeModelServices({ fetchCatalog: both }));
-    const plan = await screen.findByRole("button", { name: /Dùng gói đang có/ });
-    const key = screen.getByRole("button", { name: /Dùng API key/ });
-    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Nhà cung cấp" })).toBeNull()); // nothing is preselected
-    fireEvent.click(plan);
-    expect(plan.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(planWay());
+    await screen.findByRole("combobox", { name: "Nhà cung cấp" });
     expect((await openProviders()).map((o) => o.textContent)).toEqual(["Claude"]);
     fireEvent.keyDown(screen.getByRole("combobox", { name: "Nhà cung cấp" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    fireEvent.click(next("Quay lại"));
     await chooseAnthropic();
     // no list from this catalog: the field is a box holding the suggested model
     expect((screen.getByLabelText("Model dịch") as HTMLInputElement).value).toBe("anthropic/claude-haiku-4-5");
-    fireEvent.click(plan);
-    expect(key.getAttribute("aria-pressed")).toBe("false");
-    expect((screen.getByRole("combobox", { name: "Nhà cung cấp" }) as HTMLInputElement).value).toBe("");
+    fireEvent.click(next("Quay lại"));
+    fireEvent.click(planWay());
+    expect(((await screen.findByRole("combobox", { name: "Nhà cung cấp" })) as HTMLInputElement).value).toBe("");
     expect(screen.queryByLabelText("Model dịch")).toBeNull();
   });
 
@@ -389,7 +425,7 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     await waitFor(() => expect(changeSettings).toHaveBeenCalledWith({ corePath: "/opt/bin/twinlex" }));
     await waitFor(() => expect(app.state.core.status).toBe("ok"));
     expect(services.checkCore).toHaveBeenCalledWith("/opt/bin/twinlex");
-    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    fireEvent.click(keyWay());
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
   });
 
@@ -398,12 +434,12 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     setupApp(newUser({ core: { status: "missing", error: "không có trên PATH" } }), modelServices);
     expect(await screen.findByText("Không tìm thấy lõi dịch twinlex. không có trên PATH")).toBeTruthy();
     expect(screen.getByText(/uv tool install/)).toBeTruthy();
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /^Claude/ }) as HTMLButtonElement).disabled).toBe(true);
     vi.mocked(modelServices.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(next("Thử lại"));
-    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    fireEvent.click(keyWay());
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
+    expect(blocked("Tiếp tục")).toBe(true);
   });
 
   it("catalog quá thời gian: báo lỗi, Tiếp tục khóa, Thử lại hoạt động; dùng đường lõi đã chọn", async () => {
@@ -416,10 +452,10 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     );
     expect(await screen.findByText(/sau thời gian chờ/)).toBeTruthy();
     expect(modelServices.fetchCatalog).toHaveBeenCalledWith({ corePath: "/opt/twinlex" });
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /^Claude/ }) as HTMLButtonElement).disabled).toBe(true);
     vi.mocked(modelServices.fetchCatalog).mockImplementation(catalog);
     fireEvent.click(next("Thử lại"));
-    fireEvent.click(await screen.findByRole("button", { name: /Dùng API key/ }));
+    fireEvent.click(keyWay());
     expect(await screen.findByRole("combobox", { name: "Nhà cung cấp" })).toBeTruthy();
   });
 
@@ -429,9 +465,8 @@ describe("Màn chào: cấu hình model trong ứng dụng", () => {
     const modelServices = fakeModelServices();
     const state = loaded({ envCheck: envNoFile }, { envFile: legacy, provider: "openai", model: "openrouter/old/model" });
     setupApp(state, modelServices, services);
-    expect(screen.getByRole("heading", { name: "Chọn AI để dịch" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Giữ nguyên" })).toBeNull();
     expect(await screen.findByText(/không dùng file .env bạn chọn trước đây nữa/)).toBeTruthy();
-    expect((next("Sang bước dịch thử") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("button", { name: /Chọn file .env|Tạo từ file mẫu/ })).toBeNull();
     expect(translateBlocker(state.settings, envOk, { managedPath: MANAGED })).toContain("không dùng file .env bạn chọn trước đây nữa");

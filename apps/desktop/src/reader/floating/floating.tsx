@@ -21,9 +21,10 @@ interface ChangeDetails {
  * Focus) would never see it: let the key propagate. Since it is no longer blocked, the same key press can reach Base UI twice
  * (popup, then document): handle it only once.
  */
-function useCloseRule(onEscape?: () => void) {
+function useCloseRule(onEscape?: () => void, outside = false) {
   const handled = useRef<Event | null>(null);
   return (_open: boolean, details: ChangeDetails) => {
+    if (outside && details.reason === "outside-press") return onEscape?.();
     if (details.reason !== "escape-key") {
       details.cancel();
       return;
@@ -87,13 +88,15 @@ interface CardProps {
   estimatedHeight?: number;
   /** Take focus on open (the Note card's input); the Explain card does not, to avoid scrolling the page. */
   takeFocus?: boolean;
+  /** A click outside closes the card too (only for a card that holds nothing the user would lose). */
+  closeOnOutside?: boolean;
   onKeyDown?: ComponentProps<"div">["onKeyDown"];
   "data-status"?: string;
 }
 
 /**
  * Floating card (Explain, Note): a popover attached to the anchor, with the opening side fixed once at open time; at window width
- * ≤560px it is a drawer sliding up from the bottom. Closes with ✕ or Esc; clicking outside does not close it. Every layer carries `pt-ui`.
+ * ≤560px it is a drawer sliding up from the bottom. Closes with ✕ or Esc; clicking outside closes it only with `closeOnOutside`. Every layer carries `pt-ui`.
  */
 export function FloatingCard({
   anchor,
@@ -105,6 +108,7 @@ export function FloatingCard({
   className,
   estimatedHeight = 320,
   takeFocus = false,
+  closeOnOutside = false,
   onKeyDown,
   ...data
 }: CardProps) {
@@ -114,7 +118,7 @@ export function FloatingCard({
   const { top, bottom, left, right } = anchor;
   // a new anchor (same shape) when `layoutKey` changes: Floating UI recomputes the position for the card's current size
   const virtual = useMemo(() => virtualAnchor({ top, bottom, left, right }), [top, bottom, left, right, layoutKey]);
-  const onOpenChange = useCloseRule(onClose);
+  const onOpenChange = useCloseRule(onClose, closeOnOutside);
   const close = (
     <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Đóng" title="Đóng (Esc)">
       <X />
