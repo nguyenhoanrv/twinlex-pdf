@@ -20,6 +20,10 @@ export function layoutProblems() {
 
   for (const dialog of document.querySelectorAll("[role=dialog], [role=alertdialog]")) {
     if (!shown(dialog)) continue;
+    // A centred dialog that is taller than the window loses its top: nothing can scroll it back.
+    const frame = dialog.getBoundingClientRect();
+    if (frame.top < -1 || frame.bottom > window.innerHeight + 1)
+      problems.push(`hộp thoại cao hơn cửa sổ (${Math.round(frame.top)}..${Math.round(frame.bottom)}): ${label(dialog)}`);
     for (const body of dialog.querySelectorAll("[data-slot=dialog-body]")) {
       const s = getComputedStyle(body);
       if (body.scrollHeight > body.clientHeight + 1 && !/(auto|scroll)/.test(s.overflowY))

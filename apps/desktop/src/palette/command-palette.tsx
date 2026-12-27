@@ -29,7 +29,11 @@ interface Props {
 export function CommandPalette({ open, onClose, ...props }: Props) {
   return (
     <Dialog open={open} onOpenChange={(next) => next || onClose()}>
-      <DialogContent className="top-[12dvh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[780px]" showCloseButton={false}>
+      {/* Hung from the top, with its own height: under `inset-0 h-fit`, WebKitGTK makes a box with a full-height child taller than the window. */}
+      <DialogContent
+        className="top-[12dvh] bottom-auto mt-0 flex h-auto translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[780px]"
+        showCloseButton={false}
+      >
         <DialogTitle className="sr-only">Tìm và chạy lệnh</DialogTitle>
         <DialogDescription className="sr-only">Tìm bài, nội dung hoặc lệnh</DialogDescription>
         {open && <Body onClose={onClose} {...props} />}
@@ -64,7 +68,7 @@ function Body({ onClose, recents, commands, onOpenDoc, onOpenHit, loader = cover
   const page = peekHit?.page ?? 1;
 
   return (
-    <Command shouldFilter={false} value={selected} onValueChange={setSelected} label="Tìm bài, nội dung hoặc lệnh" className="p-0">
+    <Command shouldFilter={false} value={selected} onValueChange={setSelected} label="Tìm bài, nội dung hoặc lệnh" className="h-auto p-0">
       <CommandInput value={query} onValueChange={setQuery} placeholder="Tìm bài, nội dung hoặc lệnh" autoFocus />
       <div className="grid h-[min(480px,64dvh)] grid-cols-[minmax(0,1fr)_230px] border-t max-[760px]:grid-cols-1">
         <CommandList className="max-h-none p-1">
