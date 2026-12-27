@@ -18,6 +18,7 @@ export function CoverImage({
   onCover,
   small = false,
   contain = false,
+  natural = false,
   className,
 }: {
   pdf: string;
@@ -30,6 +31,8 @@ export function CoverImage({
   small?: boolean;
   /** Shows the whole page (a landscape page leaves blank paper above and below) instead of filling the book shape. */
   contain?: boolean;
+  /** A landscape page gives the box its own shape instead of the book shape. */
+  natural?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -73,10 +76,14 @@ export function CoverImage({
     };
   }, [pdf, page, width, loader]);
 
+  // Filling the upright book shape would cut both sides off a landscape page
+  const ratio = cover?.status === "ok" && cover.ratio !== undefined && cover.ratio > 1 ? cover.ratio : null;
+
   return (
     <div
       ref={ref}
       className={cn("relative aspect-[1120/1584] overflow-hidden rounded-[2px] bg-paper text-paper-foreground shadow-cover", className)}
+      style={natural && ratio !== null ? { aspectRatio: ratio } : undefined}
     >
       {cover === undefined ? (
         <Skeleton className="absolute inset-0 rounded-none" aria-label="Đang dựng bìa" />
@@ -84,7 +91,7 @@ export function CoverImage({
         <img
           src={cover.url}
           alt=""
-          className={cn("absolute inset-0 size-full", contain ? "object-contain" : "object-cover object-top")}
+          className={cn("absolute inset-0 size-full", contain || ratio !== null ? "object-contain" : "object-cover object-top")}
           draggable={false}
         />
       ) : (

@@ -68,7 +68,7 @@ function Leaf({
       </p>
       <div className="overflow-hidden">
         <div className="relative w-[150%]" style={{ transform: `translate(${-x}%, ${-y}%)` }}>
-          <CoverImage pdf={pdf} page={page} width={WIDE_WIDTH} title={title} loader={loader} className="rounded-none shadow-none" />
+          <CoverImage pdf={pdf} page={page} width={WIDE_WIDTH} title={title} loader={loader} natural className="rounded-none shadow-none" />
           {box && (
             <i
               className="absolute rounded-[3px] bg-[#1a4be0]/15 mix-blend-multiply"

@@ -28,11 +28,13 @@ export const MAX_WIDE_IMAGES = 24;
 /** How long the last PDF stays open after its last page was drawn. */
 export const SOURCE_IDLE_MS = 5_000;
 
-export type Cover = { status: "ok"; url: string; author: string | null } | { status: "failed" } | { status: "too_big" };
+export type Cover = { status: "ok"; url: string; author: string | null; ratio?: number } | { status: "failed" } | { status: "too_big" };
 
 export interface Rendered {
   url: string;
   author: string | null;
+  /** Width divided by height of the page. */
+  ratio?: number;
 }
 
 /** List of failed covers, keyed by path, with the file's `mtime` (ms) at the time of failure. */
@@ -234,7 +236,7 @@ async function openPdfSource(data: Uint8Array, signal: AbortSignal): Promise<Pag
           canvas.width = canvas.height = 0;
           page.cleanup();
           if (!blob) throw new Error("canvas không xuất được ảnh");
-          return { url: URL.createObjectURL(blob), author };
+          return { url: URL.createObjectURL(blob), author, ratio: base.width / base.height };
         } finally {
           renderSignal.removeEventListener("abort", close);
         }

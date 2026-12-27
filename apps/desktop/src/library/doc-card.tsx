@@ -97,10 +97,10 @@ export function DocCard({
               >
                 {peek !== null && hovered && (
                   <span className="absolute inset-x-0 top-0 -z-1 origin-bottom-left opacity-0 transition duration-200 group-focus-within/book:translate-x-3 group-focus-within/book:-translate-y-1 group-focus-within/book:rotate-5 group-focus-within/book:opacity-100 group-hover/book:translate-x-3 group-hover/book:-translate-y-1 group-hover/book:rotate-5 group-hover/book:opacity-100 motion-reduce:transition-none">
-                    <CoverImage pdf={monoOf(r)} page={peek} title={doc.title} loader={loader} />
+                    <CoverImage pdf={monoOf(r)} page={peek} title={doc.title} loader={loader} natural />
                   </span>
                 )}
-                <CoverImage pdf={r.pdf} title={doc.title} loader={loader} onCover={onCover} className="filter-(--page-dim)" />
+                <CoverImage pdf={r.pdf} title={doc.title} loader={loader} onCover={onCover} natural className="filter-(--page-dim)" />
                 {/* Spine shading and page edges */}
                 <span
                   aria-hidden="true"
