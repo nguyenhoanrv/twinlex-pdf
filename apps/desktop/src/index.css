@@ -290,3 +290,20 @@
     transform: translateX(100%);
   }
 }
+
+/* The comparison bar of the Welcome screen: --x is where it stands, animated once from the original to the translation. */
+@property --x {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+
+@theme {
+  --animate-welcome-sweep: welcome-sweep 1300ms cubic-bezier(0.6, 0, 0.2, 1) 350ms backwards;
+
+  @keyframes welcome-sweep {
+    from {
+      --x: 100%;
+    }
+  }
+}

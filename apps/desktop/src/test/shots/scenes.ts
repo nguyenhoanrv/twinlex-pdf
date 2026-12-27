@@ -118,10 +118,14 @@ export const SCENES: Scene[] = [
   { name: "settings", steps: openSettings },
   { name: "settings-app", steps: [...openSettings, { press: "Ứng dụng" }, { pause: 300 }] },
   { name: "shortcuts", steps: [{ key: "/", meta: true }, { wait: "[role=dialog]" }, { pause: 400 }] },
+  {
+    name: "onboarding-try",
+    steps: [...openSettings, { press: "Ứng dụng" }, { press: "Mở hướng dẫn" }, { press: "Giữ nguyên" }, { pause: 2000 }],
+  },
   { name: "onboarding", data: "fresh", steps: [{ pause: 400 }] },
   {
     name: "onboarding-key",
     data: "fresh",
-    steps: [{ wait: "[role=group] [aria-pressed]:nth-child(2)" }, { click: "[role=group] [aria-pressed]:nth-child(2)" }, { pause: 600 }],
+    steps: [{ press: "API key hoặc AI trên máy" }, { pause: 600 }],
   },
 ];

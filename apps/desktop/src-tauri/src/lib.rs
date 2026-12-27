@@ -150,6 +150,7 @@ pub fn run() {
             sidecar_files::load_review,
             sidecar_files::list_run_stats,
             onboarding::check_connection,
+            onboarding::sample_pdf,
             export_notes::export_notes,
             library_notes::list_all_notes,
             library_search::search_library,

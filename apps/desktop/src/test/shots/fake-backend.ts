@@ -318,6 +318,7 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
       source: provider(a) ? "registry" : null,
     }),
     list_accounts: () => [{ id: "claude", label: "Claude", billing: "plan", signed_in: false, expired: false }],
+    sample_pdf: () => `${DIR}/slides.pdf`,
     check_connection: () => ({ ok: true, model: MODEL, latency_s: 0.8, price_known: true, error: null }),
     assist_configure: () => null,
     assist_cancel: () => null,

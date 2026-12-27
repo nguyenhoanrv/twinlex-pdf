@@ -25,6 +25,9 @@
           "path": "$HOME/**"
         },
         {
+          "path": "$APPLOCALDATA/sample/**"
+        },
+        {
           "path": "/Volumes/**"
         },
         {

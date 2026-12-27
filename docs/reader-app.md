@@ -73,9 +73,11 @@ With no model, no key or sign-in (or no base URL for "Other"), the Start transla
 button is disabled and Settings says what is missing. The Rust side checks only whether a real key is present (ignoring
 `#` lines and the placeholder value `DIEN-KEY`) or the account is signed in.
 
-When no model was ever set up in the app, the two-step welcome screen appears at start-up (a missing key or core after that is reported by Settings and a notification instead): choose between a plan you already have
-and an API key, then a provider and model, sign in or enter the key, and test the connection with Save and check (the same test as in Settings); then, optionally,
-translate page 1 as a trial with an estimate, or go straight to the Library. It can be reopened from Settings.
+When no model was ever set up in the app, the welcome screen appears at start-up (a missing key or core after that is reported by
+Settings and a notification instead). The left half shows a page of a sample paper with its translation, compared by dragging a bar.
+In step 1, **Claude** or **ChatGPT** signs in, keeps the suggested model and goes on; **Gói khác** and **API key hoặc AI trên máy**
+open the form (provider, model, key or sign-in, and Save and check as in Settings). Step 2 optionally translates page 1 of the
+sample paper bundled with the app (CC BY 4.0), after showing the model, cost and time. It can be reopened from Settings.
 
 ## Use your own plan
 
