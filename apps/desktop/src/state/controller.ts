@@ -1,6 +1,7 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { Dispatch } from "react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { covers } from "../library/doc-cover";
 import { emptySet, intersect, isEmpty, minus, type PageSet, parseSpec, toSpec, union } from "../pdf/page-set";
 import { ParagraphMap, parseParagraphMap } from "../pdf/parmap";
 import { assistConfigure, onAssistState } from "../translate/assist";
@@ -498,6 +499,8 @@ export function useController(): Controller {
 
   const openPdf = useCallback(
     (path: string) => {
+      // already on screen: opening it again would drop the translation, the paragraph map and the chat context until probed again
+      if (latest.current.doc?.path === path) return;
       dispatch({ type: "open_doc", path });
       void probeTranslation(path)
         .then((probe) => {
@@ -527,6 +530,8 @@ export function useController(): Controller {
       if (!isFinishedPhase(job.phase) || recorded.current.has(job.id)) continue;
       recorded.current.add(job.id);
       void refreshRunStats();
+      // the translated PDF may have been rewritten under the same name: page images of it are stale
+      if (job.phase === "done") covers.forgetTranslations?.();
       const existing = latest.current.recents.find((r) => r.pdf === job.pdf);
       const entry =
         job.phase === "done" && job.result
