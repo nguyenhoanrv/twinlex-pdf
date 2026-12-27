@@ -201,6 +201,14 @@ export function SettingsDialog({
     form.values.model.trim() === settings.model &&
     (form.values.apiBase.trim() || null) === settings.apiBase &&
     !form.dirty;
+  // edited and not saved: the "Ứng dụng" section keeps Save in reach, so leaving from there does not drop the edits unnoticed
+  const stored = modelValuesOf(settings, modelConfig);
+  const unsaved =
+    draft.noReview !== settings.noReview ||
+    form.dirty ||
+    form.values.provider !== stored.provider ||
+    form.values.model !== stored.model ||
+    (form.values.apiBase ?? "") !== (stored.apiBase ?? "");
   const save = async () => {
     if (!modelUnchanged) {
       const written = await form.save();
@@ -255,6 +263,8 @@ export function SettingsDialog({
                     type="button"
                     variant="outline"
                     size="sm"
+                    disabled={unsaved}
+                    title={unsaved ? "Lưu hoặc hủy thay đổi ở mục AI dịch trước" : undefined}
                     onClick={() => {
                       onClose();
                       onOnboarding();
@@ -324,8 +334,9 @@ export function SettingsDialog({
           )}
         </DialogBody>
         <DialogBottom>
-          {tab === "ai" ? (
+          {tab === "ai" || unsaved ? (
             <>
+              {tab === "app" && <p className="mr-auto self-center text-xs text-muted-foreground">Thay đổi ở mục AI dịch chưa lưu.</p>}
               <Button type="button" variant="outline" onClick={onClose}>
                 Hủy
               </Button>

@@ -6,8 +6,9 @@ import { DialogBody, DialogBottom, DialogTop } from "@/components/shared/dialog-
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { isAppMode, missingVars } from "../state/settings";
+import { isAppMode, missingVars, modelArg } from "../state/settings";
 import type { Settings } from "../state/store";
+import { toasts } from "../state/toasts";
 import type { AccountServices } from "../translate/accounts";
 import type { ModelConfigPath } from "../translate/client";
 import { planOf } from "../translate/plans";
@@ -56,6 +57,10 @@ export function useTranslateModel({
   onKeyCleared,
 }: Options): ModelChoice {
   const [adding, setAdding] = useState(false);
+  // a form left open when the dialog closed must not greet the next document
+  useEffect(() => {
+    if (!active) setAdding(false);
+  }, [active]);
   const accounts = useAccounts(accountServices, active, onAccountsChanged);
   const values: ModelValues = isAppMode(settings.envFile, managed?.path)
     ? { provider: settings.provider, model: settings.model, apiBase: settings.apiBase }
@@ -117,7 +122,22 @@ export function useTranslateModel({
     }
     const [id, model] = value.split(SEP);
     const next = providers?.find((p) => p.id === id);
-    if (next) onPick({ provider: id, model, apiBase: next.needs_base_url ? values.apiBase : null });
+    if (!next) return;
+    const chosen = { provider: id, model, apiBase: next.needs_base_url ? values.apiBase : null };
+    if (isAppMode(settings.envFile, managed?.path)) onPick(chosen);
+    else void adopt(chosen);
+  };
+
+  // Nothing is set up in the app's own file yet (an account signed in but never saved, or an older app's env file): picking a model
+  // writes that file and switches to it, as saving in Settings does.
+  const adopt = async (chosen: { provider: string; model: string; apiBase: string | null }) => {
+    try {
+      const { path } = await modelServices.save({});
+      const check = await modelServices.checkEnv(path, modelArg(chosen.model), settings.corePath).catch(() => null);
+      onWritten({ patch: { envFile: path, ...chosen }, check });
+    } catch (error) {
+      toasts.error("Không lưu được cấu hình model", { description: String(error) });
+    }
   };
 
   const row = (

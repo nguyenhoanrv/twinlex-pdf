@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptySet } from "../pdf/page-set";
 import type { Controller } from "../state/controller";
 import { type AppState, initialState } from "../state/store";
-import { chooseProvider } from "../test/choose-provider";
+import { chooseProvider, press } from "../test/choose-provider";
 import { anthropicProvider } from "../test/fake-providers";
 import type { CatalogRequest, EnvCheck, RecentView } from "../translate/client";
 import { NO_DETECTION } from "../translate/source-lang";
@@ -247,5 +247,56 @@ describe("cấu hình model trong ứng dụng", () => {
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Cài đặt" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Cài đặt" })).toBeNull());
     expect(controller.changeSettings).toHaveBeenCalledTimes(1);
+  });
+
+  const inTranslate = async (controller: Controller) => {
+    let dialogs!: AppDialogs;
+    const withModels: ModelServices = {
+      ...modelServices,
+      fetchCatalog: vi.fn(async (req: CatalogRequest) => ({
+        providers: [anthropic],
+        provider: req.provider ?? null,
+        models: req.provider ? [{ id: "anthropic/claude-haiku-4-5" } as never] : null,
+        source: req.provider ? ("registry" as const) : null,
+      })),
+    };
+    function ModelHarness() {
+      dialogs = useAppDialogs(controller, book, { settingsServices: services, modelServices: withModels });
+      return <>{dialogs.element}</>;
+    }
+    render(<ModelHarness />);
+    act(() => dialogs.openTranslate());
+    press(await screen.findByRole("combobox", { name: "Model dịch" }));
+    return { dialogs: () => dialogs };
+  };
+
+  it("chưa có cấu hình của app: chọn model trong hộp Dịch thì ghi file của app và dùng nó", async () => {
+    const controller = fakeController({
+      settings: { ...initialState.settings },
+      modelConfig: { path: PATH, exists: false },
+      envCheck: saved,
+    });
+    await inTranslate(controller);
+    press(await screen.findByRole("option", { name: "claude-haiku-4-5" }));
+    await waitFor(() =>
+      expect(controller.changeSettings).toHaveBeenCalledWith({
+        envFile: PATH,
+        provider: "anthropic",
+        model: "anthropic/claude-haiku-4-5",
+        apiBase: null,
+      }),
+    );
+  });
+
+  it("đóng hộp Dịch khi đang thêm AI khác: lần mở sau là hộp Dịch bình thường", async () => {
+    const controller = fakeController({ envCheck: saved });
+    const { dialogs } = await inTranslate(controller);
+    press(await screen.findByRole("option", { name: "Thêm AI khác…" }));
+    expect(await screen.findByText("Chọn AI để dịch")).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    act(() => dialogs().openTranslate());
+    expect(await screen.findByRole("combobox", { name: "Model dịch" })).toBeTruthy();
+    expect(screen.queryByText("Chọn AI để dịch")).toBeNull();
   });
 });

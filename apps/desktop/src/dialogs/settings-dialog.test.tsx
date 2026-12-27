@@ -130,6 +130,17 @@ describe("Cài đặt", () => {
     expect(modelServices.save).not.toHaveBeenCalled();
   });
 
+  it("sửa ở AI dịch rồi sang Ứng dụng: vẫn còn nút Lưu, không có nút Đóng làm mất thay đổi", async () => {
+    const { onSave } = setup({ onboarding: true });
+    fireEvent.click(screen.getByRole("switch", { name: "Soát lại bản dịch" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ứng dụng" }));
+    expect(screen.queryByRole("button", { name: "Đóng" })).toBeNull();
+    expect(screen.getByText("Thay đổi ở mục AI dịch chưa lưu.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Mở hướng dẫn" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu cài đặt" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ noReview: true })));
+  });
+
   it("Ứng dụng: đổi giao diện là áp ngay, chỉ có nút Đóng", async () => {
     const { onSave, onClose, onAppChange } = setup({ settings: { theme: "light" } });
     openApp();
