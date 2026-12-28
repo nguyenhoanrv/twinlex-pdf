@@ -7,10 +7,10 @@ cột, công thức, hình và bảng. Chạy trên macOS, Windows và Linux.
 
 **[⬇ Tải bản mới nhất](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest)** · [Cài đặt](#cài-đặt) · [Bắt đầu dùng](#bắt-đầu-dùng) · [Dòng lệnh](#dòng-lệnh) · [Phát triển](#phát-triển)
 
-https://github.com/user-attachments/assets/1ad9f0d6-534a-492b-893a-d27fcc9a2f26
+https://github.com/user-attachments/assets/b25ef4f9-a1c3-4414-a1a1-d0774e05dbc5
 
-<sub>Video 86 giây, phụ đề tiếng Việt, chỉ có nhạc. Bản dịch và các câu trả lời trong video được chuẩn bị sẵn, thanh tiến
-trình được tua nhanh.
+<sub>Video 88 giây, phụ đề tiếng Việt, chỉ có nhạc. Bản dịch và các câu trả lời trong video được chuẩn bị sẵn, thanh tiến
+trình được tua nhanh, bước đăng nhập được lược bớt.
 Bài báo trong video: Christensen và cộng sự, [Direct Measurements of Smartphone Screen-Time](https://doi.org/10.1371/journal.pone.0165331),
 PLOS ONE 2016, CC BY 4.0. Nhạc: "Happy Beats / Business Moves Vol. 1" của [Sascha Ende](https://ende.app),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), đã cắt cho vừa video.</sub>

@@ -7,10 +7,10 @@ layout, including two columns, formulas, figures and tables. Available for macOS
 
 **[⬇ Download the latest version](https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest)** · [Install](#install) · [Getting started](#getting-started) · [Command line](#command-line) · [Development](#development)
 
-https://github.com/user-attachments/assets/1ad9f0d6-534a-492b-893a-d27fcc9a2f26
+https://github.com/user-attachments/assets/b25ef4f9-a1c3-4414-a1a1-d0774e05dbc5
 
-<sub>86 seconds, Vietnamese captions, music only. The translation and the answers in the video were prepared in advance and
-the progress bar is sped up.
+<sub>88 seconds, Vietnamese captions, music only. The translation and the answers in the video were prepared in advance,
+the progress bar is sped up and the sign-in step is skipped.
 Paper shown: Christensen et al., [Direct Measurements of Smartphone Screen-Time](https://doi.org/10.1371/journal.pone.0165331),
 PLOS ONE 2016, CC BY 4.0. Music: "Happy Beats / Business Moves Vol. 1" by [Sascha Ende](https://ende.app),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), cut to fit the video.</sub>
