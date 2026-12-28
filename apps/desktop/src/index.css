@@ -298,6 +298,18 @@
   initial-value: 50%;
 }
 
+/* Loading placeholders pulse their colour, not their opacity: an opacity animation gets a graphics layer of its own, and WebKit
+   can leave that layer behind where the dialog used to be, on top of its tabs and text. */
+@theme inline {
+  --animate-skeleton: skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+
+  @keyframes skeleton-pulse {
+    50% {
+      background-color: color-mix(in srgb, var(--muted) 50%, transparent);
+    }
+  }
+}
+
 @theme {
   --animate-welcome-sweep: welcome-sweep 1300ms cubic-bezier(0.6, 0, 0.2, 1) 350ms backwards;
 
