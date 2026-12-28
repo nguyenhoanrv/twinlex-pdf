@@ -10,6 +10,8 @@ Recognizes each kind of twinlex prompt and returns an answer in the right format
   - `--terms a,b,c`: when pass 0 extracts terms from a text block, return every term of the list that occurs in that block ("[VI] a" or
     "a-<tag>")
   - `--no-cost`: do not write `cost` in usage (a provider that reports no price)
+  - `--truncate WORD`: a translation request whose source holds WORD is answered with the first half only and `finish_reason` "length"
+    (a model that ran into its output limit)
   - `--delay S`: wait S seconds before answering each request (so a test has time to cancel midway)
   - `--models a,b,c`: `GET /v1/models` (and `/models`) lists these ids as an OpenAI-compatible server does (default: llama3.2 and an
     embedding model); the request is logged with its Authorization header like every other one
@@ -79,11 +81,20 @@ FAIL401_AFTER: int | None = None  # --fail401-after N
 FAIL402_AFTER: int | None = None  # --fail402-after N
 FAIL503_AFTER: int | None = None  # --fail503-after N
 DELAY = 0.0  # --delay S
+TRUNCATE: str | None = None  # --truncate WORD
 MODELS = ["llama3.2", "nomic-embed-text"]  # --models
 NO_COST = False  # --no-cost
 SERVED = 0
 SERVED_LOCK = threading.Lock()
 LOG_PATH: str | None = None  # --log: write every request received (one JSON line) so tests can inspect its content
+
+
+def cut_at_limit(text: str) -> bool:
+    """Whether `--truncate` applies: a translation request (not a review of one) with the word in its source."""
+    if not TRUNCATE or "=== BẢN NHÁP" in text:
+        return False
+    sources = sources_of_batch(text).values() if BATCH_MARKER in text else [source_of_single(text)]
+    return any(TRUNCATE in source for source in sources)
 
 
 def usage_of(text: str, content: str) -> dict:
@@ -93,7 +104,7 @@ def usage_of(text: str, content: str) -> dict:
     return usage
 
 
-def sse(handler, req: dict, text: str, content: str) -> None:
+def sse(handler, req: dict, text: str, content: str, finish: str) -> None:
     """Streaming answer (text/event-stream). "[SLOW]" in the request makes each chunk 0.3 s slower; "[CUT]" drops the connection midway."""
     handler.send_response(200)
     handler.send_header("Content-Type", "text/event-stream")
@@ -119,7 +130,7 @@ def sse(handler, req: dict, text: str, content: str) -> None:
                 return
             if delay:
                 time.sleep(delay)
-        send({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+        send({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]})
         if (req.get("stream_options") or {}).get("include_usage"):
             send({**base, "choices": [], "usage": usage_of(text, content)})
         done = b"data: [DONE]\n\n"
@@ -199,9 +210,11 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        content = answer(text)
+        content, finish = answer(text), "stop"
+        if cut_at_limit(text):
+            content, finish = content[: len(content) // 2], "length"
         if req.get("stream"):
-            sse(self, req, text, content)
+            sse(self, req, text, content, finish)
             return
         body = json.dumps(
             {
@@ -209,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                 "object": "chat.completion",
                 "created": int(time.time()),
                 "model": "stub",
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+                "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": finish}],
                 "usage": usage_of(text, content),
             }
         ).encode("utf-8")
@@ -227,6 +240,7 @@ if __name__ == "__main__":
     ap.add_argument("--log", help="ghi mỗi request nhận được vào file này (JSONL)")
     ap.add_argument("--tag-file", help="file chứa mã của lần chạy hiện tại, đọc lại ở mỗi request")
     ap.add_argument("--no-cost", action="store_true", help="không báo giá trong usage")
+    ap.add_argument("--truncate", help="cắt đôi bản dịch của request có từ này trong chữ nguồn, finish_reason length")
     ap.add_argument("--delay", type=float, default=0.0, help="chờ ngần này giây trước khi trả lời mỗi request")
     ap.add_argument("--fail401-after", type=int, help="trả 401 cho mọi request sau N request đầu")
     ap.add_argument("--fail402-after", type=int, help="trả 402 (hết tiền) cho mọi request sau N request đầu")
@@ -244,6 +258,7 @@ if __name__ == "__main__":
     FAIL402_AFTER = args.fail402_after
     FAIL503_AFTER = args.fail503_after
     DELAY = args.delay
+    TRUNCATE = args.truncate
     NO_COST = args.no_cost
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"stub LLM tại http://127.0.0.1:{server.server_address[1]}/v1", flush=True)

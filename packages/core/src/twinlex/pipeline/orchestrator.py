@@ -14,6 +14,7 @@ from ..babeldoc_tap import TAP_DIR
 from ..config import Settings, redact
 from ..contracts_io import RunResult, dump_result
 from ..events import Progress, raise_if_cancelled
+from ..file_errors import code_of
 from ..llm import LLM, LLMError
 from ..memory import atomic_write_text
 from ..runs import Run, billing_of, usage_of
@@ -206,10 +207,10 @@ def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progre
         raise
     except BaseException as e:
         result.error = redact(str(e))
-        if isinstance(e, LLMError) and e.code:
-            result.error_code = e.code
-            if run.resume is not None:
-                run.resume.stop(e.code)
+        if code := code_of(e):
+            result.error_code = code
+            if isinstance(e, LLMError) and run.resume is not None:  # a file problem says nothing about the model
+                run.resume.stop(code)
         raise
     finally:
         babeldoc_child.discard()  # a run that ended before its translation

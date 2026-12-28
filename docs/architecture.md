@@ -112,7 +112,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    receives BabelDOC's requests and gets the draft through the model gateway (any provider). BabelDOC cuts its batches small while
    each one carries about 1,700 tokens of rules, so batches that wait at the same time are merged, up to three into one
    call (`merge.py`); a batch whose paragraphs are missing from the answer is sent again alone. Paragraphs that lost a
-   formula placeholder are asked again once. Reference entries are returned verbatim without calling the LLM. An
+   formula placeholder are asked again once, and so are paragraphs that lost a number when the editor pass is off
+   (`number_check.py`). An answer cut at the model's length limit is never used. Reference entries are returned verbatim
+   without calling the LLM. An
    optional editor pass (off by default in the app, [`--no-review`](cli.md) on the command line) then checks meaning,
    numbers, terms, and missing or extra sentences. A guard compares the review with the source paragraph (placeholders,
    numbers, length ratio); if it fails, the draft is returned.
@@ -121,6 +123,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    dropping of hedges; "associated with" does not become causation), "we" becomes "chúng tôi" or "ta" depending on
    context, Figure/Table/Eq. become Hình/Bảng/Phương trình. These rules are checked by `tools/eval/style-check.py` on the
    sample passages of `tools/eval/blind-eval.py`.
+   BabelDOC moves the glyphs of a formula with its sentence but not the strokes TeX draws as fraction bars and root
+   overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
+   formula then stays where it was; a formula it only partly recognises can still come out broken.
 
 After BabelDOC, `text_runs.py` joins the characters it writes one by one into runs (the reader draws such a page several times faster),
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by

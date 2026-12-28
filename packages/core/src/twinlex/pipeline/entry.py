@@ -7,6 +7,7 @@ from .. import book as _book, source_lang as _lang, splice
 from ..config import Settings
 from ..contracts_io import RunResult
 from ..events import Progress
+from ..file_errors import check_input
 from ..runs import Run
 from .context import TranslateOptions
 from .orchestrator import _run
@@ -15,9 +16,10 @@ from .rebuild import _rebuild
 
 def translate(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progress | None = None) -> RunResult:
     """Translates one PDF (or rebuilds it if `opts.rebuild`, appends to it if `opts.append`). Always writes `result.json` (even on error or
-    cancel, with the matching `status`) before raising. Each call writes exactly one line to `runs.jsonl` (see runs.py), before the `done`
-    event."""
+    cancel, with the matching `status`) before raising; only an input refused by `check_input` raises with neither. Each call writes exactly
+    one line to `runs.jsonl` (see runs.py), before the `done` event."""
     progress = progress or Progress()
+    check_input(pdf.resolve())  # before anything is read or paid for; a refused input leaves no run behind
     kind = "append" if opts.append else "rebuild" if opts.rebuild else "translate"
     home = opts.out_dir.resolve() if opts.out_dir else None if opts.append else (pdf.resolve().parent / f"{pdf.stem}-vi").resolve()
     opts = dataclasses.replace(opts, source_lang=_resolve_source_lang(pdf.resolve(), home, opts, progress))

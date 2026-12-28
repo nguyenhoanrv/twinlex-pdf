@@ -177,8 +177,15 @@ stderr. Meant for other programs that call `twinlex`; cancel with SIGTERM (exit 
 
 - `stage` and `progress` carry `cost_usd`: the money the run has spent so far. It never decreases, the last event before
   `done` equals `result.cost_usd`, and it is `null` when a call's price is unknown or a plan pays for it.
-- `error` may carry `code`, the failure of model calls that ended the run: `auth`, `plan_limit`, `billing`, `gateway`, `network`,
-  `rate_limit`... (the same as `error_code` in `result.json`).
+- `error` may carry `code`, why the run failed (the same as `error_code` in `result.json`):
+  - model calls: `auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`...;
+  - files: `disk_full`, `file_access` (no permission, or another program holds the file);
+  - an input PDF refused before anything is read or paid for: `pdf_password`, `pdf_broken`, `pdf_translated` (already a
+    translation). Such a run creates no output folder and no `result.json`.
+- A model answer cut at its length limit is never used. The paragraph stays in the source language when asking for it alone
+  is cut too, and the run still ends `ok` (`proxy_stats.truncated` counts the answers).
+- With `--no-review`, a paragraph whose translation has lost a number of the source, or changed its value, is asked once
+  more; the new version is taken only if every number is there (`proxy_stats.number_retries`, `number_fixed`).
 - `done` carries the content of `result.json`.
 - The shape is `packages/contracts/schema/progress-event.schema.json`; the emitter is
   `packages/core/src/twinlex/events.py`. New fields are only added; old fields never change meaning.

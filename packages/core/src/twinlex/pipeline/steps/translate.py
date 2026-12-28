@@ -18,8 +18,10 @@ from ... import babeldoc_child, edits, merge, source_lang as _lang, splice
 from ...babeldoc_tap import TAP_DIR
 from ...config import Settings
 from ...events import Progress, raise_if_cancelled
+from ...file_errors import file_code_of
 from ...glossary import glossary_terms, reference_region
 from ...llm import LLMError
+from ...math_rules import fill_rules
 from ...pages import parse_pages
 from ...review import Proxy, ProxyState
 from ...text_runs import join_characters
@@ -193,10 +195,18 @@ def babeldoc_run(
     shutil.rmtree(tap, ignore_errors=True)
     tap.mkdir(parents=True)
     source = job.source
-    pages = parse_pages(job.pages, splice.page_count(source)) if opts.spliced else None
-    if pages:  # BabelDOC works through every page of its input, also those it does not translate: give it a copy with these emptied
-        source = tap / job.source.name  # same name: BabelDOC names its output after it
-        splice.light_copy(job.source, pages, source)
+    pages = parse_pages(job.pages, splice.page_count(source)) if job.pages else None
+    copy = tap / job.source.name  # same name: BabelDOC names its output after it
+    if pages and opts.spliced:  # BabelDOC works through every page of its input, also those it does not translate: empty those
+        splice.light_copy(job.source, pages, copy)
+        source = copy
+    filled = 0
+    try:
+        filled = fill_rules(source, pages, copy)
+        if filled:
+            source = copy
+    except Exception as e:  # noqa: BLE001 - the translation is complete without it, only some formula rules stay behind
+        log(f"   bỏ qua bước giữ vạch công thức: {e}")
     with Proxy(state, port=opts.port) as proxy:
         if proxy.port != opts.port:
             log(f"   cổng {opts.port} bận, proxy dùng cổng {proxy.port} (cache dịch của BabelDOC sẽ không trúng)")
@@ -238,6 +248,9 @@ def babeldoc_run(
             _lang.system_prompt(opts.source_lang),
             *job.flags,
         ]
+        if filled:
+            # BabelDOC deletes filled shapes it cannot tie to a formula; a rule it leaves where it was is better than a lost one
+            args.append("--no-remove-non-formula-lines")
         if opts.source_lang == "ja":
             args += [
                 "--min-text-length",
@@ -408,11 +421,15 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
     except Exception as e:
         # an image page or BabelDOC itself gave up because of the provider: keep the code, the app explains the error by it
         cause = state.failure() or state.last_error
-        if cause is None:
+        if cause is None or file_code_of(e):
             raise
         raise LLMError(str(e), cause.code or "internal") from e
     finally:
         result.proxy_stats = dict(state.stats)
+        if cut := state.stats.get("truncated"):
+            ctx.progress.log(
+                f"   {cut} câu trả lời bị cắt ở giới hạn độ dài của model đã bị bỏ; đoạn nào không dịch lại được thì giữ nguyên văn"
+            )
         if state.rejected:  # the proxy's guard rejected an edit: record it with the reason, that paragraph uses the machine translation
             known = {r["id"] for r in result.override_rejected or []}
             ids = edits.ids_by_key(out_dir)

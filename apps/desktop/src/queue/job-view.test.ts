@@ -168,3 +168,16 @@ describe("lời giải thích lỗi", () => {
     expect(formatDuration(3900)).toBe("1 giờ 05 phút");
   });
 });
+
+describe("lỗi về file và câu bị cắt", () => {
+  it.each([
+    ["pdf_password", /mật khẩu/],
+    ["pdf_broken", /hỏng/],
+    ["pdf_translated", /đã là bản dịch/],
+    ["disk_full", /đầy/],
+    ["file_access", /ghi được file/],
+    ["truncated", /cắt ngang/],
+  ])("mã %s có câu giải thích riêng", (code, title) => {
+    expect(explainError({ phase: "error", error: { code, message: "lỗi", logPath: null, tail: [] } }).title).toMatch(title);
+  });
+});

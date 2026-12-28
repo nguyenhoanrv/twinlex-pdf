@@ -27,7 +27,8 @@ from typing import cast
 from . import __version__, source_lang
 from .config import DEFAULT_MODEL, Settings, install_redaction
 from .events import Progress, cancel_on_stdin_eof, cancel_requested
-from .llm import LLM, LLMError
+from .file_errors import InputError, code_of
+from .llm import LLM
 
 
 def add_llm_args(p: argparse.ArgumentParser):
@@ -159,12 +160,14 @@ def _cmd_translate(args):
         os._exit(130)  # do not wait for in-flight LLM threads
     except (Exception, SystemExit) as e:  # SystemExit: pdf2zh_next's argparse exits on a bad extra argument
         if not args.progress_json:
+            if isinstance(e, InputError):
+                sys.exit(f"lỗi: {e}")
             raise
         run_log = (args.out or args.pdf.resolve().parent / f"{args.pdf.stem}-vi") / "run.log"
         progress.error(
             str(e) or type(e).__name__,
             log_path=run_log if run_log.exists() else None,
-            code=getattr(e, "code", None) if isinstance(e, LLMError) else None,
+            code=code_of(e),
         )
         progress.log(f"lỗi: {e}")
         sys.exit(1)
@@ -245,7 +248,7 @@ def check_connection(env_file: Path, model: str | None) -> dict:
         report["model"] = s.model
         llm = LLM(s.model, qps=0, api_base=s.api_base, retries=1)  # connection check: no retries, report errors immediately
         started = time.monotonic()
-        llm.complete([{"role": "user", "content": "ping"}], max_tokens=1)
+        llm.complete([{"role": "user", "content": "ping"}], max_tokens=1, allow_truncated=True)  # one token is always cut
         report["latency_s"] = round(time.monotonic() - started, 2)
         report["price_known"] = llm.usage_report()["cost_usd"] is not None
         report["ok"] = True

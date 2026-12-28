@@ -54,8 +54,10 @@ when a good translation already exists. A failed run therefore leaves no cost he
   `title_vi` is `null`; without that either, both are `null`. No extra LLM call.
 - `proxy_stats` counts `reviewed` and `rejected` per request (batch), `changed`, `reviewed_items`, `changed_items` per
   paragraph, and `resume` is the number of paragraphs taken back from the unfinished part. `reference` (reference
-  entries kept as they are) and `placeholder_retries` (paragraphs asked again because a formula was missing) appear only
-  when they are not zero.
+  entries kept as they are), `placeholder_retries` (paragraphs asked again because a formula was missing),
+  `number_retries` (paragraphs asked again because a number differed from the source; only when the review pass is off),
+  `number_fixed` (of those, the ones whose new translation was taken) and `truncated` (answers thrown away because the
+  model cut them at its length limit) appear only when they are not zero.
 - With image-only pages: `image_mode`, `image_pages` (page numbers from 1), `layout_warnings` (translated text that had
   to shrink by more than 70%, left its frame or overlaps another block), `image_unchanged` (blocks left in English,
   usually proper names) and the times `vision_s`, `render_s`.

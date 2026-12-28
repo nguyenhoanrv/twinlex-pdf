@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 
 from .. import resource_path
+from ..file_errors import AI_MARK
 from .layout import FONT_FILES, Block, PageLayout
 from .vision import PageScan
 
@@ -496,6 +497,9 @@ class OverlayWriter:
             self.doc.subset_fonts()
         except Exception:  # noqa: BLE001 - if subsetting fails the file is only larger
             pass
+        meta = self.doc.metadata or {}
+        if AI_MARK not in (meta.get("producer") or ""):  # no BabelDOC pass under the drawing: `check_input` still has to know it
+            self.doc.set_metadata({**meta, "producer": f"Twinlex_{AI_MARK}"})
         self.doc.save(str(out), garbage=3, deflate=True)
 
     def close(self) -> None:
