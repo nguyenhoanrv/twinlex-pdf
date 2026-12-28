@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 from . import __version__, resource_path
 from .cjk import strip_cjk_spaces
 from .llm import LLM
+from .term_match import occurrence, searchable
 
 if TYPE_CHECKING:
     from .resume import ResumeStore
@@ -315,8 +316,8 @@ def suspicious_fix(src: str, before: str, after: str) -> bool:
 
 
 def reference_block(core: dict, text: str) -> str:
-    low = text.lower()
-    hits = [(s, t) for k, (s, t) in core.items() if k in low]
+    plain = searchable(text)
+    hits = [(s, t) for s, t in core.values() if occurrence(s, plain)]
     if not hits:
         return ""
     return "Reference glossary (use these translations exactly):\n" + "\n".join(f"- {s} → {t}" for s, t in hits) + "\n"

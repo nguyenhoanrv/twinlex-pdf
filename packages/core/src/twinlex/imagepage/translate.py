@@ -19,11 +19,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .. import resource_path
-from ..cjk import has_cjk, strip_cjk_spaces
 from ..events import cancel_requested
 from ..llm import stops_run
 from ..review import BATCH_MARKER, ProxyState, parse_json_array
 from ..source_lang import system_prompt
+from ..term_match import occurrence, searchable
 from .layout import Block
 
 PROMPT_VERSION = "1"
@@ -105,20 +105,9 @@ def glossary_hash(entries: list[tuple[str, str]]) -> str:
 
 
 def relevant_terms(entries: list[tuple[str, str]], text: str) -> list[tuple[str, str]]:
-    """Glossary entries that appear in the page text (as BabelDOC only puts relevant entries into the prompt).
-
-    Terms with CJK characters match as substrings (Japanese has no word boundaries: 機械学習 is inside 機械学習の手法); Latin terms keep
-    word boundaries."""
-    text = strip_cjk_spaces(text)
-    found = []
-    for src, tgt in entries:
-        if has_cjk(src):
-            hit = strip_cjk_spaces(src).lower() in text.lower()
-        else:
-            hit = re.search(rf"(?<!\w){re.escape(src)}(?!\w)", text, re.I) is not None
-        if hit:
-            found.append((src, tgt))
-    return found
+    """Glossary entries that appear in the page text (as BabelDOC only puts relevant entries into the prompt)."""
+    plain = searchable(text)
+    return [(src, tgt) for src, tgt in entries if occurrence(src, plain)]
 
 
 def build_request(blocks: list[Block], terms: list[tuple[str, str]], hints: list[str], source_lang: str = "en") -> str:

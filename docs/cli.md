@@ -103,6 +103,9 @@ The ones used most often. Positional: the PDF, then optional arguments for pdf2z
 Rebuilds the translation already in `--out` from `translations.json` plus the hand edits (`overrides.json`,
 `glossary-user.csv`); only paragraphs that are missing, or that contain a term just edited, call the LLM.
 
+- A paragraph contains a term when the term is one of its words, with or without an ending ("plan" in "planning"). A long
+  term also counts inside another word ("design" in "redesign"); a short one or an abbreviation does not ("AF" in
+  "after"). The rule is in `term_match.py`.
 - Only pages with a paragraph that differs from what it should be are run again: a hand edit not applied yet, a
   paragraph just restored to the machine translation, a paragraph containing a term just edited, and every paragraph
   with the same source text as those (such as running headers). The two neighbouring translated pages of each such page

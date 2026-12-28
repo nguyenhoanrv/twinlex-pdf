@@ -26,6 +26,7 @@ import {
   tokenDiff,
   UserGlossaryStore,
 } from "./edits";
+import { contains } from "./term-match";
 
 const map = new ParagraphMap(parseParagraphMap(fixture)!);
 const para = (over: Partial<ParagraphRecord> = {}): ParagraphRecord => ({
@@ -361,8 +362,7 @@ describe("pendingChanges: bộ ca dùng chung với lõi (packages/core/tests/te
     expect([...got.terms].sort()).toEqual([...expected.terms].sort());
     // the affected pages, computed as the core does: edited paragraphs, restored paragraphs and paragraphs containing a changed term, plus every paragraph with the same source_key
     const keys = new Set([...got.edited.map((oid) => overrides.find((o) => o.id === oid)!.source_key), ...got.restored.map(keyOf)]);
-    const lowered = got.terms.map((t) => t.toLowerCase());
-    for (const p of paragraphs) if (lowered.some((t) => p.src_raw.toLowerCase().includes(t))) keys.add(p.source_key);
+    for (const p of paragraphs) if (contains(p.src_raw, got.terms)) keys.add(p.source_key);
     expect([...new Set(paragraphs.filter((p) => keys.has(p.source_key)).map((p) => p.page))].sort()).toEqual([...expected.pages].sort());
   });
 });

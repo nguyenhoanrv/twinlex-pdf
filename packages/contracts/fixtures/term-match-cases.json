@@ -1,0 +1,334 @@
+{
+ "cases": [
+  {
+   "name": "viết tắt ở giữa đầu từ khác",
+   "term": "AF",
+   "text": "screen-time after self-reported sleeping hours",
+   "expected": null
+  },
+  {
+   "name": "viết tắt lọt giữa từ khác",
+   "term": "UAT",
+   "text": "the evaluation of each situation",
+   "expected": null
+  },
+  {
+   "name": "viết tắt lọt trong chữ viết tắt khác",
+   "term": "ML",
+   "text": "an HTML page",
+   "expected": null
+  },
+  {
+   "name": "viết tắt đứng riêng",
+   "term": "AF",
+   "text": "patients with AF after surgery",
+   "expected": "word"
+  },
+  {
+   "name": "viết tắt gõ chữ thường",
+   "term": "af",
+   "text": "after the staff left",
+   "expected": null
+  },
+  {
+   "name": "viết tắt so không phân biệt hoa thường khi đứng riêng",
+   "term": "PDF",
+   "text": "a pdf file",
+   "expected": "word"
+  },
+  {
+   "name": "viết tắt số nhiều",
+   "term": "SME",
+   "text": "all SMEs agree",
+   "expected": "word"
+  },
+  {
+   "name": "viết tắt dính chữ sau, đúng chữ hoa",
+   "term": "BERT",
+   "text": "BERTBASE and others",
+   "expected": "word"
+  },
+  {
+   "name": "viết tắt hai chữ không nhận đuôi viết thường",
+   "term": "IT",
+   "text": "each model and its data",
+   "expected": null
+  },
+  {
+   "name": "viết tắt trong tên ghép chữ hoa",
+   "term": "LSTM",
+   "text": "a BiLSTM layer",
+   "expected": "word"
+  },
+  {
+   "name": "tên hai chữ cái",
+   "term": "He",
+   "text": "the other helper",
+   "expected": null
+  },
+  {
+   "name": "thuật ngữ nhiều từ",
+   "term": "dot-product attention",
+   "text": "Scaled Dot-Product Attention is fast.",
+   "expected": "word"
+  },
+  {
+   "name": "thuật ngữ nhiều từ, chữ cuối số nhiều",
+   "term": "business rule",
+   "text": "all Business Rules apply",
+   "expected": "word"
+  },
+  {
+   "name": "thuật ngữ gõ hoa toàn bộ như tiêu đề",
+   "term": "REQUIREMENT",
+   "text": "the requirements are clear",
+   "expected": "word"
+  },
+  {
+   "name": "số nhiều",
+   "term": "batch",
+   "text": "three batches",
+   "expected": "word"
+  },
+  {
+   "name": "dạng tiếp diễn",
+   "term": "plan",
+   "text": "planning the work",
+   "expected": "word"
+  },
+  {
+   "name": "dạng quá khứ",
+   "term": "self-report",
+   "text": "self-reported hours",
+   "expected": "word"
+  },
+  {
+   "name": "tính từ cùng gốc",
+   "term": "organization",
+   "text": "organizational change",
+   "expected": "word"
+  },
+  {
+   "name": "thuật ngữ ba chữ cái có đuôi",
+   "term": "log",
+   "text": "it was logged",
+   "expected": "word"
+  },
+  {
+   "name": "thuật ngữ ba chữ cái đứng đầu từ khác",
+   "term": "log",
+   "text": "a logical step",
+   "expected": null
+  },
+  {
+   "name": "hai từ dính nhau, thuật ngữ đứng đầu",
+   "term": "Transformer",
+   "text": "the Transformeroutperforms all",
+   "expected": "word"
+  },
+  {
+   "name": "hai từ dính nhau, chữ hoa bắt đầu từ mới",
+   "term": "decoder",
+   "text": "EncoderandDecoder Stacks",
+   "expected": "word"
+  },
+  {
+   "name": "hai từ dính nhau, thuật ngữ đứng sau",
+   "term": "model",
+   "text": "trainedmodels",
+   "expected": "inside"
+  },
+  {
+   "name": "nhiều từ dính với từ trước",
+   "term": "sleep quality",
+   "text": "decreasedsleep quality",
+   "expected": "inside"
+  },
+  {
+   "name": "từ có tiền tố",
+   "term": "design",
+   "text": "redesign the process",
+   "expected": "inside"
+  },
+  {
+   "name": "từ khác chứa thuật ngữ dài",
+   "term": "actor",
+   "text": "a key factor",
+   "expected": "inside"
+  },
+  {
+   "name": "có cả trong từ khác lẫn đứng riêng",
+   "term": "actor",
+   "text": "a factor for the actor",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: (AF)",
+   "term": "AF",
+   "text": "(AF)",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: AF, then",
+   "term": "AF",
+   "text": "AF, then",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: “AF”",
+   "term": "AF",
+   "text": "“AF”",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: risk of AF.",
+   "term": "AF",
+   "text": "risk of AF.",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: AF/flutter",
+   "term": "AF",
+   "text": "AF/flutter",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: non-AF",
+   "term": "AF",
+   "text": "non-AF",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: AF-related",
+   "term": "AF",
+   "text": "AF-related",
+   "expected": "word"
+  },
+  {
+   "name": "cạnh dấu câu: AF's",
+   "term": "AF",
+   "text": "AF's",
+   "expected": "word"
+  },
+  {
+   "name": "ký hiệu ở cuối",
+   "term": "C++",
+   "text": "written in C++.",
+   "expected": "word"
+  },
+  {
+   "name": "ký hiệu ở cuối, chữ khác đứng trước",
+   "term": "C++",
+   "text": "ABC++",
+   "expected": null
+  },
+  {
+   "name": "ký hiệu đặc biệt của biểu thức chính quy",
+   "term": "a.b (x)",
+   "text": "see a.b (x) here",
+   "expected": "word"
+  },
+  {
+   "name": "dấu chấm không khớp ký tự bất kỳ",
+   "term": "a.b",
+   "text": "a-b",
+   "expected": null
+  },
+  {
+   "name": "chữ số trọn vẹn",
+   "term": "n = 136",
+   "text": "patients (n = 136) were",
+   "expected": "word"
+  },
+  {
+   "name": "chữ số bị cắt",
+   "term": "n = 13",
+   "text": "patients (n = 136) were",
+   "expected": null
+  },
+  {
+   "name": "chữ số ở cuối, chữ cái theo sau",
+   "term": "GPT-4",
+   "text": "GPT-4o is newer",
+   "expected": "word"
+  },
+  {
+   "name": "số dính đơn vị",
+   "term": "token",
+   "text": "512tokens",
+   "expected": "word"
+  },
+  {
+   "name": "tiếng Nhật dính liền",
+   "term": "機械翻訳",
+   "text": "本研究では機械翻訳モデルを用いる",
+   "expected": "word"
+  },
+  {
+   "name": "tiếng Nhật ngắt dòng ở giữa",
+   "term": "機械翻訳",
+   "text": "本研究では機械 翻訳を用いる",
+   "expected": "word"
+  },
+  {
+   "name": "tiếng Nhật gõ có dấu cách",
+   "term": "機械 翻訳",
+   "text": "機械翻訳を使う",
+   "expected": "word"
+  },
+  {
+   "name": "tiếng Nhật không có trong đoạn",
+   "term": "音声認識",
+   "text": "機械翻訳を使う",
+   "expected": null
+  },
+  {
+   "name": "chữ Latin giữa chữ Nhật",
+   "term": "API",
+   "text": "このAPIの設計",
+   "expected": "word"
+  },
+  {
+   "name": "chữ Latin một phần của từ trong câu Nhật",
+   "term": "PI",
+   "text": "このAPIの設計",
+   "expected": null
+  },
+  {
+   "name": "chữ Latin và chữ Nhật trong một thuật ngữ",
+   "term": "AI技術",
+   "text": "生成AI技術の発展",
+   "expected": "word"
+  },
+  {
+   "name": "thẻ kiểu chữ không phải chữ của đoạn",
+   "term": "ID",
+   "text": "<style id='1'>Encoder: </style>The encoder",
+   "expected": null
+  },
+  {
+   "name": "thẻ kiểu chữ cắt ngang thuật ngữ",
+   "term": "encoder stack",
+   "text": "the <style id='2'>encoder</style> stack",
+   "expected": "word"
+  },
+  {
+   "name": "công thức dính vào từ",
+   "term": "network",
+   "text": "the network{v3}and more",
+   "expected": "word"
+  },
+  {
+   "name": "khoảng trắng thừa",
+   "term": "encoder stack",
+   "text": "the encoder  stack",
+   "expected": "word"
+  },
+  {
+   "name": "thuật ngữ rỗng",
+   "term": " ",
+   "text": "any text",
+   "expected": null
+  }
+ ]
+}

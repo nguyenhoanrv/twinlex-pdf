@@ -11,6 +11,7 @@ import {
   tokenRanges,
   type UserGlossaryStore,
 } from "../state/edits";
+import { contains, occurrence, searchable } from "../state/term-match";
 import { type Estimate, type EstimateInput, estimateWords } from "../translate/estimate";
 import type { ParagraphRecord, RebuildBaseline, UserTerm } from "../translate/sidecar";
 import { tokenLabel } from "./token-editor";
@@ -32,10 +33,13 @@ export function paragraphLabel(map: ParagraphMap | null, p: Pick<ParagraphRecord
   return index >= 0 ? `Trang ${p.page} · đoạn ${index + 1}` : `Trang ${p.page}`;
 }
 
-/** Glossary terms the paragraph contains (matched like the core: case-insensitive substring); the user's terms win over the extracted ones. */
-export function termsIn(srcRaw: string, base: readonly UserTerm[], user: readonly UserTerm[]): UserTerm[] {
-  const text = srcRaw.toLowerCase();
-  return [...byNorm([...base, ...user]).values()].filter((t) => t.source.trim() && text.includes(t.source.toLowerCase()));
+/**
+ * Glossary terms to list for a paragraph; the user's terms win over the extracted ones. Takes the readable source text (`src_text`), which has the
+ * characters of formulas. Only terms that are words of the text: "actor" is not listed for "factor", even though the core counts it (`contains`).
+ */
+export function termsIn(srcText: string, base: readonly UserTerm[], user: readonly UserTerm[]): UserTerm[] {
+  const text = searchable(srcText);
+  return [...byNorm([...base, ...user]).values()].filter((t) => occurrence(t.source, text) === "word");
 }
 
 /** One edited paragraph: "old → new" from the text currently in the PDF and the text it will have after the rebuild. */
@@ -145,8 +149,9 @@ export interface RebuildSummary {
 }
 
 /**
- * Summarize the checked items. Paragraphs containing a term: the source text (`src_raw`, case-insensitive) contains the term, as in the core. Paragraphs with a valid manual
- * edit use the edit in the core, with no LLM call. Characters are counted once per source text (the translation memory returns duplicate paragraphs).
+ * Summarize the checked items. Paragraphs containing a term: the ones the core translates again (`contains` is the rule of its
+ * `TranslationMemory.drop_matching`). Paragraphs with a valid manual edit use the edit in the core, with no LLM call. Characters are counted once per
+ * source text (the translation memory returns duplicate paragraphs).
  */
 export function summarize(
   map: ParagraphMap | null,
@@ -156,9 +161,9 @@ export function summarize(
 ): RebuildSummary {
   const rows = map?.file.paragraphs ?? [];
   const appliedKeys = new Set(selected.flatMap((i) => (i.kind === "paragraph" ? [i.paragraph.source_key] : [])));
-  const terms = selected.flatMap((i) => (i.kind === "term" ? [i.source.toLowerCase()] : [])).filter((t) => t.trim());
+  const terms = selected.flatMap((i) => (i.kind === "term" ? [i.source] : []));
   const overridden = new Set(overrides.map((o) => o.source_key));
-  const termKeys = new Set(rows.filter((p) => terms.some((t) => p.src_raw.toLowerCase().includes(t))).map((p) => p.source_key));
+  const termKeys = new Set(rows.filter((p) => contains(p.src_raw, terms)).map((p) => p.source_key));
   const llmKeys = new Set([...termKeys].filter((k) => !overridden.has(k) && !appliedKeys.has(k)));
   const llmRows = rows.filter((p) => llmKeys.has(p.source_key));
   const chars = [...llmKeys].reduce((n, k) => n + (rows.find((p) => p.source_key === k)?.src_text.length ?? 0), 0);

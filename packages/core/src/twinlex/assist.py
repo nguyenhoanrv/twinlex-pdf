@@ -59,13 +59,13 @@ from ag_ui.core import (
 
 from . import __version__, parmap, resource_path
 from .book_index import Attached, BookIndex, BookIndexError, BookIndexes, attach_paragraphs, book_state
-from .cjk import strip_cjk_spaces
 from .config import DEFAULT_MODEL, current_model, ensure_provider_key, load_env_file, redact
 from .contracts.assist_request import AskRequest, ChatMessage
 from .contracts_io import field_valid, valid
 from .embed_model import Cancelled as IndexCancelled, EmbedModelError
 from .llm import LLM, LLMError, stops_run
 from .source_lang import DEFAULT as DEFAULT_SOURCE, NAMES as SOURCE_NAMES
+from .term_match import occurrence, searchable
 
 MAX_LINE = 4 * 1024 * 1024
 MAX_SELECTION = 4000
@@ -161,12 +161,12 @@ def glossary_terms(out_dir: Path, text: str) -> tuple[list[tuple[str, str]], dic
     except (OSError, ValueError, KeyError, TypeError):
         return [], {}
     terms: list[tuple[str, str]] = []
-    lowered = strip_cjk_spaces(text).lower()  # Japanese text selected in pdf.js may still have spaces at line breaks
+    plain = searchable(text)
     try:
         with open(csv_path, encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
                 src, tgt = (row.get("source") or "").strip(), (row.get("target") or "").strip()
-                if src and tgt and strip_cjk_spaces(src).lower() in lowered:
+                if src and tgt and occurrence(src, plain):
                     terms.append((src, tgt))
     except OSError:
         pass

@@ -10,6 +10,8 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Chi phí và thời gian trong bảng này nay cộng mọi lần chạy của tài liệu, kể cả lần lỗi hoặc bị hủy; bấm mở để xem từng lần.
 - Bản dịch bằng gói Claude hoặc ChatGPT không còn bị ghi nhầm là "chưa rõ giá", cả ở bảng này lẫn màn Thống kê.
 - Chữ nghiêng trong hình không còn bị phóng to khi dịch.
+- Thẻ đoạn và hộp sửa bản dịch không còn hiện thuật ngữ chỉ trùng ở giữa một từ khác, ví dụ "AF" trong "after".
+- Thêm hoặc đổi một thuật ngữ ngắn hay chữ viết tắt rồi dựng lại: chỉ dịch lại những đoạn thật sự có thuật ngữ đó, đỡ tốn phí.
 
 ## [0.4.6] - 2026-12-28
 

@@ -12,9 +12,9 @@ import tempfile
 import threading
 from pathlib import Path
 
-from .cjk import strip_cjk_spaces
 from .contracts.translations import MemoryItem, TranslationMemoryFile
 from .contracts_io import dump, valid
+from .term_match import contains
 
 VERSION = 1
 
@@ -66,13 +66,13 @@ class TranslationMemory:
     def sources(self) -> dict[str, str]:
         return {k: v["src"] for k, v in self._items.items()}
 
+    def _matching(self, terms: list[str]) -> set[str]:
+        return {k for k, v in self._items.items() if contains(v["src"], terms)}
+
     def drop_matching(self, terms: list[str]) -> int:
-        """Deletes entries whose source text contains one of `terms` (case-insensitive). Returns the number deleted."""
-        lowered = [
-            strip_cjk_spaces(t).lower() for t in terms if t.strip()
-        ]  # Japanese source text keeps spaces at line breaks: strip them on both sides
+        """Deletes entries whose source text contains one of `terms` (see `term_match.contains`). Returns the number deleted."""
         with self._lock:
-            doomed = [k for k, v in self._items.items() if any(t in strip_cjk_spaces(v["src"]).lower() for t in lowered)]
+            doomed = self._matching(terms)
             for k in doomed:
                 del self._items[k]
             self._dirty = self._dirty or bool(doomed)
@@ -88,16 +88,13 @@ class TranslationMemory:
         return len(doomed)
 
     def keys_matching(self, terms: list[str]) -> set[str]:
-        """Keys of the entries whose source text contains one of `terms` (case-insensitive), as `drop_matching` would delete."""
-        lowered = [strip_cjk_spaces(t).lower() for t in terms if t.strip()]
+        """Keys of the entries that `drop_matching` would delete."""
         with self._lock:
-            return {k for k, v in self._items.items() if any(t in strip_cjk_spaces(v["src"]).lower() for t in lowered)}
+            return self._matching(terms)
 
     def count_matching(self, terms: list[str]) -> int:
-        """Number of entries whose source text contains one of `terms` (like `drop_matching` without deleting)."""
-        lowered = [strip_cjk_spaces(t).lower() for t in terms if t.strip()]
-        with self._lock:
-            return sum(1 for v in self._items.values() if any(t in strip_cjk_spaces(v["src"]).lower() for t in lowered))
+        """Number of entries that `drop_matching` would delete."""
+        return len(self.keys_matching(terms))
 
     def clear(self) -> None:
         with self._lock:
