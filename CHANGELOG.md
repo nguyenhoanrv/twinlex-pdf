@@ -6,6 +6,11 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.8] - 2026-12-28
+
+- Windows: sửa lỗi dịch tài liệu đứng mãi ở "Đang dịch" mà không chạy bước nào.
+- Nếu bản cũ đang đứng như vậy: bấm Hủy, cập nhật app rồi dịch lại.
+
 ## [0.4.7] - 2026-12-28
 
 - Bảng thông tin bản dịch được làm lại: chi phí, thời gian, số token, từng lượt dịch và nguồn của các đoạn hiện thành thẻ và thanh tỉ lệ, dễ nhìn hơn.
