@@ -14,13 +14,13 @@ import csv
 import json
 from pathlib import Path
 
-from .cjk import strip_cjk_spaces
 from .contracts.glossary_user_applied import AppliedGlossaryFile
 from .contracts.overrides import OverrideItem
 from .contracts_io import dump, field_valid
 from .glossary import norm
 from .memory import atomic_write_text
 from .review import override_problem  # noqa: F401 - the hand-edit guard lives in review.py because the proxy uses it too
+from .term_match import contains
 
 OVERRIDES_FILE = "overrides.json"
 USER_GLOSSARY_FILE = "glossary-user.csv"
@@ -164,9 +164,9 @@ def pending_keys(out_dir: Path, records: list[dict], memory) -> set[str]:
         # enough.
         if machine is not None and all(machine.strip() != str(r["dst_raw"]).strip() for r in rows):
             keys.add(key)
-    terms = [strip_cjk_spaces(t).lower() for t in changed_terms(load_user_glossary(out_dir), load_applied(out_dir)) if t.strip()]
-    if terms:  # Japanese source text keeps spaces at line breaks: strip them on both sides so a term split across lines still matches
-        keys.update(key for key, rows in by_key.items() if any(t in strip_cjk_spaces(str(rows[0]["src_raw"])).lower() for t in terms))
+    terms = changed_terms(load_user_glossary(out_dir), load_applied(out_dir))
+    if terms:
+        keys.update(key for key, rows in by_key.items() if contains(str(rows[0]["src_raw"]), terms))
     return keys
 
 

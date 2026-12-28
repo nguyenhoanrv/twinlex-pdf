@@ -50,5 +50,6 @@ npm test --workspace @twinlex/contracts                # corpus against the sche
 cargo-typify into `.tools/` and the pinned rustfmt toolchain on first use. Outputs:
 `packages/core/src/twinlex/contracts/`, `apps/desktop/src-tauri/src/contracts/`, `gen/ts/`.
 
-`fixtures/` holds the cases shared by the app's vitest and the core's pytest (`pending-changes-cases.json`, and
+`fixtures/` holds the cases shared by the app's vitest and the core's pytest (`pending-changes-cases.json`,
+`term-match-cases.json` for the rule that decides whether a text contains a glossary term, and
 `override-guard-cases.json` written by `apps/desktop/scripts/gen-override-guard-cases.py`).

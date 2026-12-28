@@ -15,6 +15,7 @@ from ..glossary import load_core
 from ..llm import LLMError, stops_run
 from ..memory import source_key
 from ..review import ProxyState, parse_json_array
+from ..term_match import occurrence, searchable
 from .detect import TocPage
 
 INSTRUCTION = """Dưới đây là tên các mục trên MỘT trang mục lục của sách (layout_label: toc entry). Dịch từng tên mục sang tiếng Việt ngắn gọn, đúng thuật ngữ, theo luật ở trên và glossary.
@@ -39,8 +40,8 @@ def split_prefix(text: str) -> tuple[str, str]:
 def glossary_lines(glossary: Path | None, texts: list[str]) -> str:
     if not glossary or not glossary.is_file():
         return ""
-    blob = " ".join(texts).lower()
-    hits = sorted({(s, t) for s, t in load_core(glossary).values() if s.lower() in blob})[:MAX_GLOSSARY]
+    entries = [searchable(t) for t in texts]
+    hits = sorted({(s, t) for s, t in load_core(glossary).values() if any(occurrence(s, e) for e in entries)})[:MAX_GLOSSARY]
     return "Glossary (dùng đúng các bản dịch này):\n" + "\n".join(f"- {s} → {t}" for s, t in hits) + "\n\n" if hits else ""
 
 

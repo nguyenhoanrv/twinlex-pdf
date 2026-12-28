@@ -48,6 +48,20 @@
    "source_key": "K6",
    "src_raw": "footer text",
    "dst_raw": "[VI] chân trang B"
+  },
+  {
+   "id": "p8-01-h",
+   "page": 8,
+   "source_key": "K-AF",
+   "src_raw": "patients with AF",
+   "dst_raw": "[VI] patients with AF"
+  },
+  {
+   "id": "p9-01-i",
+   "page": 9,
+   "source_key": "K-after",
+   "src_raw": "after surgery",
+   "dst_raw": "[VI] after surgery"
   }
  ],
  "memory": {
@@ -55,7 +69,9 @@
   "K2": "[VI] gamma masked delta",
   "K4": "[VI] epsilon",
   "K5": "[VI] x {v1} y",
-  "K6": "[VI] chân trang B"
+  "K6": "[VI] chân trang B",
+  "K-AF": "[VI] patients with AF",
+  "K-after": "[VI] after surgery"
  },
  "cases": [
   {
@@ -266,6 +282,35 @@
     ],
     "pages": [
      2
+    ]
+   }
+  },
+  {
+   "name": "thuật ngữ ngắn chỉ trùng ở giữa từ khác thì đoạn đó không dịch lại",
+   "overrides": {
+    "o4": {
+     "source_key": "K4",
+     "translation": "[SUA] epsilon"
+    }
+   },
+   "user_terms": [
+    [
+     "AF",
+     "rung nhĩ"
+    ]
+   ],
+   "applied_terms": [],
+   "expected": {
+    "edited_keys": [],
+    "restored_keys": [],
+    "terms": [
+     "AF"
+    ],
+    "term_keys": [
+     "K-AF"
+    ],
+    "pages": [
+     8
     ]
    }
   },
