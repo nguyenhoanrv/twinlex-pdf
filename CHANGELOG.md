@@ -6,6 +6,22 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.10] - 2026-12-28
+
+- Danh sách đánh số và mục lục không còn bị dồn thành một đoạn văn liền; số chương không còn dính vào tên chương.
+- Bản dịch bị model cắt giữa chừng không còn được dùng, và đoạn làm sai hay mất con số được dịch lại.
+- PDF có mật khẩu, file hỏng, file đã dịch hoặc đầy đĩa giờ báo đúng nguyên nhân.
+- Vạch phân số và dấu căn đi theo công thức, không còn gạch ngang chữ ở nhiều chỗ.
+- Gói trả theo tháng được gợi ý sẵn một model dịch nhỏ, nhanh.
+
+### Chi tiết
+
+- Tài liệu đã dịch từ trước không tự sửa: hãy dịch lại các trang bị lỗi.
+- Đoạn mà model luôn trả lời dở dang được giữ nguyên bản gốc.
+- Việc kiểm tra con số chỉ chạy khi tắt lượt soát, và không bảo đảm bắt được mọi lỗi số.
+- Một số công thức phức tạp vẫn có thể bị vỡ; danh sách gạch đầu dòng chưa được xử lý.
+- Sửa khung đang tải vẽ đè lên hộp thoại và icon đang chọn trên thanh bên bị mất nền.
+
 ## [0.4.9] - 2026-12-28
 
 - Windows: sửa lỗi dịch dừng ngay với thông báo "[WinError 183] Cannot create a file when that file already exists". Cập nhật app rồi bấm Thử lại, không cần xóa gì.
