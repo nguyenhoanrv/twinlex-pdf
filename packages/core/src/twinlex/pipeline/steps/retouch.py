@@ -27,6 +27,7 @@ def run(ctx: RunContext, records: list[dict]) -> list[dict]:
         records, report = retouch(ctx.pdf, output, records, log, keep=set(ctx.overrides), progress=on_page)
         for key, what in (
             ("headings", "tiêu đề vẽ lại đúng cỡ"),
+            ("lists", "mục danh sách vẽ lại đúng cỡ"),
             ("references", "đoạn tài liệu tham khảo giữ bản gốc"),
             ("skipped", "đoạn để nguyên vì sửa sẽ đè hoặc xóa chữ bên cạnh"),
         ):

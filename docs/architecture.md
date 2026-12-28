@@ -123,6 +123,8 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    dropping of hedges; "associated with" does not become causation), "we" becomes "chúng tôi" or "ta" depending on
    context, Figure/Table/Eq. become Hình/Bảng/Phương trình. These rules are checked by `tools/eval/style-check.py` on the
    sample passages of `tools/eval/blind-eval.py`.
+   BabelDOC makes one paragraph of each box its layout model finds, so a box holding a numbered list, or a chapter number over
+   its title, is cut first (`layout_split.py`): a list needs three consecutive numbers with their text in one column.
    BabelDOC moves the glyphs of a formula with its sentence but not the strokes TeX draws as fraction bars and root
    overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
    formula then stays where it was; a formula it only partly recognises can still come out broken.
@@ -131,7 +133,8 @@ After BabelDOC, `text_runs.py` joins the characters it writes one by one into ru
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
 ([file-formats.md](file-formats.md#how-the-paragraph-map-is-built)); just before it is written, `paragraph_retouch.py`
-redraws headings BabelDOC shrank and restores reference lists from the original page ([`--no-retouch`](cli.md#--no-retouch)). Japanese sources take the same path with their own
+redraws headings BabelDOC shrank, evens out numbered lists whose items it shrank (`list_retouch.py`, which also puts dot leaders
+and page numbers back) and restores reference lists from the original page ([`--no-retouch`](cli.md#--no-retouch)). Japanese sources take the same path with their own
 prompt and domain table ([translation-runs.md](translation-runs.md#japanese-sources)).
 
 The bundled BabelDOC fonts are trimmed: only the English font families (Noto Sans, Noto Serif, GoNotoKurrent), plus

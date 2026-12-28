@@ -1,4 +1,4 @@
-"""Repair two layout defects BabelDOC leaves in its output PDF, using the paragraphs of the paragraph map (before it is written).
+"""Repair layout defects BabelDOC leaves in its output PDF, using the paragraphs of the paragraph map (before it is written).
 
 1. Shrunk headings. BabelDOC lays a heading out in its source box, which is only as wide as the English text; the Vietnamese
    heading is longer, so BabelDOC shrinks the font (14 pt can come out at 9 pt) instead of using the free width of the column.
@@ -507,7 +507,10 @@ def retouch(  # noqa: PLR0913 - three of them have defaults only the pipeline re
 ) -> tuple[list[dict], dict]:
     """Fixes shrunk headings and reference lists in `output` (BabelDOC's Vietnamese PDF, made from `source`). `keep`: source
     keys of paragraphs the user edited by hand (their translation stays). Returns the paragraphs with updated boxes and the report
-    (`headings`, `references`, `skipped`: 1-based page numbers, one entry per paragraph). On any error the output is untouched."""
+    (`headings`, `references`, `skipped`,
+    and `lists` when list_retouch.py redrew one: 1-based page numbers, one entry per paragraph). On any error the output is untouched."""
+    from .list_retouch import fix_lists  # it draws with the helpers of this module
+
     report: dict = {"headings": [], "references": [], "skipped": []}
     updated = [dict(r) for r in records]
     with pymupdf.open(str(source)) as src, pymupdf.open(str(output)) as mono:
@@ -529,6 +532,11 @@ def retouch(  # noqa: PLR0913 - three of them have defaults only the pipeline re
             raise_if_cancelled()
             progress(done, len(by_page))
             changed |= _fix_page(mono, src, index, candidates, [r for r in updated if r["page"] == index + 1], report)
+        for index in sorted({r["page"] - 1 for r in updated if r.get("kind") == "body" and 0 <= r["page"] - 1 < len(mono)}):
+            raise_if_cancelled()
+            if not src[index].rotation and not mono[index].rotation:
+                records_here = [r for r in updated if r["page"] == index + 1 and r["id"] not in references]
+                changed |= fix_lists(mono, src, index, records_here, report)
         if not changed:
             return records, report
         with tempfile.TemporaryDirectory(prefix=".retouch-", dir=output.parent) as tmp:
