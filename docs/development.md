@@ -320,6 +320,10 @@ runs `npm run build` and
 `npm test` (vitest and `cargo test`). Each installer must be built on its own platform, because the core runs only where it
 was built. `fail-fast` is off: a red Linux job does not stop the macOS and Windows builds.
 
+`.github/workflows/warm-rust-cache.yml` compiles the app's Rust dependencies on `main` when `Cargo.lock` changes and every three days, because
+a tag's run can only read caches made on `main` or by the same tag. `build.yml` finds them only while both files use the same runners, the same
+`shared-key` and the same Rust version.
+
 A manual run then packages the installer as an artifact (kept 7 days). A tag run uses `tauri-action` to create a draft
 GitHub Release with the installers, the signed update packages (`.app.tar.gz`, the Linux `.AppImage` and `.deb`, each with its `.sig`)
 and `latest.json`, which the app's updater reads. Publishing the draft is what makes the version reach users. Linux arm64
