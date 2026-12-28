@@ -99,21 +99,26 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
 
+      # A tag saves no cache in this job (uv, npm, Bun, Rust, models): no later tag could read it, and each release would add about 2.7 GB
+      # to the repository's 10 GB, pushing out the caches of main.
       - uses: astral-sh/setup-uv@v10.4.0  # this project has no major-version tags
         with:
           enable-cache: true
+          save-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           cache-dependency-glob: uv.lock
 
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
+          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'npm' || '' }}
+          package-manager-cache: false  # otherwise an empty `cache` turns npm caching on again when package.json names npm
           cache-dependency-path: package-lock.json
 
       # Compiles the model gateway; its version is part of the executable, so it is pinned.
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: packages/gateway/.bun-version
+          no-cache: ${{ startsWith(github.ref, 'refs/tags/') }}
 
       # Bun downloads the `baseline` runtime the gateway is compiled for into its cache. On a Windows runner the cache is on C: and the
       # checkout on D:, and Bun 1.3.14 cannot move the download across drives ("Failed to extract executable", oven-sh/bun#43446).
@@ -124,7 +129,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      # Filled on main by warm-rust-cache.yml, with the same shared-key. A tag saves nothing: no other tag could read it.
+      # Filled on main by warm-rust-cache.yml, with the same shared-key.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
@@ -133,6 +138,7 @@ jobs:
 
       # RapidOCR models, BabelDOC fonts and models that build-core.py downloads into apps/desktop/.build-cache/home (about 500 MB, changes when libraries are upgraded).
       - uses: actions/cache@v6
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           path: apps/desktop/.build-cache/home
           key: core-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
