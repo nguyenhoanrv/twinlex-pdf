@@ -124,9 +124,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Filled on main by warm-rust-cache.yml, with the same shared-key. A tag saves nothing: no other tag could read it.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri
+          shared-key: build
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # RapidOCR models, BabelDOC fonts and models that build-core.py downloads into apps/desktop/.build-cache/home (about 500 MB, changes when libraries are upgraded).
       - uses: actions/cache@v6
