@@ -6,6 +6,10 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.9] - 2026-12-28
+
+- Windows: sửa lỗi dịch dừng ngay với thông báo "[WinError 183] Cannot create a file when that file already exists". Cập nhật app rồi bấm Thử lại, không cần xóa gì.
+
 ## [0.4.8] - 2026-12-28
 
 - Windows: sửa lỗi dịch tài liệu đứng mãi ở "Đang dịch" mà không chạy bước nào.
