@@ -2,10 +2,12 @@
 
 export const RELEASES_URL = "https://github.com/nguyenhoanrv/twinlex-pdf/releases/latest";
 
-/** What this install can do (Rust `update_support`). */
-export type UpdateSupport = "supported" | "notSelfUpdating" | "moveToApplications";
+/** What this install can do (Rust `update_support`); "supportedDeb" also updates itself, after an administrator password. */
+export type UpdateSupport = "supported" | "supportedDeb" | "notSelfUpdating" | "moveToApplications";
 
-export const UNSUPPORTED_TEXT: Record<Exclude<UpdateSupport, "supported">, string> = {
+export type UnsupportedReason = Exclude<UpdateSupport, "supported" | "supportedDeb">;
+
+export const UNSUPPORTED_TEXT: Record<UnsupportedReason, string> = {
   notSelfUpdating: "Bản cài này không tự cập nhật. Hãy tải bản mới ở trang Releases rồi cài lại.",
   moveToApplications:
     "App đang chạy từ file cài đặt hoặc một nơi chỉ đọc nên không tự cập nhật được. Hãy thoát app, kéo Twinlex PDF vào thư mục Applications rồi mở lại từ đó.",
@@ -24,6 +26,11 @@ export const isMissingTarget = (error: unknown): boolean =>
 const CAUSES: [RegExp, string][] = [
   [/signature|minisign|signed version|public key|base64/i, "Gói cập nhật không khớp chữ ký của nhà phát hành nên app không cài."],
   [/no space left|not enough space|os error (28|112)\b/i, "Ổ đĩa không đủ chỗ trống. Hãy dọn bớt rồi thử lại."],
+  // Linux `.deb`: a closed password box and a failed `dpkg -i` give the same error.
+  [
+    /failed to install (\.deb )?package|authentication failed or was cancelled/i,
+    "Chưa cài được gói .deb: có thể hộp hỏi mật khẩu đã bị đóng, hoặc bản mới cần thư viện mà máy chưa có. Hãy thử lại, hoặc tải bản mới rồi cài bằng `sudo apt install`.",
+  ],
   [
     /permission denied|access is denied|read-only|os error (1|5|13|30)\b|failed to move the new app|authentication failed/i,
     "App không có quyền ghi vào thư mục đang cài. Hãy thử lại, hoặc tải bản mới rồi cài thủ công.",
@@ -50,16 +57,16 @@ export function splitNotes(notes: string): { short: string; more: string | null 
 }
 
 /** Manifest key of the package this system downloads. */
-function targetKey(platform: string): string {
+function targetKey(platform: string, deb: boolean): string {
   if (/mac/i.test(platform)) return "darwin-aarch64";
   if (/win/i.test(platform)) return "windows-x86_64";
-  return "linux-x86_64-appimage";
+  return deb ? "linux-x86_64-deb" : "linux-x86_64-appimage";
 }
 
 /** Size in bytes that `tools/release-check.py` adds to each manifest entry; null for a release without it. */
-export function downloadSize(rawJson: unknown, platform: string = navigator.platform || navigator.userAgent): number | null {
+export function downloadSize(rawJson: unknown, platform: string = navigator.platform || navigator.userAgent, deb = false): number | null {
   const platforms = (rawJson as { platforms?: Record<string, { size?: unknown }> } | null | undefined)?.platforms;
-  const size = platforms?.[targetKey(platform)]?.size;
+  const size = platforms?.[targetKey(platform, deb)]?.size;
   return typeof size === "number" && size > 0 ? size : null;
 }
 

@@ -13,7 +13,15 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { appUpdateStorage, type PendingUpdate, type UpdateStorage } from "./update-storage";
-import { describeProblem, downloadSize, isMissingTarget, percentOf, type UpdateProblem, type UpdateSupport } from "./update-text";
+import {
+  describeProblem,
+  downloadSize,
+  isMissingTarget,
+  percentOf,
+  type UnsupportedReason,
+  type UpdateProblem,
+  type UpdateSupport,
+} from "./update-text";
 
 /** The part of the plugin's `Update` the flow uses (the real object satisfies it). */
 export interface UpdateHandle {
@@ -80,18 +88,20 @@ interface Release {
   notes?: string;
   /** Download size in bytes; null when the release does not say. */
   size: number | null;
+  /** Installing asks for an administrator password (a Linux `.deb`). */
+  needsPassword?: boolean;
 }
 
 export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "upToDate" }
-  | { kind: "unsupported"; reason: Exclude<UpdateSupport, "supported"> }
+  | { kind: "unsupported"; reason: UnsupportedReason }
   | ({ kind: "error" /** The step that failed, which "Thử lại" repeats. */; step: "check" | "download" | "install" } & UpdateProblem)
   | ({ kind: "available" } & Release)
   | { kind: "downloading"; version: string; downloaded: number; total: number | null }
   | ({ kind: "ready" } & Release)
-  | { kind: "installing"; version: string };
+  | { kind: "installing"; version: string; needsPassword?: boolean };
 
 /** Things worth telling the user while the dialog is closed (the app shows them as toasts). */
 export type UpdateNews =
@@ -185,6 +195,8 @@ export function useAppUpdate({
   }, []);
 
   const handle = useRef<UpdateHandle | null>(null);
+  /** This install is a `.deb`, as the last check found it. */
+  const deb = useRef(false);
   /** The check in flight; a manual check during a silent one takes it over instead of being dropped. */
   const checking = useRef<{ silent: boolean; done: Promise<void> } | null>(null);
   /** The package is installed and only the relaunch is missing. */
@@ -197,7 +209,8 @@ export function useAppUpdate({
       version: update.version,
       date: update.date,
       notes: update.body,
-      size: downloadSize(update.rawJson),
+      size: downloadSize(update.rawJson, undefined, deb.current),
+      needsPassword: deb.current,
     });
     const holdsPackage = () => {
       const { state: s } = now.current;
@@ -216,10 +229,11 @@ export function useAppUpdate({
       const before = now.current.state;
       try {
         const support = await svc.support();
-        if (support !== "supported") {
+        if (support !== "supported" && support !== "supportedDeb") {
           if (!mode.silent) setState({ kind: "unsupported", reason: support });
           return;
         }
+        deb.current = support === "supportedDeb";
         const found = await svc.check();
         const saved =
           found !== null &&
@@ -324,7 +338,7 @@ export function useAppUpdate({
         setDialogOpen(true);
         const ready = () => setState({ kind: "ready", ...release(update) });
         if (deps.current.busy) return ready();
-        setState({ kind: "installing", version: update.version });
+        setState({ kind: "installing", version: update.version, needsPassword: deb.current });
         const { services: svc } = deps.current;
         try {
           if (!installed.current) {

@@ -1,30 +1,38 @@
 //! Whether this install can update itself in place, asked by the webview (`update_support`) before every update check.
 //!
-//! Windows always can. On Linux only an AppImage can: the updater replaces the AppImage file named by `APPIMAGE`, so it must really be
-//! running from one. A `.deb`/`.rpm` install would need root (`pkexec dpkg -i`) and the release manifest has no key for it, and a directory
-//! extracted from an AppImage has no `APPIMAGE`, where the plugin would overwrite the running executable itself. On macOS an app opened
-//! from the mounted `.dmg`, or moved by Gatekeeper to a random read-only place (App Translocation), cannot be replaced: say so before a download
+//! Windows always can. On Linux two installs can. An AppImage: the updater replaces the file named by `APPIMAGE`, so it must really be
+//! running from one (a directory extracted from an AppImage has no `APPIMAGE`, where the plugin would overwrite the running executable
+//! itself). A `.deb` install: the plugin runs `dpkg -i` after the system asks for an administrator password, so the running executable must be
+//! the one `dpkg` owns, under `/usr`; a package unpacked elsewhere would update `/usr` and restart the old copy. On macOS an app opened from
+//! the mounted `.dmg`, or moved by Gatekeeper to a random read-only place (App Translocation), cannot be replaced: say so before a download
 //! of hundreds of MB, not after it.
 
 use std::path::Path;
+
+use tauri::utils::config::BundleType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateSupport {
     Supported,
+    /// A `.deb` install: it updates itself, but installing asks for an administrator password.
+    SupportedDeb,
     /// The package is updated by downloading and installing a new one by hand.
     NotSelfUpdating,
     /// macOS: running from the disk image; the app must be moved to Applications first.
     MoveToApplications,
 }
 
-/// `bundle_is_appimage`: the binary was packaged as an AppImage; `appimage` is the value of `APPIMAGE`.
-fn linux_support(bundle_is_appimage: bool, appimage: Option<&Path>) -> UpdateSupport {
-    let runs_from_appimage = appimage.is_some_and(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("AppImage")));
-    if bundle_is_appimage && runs_from_appimage {
-        UpdateSupport::Supported
-    } else {
-        UpdateSupport::NotSelfUpdating
+/// `bundle` is how the binary was packaged, `appimage` the value of `APPIMAGE`, `exe` the running executable.
+fn linux_support(bundle: Option<BundleType>, appimage: Option<&Path>, exe: Option<&Path>) -> UpdateSupport {
+    match bundle {
+        Some(BundleType::AppImage)
+            if appimage.is_some_and(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("AppImage"))) =>
+        {
+            UpdateSupport::Supported
+        }
+        Some(BundleType::Deb) if exe.is_some_and(|p| p.starts_with("/usr")) => UpdateSupport::SupportedDeb,
+        _ => UpdateSupport::NotSelfUpdating,
     }
 }
 
@@ -57,8 +65,8 @@ fn on_read_only_volume(_path: &Path) -> bool {
 pub fn update_support() -> UpdateSupport {
     if cfg!(target_os = "linux") {
         let appimage = std::env::var_os("APPIMAGE");
-        let bundled = matches!(tauri::utils::platform::bundle_type(), Some(tauri::utils::config::BundleType::AppImage));
-        linux_support(bundled, appimage.as_deref().map(Path::new))
+        let exe = std::env::current_exe().ok();
+        linux_support(tauri::utils::platform::bundle_type(), appimage.as_deref().map(Path::new), exe.as_deref())
     } else if cfg!(target_os = "macos") {
         std::env::current_exe().map_or(UpdateSupport::Supported, |exe| macos_support(&exe, on_read_only_volume(&exe)))
     } else {
@@ -97,6 +105,7 @@ mod tests {
     fn the_webview_gets_the_names_it_expects() {
         let name = |s: UpdateSupport| serde_json::to_value(s).unwrap();
         assert_eq!(name(UpdateSupport::Supported), "supported");
+        assert_eq!(name(UpdateSupport::SupportedDeb), "supportedDeb");
         assert_eq!(name(UpdateSupport::NotSelfUpdating), "notSelfUpdating");
         assert_eq!(name(UpdateSupport::MoveToApplications), "moveToApplications");
     }
@@ -106,15 +115,26 @@ mod tests {
         let dir = scratch("appimage");
         let image = dir.join("Twinlex.PDF_0.1.2_amd64.AppImage");
         std::fs::write(&image, b"x").unwrap();
-        assert_eq!(linux_support(true, Some(&image)), UpdateSupport::Supported);
-        assert_eq!(linux_support(true, None), UpdateSupport::NotSelfUpdating, "APPIMAGE chưa đặt: bản đã giải nén hoặc chạy thẳng binary");
-        assert_eq!(linux_support(false, Some(&image)), UpdateSupport::NotSelfUpdating, "bản .deb/.rpm hoặc binary dựng thường");
-        assert_eq!(linux_support(true, Some(&dir.join("không-có.AppImage"))), UpdateSupport::NotSelfUpdating, "tệp không tồn tại");
+        let of = |bundle, appimage| linux_support(bundle, appimage, None);
+        assert_eq!(of(Some(BundleType::AppImage), Some(image.as_path())), UpdateSupport::Supported);
+        assert_eq!(of(Some(BundleType::AppImage), None), UpdateSupport::NotSelfUpdating, "APPIMAGE chưa đặt: bản đã giải nén hoặc chạy thẳng binary");
+        assert_eq!(of(None, Some(image.as_path())), UpdateSupport::NotSelfUpdating, "binary dựng thường");
+        assert_eq!(of(Some(BundleType::Rpm), Some(image.as_path())), UpdateSupport::NotSelfUpdating, "bản .rpm không phát hành");
+        let missing = dir.join("không-có.AppImage");
+        assert_eq!(of(Some(BundleType::AppImage), Some(missing.as_path())), UpdateSupport::NotSelfUpdating, "tệp không tồn tại");
         let other = dir.join("tep.bin");
         std::fs::write(&other, b"x").unwrap();
-        assert_eq!(linux_support(true, Some(&other)), UpdateSupport::NotSelfUpdating, "không đuôi .AppImage");
-        assert_eq!(linux_support(true, Some(&dir)), UpdateSupport::NotSelfUpdating, "thư mục");
+        assert_eq!(of(Some(BundleType::AppImage), Some(other.as_path())), UpdateSupport::NotSelfUpdating, "không đuôi .AppImage");
+        assert_eq!(of(Some(BundleType::AppImage), Some(dir.as_path())), UpdateSupport::NotSelfUpdating, "thư mục");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_deb_updates_itself_only_where_dpkg_installed_it() {
+        let of = |exe| linux_support(Some(BundleType::Deb), None, exe);
+        assert_eq!(of(Some(Path::new("/usr/bin/app"))), UpdateSupport::SupportedDeb);
+        assert_eq!(of(Some(Path::new("/home/an/giai-nen/usr/bin/app"))), UpdateSupport::NotSelfUpdating, "gói giải nén chỗ khác");
+        assert_eq!(of(None), UpdateSupport::NotSelfUpdating, "không rõ đang chạy tệp nào");
     }
 
     /// The release is built from `tauri.conf.json` as it is: it must keep the release key, the HTTPS endpoint and signed versions, and never

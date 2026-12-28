@@ -90,7 +90,8 @@ cd ~/Downloads
 sudo apt install ./Twinlex.PDF_*_amd64.deb
 ```
 
-The `.deb` package does not update itself. To update, download the new version and install it again.
+The `.deb` install updates itself from version 0.4.6: press the update button and type your administrator password. From an
+older version, download the new `.deb` and install it once by hand.
 
 **Any distribution (`.AppImage`)**
 

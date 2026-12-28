@@ -202,6 +202,20 @@ describe("kiểm tra bản mới", () => {
   });
 });
 
+describe("bản cài .deb", () => {
+  it("được mời cập nhật, lấy dung lượng của gói .deb và báo trước là phải nhập mật khẩu", async () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+    const handle = fake([], { rawJson: { platforms: { "linux-x86_64-appimage": { size: 1 }, "linux-x86_64-deb": { size: 2 } } } });
+    const { result } = setup(async () => handle, {}, { support: async () => "supportedDeb" });
+    await act(() => result.current.check());
+    expect(result.current.state).toMatchObject({ kind: "available", size: 2, needsPassword: true });
+    await act(() => result.current.download());
+    expect(result.current.state).toMatchObject({ kind: "ready", needsPassword: true });
+    await act(() => result.current.restart());
+    expect(handle.install).toHaveBeenCalled();
+  });
+});
+
 describe("tải ở nền", () => {
   it("tải xong khi hộp thoại đã đóng: báo sẵn sàng, không tự cài", async () => {
     const handle = fake();

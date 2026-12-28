@@ -206,8 +206,8 @@ cd tools/gui-e2e && TWINLEX_UPDATER_BUILDS=/var/tmp/updater-builds ... npx wdio 
 
 One spec file per scenario: the update itself (new version found, downloaded, file replaced, restart as t2, data kept), a signature
 that belongs to another file, a key the app does not trust, a download cut halfway, a folder that cannot be written, an older
-version offered, the unpacked `squashfs-root/AppRun` tree and the `.deb` install (neither may update itself nor overwrite its
-executable). A refused update must leave the installed file byte for byte unchanged. Not covered here: an update while a
+version offered, the unpacked `squashfs-root/AppRun` tree (it may not update itself nor overwrite its executable) and the `.deb`
+install (it is offered the update; typing the administrator password is checked by hand). A refused update must leave the installed file byte for byte unchanged. Not covered here: an update while a
 translation runs (unit tests of `use-app-update`) and a manifest with one broken platform entry.
 
 ## Lint and typecheck
@@ -321,16 +321,19 @@ runs `npm run build` and
 was built. `fail-fast` is off: a red Linux job does not stop the macOS and Windows builds.
 
 A manual run then packages the installer as an artifact (kept 7 days). A tag run uses `tauri-action` to create a draft
-GitHub Release with the installers, the signed update packages (`.app.tar.gz`, the Linux `.AppImage`, each with its `.sig`)
+GitHub Release with the installers, the signed update packages (`.app.tar.gz`, the Linux `.AppImage` and `.deb`, each with its `.sig`)
 and `latest.json`, which the app's updater reads. Publishing the draft is what makes the version reach users. Linux arm64
 is built and uploaded as an artifact but is not in the Release yet (`release: "no"` in its matrix entry) until it has been
 checked on a real arm64 system.
 
-On Linux only the AppImage updates itself (the app asks `update_support`: it must run from a writable AppImage file named by
-`APPIMAGE`); a `.deb` install does not, because installing needs root. So `latest.json` may hold only
-`linux-x86_64-appimage` (and `linux-aarch64-appimage` once arm64 is released), never the generic `linux-x86_64` or a `-deb`
-key. After all platform jobs, the `Release check` job (`tools/release-check.py`, tests in `tools/test_release_check.py`) fails
-if a platform's build failed or a file or key is missing, removes the forbidden Linux keys, and rebuilds a lost AppImage key
+On Linux the app asks `update_support`: an AppImage updates itself when it runs from a writable AppImage file named by
+`APPIMAGE`; a `.deb` installed under `/usr` updates itself with `dpkg -i`, after the system asks for an administrator
+password (`pkexec`, else a `zenity`/`kdialog` box, else `sudo` in the terminal the app was started from). `dpkg -i` does not
+fetch new dependencies: a release that adds one needs a manual `apt install` on `.deb` installs, and its notes must say so.
+So `latest.json` holds `linux-x86_64-appimage` and `linux-x86_64-deb` (plus the `aarch64` pair once arm64 is released) and
+never the generic `linux-x86_64`. After all platform jobs, the `Release check` job (`tools/release-check.py`, tests in
+`tools/test_release_check.py`) fails
+if a platform's build failed or a file or key is missing, removes other Linux keys, and rebuilds a lost Linux key
 from its `.sig`. It also writes each file's `size` into `latest.json`, which the app shows before a download.
 
 In the app (`apps/desktop/src/update/`) an update takes two presses: one starts the download, which runs in the background, one
