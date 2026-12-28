@@ -40,12 +40,22 @@ test("each set of required variables is enough for pi-ai to find a key", async (
   }
 });
 
-test("default models are in pi-ai's catalog and have a price", () => {
+test("default models are in pi-ai's catalog, with a price where calls are paid one by one", () => {
   for (const { defaultModel } of PROVIDERS) {
     if (defaultModel === null) continue;
     const slash = defaultModel.indexOf("/");
     const entry = providerByPrefix(defaultModel.slice(0, slash))!;
-    expect(findModel(entry, defaultModel.slice(slash + 1)), defaultModel).toMatchObject({ listed: true, priced: true });
+    const paid = entry.billing === "api" ? { priced: true } : {};
+    expect(findModel(entry, defaultModel.slice(slash + 1)), defaultModel).toMatchObject({ listed: true, ...paid });
+  }
+});
+
+test("an account's default model is in pi-ai's catalog, under the account's own prefix", () => {
+  for (const { id, provider, defaultModel } of ACCOUNTS) {
+    if (defaultModel === null) continue;
+    expect(defaultModel.startsWith(`${id}/`), defaultModel).toBe(true);
+    const entry = PROVIDERS.find((p) => p.id === provider)!;
+    expect(findModel(entry, defaultModel.slice(id.length + 1)), defaultModel).toMatchObject({ listed: true });
   }
 });
 

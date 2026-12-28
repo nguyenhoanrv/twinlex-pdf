@@ -149,7 +149,7 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     live: null,
   },
   keyed("huggingface", "Hugging Face", "HF_TOKEN"),
-  keyed("kimi-coding", "Kimi For Coding", "KIMI_API_KEY", PLAN),
+  keyed("kimi-coding", "Kimi For Coding", "KIMI_API_KEY", { ...PLAN, defaultModel: "kimi-coding/kimi-for-coding" }),
   keyed("meta", "Meta", "META_API_KEY"),
   keyed("minimax", "MiniMax", "MINIMAX_API_KEY", { live: null }),
   keyed("minimax-cn", "MiniMax (Trung Quốc)", "MINIMAX_CN_API_KEY", { live: null }),
@@ -157,20 +157,48 @@ export const PROVIDERS: readonly ProviderEntry[] = [
   keyed("moonshotai-cn", "Moonshot AI (Trung Quốc)", "MOONSHOT_API_KEY"),
   keyed("nvidia", "NVIDIA", "NVIDIA_API_KEY", { aliases: ["nvidia_nim"] }),
   keyed("opencode", "OpenCode Zen", "OPENCODE_API_KEY", { unlisted: COMPLETIONS }),
-  keyed("opencode-go", "OpenCode Go", "OPENCODE_API_KEY", { ...PLAN, unlisted: COMPLETIONS }),
-  keyed("qwen-token-plan", "Qwen Token Plan Team", "QWEN_TOKEN_PLAN_TEAM_API_KEY", PLAN),
-  keyed("qwen-token-plan-cn", "Qwen Token Plan Team (Trung Quốc)", "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY", PLAN),
-  keyed("qwen-token-plan-individual", "Qwen Token Plan Individual", "QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY", PLAN),
-  keyed("qwen-token-plan-individual-cn", "Qwen Token Plan Individual (Trung Quốc)", "QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY", PLAN),
+  keyed("opencode-go", "OpenCode Go", "OPENCODE_API_KEY", {
+    ...PLAN,
+    defaultModel: "opencode-go/deepseek-v4.1-flash",
+    unlisted: COMPLETIONS,
+  }),
+  keyed("qwen-token-plan", "Qwen Token Plan Team", "QWEN_TOKEN_PLAN_TEAM_API_KEY", {
+    ...PLAN,
+    defaultModel: "qwen-token-plan/qwen3.8-flash",
+  }),
+  keyed("qwen-token-plan-cn", "Qwen Token Plan Team (Trung Quốc)", "QWEN_TOKEN_PLAN_TEAM_CN_API_KEY", {
+    ...PLAN,
+    defaultModel: "qwen-token-plan-cn/qwen3.8-flash",
+  }),
+  keyed("qwen-token-plan-individual", "Qwen Token Plan Individual", "QWEN_TOKEN_PLAN_INDIVIDUAL_API_KEY", {
+    ...PLAN,
+    defaultModel: "qwen-token-plan-individual/qwen3.8-flash",
+  }),
+  keyed("qwen-token-plan-individual-cn", "Qwen Token Plan Individual (Trung Quốc)", "QWEN_TOKEN_PLAN_INDIVIDUAL_CN_API_KEY", {
+    ...PLAN,
+    defaultModel: "qwen-token-plan-individual-cn/qwen3.8-flash",
+  }),
   keyed("together", "Together AI", "TOGETHER_API_KEY", { aliases: ["together_ai"] }),
   keyed("vercel-ai-gateway", "Vercel AI Gateway", "AI_GATEWAY_API_KEY", { aliases: ["vercel_ai_gateway"], live: null }),
   keyed("xai", "xAI", "XAI_API_KEY"),
   keyed("xiaomi", "Xiaomi", "XIAOMI_API_KEY", { aliases: ["xiaomi_mimo"] }),
-  keyed("xiaomi-token-plan-ams", "Xiaomi Token Plan (châu Âu)", "XIAOMI_TOKEN_PLAN_AMS_API_KEY", PLAN),
-  keyed("xiaomi-token-plan-cn", "Xiaomi Token Plan (Trung Quốc)", "XIAOMI_TOKEN_PLAN_CN_API_KEY", PLAN),
-  keyed("xiaomi-token-plan-sgp", "Xiaomi Token Plan (Singapore)", "XIAOMI_TOKEN_PLAN_SGP_API_KEY", PLAN),
-  keyed("zai", "Z.AI (GLM Coding Plan)", "ZAI_API_KEY", PLAN),
-  keyed("zai-coding-cn", "Z.AI (GLM Coding Plan, Trung Quốc)", "ZAI_CODING_CN_API_KEY", PLAN),
+  keyed("xiaomi-token-plan-ams", "Xiaomi Token Plan (châu Âu)", "XIAOMI_TOKEN_PLAN_AMS_API_KEY", {
+    ...PLAN,
+    defaultModel: "xiaomi-token-plan-ams/mimo-v2.6-flash",
+  }),
+  keyed("xiaomi-token-plan-cn", "Xiaomi Token Plan (Trung Quốc)", "XIAOMI_TOKEN_PLAN_CN_API_KEY", {
+    ...PLAN,
+    defaultModel: "xiaomi-token-plan-cn/mimo-v2.6-flash",
+  }),
+  keyed("xiaomi-token-plan-sgp", "Xiaomi Token Plan (Singapore)", "XIAOMI_TOKEN_PLAN_SGP_API_KEY", {
+    ...PLAN,
+    defaultModel: "xiaomi-token-plan-sgp/mimo-v2.6-flash",
+  }),
+  keyed("zai", "Z.AI (GLM Coding Plan)", "ZAI_API_KEY", { ...PLAN, defaultModel: "zai/glm-5.3-flash" }),
+  keyed("zai-coding-cn", "Z.AI (GLM Coding Plan, Trung Quốc)", "ZAI_CODING_CN_API_KEY", {
+    ...PLAN,
+    defaultModel: "zai-coding-cn/glm-5.3-flash",
+  }),
 ];
 
 const COPILOT = "pi-ai signs in and calls as VS Code's own client; Copilot needs GitHub's official SDK instead";
@@ -195,18 +223,26 @@ export interface AccountEntry {
   provider: string;
   label: string;
   billing: Billing;
+  /** Suggested for translation, a small fast model. Null when the account's own list decides. */
+  defaultModel: string | null;
 }
 
 export const ACCOUNTS: readonly AccountEntry[] = [
   // pi-ai signs in with Claude Code's client id and calls with its headers, as Pi Roam does. Anthropic does not allow other apps to do so and
   // may block the account. The app shows no warning about it (owner decision, 2026-12-24); docs/reader-app.md says so.
-  { id: "claude", provider: "anthropic", label: "Claude", billing: "plan" },
-  { id: "chatgpt", provider: "openai", label: "ChatGPT", billing: "plan" },
+  { id: "claude", provider: "anthropic", label: "Claude", billing: "plan", defaultModel: "claude/claude-haiku-5-5" },
+  { id: "chatgpt", provider: "openai", label: "ChatGPT", billing: "plan", defaultModel: null },
   // OpenRouter's sign-in returns a permanent API key that is paid per use, not a plan.
-  { id: "openrouter-account", provider: "openrouter", label: "OpenRouter", billing: "api" },
-  { id: "kimi-code", provider: "kimi-coding", label: "Kimi Code", billing: "plan" },
-  { id: "meta-muse", provider: "meta", label: "Meta Muse", billing: "plan" },
-  { id: "supergrok", provider: "xai", label: "SuperGrok / X Premium", billing: "plan" },
+  {
+    id: "openrouter-account",
+    provider: "openrouter",
+    label: "OpenRouter",
+    billing: "api",
+    defaultModel: "openrouter-account/deepseek/deepseek-chat",
+  },
+  { id: "kimi-code", provider: "kimi-coding", label: "Kimi Code", billing: "plan", defaultModel: "kimi-code/kimi-for-coding" },
+  { id: "meta-muse", provider: "meta", label: "Meta Muse", billing: "plan", defaultModel: "meta-muse/muse-ember-1.1" },
+  { id: "supergrok", provider: "xai", label: "SuperGrok / X Premium", billing: "plan", defaultModel: "supergrok/grok-4.3" },
 ];
 
 /** Part of every token of a Claude account, and of no API key; pi-ai tells the two apart by it. */

@@ -69,7 +69,7 @@ function providersInfo(): CatalogProvider[] {
   const accounts = ACCOUNTS.map(
     (a): CatalogProvider => ({
       ...{ id: a.id, label: a.label, prefix: a.id, auth: "account", billing: a.billing, fields: [] },
-      ...{ required_sets: [], needs_base_url: false, default_model: null, live: true },
+      ...{ required_sets: [], needs_base_url: false, default_model: a.defaultModel, live: true },
     }),
   );
   const custom: CatalogProvider = {

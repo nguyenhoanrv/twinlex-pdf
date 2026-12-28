@@ -166,12 +166,13 @@ export function useModelForm(initial: ModelValues, options: FormOptions): ModelF
   const provider = providers?.find((p) => p.id === values.provider) ?? null;
   const model = provider?.needs_base_url ? qualifyModel(provider.prefix, values.model) : values.model.trim();
 
-  // OpenAI names no default, but lists the account's models in the order it wants them shown: the first one that can chat is the suggestion. It only
-  // fills an empty field, once per list, so clearing the field afterwards works.
+  // ChatGPT has no fixed default: accounts differ in what they may call. OpenAI lists the models in the order it wants them shown, so the suggestion is
+  // the first small one ("luna") that can chat, else the first that can. It only fills an empty field, once per list, so clearing it afterwards works.
   const listedModels = catalog.models.status === "ready" ? catalog.models.value.models : null;
   useEffect(() => {
     // `listedModels` may still be the previous provider's for one render: only ChatGPT's own ids count
-    const first = listedModels?.find((m) => m.id.startsWith("chatgpt/") && m.chat !== false);
+    const usable = listedModels?.filter((m) => m.id.startsWith("chatgpt/") && m.chat !== false) ?? [];
+    const first = usable.find((m) => m.id.endsWith("-luna")) ?? usable[0];
     if (first) setValues((v) => (v.provider === "chatgpt" && !v.model.trim() ? { ...v, model: first.id } : v));
   }, [listedModels]);
 

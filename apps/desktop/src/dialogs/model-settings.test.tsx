@@ -559,6 +559,12 @@ describe("tài khoản ChatGPT", () => {
     await waitFor(() => expect(modelValue()).toBe("chatgpt/gpt-a"));
   });
 
+  it("danh sách có model nhỏ (luna) thì gợi ý model đó", async () => {
+    setup({ modelServices: services([...listed, model("chatgpt/gpt-c-luna")]), accountServices: accounts() });
+    await chooseProvider("ChatGPT");
+    await waitFor(() => expect(modelValue()).toBe("chatgpt/gpt-c-luna"));
+  });
+
   it("giữ model đã lưu; danh sách rỗng thì để trống", async () => {
     setup({
       modelServices: services(listed),
