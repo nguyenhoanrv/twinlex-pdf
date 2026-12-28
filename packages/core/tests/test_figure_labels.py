@@ -12,20 +12,25 @@ needs an OCR engine (Apple Vision or RapidOCR); skipped without one. The LLM stu
 """
 
 import hashlib
+import io
+import math
 import shutil
 import threading
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
 import pymupdf
 import pytest
+from PIL import Image, ImageDraw, ImageFont
 
 from support.paths import CORE
+from twinlex import resource_path
 from twinlex.cli import build_parser
 from twinlex.config import Settings
-from twinlex.imagepage import ocr_available
+from twinlex.imagepage import ocr_available, read_lines, rotated, translate_and_render
 from twinlex.imagepage.figures import (
     ascii_punctuation,
     find_figures,
@@ -33,10 +38,13 @@ from twinlex.imagepage.figures import (
     is_code,
     translate_figures,
 )
+from twinlex.imagepage.render import OverlayWriter
 from twinlex.imagepage.translate import PageTranslator
+from twinlex.imagepage.vision import Line, PageScan, recognize
 from twinlex.llm import LLM
 from twinlex.pipeline import TranslateOptions
 from twinlex.review import ProxyState
+from twinlex.tilted_box import TiltedBox, with_quad
 
 DIAGRAM = pymupdf.Rect(150, 300, 450, 560)
 NOISE = pymupdf.Rect(150, 580, 300, 700)
@@ -201,8 +209,6 @@ def test_figure_labels(check, tmp_path, settings, monkeypatch):
         "PDF thiếu trang bị bỏ qua, file giữ nguyên",
     )
 
-    from types import SimpleNamespace
-
     import twinlex.imagepage.figures as figures_module
     from twinlex.pipeline import _figure_step
 
@@ -240,3 +246,128 @@ def test_figure_labels(check, tmp_path, settings, monkeypatch):
     calls = state.stats["requests"]
     translate_figures(src, [again], figures, PageTranslator(state, glossary, cache_path=tmp / "imagepage-cache.json"), 2, log=quiet)
     check(state.stats["requests"] == calls and "[VI]" in vi_text(again, 0, DIAGRAM), "dịch lại dùng bộ nhớ đệm, không gọi LLM")
+
+
+def arrow_diagram() -> bytes:
+    """Two connectors with a label running along each, plus horizontal labels."""
+    img = Image.new("RGB", (1600, 1100), "white")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(resource_path("data", "fonts", "NotoSans-Regular.ttf")), 40)
+    for end, text in (((1100, 160), "most popular videos"), ((1100, 940), "other videos")):
+        start = (600, 550)
+        draw.line([start, end], fill=(40, 100, 150), width=4)
+        angle = math.atan2(end[1] - start[1], end[0] - start[0])
+        tile = Image.new("RGBA", (int(font.getlength(text)) + 20, 60), (0, 0, 0, 0))
+        ImageDraw.Draw(tile).text((10, 5), text, font=font, fill=(0, 0, 0, 255))
+        tile = tile.rotate(-math.degrees(angle), expand=True, resample=Image.Resampling.BICUBIC)
+        cx = (start[0] + end[0]) / 2 + 32 * math.sin(angle)
+        cy = (start[1] + end[1]) / 2 - 32 * math.cos(angle)
+        img.paste(tile, (int(cx - tile.width / 2), int(cy - tile.height / 2)), tile)
+    draw.text((180, 470), "User account", font=font, fill="black")
+    draw.text((1180, 100), "Video servers", font=font, fill="black")
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def test_diagonal_labels(check, tmp_path):
+    """A label along an arrow keeps its size and angle, and the arrow survives the redraw."""
+    if not ocr_available():
+        pytest.skip("cần engine OCR (Apple Vision hoặc RapidOCR)")
+    box = pymupdf.Rect(60, 200, 540, 530)  # 0.3 pt per image pixel
+    src, out = tmp_path / "arrows.pdf", tmp_path / "arrows.vi.mono.pdf"
+    doc = pymupdf.open()
+    doc.new_page(width=595, height=842).insert_image(box, stream=arrow_diagram())
+    doc.save(str(src))
+    shutil.copyfile(src, out)
+
+    def translate_page(_page, _total, blocks, hint=None):
+        return SimpleNamespace(outputs={b.id: f"[VI] {b.text}" for b in blocks}, missing=[])
+
+    report = translate_figures(src, [out], find_figures(src), SimpleNamespace(translate_page=translate_page), 1, log=lambda *_: None)
+    check(len(report["drawn"]) == 1, "hình được vẽ")
+    with pymupdf.open(str(out)) as done:
+        page = done[0]
+        lines = [line for b in page.get_text("dict")["blocks"] for line in b.get("lines", [])]
+        for label, slope in (("most popular videos", -1), ("other videos", 1)):
+            line = next((ln for ln in lines if label in "".join(s["text"] for s in ln["spans"])), None)
+            check(line is not None, f"có bản dịch của {label!r}")
+            assert line is not None
+            size = line["spans"][0]["size"]
+            check(8 <= size <= 16, f"{label!r}: cỡ chữ gần bản gốc 12 pt (được {size:.1f})")
+            check(0.4 < slope * line["dir"][1] < 0.8, f"{label!r}: vẽ nghiêng đúng chiều (hướng {line['dir']})")
+        shot = page.get_pixmap(clip=box, dpi=240, alpha=False)  # one pixel per diagram pixel
+    pixels = np.frombuffer(shot.samples, np.uint8).reshape(shot.h, shot.w, 3).astype(int)
+    for end in ((1100, 160), (1100, 940)):
+        for t in np.linspace(0.05, 0.95, 60):
+            x, y = int(600 + t * (end[0] - 600)), int(550 + t * (end[1] - 550))
+            patch = pixels[y - 3 : y + 4, x - 3 : x + 4]
+            check(bool((np.abs(patch - (40, 100, 150)).max(axis=2) < 80).any()), f"mũi tên còn nguyên tại {(x, y)}")
+
+
+def test_tilt_threshold(check):
+    """A slightly sloped long line is measured along its slope; corner jitter on a short word is ignored."""
+
+    def quad(width, height, degrees):
+        a = math.radians(degrees)
+        across, down = (width * math.cos(a), width * math.sin(a)), (-height * math.sin(a), height * math.cos(a))
+        return [(0, 0), across, (across[0] + down[0], across[1] + down[1]), down]
+
+    box = (0.0, 0.0, 1.0, 1.0)
+    for degrees in (3, -5, 38, 70):
+        check(isinstance(with_quad(box, quad(400, 40, degrees)), TiltedBox), f"dòng dài nghiêng {degrees}° được xử lý nghiêng")
+    check(
+        not isinstance(
+            with_quad(
+                box,
+                quad(60, 40, 3),
+            ),
+            TiltedBox,
+        ),
+        "từ ngắn lệch 3° coi như ngang",
+    )
+    check(not isinstance(with_quad(box, quad(400, 40, 1)), TiltedBox), "lệch 1° coi như ngang")
+    check(not isinstance(with_quad(box, quad(400, 40, 90)), TiltedBox), "chữ dọc giữ luật cũ")
+
+
+def test_image_page_diagonal_labels(check, tmp_path):
+    """The same labels on an image-only page, which takes the overlay route."""
+    if not ocr_available():
+        pytest.skip("cần engine OCR (Apple Vision hoặc RapidOCR)")
+    src, out = tmp_path / "scan.pdf", tmp_path / "scan.vi.mono.pdf"
+    doc = pymupdf.open()
+    doc.new_page(width=480, height=330).insert_image(pymupdf.Rect(0, 0, 480, 330), stream=arrow_diagram())
+    doc.save(str(src))
+
+    def translate_page(_page, _total, blocks):
+        return SimpleNamespace(outputs={b.id: f"[VI] {b.text}" for b in blocks}, missing=[], unchanged=[], cached=False)
+
+    lines, _ = read_lines(src, [0])
+    writer = OverlayWriter(src)
+    try:
+        translate_and_render(src, [0], lines, SimpleNamespace(translate_page=translate_page), writer, 1)
+        writer.save(out)
+    finally:
+        writer.close()
+    with pymupdf.open(str(out)) as done:
+        spans = {"".join(s["text"] for s in ln["spans"]): ln for b in done[0].get_text("dict")["blocks"] for ln in b.get("lines", [])}
+    for label in ("most popular videos", "other videos"):
+        line = next((ln for text, ln in spans.items() if label in text), None)
+        assert line is not None, f"thiếu {label!r}: {list(spans)}"
+        check(8 <= line["spans"][0]["size"] <= 16 and abs(line["dir"][1]) > 0.4, f"{label!r}: đúng cỡ và vẽ nghiêng")
+
+
+def test_crooked_scan_stays_in_layout(check):
+    """A page whose lines all slope alike is a crooked scan, not a set of diagonal labels."""
+    img = Image.new("RGB", (1600, 900), "white")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype(str(resource_path("data", "fonts", "NotoSans-Regular.ttf")), 40)
+    for n in range(5):
+        draw.text((200, 200 + 70 * n), "the system comprises three main components here", font=font, fill="black")
+    pixels = np.ascontiguousarray(np.array(img.rotate(3, fillcolor="white", resample=Image.Resampling.BICUBIC))[:, :, ::-1])
+    if not ocr_available():
+        pytest.skip("cần engine OCR (Apple Vision hoặc RapidOCR)")
+    scan = PageScan(0, pixels, 480, 270, (0, 0), (0.3, 0.3))
+    scan.lines = [Line(t, c, b, scan.to_pt(b), w) for t, c, b, w in recognize(pixels)]
+    _, labels, texts = rotated.split(scan)
+    check(not labels and texts, f"trang lệch 3° vẫn đi đường thường ({len(labels)} dòng bị coi là nghiêng)")

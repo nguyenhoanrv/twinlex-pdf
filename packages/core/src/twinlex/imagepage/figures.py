@@ -20,8 +20,9 @@ import numpy as np
 from ..events import cancel_requested
 from ..llm import stops_run
 from ..memory import source_key
-from .layout import analyze
-from .render import Fonts, render_page
+from ..tilted_box import TiltedBox
+from . import rotated
+from .render import Fonts
 from .translate import PageTranslator
 from .vision import Line, PageScan, image_only_pages, reading_order, recognize
 
@@ -114,7 +115,7 @@ def figure_scan(pdf: Path, fig: Figure, languages: tuple[str, ...] = ("en-US",))
             (box.width / pix.w, box.height / pix.h),
         )
     for text, conf, b, words in recognize(scan.image, languages):
-        if (b[3] - b[1]) > VERTICAL_RATIO * (b[2] - b[0]) and len(text.strip()) > 1:
+        if not isinstance(b, TiltedBox) and (b[3] - b[1]) > VERTICAL_RATIO * (b[2] - b[0]) and len(text.strip()) > 1:
             continue
         scan.lines.append(Line(text, conf, b, scan.to_pt(b), words))
     scan.lines = reading_order(scan.lines)
@@ -219,14 +220,12 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                 scan = figure_scan(pdf, fig, languages)
                 if not has_labels(scan):
                     continue
-                layout = analyze(scan)
-                _keep_blocks(scan, layout.blocks)
-                if not any(b.translate for b in layout.blocks):
+                layout, labels, texts = rotated.split(scan)
+                _keep_blocks(scan, texts)
+                if not any(b.translate for b in texts):
                     continue
                 try:
-                    result = translator.translate_page(
-                        fig.page, total_pages, layout.blocks, hint=HINT.format(page=fig.page + 1, total=total_pages)
-                    )
+                    result = translator.translate_page(fig.page, total_pages, texts, hint=HINT.format(page=fig.page + 1, total=total_pages))
                 except RuntimeError as e:  # one failed figure does not lose the figures already translated (already paid for)
                     if stops_run(e):
                         raise
@@ -235,11 +234,11 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                     continue
                 result.outputs = {k: ascii_punctuation(v) for k, v in result.outputs.items()}
                 for n, (_path, doc, fonts) in enumerate(docs):
-                    drawn = render_page(scan, layout, result.outputs, doc[fig.page], fonts)
+                    drawn = rotated.render(scan, layout, labels, result.outputs, doc[fig.page], fonts)
                     if n == 0:  # same layout in every file: warnings are recorded once
                         report["warnings"] += drawn.warnings
                 report["drawn"].append({"page": fig.page + 1, "box": [round(v, 1) for v in fig.box]})
-                blocks = {b.id: b for b in layout.blocks}
+                blocks = {b.id: b for b in texts}
                 report["untranslated"] += [{"page": fig.page + 1, "text": blocks[k].text} for k in result.missing]
                 report["blocks"] += [
                     {
@@ -253,7 +252,7 @@ def translate_figures(  # noqa: PLR0913 - positional interface that the pipeline
                         "src_raw": b.marked,
                         "dst_raw": result.outputs[b.id],
                     }
-                    for b in layout.blocks
+                    for b in texts
                     if b.translate and b.id in result.outputs and b.id not in result.missing
                 ]
             if report["drawn"]:

@@ -16,6 +16,7 @@ import numpy as np
 
 from .. import resource_path
 from ..ocr import MIN_CHARS_PER_PAGE, chars_per_page
+from ..tilted_box import TiltedBox, with_quad
 
 MIN_IMAGE_COVERAGE = 0.6  # images must cover at least this share of the page area
 FULL_PAGE_IMAGE = 0.95  # a single image covering this much is taken as is instead of rendering the page
@@ -257,7 +258,8 @@ def _recognize_vision(
     big = cv2.resize(image, None, fx=RETRY_SCALE, fy=RETRY_SCALE, interpolation=cv2.INTER_CUBIC)
     back = 1.0 / RETRY_SCALE
     for text, conf, box, words in _vision_pass(big, languages):
-        box = cast(tuple[float, float, float, float], tuple(v * back for v in box))
+        scaled = cast(tuple[float, float, float, float], tuple(v * back for v in box))
+        box = TiltedBox(scaled, [(x * back, y * back) for x, y in box.quad]) if isinstance(box, TiltedBox) else scaled
         words = [Word(w.text, cast(tuple[float, float, float, float], tuple(v * back for v in w.bbox_px))) for w in words]
         hits = [i for i, line in enumerate(lines) if _overlap_share(box, line[2]) > 0.3 or _overlap_share(line[2], box) > 0.3]
         if not hits:
@@ -296,7 +298,9 @@ def _vision_pass(image: np.ndarray, languages: tuple[str, ...]) -> list[tuple[st
             text = str(cand.string())
             if not text.strip():
                 continue
-            line_box = _rect_px(obs, width, height)
+            corners = [obs.topLeft(), obs.topRight(), obs.bottomRight(), obs.bottomLeft()]
+            quad = [(c.x * width, (1.0 - c.y) * height) for c in corners]
+            line_box = with_quad(_rect_px(obs, width, height), quad)
             words = []
             for m in _WORD.finditer(text):
                 lo, length = _utf16_range(text, m.start(), m.end())

@@ -18,7 +18,8 @@ from pathlib import Path
 
 from ..events import cancel_requested
 from ..memory import source_key
-from .layout import analyze, debug_dir_for
+from . import rotated
+from .layout import debug_dir_for
 from .render import OverlayWriter
 from .translate import PageTranslator
 from .vision import BACKEND_NAMES, Line, image_backend, image_only_pages, is_document_page, ocr_available, page_image, read_page
@@ -104,8 +105,8 @@ def translate_and_render(  # noqa: PLR0913 - interface that the pipeline calls (
     def prepare(scan, index: int):
         """Build blocks and translate in a worker thread. Does not touch PyMuPDF or pdfium (not thread-safe): page images are loaded on
         the main thread."""
-        layout = analyze(scan, debug)
-        return scan, layout, translator.translate_page(index, total_pages, layout.blocks)
+        layout, labels, texts = rotated.split(scan, debug)
+        return scan, layout, labels, texts, translator.translate_page(index, total_pages, texts)
 
     done = 0
     step = max(1, parallel)
@@ -119,13 +120,13 @@ def translate_and_render(  # noqa: PLR0913 - interface that the pipeline calls (
                 scan.lines = lines[i]
                 futures.append(pool.submit(prepare, scan, i))
             for index, fut in zip(chunk, futures):
-                scan, layout, result = fut.result()
+                scan, layout, labels, texts, result = fut.result()
                 if cancel_requested.is_set():
                     raise KeyboardInterrupt
                 t = time.monotonic()
-                page_report = writer.render(scan, layout, result.outputs)
+                page_report = rotated.render(scan, layout, labels, result.outputs, writer.doc[scan.index], writer.fonts)
                 report["render_s"] += time.monotonic() - t
-                _add_page(report, index, scan, layout, result, page_report)
+                _add_page(report, index, scan, texts, result, page_report)
                 done += 1
                 if progress:
                     progress(done, len(pages))
@@ -135,10 +136,10 @@ def translate_and_render(  # noqa: PLR0913 - interface that the pipeline calls (
     return report
 
 
-def _add_page(report: dict, index: int, scan, layout, result, page_report) -> None:
+def _add_page(report: dict, index: int, scan, texts, result, page_report) -> None:
     """Add one drawn page's share (warnings, missed or unchanged blocks, blocks for the paragraph map, page stats) to `report`."""
     report["warnings"] += page_report.warnings
-    blocks = {b.id: b for b in layout.blocks}
+    blocks = {b.id: b for b in texts}
     report["untranslated"] += [{"page": index + 1, "text": blocks[k].text} for k in result.missing]
     report["unchanged"] += [{"page": index + 1, "text": blocks[k].text} for k in result.unchanged]
     report["blocks"] += [  # for the paragraph map: translated blocks, source text exactly as the proxy received it (`marked`)
@@ -153,11 +154,11 @@ def _add_page(report: dict, index: int, scan, layout, result, page_report) -> No
             "src_raw": b.marked,
             "dst_raw": result.outputs[b.id],
         }
-        for b in layout.blocks
+        for b in texts
         if b.translate and b.id in result.outputs and b.id not in result.missing
     ]
     report["pages"][index + 1] = {
-        "blocks": len(layout.blocks),
+        "blocks": len(texts),
         "drawn": len(page_report.drawn),
         "min_scale": round(min((d.scale for d in page_report.drawn), default=1.0), 2),
         "cached": result.cached,

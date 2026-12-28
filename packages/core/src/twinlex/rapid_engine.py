@@ -117,6 +117,7 @@ def raw_lines(image, engine, lang: str = "en") -> list[tuple[str, float, Box, li
     import numpy as np
 
     from .cjk import FOREIGN_SCRIPT_RE as cjk
+    from .tilted_box import with_quad
 
     r = engine(image, return_word_box=True)
     if r.boxes is None:
@@ -144,7 +145,7 @@ def raw_lines(image, engine, lang: str = "en") -> list[tuple[str, float, Box, li
                 pos = start + len(w)
         elif lang == "ja":
             words = group_words(text, words)
-        out.append((text, float(score), box(poly), words, native))
+        out.append((text, float(score), with_quad(box(poly), np.asarray(poly).reshape(-1, 2).tolist()), words, native))
     return out
 
 

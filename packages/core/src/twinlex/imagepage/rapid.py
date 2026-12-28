@@ -18,6 +18,7 @@ from __future__ import annotations
 import numpy as np
 
 from .. import rapid_engine
+from ..tilted_box import TiltedBox
 from .vision import Word
 
 UNCLIP_RATIO = 1.8
@@ -36,6 +37,7 @@ def recognize(image: np.ndarray, languages: tuple[str, ...] = ("en-US",)) -> lis
     out = []
     lang = "ja" if any(code.lower().startswith("ja") for code in languages) else "en"
     for text, conf, box, words, native in rapid_engine.raw_lines(image, engine, lang):
+        quad = box.quad if isinstance(box, TiltedBox) else None
         ring = _ring(image, box, 4)
         bg = tuple(int(v) for v in np.median(ring, axis=0)[::-1]) if len(ring) else (255, 255, 255)
         ink = _ink(image, box, bg, [Word(t, b) for t, b in words] or None)
@@ -47,6 +49,8 @@ def recognize(image: np.ndarray, languages: tuple[str, ...] = ("en-US",)) -> lis
             words = [(t, (b[0], max(b[1], top), b[2], min(b[3], bottom))) for t, b in words]
         if native:
             words = _pad_words(box, words)
+        if quad:
+            box = TiltedBox(box, quad)
         out.append((text, conf, box, [Word(t, b) for t, b in words]))
     return out
 

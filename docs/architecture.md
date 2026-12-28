@@ -93,6 +93,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    - Blocks go through the same glossary, prompt, draft, review and guard as the BabelDOC path (`translate.py`).
    - The original text is erased and the translation redrawn as real text, then checked for overflow and overlap
      (`render.py`). The source image keeps its bytes; the erased parts are small image patches.
+   - Diagonal lines (a label along an arrow, a stamp) are measured, erased and redrawn at their own angle
+     (`rotated.py`, also used for text in image figures). The OCR engine's four corners give the angle, relative to the
+     page's skew so that a crooked scan still merges into paragraphs. Near-vertical text is not covered by this.
    - Scanned pages dense with small text (books, papers) and `--image-mode babeldoc` go instead through OCRmyPDF
      (`ocr.py`) with the RapidOCR plugin (`ocr_rapid.py`: PP-OCRv6 small, CJK lines dropped, reading order by XY-cut so a
      two-column page reads the whole left column before the right) when 80% of the pages have no text layer. Pages are
