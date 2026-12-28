@@ -118,16 +118,18 @@ def report(ok: bool, what: str, started: float, detail: str = "") -> None:
         FAILURES.append(what)
 
 
-def run_bounded(cmd: list[str], env: dict, timeout: int, cwd: Path, log: Path | None = None, capture: bool = False) -> tuple[int, bytes]:
+def run_bounded(cmd: list[str], env: dict, timeout: int, cwd: Path, log: Path | None = None, capture: bool = False,
+                hold_stdin: bool = False) -> tuple[int, bytes]:
     """Run a command in its own process group; on timeout kill the whole group (including the child processes of pdf2zh_next and BabelDOC).
 
     Without `log`: return stdout, discard stderr. With `log`: stdout and stderr go to the log, or only stderr when `capture` (stdout is
     returned). stdout is the raw bytes, so the caller checks the encoding itself. A timeout gives code -9 with a message, so the later
-    routes still run."""
+    routes still run. `hold_stdin`: stdin is a pipe that stays open and silent until the command ends, as the app keeps it on Windows."""
     err = open(log, "w", encoding="utf-8") if log else subprocess.DEVNULL
     out = subprocess.PIPE if capture or not log else err
+    stdin, held = os.pipe() if hold_stdin else (None, None)
     try:
-        proc = popen_group(cmd, env=env, cwd=cwd, stdout=out, stderr=subprocess.STDOUT if out is err else err)
+        proc = popen_group(cmd, env=env, cwd=cwd, stdin=stdin, stdout=out, stderr=subprocess.STDOUT if out is err else err)
         try:
             stdout, _ = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -135,6 +137,9 @@ def run_bounded(cmd: list[str], env: dict, timeout: int, cwd: Path, log: Path | 
             return -9, f"hết giờ sau {timeout}s".encode()
         return proc.returncode, stdout or b""
     finally:
+        for end in (stdin, held):
+            if end is not None:
+                os.close(end)
         if log:
             err.close()
 
@@ -173,11 +178,11 @@ def main() -> None:
                                        ("scan", scan_pdf, ["--pages", "1", "--ocr", "force"], "ocr"),
                                        ("slides", slides_pdf, ["--pages", "1-2"], "image_pages")]:
         t, out = time.monotonic(), work / f"translate-{name}"
-        # The text route runs the way the app calls it (--progress-json): stdout has only JSONL, the Vietnamese stage messages must pass
-        # through the pipe intact.
+        # The text route runs the way the app calls it on Windows, to the end: stdout has only JSONL (--progress-json), the Vietnamese stage
+        # messages must pass through the pipe intact, and stdin stays open while the core waits for it to close (--cancel-on-stdin-eof).
         progress = name == "text"
-        rc, stdout = run_bounded([*cli, "translate", str(pdf), "--out", str(out), *llm, *extra, *(["--progress-json"] if progress else [])],
-                                 env, 600, work, work / f"translate-{name}.log", capture=progress)
+        rc, stdout = run_bounded([*cli, "translate", str(pdf), "--out", str(out), *llm, *extra, *(["--progress-json", "--cancel-on-stdin-eof"] if progress else [])],
+                                 env, 600, work, work / f"translate-{name}.log", capture=progress, hold_stdin=progress)
         events, events_error = progress_events(stdout) if progress else ([], "")
         try:
             result = json.loads((out / "result.json").read_text(encoding="utf-8"))

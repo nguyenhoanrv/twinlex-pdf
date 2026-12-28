@@ -68,6 +68,41 @@ def test_thread_cancel_outside_block(check):
         check(True, "lời hủy ngoài khối ngắt ngay")
 
 
+# While the watcher waits for the app to close stdin, nothing else in the process or its children may see that pipe: on Windows
+# they would hang until it closes (`events.take_stdin`).
+STDIN_SCENARIO = """
+import os, stat, subprocess, sys, time
+from twinlex import events
+
+events.cancel_on_stdin_eof()
+child = "import os, stat; print(stat.S_ISFIFO(os.fstat(0).st_mode))"
+seen = subprocess.run([sys.executable, "-c", child], capture_output=True, text=True, timeout=30).stdout.strip()
+try:
+    print(stat.S_ISFIFO(os.fstat(0).st_mode), seen, flush=True)
+    for _ in range(300):  # short sleeps: on Unix the interrupt waits for the current one to end
+        time.sleep(0.1)
+    print("no cancel")
+except KeyboardInterrupt:
+    print("cancelled", events.cancel_requested.is_set())
+"""
+
+
+def test_waiting_for_stdin_to_close_hides_the_pipe(check):
+    proc = subprocess.Popen([sys.executable, "-c", STDIN_SCENARIO], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert proc.stdin and proc.stdout
+    watchdog = threading.Timer(60, proc.kill)
+    watchdog.start()
+    try:
+        first = proc.stdout.readline().strip()
+        proc.stdin.close()
+        rest = proc.stdout.read().strip()
+        proc.wait()
+    finally:
+        watchdog.cancel()
+    check(first == "False False", f"tiến trình và tiến trình con không còn thấy ống stdin của app ({first!r})")
+    check(rest == "cancelled True", f"đóng stdin vẫn hủy được ({rest!r})")
+
+
 # Runs in a fresh single-threaded interpreter, like the old script: `cancel_deferred` blocks SIGTERM with
 # pthread_sigmask, which only covers the calling thread. Once another test has left a thread behind (an HTTP client, the stub
 # client), the kernel may deliver SIGTERM to that thread and Python runs the handler in the main thread inside the

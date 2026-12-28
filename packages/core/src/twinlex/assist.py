@@ -63,6 +63,7 @@ from .config import DEFAULT_MODEL, current_model, ensure_provider_key, load_env_
 from .contracts.assist_request import AskRequest, ChatMessage
 from .contracts_io import field_valid, valid
 from .embed_model import Cancelled as IndexCancelled, EmbedModelError
+from .events import take_stdin
 from .llm import LLM, LLMError, stops_run
 from .source_lang import DEFAULT as DEFAULT_SOURCE, NAMES as SOURCE_NAMES
 from .term_match import occurrence, searchable
@@ -676,9 +677,9 @@ class Assistant:
 TOO_LONG = object()  # request line longer than MAX_LINE
 
 
-def read_stdin_lines(loop: asyncio.AbstractEventLoop, lines: asyncio.Queue) -> None:
-    """Read stdin line by line in a separate thread and push the lines into `lines`; at end of stdin push b"". A line longer than
-    MAX_LINE is discarded up to its end and reported as TOO_LONG.
+def read_stdin_lines(stdin: int, loop: asyncio.AbstractEventLoop, lines: asyncio.Queue) -> None:
+    """Read the descriptor `stdin` (`events.take_stdin`) line by line in a separate thread and push the lines into `lines`; at end of
+    stdin push b"". A line longer than MAX_LINE is discarded up to its end and reported as TOO_LONG.
 
     asyncio pipes are not used because the Windows event loop cannot read the anonymous pipe the app connects to stdin. Reading
     uses os.read rather than sys.stdin.buffer: this thread is still blocked reading when the process exits, and if it holds the
@@ -686,7 +687,7 @@ def read_stdin_lines(loop: asyncio.AbstractEventLoop, lines: asyncio.Queue) -> N
     put = lambda item: loop.call_soon_threadsafe(lines.put_nowait, item)  # noqa: E731
     buf, skipping = bytearray(), False
     try:
-        while chunk := os.read(sys.stdin.fileno(), 1 << 16):
+        while chunk := os.read(stdin, 1 << 16):
             buf += chunk
             while (end := buf.find(b"\n")) >= 0:
                 line = bytes(buf[: end + 1])
@@ -731,7 +732,7 @@ async def serve(args) -> int:
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, stop.set)
     lines: asyncio.Queue = asyncio.Queue()
-    threading.Thread(target=read_stdin_lines, args=(loop, lines), daemon=True).start()
+    threading.Thread(target=read_stdin_lines, args=(take_stdin(), loop, lines), daemon=True).start()
     assistant = Assistant(emit, args.env_file, args.api_base)
     await emit({"type": "ready", "version": __version__})
     try:

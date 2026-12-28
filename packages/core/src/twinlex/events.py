@@ -69,14 +69,33 @@ def request_cancel() -> None:
     _thread.interrupt_main()
 
 
+def take_stdin() -> int:
+    """Moves stdin to a private descriptor, which it returns, and leaves the null device in its place. Call it before a thread that keeps
+    reading stdin starts.
+
+    On Windows, while one thread waits in a read of a pipe, every other operation on that pipe waits too, even asking what kind of file it
+    is. Native libraries (numpy's OpenBLAS) ask that of stdin while they load, and so does every Python child process while it starts: with
+    a read pending they hang until the app writes or closes the pipe (numpy/numpy#24290, python/cpython#78961). Child processes do not
+    inherit the private descriptor."""
+    private = os.dup(0)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)  # on Windows this also changes the process's standard input handle
+    os.close(null)
+    return private
+
+
 def cancel_on_stdin_eof() -> None:
     """Windows has no SIGTERM for the app to ask for a clean stop: the app connects stdin to a pipe and closes it when the user presses
     Stop. A background thread reads and discards stdin until EOF, then calls `request_cancel`. If stdin is unreadable (not a pipe),
     nothing is watched."""
+    try:
+        stdin = take_stdin()
+    except OSError:
+        return
 
     def watch() -> None:
         try:
-            while os.read(sys.stdin.fileno(), 4096):
+            while os.read(stdin, 4096):
                 pass
         except (OSError, ValueError):
             return
