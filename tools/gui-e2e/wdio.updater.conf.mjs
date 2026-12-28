@@ -23,7 +23,7 @@ const SPECS = {
   "05-read-only-folder": { mode: "ok" },
   "06-older-version-offered": { mode: "downgrade" },
   "07-extracted-app-is-not-updated": { mode: "ok", run: "extracted" },
-  "08-deb-install-is-not-updated": { mode: "real-shape", run: "deb" },
+  "08-deb-install-is-offered-the-update": { mode: "real-shape", run: "deb" },
 };
 
 export const config = {

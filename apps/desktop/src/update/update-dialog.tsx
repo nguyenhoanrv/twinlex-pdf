@@ -42,11 +42,14 @@ function descriptionOf({ state, currentVersion, busy }: AppUpdate): string {
     case "downloading":
       return "Bạn cứ đóng hộp thoại và dùng app bình thường. Tải xong app sẽ báo.";
     case "ready":
-      return busy
-        ? "App đang dịch. Dịch xong app sẽ nhắc bạn khởi động lại."
+      if (busy) return "App đang dịch. Dịch xong app sẽ nhắc bạn khởi động lại.";
+      return state.needsPassword
+        ? "Máy sẽ hỏi mật khẩu quản trị để cài. Cài xong app đóng rồi mở lại đúng tài liệu bạn đang đọc."
         : "App sẽ đóng, cài bản mới rồi mở lại đúng tài liệu bạn đang đọc.";
     case "installing":
-      return "App sẽ tự mở lại, có thể mất vài phút.";
+      return state.needsPassword
+        ? "Hãy nhập mật khẩu quản trị vào hộp máy đang hỏi. Cài xong app tự mở lại."
+        : "App sẽ tự mở lại, có thể mất vài phút.";
     case "upToDate":
       return currentVersion ? `Bạn đang dùng bản ${currentVersion}.` : "";
     case "error":

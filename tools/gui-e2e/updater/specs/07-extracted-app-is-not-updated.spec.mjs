@@ -1,6 +1,6 @@
 import { bodyText, checkForUpdate, sha, textAppears } from "../helpers.mjs";
 
-describe("an install that cannot update itself (the unpacked AppImage tree, or the .deb)", () => {
+describe("an install that cannot update itself (the unpacked AppImage tree)", () => {
   it("does not start an update and its executable is not overwritten", async () => {
     const before = sha(process.env.UPDATER_BINARY);
     await checkForUpdate();

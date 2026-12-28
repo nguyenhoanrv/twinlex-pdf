@@ -5,10 +5,11 @@
 `assets.json` is `{"assets": [{"name", "id", "size"}]}` of the Release; `latest.json` is the manifest `tauri-action` wrote. Exit codes: 0 all good
 (`--out` is written only when the manifest had to be changed), 1 something is missing or wrong that this script cannot repair.
 
-The Linux update keys are decided here, not left to the bundler: only the AppImage updates itself (a `.deb` install does not),
-so `latest.json` may hold `linux-x86_64-appimage` (and `linux-aarch64-appimage` with --arm64) and no other `linux-*` key. A
-generic key such as `linux-x86_64` would send `.deb` installs into an update they cannot finish. A missing AppImage key is
-rebuilt from the `.sig` asset of the Release, because two build jobs writing the manifest at once can lose one entry.
+The Linux update keys are decided here, not left to the bundler: the AppImage and the `.deb` each update themselves with
+their own file, so `latest.json` holds `linux-x86_64-appimage` and `linux-x86_64-deb` (plus the `aarch64` pair with --arm64)
+and no other `linux-*` key. A generic key such as `linux-x86_64` is what an install of another kind falls back to, and it
+would get a file it cannot install. A missing key is rebuilt from the `.sig` asset of the Release, because two build jobs
+writing the manifest at once can lose one entry.
 
 Every download address is the public one (`github.com/.../releases/download/TAG/FILE`). `tauri-action` writes the API address
 (`api.github.com/.../releases/assets/ID`), which GitHub limits to 60 requests an hour per IP address without a login: the app then gets a 403.
@@ -21,13 +22,17 @@ import pathlib
 import sys
 import urllib.parse
 
-LINUX_KEYS = {"x86_64": "linux-x86_64-appimage", "aarch64": "linux-aarch64-appimage"}
+# Update key -> the end of the file name it installs, per architecture.
+LINUX_KEYS = {
+    "x86_64": {"linux-x86_64-appimage": "_amd64.AppImage", "linux-x86_64-deb": "_amd64.deb"},
+    "aarch64": {"linux-aarch64-appimage": "_aarch64.AppImage", "linux-aarch64-deb": "_arm64.deb"},
+}
 # Substring of the asset name -> what it is, per platform; every one must be present.
 REQUIRED = {
     "macOS": [".dmg", ".app.tar.gz", ".app.tar.gz.sig"],
     "Windows": ["-setup.exe", "-setup.exe.sig"],
-    "Linux x86_64": ["_amd64.AppImage", "_amd64.AppImage.sig", "_amd64.deb"],
-    "Linux arm64": ["_aarch64.AppImage", "_aarch64.AppImage.sig", "_arm64.deb"],
+    "Linux x86_64": ["_amd64.AppImage", "_amd64.AppImage.sig", "_amd64.deb", "_amd64.deb.sig"],
+    "Linux arm64": ["_aarch64.AppImage", "_aarch64.AppImage.sig", "_arm64.deb", "_arm64.deb.sig"],
 }
 REQUIRED_KEYS = ["darwin-aarch64", "windows-x86_64"]
 
@@ -49,20 +54,20 @@ def check(assets: list[str], manifest: dict, repo: str, tag: str, arm64: bool, s
         if key not in platforms:
             problems.append(f"latest.json has no {key!r}")
 
-    for key in [k for k in platforms if k.startswith("linux-") and k not in {LINUX_KEYS[a] for a in wanted}]:
+    keys = {key: suffix for arch in sorted(wanted) for key, suffix in LINUX_KEYS[arch].items()}
+    for key in [k for k in platforms if k.startswith("linux-") and k not in keys]:
         del platforms[key]
-        fixed.append(f"removed {key!r} from latest.json (only the AppImage updates itself)")
-    for arch in sorted(wanted):
-        key = LINUX_KEYS[arch]
+        fixed.append(f"removed {key!r} from latest.json (only the AppImage and .deb keys may be there)")
+    for key, suffix in keys.items():
         if key in platforms:
             continue
-        image = next((n for n in assets if n.endswith(f"_{'amd64' if arch == 'x86_64' else 'aarch64'}.AppImage")), None)
-        if image and image in signatures:
-            url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(image)}"
-            platforms[key] = {"signature": signatures[image], "url": url}
-            fixed.append(f"added {key!r} from the .sig of {image}")
+        package = next((n for n in assets if n.endswith(suffix)), None)
+        if package and package in signatures:
+            url = f"https://github.com/{repo}/releases/download/{tag}/{urllib.parse.quote(package)}"
+            platforms[key] = {"signature": signatures[package], "url": url}
+            fixed.append(f"added {key!r} from the .sig of {package}")
         else:
-            problems.append(f"latest.json has no {key!r} and it cannot be rebuilt (no AppImage with its .sig)")
+            problems.append(f"latest.json has no {key!r} and it cannot be rebuilt (no package with its .sig)")
     return problems, {**manifest, "platforms": platforms}, fixed
 
 

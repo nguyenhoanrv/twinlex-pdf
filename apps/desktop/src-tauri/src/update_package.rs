@@ -89,14 +89,18 @@ pub async fn download_update<R: Runtime>(webview: Webview<R>, rid: ResourceId, o
     Ok(())
 }
 
-/// Installs the saved package (the plugin verifies it again). On Windows this ends the process, so the file is then removed by the next
+/// Installs the saved package (the plugin verifies it again). A `.deb` install waits here for the administrator password. On Windows this ends the process, so the file is then removed by the next
 /// check that finds nothing newer.
 #[tauri::command]
 pub async fn install_update<R: Runtime>(webview: Webview<R>, rid: ResourceId) -> Result<(), String> {
     let update = update_of(&webview, rid)?;
     let path = package_path(&package_dir(webview.app_handle())?, &update.version);
     let bytes = std::fs::read(&path).map_err(|e| format!("Không đọc được gói cập nhật đã tải: {e}"))?;
-    update.install(&bytes).map_err(|e| e.to_string())?;
+    // unpacking takes long, and a `.deb` waits for a person to type a password: off the async runtime
+    tauri::async_runtime::spawn_blocking(move || update.install(&bytes))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(path);
     Ok(())
 }

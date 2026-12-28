@@ -7,6 +7,9 @@ describe("chữ của luồng cập nhật", () => {
     expect(describeProblem("The signature verification failed").message).toContain("chữ ký");
     expect(describeProblem("Permission denied (os error 13)").message).toContain("quyền ghi");
     expect(describeProblem("No space left on device (os error 28)").message).toContain("chỗ trống");
+    for (const deb of ["Failed to install package", "Authentication failed or was cancelled"]) {
+      expect(describeProblem(deb).message).toContain("gói .deb");
+    }
     expect(describeProblem("lạ")).toEqual({ message: expect.stringContaining("ngoài dự kiến"), detail: "lạ" });
   });
 

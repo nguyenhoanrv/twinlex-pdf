@@ -6,6 +6,11 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+## [0.4.6] - 2026-12-28
+
+- Bản cài `.deb` trên Ubuntu và Debian nay tự cập nhật được: app tải bản mới, máy hỏi mật khẩu quản trị để cài.
+- Đang dùng bản `.deb` 0.4.5 trở về trước thì cần tải file `.deb` mới và cài bằng tay một lần.
+
 ## [0.4.5] - 2026-12-27
 
 - Giao diện mới: thanh điều hướng bên trái, Thư viện có khối đọc tiếp và kệ sách sắp xếp được, Hàng đợi và Thống kê thành màn riêng.
