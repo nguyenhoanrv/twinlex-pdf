@@ -5,7 +5,8 @@ sent is the same text again, and a provider that limits the number of requests i
 moment, puts the paragraphs of a few batches into one array with new ids, and hands each request its own paragraphs back.
 
 Only the text that differs between batches (hints, glossary rows, paragraphs) is merged; requests with other rules or parameters are never
-mixed. A batch whose paragraphs are missing from the merged answer is sent again on its own, so merging cannot lose a paragraph.
+mixed. A batch whose paragraphs are missing from the merged answer, or whose merged answer was cut at the length limit, is sent again on
+its own, so merging cannot lose a paragraph.
 """
 
 import json
@@ -14,7 +15,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .llm import LLMError
+from .llm import TRUNCATED, LLMError
 from .review import BATCH_MARKER, GLOSSARY_HEADER, parse_json_array, split_batch
 
 MAX_CHARS = 4500  # source characters of one merged call: a longer array makes weaker models skip paragraphs
@@ -143,9 +144,11 @@ class BatchMerger:
         try:
             left = self._answer_merged(jobs) if len(jobs) > 1 else jobs
         except LLMError as e:
-            for job in jobs:
-                job.error = e
-            return
+            if e.code != TRUNCATED or len(jobs) == 1:
+                for job in jobs:
+                    job.error = e
+                return
+            left = jobs  # the answer of the merged call is longer than that of each batch alone
         for job in left:
             try:
                 job.answer = self.translate(job.messages, job.req, job.text)

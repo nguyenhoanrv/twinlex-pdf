@@ -408,7 +408,7 @@ class TranslateResult(BaseModel):
     """
     error_code: StrictStr | None = None
     """
-    May be absent: the failure of model calls that ended the run. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` when nothing was translated at all. In every case the next run translates only what is missing. Other values may be added.
+    May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.
     """
     elapsed_s: Annotated[StrictInt, Field(ge=0)]
     """

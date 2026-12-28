@@ -148,7 +148,7 @@ The result is recorded under `figures` in `result.json`, and the labels appear i
 
 ### `--no-retouch`
 
-By default, two things BabelDOC lays out badly are repaired on the Vietnamese PDF while the paragraph map is
+By default, three things BabelDOC lays out badly are repaired on the Vietnamese PDF while the paragraph map is
 built, so the map's boxes match what is drawn:
 
 - A one-line heading drawn below 90% of its original size (BabelDOC keeps the heading box as wide as the English text
@@ -156,6 +156,9 @@ built, so the map's boxes match what is drawn:
   the right up to the column edge or the first thing in the way. If it still does not fit, it shrinks to 80% of the
   original size, then wraps when there is room below; otherwise BabelDOC's version stays. A heading with italic,
   superscript or formula parts is left alone, since the redraw uses one plain font.
+- A numbered list with an item drawn below 95% of its original size is redrawn whole at one size, with each number and
+  text where the original has them, widened to the right (shrunk at most to 80%). Contents lines get their dot leader and
+  page number back. A list with monospace, italic, superscript or formula parts is left alone.
 - A reference list is replaced with the same region of the original page: original language, one entry per line,
   underlines in place and links clickable. BabelDOC would merge the entries into one paragraph, leave the URL
   underlines at their old positions and drop the links. A paragraph counts as a reference when it follows a bold or
@@ -177,8 +180,15 @@ stderr. Meant for other programs that call `twinlex`; cancel with SIGTERM (exit 
 
 - `stage` and `progress` carry `cost_usd`: the money the run has spent so far. It never decreases, the last event before
   `done` equals `result.cost_usd`, and it is `null` when a call's price is unknown or a plan pays for it.
-- `error` may carry `code`, the failure of model calls that ended the run: `auth`, `plan_limit`, `billing`, `gateway`, `network`,
-  `rate_limit`... (the same as `error_code` in `result.json`).
+- `error` may carry `code`, why the run failed (the same as `error_code` in `result.json`):
+  - model calls: `auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`...;
+  - files: `disk_full`, `file_access` (no permission, or another program holds the file);
+  - an input PDF refused before anything is read or paid for: `pdf_password`, `pdf_broken`, `pdf_translated` (already a
+    translation). Such a run creates no output folder and no `result.json`.
+- A model answer cut at its length limit is never used. The paragraph stays in the source language when asking for it alone
+  is cut too, and the run still ends `ok` (`proxy_stats.truncated` counts the answers).
+- With `--no-review`, a paragraph whose translation has lost a number of the source, or changed its value, is asked once
+  more; the new version is taken only if every number is there (`proxy_stats.number_retries`, `number_fixed`).
 - `done` carries the content of `result.json`.
 - The shape is `packages/contracts/schema/progress-event.schema.json`; the emitter is
   `packages/core/src/twinlex/events.py`. New fields are only added; old fields never change meaning.

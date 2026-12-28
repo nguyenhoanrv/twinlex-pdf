@@ -143,7 +143,8 @@ const NETWORK: ErrorExplanation = {
   fix: "retry",
 };
 
-/** Explanation of an error code of the core (packages/gateway/README.md, plus `gateway`); null for a code without its own wording. */
+/** Explanation of an error code of the core (packages/gateway/README.md plus `gateway` and `truncated` for model calls, and the file
+ * codes of packages/core/src/twinlex/file_errors.py); null for a code without its own wording. */
 function explainCode(code: string, model: string | null): ErrorExplanation | null {
   const plan = planOf(model);
   const account = accountNameOf(model);
@@ -204,6 +205,42 @@ function explainCode(code: string, model: string | null): ErrorExplanation | nul
         hint: "Còn đoạn chưa dịch được. Phần đã dịch được giữ lại: bấm Dịch tiếp để dịch phần còn thiếu, hoặc xem nhật ký để biết chi tiết.",
         fix: "retry",
         resume: true,
+      };
+    case "truncated":
+      return {
+        title: "Model trả lời bị cắt ngang",
+        hint: "Model không viết hết được câu trả lời trong giới hạn độ dài của nó, nên không đoạn nào dùng được. Đổi model trong Cài đặt rồi dịch lại tài liệu.",
+        fix: "settings",
+      };
+    case "pdf_password":
+      return {
+        title: "PDF có mật khẩu",
+        hint: "Mở file bằng trình đọc PDF, gỡ mật khẩu (lưu bản không khóa), rồi thêm lại bản đó.",
+        fix: "retry",
+      };
+    case "pdf_broken":
+      return {
+        title: "File PDF bị hỏng",
+        hint: "Không đọc được file. Tải lại file, hoặc mở bằng trình đọc PDF rồi lưu thành bản mới và thêm lại.",
+        fix: "retry",
+      };
+    case "pdf_translated":
+      return {
+        title: "File này đã là bản dịch",
+        hint: "Hãy thêm file gốc chưa dịch.",
+        fix: "retry",
+      };
+    case "disk_full":
+      return {
+        title: "Ổ đĩa đã đầy",
+        hint: "Giải phóng thêm dung lượng rồi bấm Thử lại. Phần đã dịch và đã lưu trước đó không phải dịch lại.",
+        fix: "retry",
+      };
+    case "file_access":
+      return {
+        title: "Không đọc hoặc ghi được file",
+        hint: "Đóng chương trình đang mở file này hoặc bản dịch của nó, kiểm tra quyền của thư mục, rồi bấm Thử lại.",
+        fix: "retry",
       };
     case "bad_request":
       return {

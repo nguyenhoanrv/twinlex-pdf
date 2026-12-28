@@ -1,10 +1,11 @@
-"""Load BabelDOC's page layout model faster and with less memory. Its answers stay exactly the same.
+"""Load BabelDOC's page layout model faster and with less memory.
 
 - macOS: Core ML compiles the model every time it is loaded (about 5 s). The compiled model is kept in `CACHE_ROOT` (about 180 MB), so
   only the first translation on a machine waits for it.
 - Elsewhere (CPU): BabelDOC reads the model into Python and hands onnxruntime a copy of the bytes; here onnxruntime opens the file
   itself (about 230 MB less at the peak). Its threads also sleep between two pages instead of spinning.
 - The model is released once the last page has been read: the run then waits minutes for the LLM and does not need it.
+- Its answer is the one thing changed: a box that holds a numbered list is cut by item (layout_split.py).
 
 BabelDOC also measures the memory of all its processes ten times a second for one log line; once a second is enough.
 
@@ -17,6 +18,7 @@ import shutil
 from pathlib import Path
 
 from .after_import import after_import
+from .layout_split import split_result
 
 LAYOUT_MODULE = "babeldoc.docvision.doclayout"
 RUN_MODULE = "babeldoc.format.pdf.high_level"
@@ -93,9 +95,14 @@ def _patch_layout(module) -> None:
         self._stride = ast.literal_eval(metadata["stride"])
         self._names = ast.literal_eval(metadata["names"])
 
-    def handle_document(self, *args, **kwargs):
+    def handle_document(self, pages, mupdf_doc, *args, **kwargs):
         try:
-            yield from read_pages(self, *args, **kwargs)
+            for page, result in read_pages(self, pages, mupdf_doc, *args, **kwargs):
+                try:
+                    split_result(result, mupdf_doc[page.page_number])
+                except Exception as e:  # noqa: BLE001 - the page translates without it, lists only stay run together
+                    log.warning("không tách được danh sách ở trang %d: %s", page.page_number + 1, e)
+                yield page, result
         finally:
             self.model.release()
 

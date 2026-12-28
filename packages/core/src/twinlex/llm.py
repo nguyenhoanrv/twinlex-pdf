@@ -24,6 +24,9 @@ from .config import redact
 STOP_CODES = frozenset({"auth", "plan_limit", "billing", "gateway"})
 # Trying the same request again gives the same answer
 FINAL_CODES = STOP_CODES | {"bad_request", "gateway_token"}
+# The answer was cut at the length limit. Like `bad_request`, it is about one request's content: asking again gives the same
+TRUNCATED = "truncated"
+REFUSED_CONTENT_CODES = frozenset({"bad_request", TRUNCATED})
 
 
 class LLMError(RuntimeError):
@@ -241,8 +244,9 @@ class LLM:
             raise _error_of(answer.get("error"), response.status_code)
         return answer
 
-    def complete(self, messages: list[dict], temperature: float = 0.0, **kwargs) -> tuple[str, dict]:
-        """Returns (content, usage). Raises LLMError once the retries are used up."""
+    def complete(self, messages: list[dict], temperature: float = 0.0, *, allow_truncated: bool = False, **kwargs) -> tuple[str, dict]:
+        """Returns (content, usage). Raises LLMError once the retries are used up, and `truncated` when the answer was cut at the model's
+        length limit: half a translation reads as a whole one. `allow_truncated` is for a caller that does not use the text."""
         params = {k: v for k, v in kwargs.items() if k in ("max_tokens", "top_p") and v is not None}
         attempt = 0
         while True:
@@ -259,9 +263,12 @@ class LLM:
                 attempt += 1
         call = self._count(answer.get("usage"))
         try:
-            text = answer["choices"][0]["message"]["content"] or ""
+            choice = answer["choices"][0]
+            text = choice["message"]["content"] or ""
         except (KeyError, IndexError, TypeError) as e:
             raise LLMError("cổng model trả lời thiếu nội dung (internal)", "internal") from e
+        if choice.get("finish_reason") == "length" and not allow_truncated:
+            raise LLMError("câu trả lời bị cắt vì chạm giới hạn độ dài của model (truncated)", TRUNCATED)
         return text, {"prompt_tokens": call["prompt_tokens"], "completion_tokens": call["completion_tokens"]}
 
     def usage_report(self) -> dict:

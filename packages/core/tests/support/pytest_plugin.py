@@ -9,7 +9,7 @@ Fixture API (tests must use these instead of spawning the stub or hard-coding po
       counted the same way but stops the test at the first failure (for scripts that used to stop early).
       The terminal summary prints, per test file, how many checks ran and passed.
 
-  stub_llm(*, log=False, tag_file=None, terms=None, delay=None, fail401=False, fail401_after=None, fail402_after=None,
+  stub_llm(*, log=False, tag_file=None, terms=None, delay=None, truncate=None, fail401=False, fail401_after=None, fail402_after=None,
            fail503_after=None, no_cost=False, models=None) -> Stub
       Starts packages/core/tests/support/stub_llm.py on a free port chosen by the OS and waits until it listens. Every flag of the
       stub is a keyword (`log=True` creates a log file in a temporary directory, or pass a Path). Returns a `Stub`
@@ -192,6 +192,7 @@ class StubFactory:
         tag_file: Path | None = None,
         terms: str | list[str] | None = None,
         delay: float | None = None,
+        truncate: str | None = None,
         fail401: bool = False,
         fail401_after: int | None = None,
         fail402_after: int | None = None,
@@ -210,6 +211,8 @@ class StubFactory:
             cmd += ["--terms", terms if isinstance(terms, str) else ",".join(terms)]
         if delay is not None:
             cmd += ["--delay", str(delay)]
+        if truncate:
+            cmd += ["--truncate", truncate]
         if fail401:
             cmd.append("--fail401")
         if fail401_after is not None:

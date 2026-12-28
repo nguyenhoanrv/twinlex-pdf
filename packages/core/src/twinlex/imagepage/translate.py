@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .. import resource_path
 from ..events import cancel_requested
-from ..llm import stops_run
+from ..llm import TRUNCATED, stops_run
 from ..review import BATCH_MARKER, ProxyState, parse_json_array
 from ..source_lang import system_prompt
 from ..term_match import occurrence, searchable
@@ -199,6 +199,8 @@ class PageTranslator:
         code, payload = self.state.handle({"messages": [{"role": "user", "content": request}], "temperature": 0.0})
         if self.state.stop_error is not None and code != 200:
             raise self.state.stop_error
+        if code != 200 and payload.get("error", {}).get("type") == TRUNCATED:
+            return {}  # like blocks the model left out: they stay as in the source and the page goes on
         if code != 200:
             raise RuntimeError(payload.get("error", {}).get("message", f"nhà cung cấp trả mã {code}"))
         items = parse_json_array(payload["choices"][0]["message"]["content"]) or []

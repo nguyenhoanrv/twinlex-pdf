@@ -23,8 +23,9 @@ from typing import TYPE_CHECKING
 import regex
 
 from .cjk import strip_cjk_spaces
-from .llm import LLM, LLMError, stops_run
+from .llm import LLM, REFUSED_CONTENT_CODES, TRUNCATED, LLMError, stops_run
 from .memory import TranslationMemory, source_key
+from .number_check import missing_numbers
 from .polish import repair_ja_output
 
 if TYPE_CHECKING:
@@ -465,6 +466,8 @@ class ProxyState:
             answer = llm.complete(messages, **params)
         except LLMError as e:
             self.last_error = e
+            if e.code == TRUNCATED:
+                self.bump("truncated")
             if stops_run(e):
                 with self.lock:
                     first = self.stop_error is None
@@ -486,13 +489,13 @@ class ProxyState:
         """The error of a run whose paragraphs are partly untranslated because requests failed; None when there are none.
 
         A paragraph that a later request translated does not count (BabelDOC asks again), nor one the provider refused for its content
-        (`bad_request`): asking again would be refused again, so the document could never be finished. But when nothing at all was
-        translated, now or by an earlier run, the refusal is about the model, not about the content."""
+        (`bad_request`) or could only answer in part (`truncated`): asking again would end the same way, so the document could never be
+        finished. But when nothing at all was translated, now or by an earlier run, that is about the model, not about the content."""
         with self.lock:
             failed = list(self.unanswered.items())
         left = [e for key, (source, e) in failed if self.memory.get(key) is None and self._known(source) is None]
         nothing = not self.answered and not (self.resume is not None and len(self.resume))
-        counted = left if nothing else [e for e in left if e.code != "bad_request"]
+        counted = left if nothing else [e for e in left if e.code not in REFUSED_CONTENT_CODES]
         if not counted:
             return None
         return LLMError(
@@ -688,7 +691,7 @@ class ProxyState:
             self.llm, llm_messages, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
         )
         if kind and draft.strip():
-            draft, usage = self._restore_placeholders(llm_messages, req, kind, llm_request or request_text, draft, usage)
+            draft, usage = self._retranslate_faulty(llm_messages, req, kind, llm_request or request_text, draft, usage)
         final, status = draft, "passthrough"
         if self.review and draft.strip() and kind:
             try:
@@ -726,20 +729,39 @@ class ProxyState:
     def translate_batch(self, messages: list[dict], req: dict, request_text: str) -> tuple[str, str, dict]:
         return self._draft_and_review(messages, req, request_text, "batch")
 
-    def _restore_placeholders(self, messages: list[dict], req: dict, kind: str, llm_text: str, draft: str, usage: dict) -> tuple[str, dict]:
+    def _faults(self, src: str, out: str) -> tuple[list[str], list[str]]:
+        """(lost {vN} placeholders, numbers of the source the translation no longer has) of one paragraph. Numbers are compared only when
+        the review pass is off: with it on, the reviewer and `acceptable` look after them."""
+        lost = sorted((Counter(PLACEHOLDER_RE.findall(src)) - Counter(PLACEHOLDER_RE.findall(out))).elements())
+        if self.review or is_reference_entry(src, self.source_lang, self.reference_region):
+            return lost, []
+        if self.source_lang == "ja":  # what `_polish` repairs by itself needs no second call
+            out = repair_ja_output(src, out)[0]
+        return lost, missing_numbers(src, out, self.source_lang)
+
+    def _retranslate_faulty(self, messages: list[dict], req: dict, kind: str, llm_text: str, draft: str, usage: dict) -> tuple[str, dict]:
         """The model sometimes drops {vN} placeholders (exponents, formulas, footnote marks, even the digits of "2.1"), and that text
-        vanishes from the translation. When that happens, retranslate just those paragraphs once with a reminder to keep placeholders;
-        the new version is accepted only if it has all placeholders."""
+        vanishes from the translation, or gets a number wrong ("2500万" as "2500 triệu"). Retranslate just those paragraphs, once, with a
+        reminder. The new version of a paragraph is accepted only if it has all placeholders and, where a number was the fault, every
+        number."""
 
-        def lost_of(src: str, out: str) -> list[str]:
-            return sorted((Counter(PLACEHOLDER_RE.findall(src)) - Counter(PLACEHOLDER_RE.findall(out))).elements())
-
-        def ask(msgs: list[dict], lost: list[str]) -> tuple[str, dict]:
-            note = (
-                "\n\nLƯU Ý: lần dịch trước làm mất placeholder "
-                + ", ".join(sorted(set(lost)))
-                + ". Giữ nguyên MỌI placeholder dạng {vN} và thẻ <style> của nguồn, đúng chỗ tương ứng trong câu dịch."
-            )
+        def ask(msgs: list[dict], faults: list[tuple[list[str], list[str]]]) -> tuple[str, dict]:
+            lost = sorted({p for found, _ in faults for p in found})
+            numbers = list(dict.fromkeys(n for _, found in faults for n in found))
+            note = ""
+            if lost:
+                note += (
+                    "\n\nLƯU Ý: lần dịch trước làm mất placeholder "
+                    + ", ".join(lost)
+                    + ". Giữ nguyên MỌI placeholder dạng {vN} và thẻ <style> của nguồn, đúng chỗ tương ứng trong câu dịch."
+                )
+            if numbers:
+                note += (
+                    "\n\nLƯU Ý: lần dịch trước làm sai hoặc mất các số sau của nguồn: "
+                    + "; ".join(numbers)
+                    + ". Giữ đúng giá trị của MỌI số, kể cả khi đổi đơn vị"
+                    + (" (万 là mười nghìn, 億 là một trăm triệu)." if self.source_lang == "ja" else ".")
+                )
             msgs = [*msgs[:-1], {**msgs[-1], "content": str(msgs[-1].get("content", "")) + note}]
             return self.complete(
                 self.llm, msgs, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
@@ -752,37 +774,61 @@ class ProxyState:
                 "completion_tokens": a["completion_tokens"] + b["completion_tokens"],
             }
 
+        def count(faults: list[tuple[list[str], list[str]]]) -> None:
+            for key, n in (("placeholder_retries", sum(bool(f[0]) for f in faults)), ("number_retries", sum(bool(f[1]) for f in faults))):
+                if n:
+                    self.bump(key, n)
+
+        def better(src: str, old: str, new: str, fault: tuple[list[str], list[str]]) -> str:
+            lost, numbers = self._faults(src, new)
+            if lost or len(numbers) > (len(fault[1]) if fault[0] else 0):  # no new wrong number; a number retry has to fix them all
+                return old
+            if fault[1] and not numbers:
+                self.bump("number_fixed")
+                self.log(
+                    {
+                        "ts": time.time(),
+                        "status": "changed",
+                        "reason": "retranslated, numbers differed from source: " + "; ".join(fault[1]),
+                        "source_key": source_key(src),
+                        "draft": old,
+                        "final": new,
+                        "src_chars": len(src),
+                    }
+                )
+            return new
+
         try:
             if kind == "single":
                 src = source_of_single(llm_text)
-                lost = lost_of(src, draft)
-                if not lost:
+                fault = self._faults(src, draft)
+                if not any(fault):
                     return draft, usage
-                self.bump("placeholder_retries")
-                retry, u2 = ask(messages, lost)
-                return (retry if not lost_of(src, retry) else draft), total(usage, u2)
+                count([fault])
+                retry, u2 = ask(messages, [fault])
+                return better(src, draft, retry, fault), total(usage, u2)
             items, parts = parse_json_array(draft), split_batch(llm_text)
             if not parts or not items or not all(isinstance(it, dict) and "id" in it and "output" in it for it in items):
                 return draft, usage
             sources = sources_of_batch(llm_text)
-            lost_by_id = {str(it["id"]): lost_of(sources.get(str(it["id"]), ""), str(it["output"])) for it in items}
-            lost_by_id = {k: v for k, v in lost_by_id.items() if v}
-            if not lost_by_id:
+            faults = {str(it["id"]): self._faults(sources.get(str(it["id"]), ""), str(it["output"])) for it in items}
+            faults = {k: v for k, v in faults.items() if any(v)}
+            if not faults:
                 return draft, usage
-            self.bump("placeholder_retries", len(lost_by_id))
-            retry_items = [it for it in parts[1] if str(it["id"]) in lost_by_id]
-            retry, u2 = ask(_with_batch_items(messages, retry_items), [p for v in lost_by_id.values() for p in v])
+            count(list(faults.values()))
+            retry_items = [it for it in parts[1] if str(it["id"]) in faults]
+            retry, u2 = ask(_with_batch_items(messages, retry_items), list(faults.values()))
             fixed = {
                 str(it["id"]): str(it["output"])
                 for it in (parse_json_array(retry) or [])
                 if isinstance(it, dict) and "id" in it and "output" in it
             }
-            merged = [
-                {**it, "output": fixed[str(it["id"])]}
-                if str(it["id"]) in fixed and not lost_of(sources.get(str(it["id"]), ""), fixed[str(it["id"])])
-                else it
-                for it in items
-            ]
+            merged = []
+            for it in items:
+                key = str(it["id"])
+                if key in faults and key in fixed:
+                    it = {**it, "output": better(sources.get(key, ""), str(it["output"]), fixed[key], faults[key])}
+                merged.append(it)
             return json.dumps(merged, ensure_ascii=False), total(usage, u2)
         except LLMError as e:
             if stops_run(e):  # the paragraph is translated again by the next run, not kept without its placeholders
@@ -910,6 +956,8 @@ class ProxyState:
             if kind:  # not BabelDOC's probe of the model
                 sources = [source_of_single(request_text)] if kind == "single" else sources_of_batch(request_text).values()
                 self.fail(sources or [request_text], e)
+            if e.code == TRUNCATED:  # the OpenAI client in BabelDOC asks again after a 502, and pays again for the same cut answer
+                return 422, {"error": {"message": str(e), "type": TRUNCATED}}
             return 502, {"error": {"message": str(e), "type": "upstream_error"}}
         self.memory.save()
         if self.resume is not None:

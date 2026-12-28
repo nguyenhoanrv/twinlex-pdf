@@ -112,7 +112,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    receives BabelDOC's requests and gets the draft through the model gateway (any provider). BabelDOC cuts its batches small while
    each one carries about 1,700 tokens of rules, so batches that wait at the same time are merged, up to three into one
    call (`merge.py`); a batch whose paragraphs are missing from the answer is sent again alone. Paragraphs that lost a
-   formula placeholder are asked again once. Reference entries are returned verbatim without calling the LLM. An
+   formula placeholder are asked again once, and so are paragraphs that lost a number when the editor pass is off
+   (`number_check.py`). An answer cut at the model's length limit is never used. Reference entries are returned verbatim
+   without calling the LLM. An
    optional editor pass (off by default in the app, [`--no-review`](cli.md) on the command line) then checks meaning,
    numbers, terms, and missing or extra sentences. A guard compares the review with the source paragraph (placeholders,
    numbers, length ratio); if it fails, the draft is returned.
@@ -121,12 +123,18 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    dropping of hedges; "associated with" does not become causation), "we" becomes "chúng tôi" or "ta" depending on
    context, Figure/Table/Eq. become Hình/Bảng/Phương trình. These rules are checked by `tools/eval/style-check.py` on the
    sample passages of `tools/eval/blind-eval.py`.
+   BabelDOC makes one paragraph of each box its layout model finds, so a box holding a numbered list, or a chapter number over
+   its title, is cut first (`layout_split.py`): a list needs three consecutive numbers with their text in one column.
+   BabelDOC moves the glyphs of a formula with its sentence but not the strokes TeX draws as fraction bars and root
+   overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
+   formula then stays where it was; a formula it only partly recognises can still come out broken.
 
 After BabelDOC, `text_runs.py` joins the characters it writes one by one into runs (the reader draws such a page several times faster),
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
 ([file-formats.md](file-formats.md#how-the-paragraph-map-is-built)); just before it is written, `paragraph_retouch.py`
-redraws headings BabelDOC shrank and restores reference lists from the original page ([`--no-retouch`](cli.md#--no-retouch)). Japanese sources take the same path with their own
+redraws headings BabelDOC shrank, evens out numbered lists whose items it shrank (`list_retouch.py`, which also puts dot leaders
+and page numbers back) and restores reference lists from the original page ([`--no-retouch`](cli.md#--no-retouch)). Japanese sources take the same path with their own
 prompt and domain table ([translation-runs.md](translation-runs.md#japanese-sources)).
 
 The bundled BabelDOC fonts are trimmed: only the English font families (Noto Sans, Noto Serif, GoNotoKurrent), plus
