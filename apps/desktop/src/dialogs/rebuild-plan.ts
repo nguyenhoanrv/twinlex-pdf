@@ -32,10 +32,43 @@ export function paragraphLabel(map: ParagraphMap | null, p: Pick<ParagraphRecord
   return index >= 0 ? `Trang ${p.page} · đoạn ${index + 1}` : `Trang ${p.page}`;
 }
 
-/** Glossary terms the paragraph contains (matched like the core: case-insensitive substring); the user's terms win over the extracted ones. */
-export function termsIn(srcRaw: string, base: readonly UserTerm[], user: readonly UserTerm[]): UserTerm[] {
-  const text = srcRaw.toLowerCase();
-  return [...byNorm([...base, ...user]).values()].filter((t) => t.source.trim() && text.includes(t.source.toLowerCase()));
+// Same characters as the core's `cjk.CLASS`: Han, kana, "・", "ー", CJK punctuation and the full-width forms.
+const CJK = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}・ー\u3000-\u303F\uFF00-\uFFEF]`;
+const CJK_SPACES_RE = new RegExp(String.raw`(?<=${CJK})[ \t\u00A0\u3000]+(?=${CJK})`, "gu");
+
+/** The core's `strip_cjk_spaces`: drop the spaces a line break leaves between two Japanese characters. */
+const stripCjkSpaces = (s: string): string => s.replace(CJK_SPACES_RE, "");
+
+/** Characters that continue a word. Japanese ones are left out: Japanese has no spaces, so "API" is a whole word in 「APIの設計」. */
+const WORD = String.raw`[\p{Script=Latin}\p{Nd}]`;
+const STARTS_WORD_RE = new RegExp(`^${WORD}`, "u");
+const ENDS_WORD_RE = new RegExp(`${WORD}$`, "u");
+
+/**
+ * Whether `text` contains `term` as whole words, ignoring case. An end of the term that is a Latin letter or a digit must not continue a word
+ * ("AF" is not in "after"); a Japanese character or a symbol at the end ("機械翻訳", "C++") matches anywhere. A plural "s"/"es" is accepted; after an
+ * abbreviation only when the text has the abbreviation in capitals ("LLMs", but not "its" for "IT").
+ */
+function containsTerm(text: string, term: string): boolean {
+  // most of a glossary is not in the paragraph: skip building a regex for those terms
+  if (!text.toLowerCase().includes(term.toLowerCase())) return false;
+  const start = STARTS_WORD_RE.test(term) ? `(?<!${WORD})` : "";
+  const end = ENDS_WORD_RE.test(term) ? `(?!${WORD})` : "";
+  const body = start + term.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  if (new RegExp(body + end, "iu").test(text)) return true;
+  if (!/\p{Script=Latin}$/u.test(term)) return false;
+  return new RegExp(`${body}e?s${end}`, term === term.toUpperCase() ? "u" : "iu").test(text);
+}
+
+/**
+ * Glossary terms to show for a paragraph; the user's terms win over the extracted ones. Takes the readable source text (`src_text`): the raw text
+ * has style tags, where terms such as "ID" or "style" would match. Stricter than the core, which looks for plain substrings (see `summarize`).
+ */
+export function termsIn(srcText: string, base: readonly UserTerm[], user: readonly UserTerm[]): UserTerm[] {
+  return [...byNorm([...base, ...user]).values()].filter((t) => {
+    const term = stripCjkSpaces(pyStrip(t.source));
+    return term && containsTerm(srcText, term);
+  });
 }
 
 /** One edited paragraph: "old → new" from the text currently in the PDF and the text it will have after the rebuild. */
@@ -145,8 +178,10 @@ export interface RebuildSummary {
 }
 
 /**
- * Summarize the checked items. Paragraphs containing a term: the source text (`src_raw`, case-insensitive) contains the term, as in the core. Paragraphs with a valid manual
- * edit use the edit in the core, with no LLM call. Characters are counted once per source text (the translation memory returns duplicate paragraphs).
+ * Summarize the checked items. Paragraphs containing a term: exactly the ones the core translates again (`edits.pending_keys`,
+ * `TranslationMemory.drop_matching`), so a case-insensitive substring of `src_raw` without spaces between Japanese characters, even inside a word.
+ * Paragraphs with a valid manual edit use the edit in the core, with no LLM call. Characters are counted once per source text (the translation
+ * memory returns duplicate paragraphs).
  */
 export function summarize(
   map: ParagraphMap | null,
@@ -156,9 +191,13 @@ export function summarize(
 ): RebuildSummary {
   const rows = map?.file.paragraphs ?? [];
   const appliedKeys = new Set(selected.flatMap((i) => (i.kind === "paragraph" ? [i.paragraph.source_key] : [])));
-  const terms = selected.flatMap((i) => (i.kind === "term" ? [i.source.toLowerCase()] : [])).filter((t) => t.trim());
+  const terms = selected.flatMap((i) => (i.kind === "term" ? [stripCjkSpaces(i.source).toLowerCase()] : [])).filter((t) => t.trim());
   const overridden = new Set(overrides.map((o) => o.source_key));
-  const termKeys = new Set(rows.filter((p) => terms.some((t) => p.src_raw.toLowerCase().includes(t))).map((p) => p.source_key));
+  const hasTerm = (raw: string) => {
+    const text = stripCjkSpaces(raw).toLowerCase();
+    return terms.some((t) => text.includes(t));
+  };
+  const termKeys = new Set(rows.filter((p) => hasTerm(p.src_raw)).map((p) => p.source_key));
   const llmKeys = new Set([...termKeys].filter((k) => !overridden.has(k) && !appliedKeys.has(k)));
   const llmRows = rows.filter((p) => llmKeys.has(p.source_key));
   const chars = [...llmKeys].reduce((n, k) => n + (rows.find((p) => p.source_key === k)?.src_text.length ?? 0), 0);

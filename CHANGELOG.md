@@ -12,9 +12,9 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Chữ nghiêng trong hình không còn bị phóng to khi dịch.
 
 ## [0.4.6] - 2026-12-28
-
 - Bản cài `.deb` trên Ubuntu và Debian nay tự cập nhật được: app tải bản mới, máy hỏi mật khẩu quản trị để cài.
 - Đang dùng bản `.deb` 0.4.5 trở về trước thì cần tải file `.deb` mới và cài bằng tay một lần.
+- Thẻ đoạn và hộp sửa bản dịch không còn hiện thuật ngữ chỉ trùng ở giữa một từ khác, ví dụ "AF" trong "after".
 
 ## [0.4.5] - 2026-12-27
 

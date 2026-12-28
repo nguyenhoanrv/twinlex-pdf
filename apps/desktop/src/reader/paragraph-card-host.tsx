@@ -24,7 +24,7 @@ export function ParagraphCardHost({ open, reading, glossaryPath, model, locked, 
   const base = useBaseGlossary(glossaryPath);
   const { paragraph, anchor } = open.selection;
   const { id } = paragraph;
-  const terms = useMemo(() => termsIn(paragraph.src_raw, base ?? [], reading.terms), [paragraph, base, reading.terms]);
+  const terms = useMemo(() => termsIn(paragraph.src_text, base ?? [], reading.terms), [paragraph, base, reading.terms]);
   const overridesBroken = reading.overrides.status === "broken" ? (reading.overrides.error ?? "Không đọc được overrides.json.") : null;
   const blocked = locked ? LOCKED : overridesBroken;
   const waiting = reading.previews.get(id);

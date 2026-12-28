@@ -123,7 +123,7 @@ export function useEditDialogs(
           current={reading.overrides.items.find((o) => o.id === editing.id) ?? null}
           rejected={reading.rejected.get(editing.id) ?? null}
           sameSource={sameSourceCount(map, editing)}
-          terms={termsIn(editing.src_raw, base ?? [], terms.items)}
+          terms={termsIn(editing.src_text, base ?? [], terms.items)}
           locked={locked}
           onSave={(text) => overrides.save(editing, text)}
           onSaved={() =>
