@@ -6,13 +6,10 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
-## [0.4.7] - 2026-12-28
-
 - Bảng thông tin bản dịch được làm lại: chi phí, thời gian, số token, từng lượt dịch và nguồn của các đoạn hiện thành thẻ và thanh tỉ lệ, dễ nhìn hơn.
 - Chi phí và thời gian trong bảng này nay cộng mọi lần chạy của tài liệu, kể cả lần lỗi hoặc bị hủy; bấm mở để xem từng lần.
 - Bản dịch bằng gói Claude hoặc ChatGPT không còn bị ghi nhầm là "chưa rõ giá", cả ở bảng này lẫn màn Thống kê.
 - Chữ nghiêng trong hình không còn bị phóng to khi dịch.
-- Bản cài `.deb` trên Ubuntu và Debian tự cập nhật được. Đang dùng `.deb` 0.4.5 trở về trước thì cần tải file `.deb` mới và cài bằng tay một lần.
 
 ## [0.4.6] - 2026-12-28
 
