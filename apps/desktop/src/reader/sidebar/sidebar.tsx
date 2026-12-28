@@ -252,7 +252,7 @@ function RailTab({
               atPress.current = undefined;
             }}
             aria-label={count ? `${tab.label}, ${count} mục` : tab.label}
-            className="size-8 flex-none justify-center! rounded-md p-0 text-muted-foreground after:hidden hover:bg-accent hover:text-accent-foreground data-active:bg-accent data-active:text-accent-foreground data-active:shadow-none [&_svg:not([class*='size-'])]:size-[18px]"
+            className="size-8 flex-none justify-center! rounded-md p-0 text-muted-foreground after:hidden hover:bg-accent hover:text-accent-foreground group-data-[variant=line]/tabs-list:data-active:bg-accent data-active:text-accent-foreground dark:group-data-[variant=line]/tabs-list:data-active:bg-accent dark:data-active:text-accent-foreground data-active:shadow-none [&_svg:not([class*='size-'])]:size-[18px]"
           />
         }
       >
