@@ -137,13 +137,14 @@ const resultOf = (b: Book) => ({
   pages: b.translated,
   total_pages: b.pages,
   model: MODEL,
-  review_model: null,
+  review_model: b.name === "toc-book" ? MODEL : null,
   source_lang: b.name === "ja-manual" ? "ja" : "en",
   run_id: "20260101T090000-000000",
   run_ids: ["20260101T090000-000000"],
   finished_at: at(b.days),
   elapsed_s: 94,
   cost_usd: 0.0214,
+  proxy_stats: { override: 2, memory: 61, llm_items: 79, reviewed_items: 140, changed_items: 19 },
   outputs: [monoOf(b)],
   title: b.title,
   title_vi: b.titleVi,
@@ -237,31 +238,46 @@ function notesOf(outDir: string) {
 }
 
 const runs = () =>
-  BOOKS.filter((b) => b.status === "ok").flatMap((b, i) =>
-    [0, 35].map((ago, j) => ({
-      pdf: pdfOf(b),
-      out_dir: outOf(b),
-      run_id: `2026010${i}T09000${j}-000000`,
-      kind: "translate",
-      status: "ok",
-      source_lang: "en",
-      started_at: at(ago + i),
-      finished_at: at(ago + i, 10),
-      model: j ? "openai/gpt-5-mini" : MODEL,
-      review_model: null,
-      pages: `1-${b.pages}`,
-      page_count: b.pages,
-      chars: b.pages * 3200,
-      usage: {
-        glossary: { prompt_tokens: 3000, completion_tokens: 120, calls: 4, cost_usd: 0.001 * (i + 1), billing: "api" },
-        draft: { prompt_tokens: 9000, completion_tokens: 900, calls: 7, cost_usd: 0.012 * (i + 1), billing: "api" },
-        review: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0, billing: "api" },
-      },
-      cost_usd: 0.013 * (i + 1),
-      billing: "api",
-      timing: { ocr_s: null, glossary_s: 12, translate_s: 80, map_s: 4 },
-    })),
+  BOOKS.filter((b) => b.status === "ok")
+    .flatMap((b, i) =>
+      [0, 35].map((ago, j) => ({
+        pdf: pdfOf(b),
+        out_dir: outOf(b),
+        run_id: `2026010${i}T09000${j}-000000`,
+        kind: "translate",
+        status: "ok",
+        source_lang: "en",
+        started_at: at(ago + i),
+        finished_at: new Date(Date.parse(at(ago + i)) + 96_000).toISOString(),
+        model: j ? "openai/gpt-5-mini" : MODEL,
+        review_model: null,
+        pages: `1-${b.pages}`,
+        page_count: b.pages,
+        chars: b.pages * 3200,
+        usage: {
+          glossary: { prompt_tokens: 3000, completion_tokens: 120, calls: 4, cost_usd: 0.001 * (i + 1), billing: "api" },
+          draft: { prompt_tokens: 9000, completion_tokens: 900, calls: 7, cost_usd: 0.012 * (i + 1), billing: "api" },
+          review:
+            b.name === "toc-book"
+              ? { prompt_tokens: 11000, completion_tokens: 1000, calls: 6, cost_usd: 0.016, billing: "api" }
+              : { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0, billing: "api" },
+        },
+        cost_usd: 0.013 * (i + 1) + (b.name === "toc-book" ? 0.016 : 0),
+        reviewed_items: b.name === "toc-book" ? 140 : 0,
+        changed_items: b.name === "toc-book" ? 19 : 0,
+        billing: "api",
+        timing: { ocr_s: null, glossary_s: 12, translate_s: 80, map_s: 4 },
+      })),
+    )
+    .map((r) => (r.pdf.endsWith("ja-manual.pdf") ? paidByPlan(r) : r));
+
+/** The same run paid by a Claude plan: calls and tokens, no price. */
+function paidByPlan<R extends { usage: Record<string, { calls: number }> }>(run: R) {
+  const usage = Object.fromEntries(
+    Object.entries(run.usage).map(([pass, u]) => [pass, u.calls > 0 ? { ...u, cost_usd: null, billing: "plan" } : u]),
   );
+  return { ...run, model: "claude/claude-haiku-5-5", usage, cost_usd: null, billing: "plan" };
+}
 
 function settingsFor(data: Scene["data"], theme: string): Record<string, unknown> {
   if (data === "fresh") return { theme };

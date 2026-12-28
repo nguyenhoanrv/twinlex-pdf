@@ -253,6 +253,7 @@ use crate::contracts::chat::{ChatCitation, ChatEntry, ChatFile, ChatRole, ChatSc
 use crate::contracts::glossary_user_applied::AppliedTerm;
 use crate::contracts::notes::{Box4, Highlight, HighlightColor, NotesFile, Side};
 use crate::contracts::overrides::{OverrideItem, OverridesFile};
+use crate::contracts::runs::{PassUsageBilling, RunRecordBilling};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -852,6 +853,9 @@ pub struct PassUsage {
     pub calls: u64,
     /// null when the provider reports no price.
     pub cost_usd: Option<f64>,
+    /// Who paid the calls; missing in lines written before 2026-12-24 (which means an API key).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing: Option<PassUsageBilling>,
 }
 
 /// One line of `runs.jsonl` (schema `packages/contracts/schema/runs.schema.json`, written in `packages/core/src/twinlex/runs.py`).
@@ -877,8 +881,11 @@ pub struct RunRecord {
     pub chars: u64,
     /// Per pass: `glossary`, `draft`, `review`.
     pub usage: BTreeMap<String, PassUsage>,
-    /// null when some pass has an unknown price.
+    /// null when some pass has an unknown price or was paid by a plan.
     pub cost_usd: Option<f64>,
+    /// `plan` when some pass was paid by a subscription; missing in lines written before 2026-12-24.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing: Option<RunRecordBilling>,
     /// `ocr_s`, `glossary_s`, `translate_s`, `map_s` (null when that step did not run) plus the other measured steps.
     pub timing: BTreeMap<String, Option<f64>>,
     pub reviewed_items: u64,
@@ -2092,6 +2099,8 @@ mod tests {
         let ipc = serde_json::to_value(&parse_runs(line.as_bytes())[0]).unwrap();
         assert!(ipc["review_model"].is_null() && ipc.as_object().unwrap().contains_key("review_model"));
         assert!(ipc["usage"]["draft"].as_object().unwrap().contains_key("cost_usd") && ipc.as_object().unwrap().contains_key("cost_usd"));
+        // Who paid reaches the web UI: without it a run paid by a plan shows as "unknown price".
+        assert_eq!((&ipc["billing"], &ipc["usage"]["draft"]["billing"]), (&"plan".into(), &"plan".into()));
         let generated = serde_json::to_value(serde_json::from_str::<runs::RunRecord>(&line).unwrap()).unwrap();
         assert!(!generated.as_object().unwrap().contains_key("review_model"), "why RunRecord is not the generated type");
 

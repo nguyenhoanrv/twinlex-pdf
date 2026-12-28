@@ -1,7 +1,7 @@
 import { docTitle } from "../library/library-model";
+import { PASS_COLORS, PASS_LABELS } from "../state/run-stats";
 import type { RecentView } from "../translate/client";
 import { baseName } from "../translate/client";
-import { PASS_CONFIG, PASS_LABELS } from "./cost-by-stage-chart";
 import { type DocRow, usdPerPage } from "./stats-data";
 
 /** Three decimals: one document often costs less than a cent. */
@@ -34,7 +34,7 @@ export function DocCosts({ rows, recents }: { rows: readonly DocRow[]; recents: 
                     key={p.pass}
                     title={`${PASS_LABELS[p.pass]}: ${price(p.usd)}`}
                     className="block rounded-[2px]"
-                    style={{ width: `${(p.usd / max) * 100}%`, background: PASS_CONFIG[p.pass].color }}
+                    style={{ width: `${(p.usd / max) * 100}%`, background: PASS_COLORS[p.pass] }}
                   />
                 ),
             )}

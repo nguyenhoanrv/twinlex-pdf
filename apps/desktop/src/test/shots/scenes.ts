@@ -86,6 +86,20 @@ export const SCENES: Scene[] = [
   },
   { name: "reader", steps: openDoc },
   ...panelScenes(),
+  {
+    name: "reader-report-plan",
+    steps: [
+      { press: "Cẩm nang thiết kế hệ phân tán, ấn bản mở rộng dành cho người vận hành" },
+      { wait: ".textLayer span" },
+      { press: "Thông tin bản dịch" },
+      { press: "Từng bước và từng lần chạy" },
+      { pause: 800 },
+    ],
+  },
+  {
+    name: "reader-report-review",
+    steps: [{ press: "Tối ưu truy vấn cơ sở dữ liệu" }, { wait: ".textLayer span" }, { press: "Thông tin bản dịch" }, { pause: 800 }],
+  },
   { name: "reader-hint", steps: [...openDoc, { wait: "[role=note] button" }, { pause: 500 }] },
   {
     name: "reader-card-switch",

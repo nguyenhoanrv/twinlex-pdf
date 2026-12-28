@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProxyStats, TranslateResult } from "../translate/client";
-import { costRows, costText, formatDuration, formatUsd, paragraphSources, summarizeCost } from "./run-cost";
+import { costText, formatDuration, formatUsd, paragraphSources } from "./run-cost";
 
 const base: TranslateResult = {
   status: "ok",
@@ -40,64 +40,18 @@ const full: TranslateResult = {
   },
 };
 
-describe("summarizeCost", () => {
-  it("summarizes a full result with money, tokens and time", () => {
-    expect(summarizeCost(full)).toBe("≈ 0,042 USD · 182.345 token vào / 61.020 ra · 6 phút 12 giây");
-  });
-
-  it("says the price is unknown when cost_usd is null but keeps the tokens", () => {
-    const s = summarizeCost({ ...full, cost_usd: null, cost_note: "không biết giá" });
-    expect(s).toContain("chưa rõ giá");
-    expect(s).toContain("182.345 token vào");
-  });
-
-  it("treats a result with usage but no cost_usd as unknown price", () => {
+describe("costText", () => {
+  it("shows the money, or says the price is unknown when there is none", () => {
+    expect(costText(full)).toBe("≈ 0,042 USD");
+    expect(costText({ ...full, cost_usd: null })).toBe("chưa rõ giá");
     const { cost_usd: _drop, ...older } = full;
-    expect(summarizeCost(older)).toMatch(/^chưa rõ giá · 182\.345 token/);
+    expect(costText(older)).toBe("chưa rõ giá");
   });
 
   it("names the plan and the tokens instead of a price when a plan paid", () => {
-    const usage = Object.fromEntries(Object.entries(full.usage!).map(([k, u]) => [k, { ...u, cost_usd: null, billing: "plan" as const }]));
-    const plan: TranslateResult = {
-      ...full,
-      usage,
-      cost_usd: null,
-      billing: "plan",
-      model: "claude/claude-x",
-      models: ["claude/claude-x", "zai/glm"],
-    };
-    expect(summarizeCost(plan)).toBe("dùng gói Claude · 182.345 token vào / 61.020 ra · 6 phút 12 giây");
+    const plan: TranslateResult = { ...full, cost_usd: null, billing: "plan", model: "claude/claude-x" };
     expect(costText(plan)).toBe("dùng gói Claude · 243.365 token");
     expect(costText({ ...plan, model: undefined })).toContain("dùng gói đang có");
-    const rows = JSON.stringify(costRows(plan));
-    expect(rows).toContain("theo gói");
-    expect(rows).toContain("claude/claude-x, zai/glm");
-    expect(rows).not.toMatch(/USD|chưa rõ giá/);
-  });
-
-  it("is empty when there is no usage", () => {
-    expect(summarizeCost(base)).toBe("");
-    expect(costRows(base)).toEqual([]);
-  });
-});
-
-describe("costRows", () => {
-  it("has one row per pass and the timing lines", () => {
-    const rows = costRows(full);
-    expect(rows.map((r) => r.label)).toEqual(["Thuật ngữ", "Nháp", "Soát", "Thời gian lượt 0", "Thời gian dịch và soát", "Tổng thời gian"]);
-    expect(rows[1].value).toBe("80.000 vào · 30.000 ra · 100 lần gọi · 0,021 USD");
-  });
-
-  it("has no review row for --no-review", () => {
-    const { review: _drop, ...usage } = full.usage!;
-    expect(costRows({ ...full, usage }).map((r) => r.label)).not.toContain("Soát");
-    const skipped = { ...full, usage: { ...full.usage!, review: { prompt_tokens: 0, completion_tokens: 0, calls: 0, cost_usd: 0 } } };
-    expect(costRows(skipped).map((r) => r.label)).not.toContain("Soát");
-  });
-
-  it("marks a pass without a known price", () => {
-    const rows = costRows({ ...full, usage: { draft: { prompt_tokens: 1, completion_tokens: 1, calls: 1, cost_usd: null } } });
-    expect(rows[0].value).toContain("chưa rõ giá");
   });
 });
 
@@ -122,13 +76,9 @@ describe("paragraphSources", () => {
       elapsed_s: 40,
     };
     expect(paragraphSources(rebuild)).toBe("2 sửa tay · 1.234 bộ nhớ dịch · 0 gọi LLM");
-    const rows = costRows(rebuild);
-    expect(rows[0]).toEqual({ label: "Nguồn của đoạn", value: "2 sửa tay · 1.234 bộ nhớ dịch · 0 gọi LLM" });
-    expect(rows.slice(-1)[0]?.label).toBe("Tổng thời gian");
   });
 
   it("không có proxy_stats (lần chạy lỗi): không có dòng", () => {
     expect(paragraphSources(base)).toBe("");
-    expect(costRows(base)).toEqual([]);
   });
 });

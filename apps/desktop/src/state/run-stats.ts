@@ -57,6 +57,10 @@ export interface RunStatsSummary {
   models: ModelStats[];
 }
 
+export const PASS_LABELS: Record<PassName, string> = { glossary: "Rút thuật ngữ", draft: "Dịch nháp", review: "Soát" };
+/** One color per pass, the same wherever passes are drawn. */
+export const PASS_COLORS: Record<PassName, string> = { glossary: "var(--chart-4)", draft: "var(--chart-2)", review: "var(--chart-1)" };
+
 const PASSES: PassName[] = ["glossary", "draft", "review"];
 
 /** Paid by a plan, at least in part, so without a price. */

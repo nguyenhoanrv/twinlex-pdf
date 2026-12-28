@@ -1,16 +1,14 @@
 import { Sparkles } from "lucide-react";
 import { Bar, BarChart, XAxis, YAxis } from "recharts";
 import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import type { PassStats } from "../state/run-stats";
+import { PASS_COLORS, PASS_LABELS, type PassStats } from "../state/run-stats";
 import type { PassName } from "../translate/client";
 import { percent, usd } from "./stats-data";
 
-export const PASS_LABELS: Record<PassName, string> = { glossary: "Rút thuật ngữ", draft: "Dịch nháp", review: "Soát" };
-
-export const PASS_CONFIG = {
-  glossary: { label: PASS_LABELS.glossary, color: "var(--chart-4)" },
-  draft: { label: PASS_LABELS.draft, color: "var(--chart-2)" },
-  review: { label: PASS_LABELS.review, color: "var(--chart-1)" },
+const PASS_CONFIG = {
+  glossary: { label: PASS_LABELS.glossary, color: PASS_COLORS.glossary },
+  draft: { label: PASS_LABELS.draft, color: PASS_COLORS.draft },
+  review: { label: PASS_LABELS.review, color: PASS_COLORS.review },
 } satisfies ChartConfig;
 
 /** Cost by pass (from each run's `usage`): one segmented bar, a legend with numbers, and a hint sentence about the review pass. */
@@ -59,7 +57,7 @@ export function CostByStageChart({ passes }: { passes: PassStats[] }) {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
         {passes.map((p) => (
           <div key={p.pass} className="contents">
-            <span className="size-2.5 rounded-sm" style={{ background: PASS_CONFIG[p.pass].color }} aria-hidden />
+            <span className="size-2.5 rounded-sm" style={{ background: PASS_COLORS[p.pass] }} aria-hidden />
             <dt>{PASS_LABELS[p.pass]}</dt>
             <dd className="text-right font-mono">{p.usd === 0 && p.planRuns > 0 ? "theo gói" : usd(p.usd)}</dd>
             <dd className="text-right font-mono text-muted-foreground">{total > 0 ? percent(p.usd / total) : "—"}</dd>

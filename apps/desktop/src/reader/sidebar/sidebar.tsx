@@ -1,4 +1,13 @@
-import { FileCheck, Languages, LayoutGrid, type LucideIcon, MessageCircle, PenLine, TextAlignStart, TextSearch } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  Languages,
+  LayoutGrid,
+  type LucideIcon,
+  MessageCircle,
+  PenLine,
+  TextAlignStart,
+  TextSearch,
+} from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,7 +44,7 @@ const READ_TABS: TabDef[] = [
   { id: "pages", label: "Ảnh các trang", hint: "Ảnh các trang", icon: LayoutGrid },
 ];
 const WORK_TABS: TabDef[] = [
-  { id: "report", label: "Thông tin bản dịch", hint: "Bản dịch: cần kiểm tra, lượt soát, chi phí", icon: FileCheck },
+  { id: "report", label: "Thông tin bản dịch", hint: "Bản dịch: chi phí, thời gian, chỗ cần kiểm tra", icon: ChartNoAxesColumn },
   { id: "glossary", label: "Thuật ngữ", hint: "Thuật ngữ", icon: Languages },
   { id: "notes", label: "Highlight và ghi chú", hint: "Highlight và ghi chú", icon: PenLine },
   { id: "chat", label: "Hỏi AI", hint: "Hỏi AI về tài liệu", icon: MessageCircle },
