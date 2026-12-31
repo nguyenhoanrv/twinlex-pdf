@@ -1,0 +1,109 @@
+//! Colours and fonts of the desktop app (`apps/desktop/src/index.css`) on GPUI Kit's theme.
+
+use std::borrow::Cow;
+
+use anyhow::Result;
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
+use gpui_kit::{App, Hsla, px, rgba};
+
+use crate::highlights::HighlightColor;
+
+pub const SANS: &str = "Geist";
+pub const SERIF: &str = "Source Serif 4";
+
+/// Colours the reader needs beyond the ones of the kit.
+#[derive(Clone, Copy)]
+pub struct ReaderColors {
+    /// Around the pages.
+    pub desk: Hsla,
+    pub paper: Hsla,
+    /// Over the pages in dark mode.
+    pub page_dim: Hsla,
+    /// A paragraph and its translation.
+    pub link_pair: Hsla,
+    /// Over everything but the paragraph whose card is open.
+    pub veil: Hsla,
+    highlights: [Hsla; 4],
+}
+
+impl ReaderColors {
+    pub fn of(cx: &App) -> Self {
+        let color = |hex: u32| Hsla::from(rgba(hex));
+        if cx.theme().is_dark() {
+            Self {
+                desk: color(0x0e131dff),
+                paper: color(0xf3f2eeff),
+                page_dim: color(0x0000001a),
+                link_pair: color(0x7d9bff3d),
+                veil: color(0x080c16a8),
+                highlights: [0xffcd0066, 0x3884ff47, 0xf0443842, 0x46c06c4d].map(color),
+            }
+        } else {
+            Self {
+                desk: color(0xaebbcdff),
+                paper: color(0xffffffff),
+                page_dim: color(0x00000000),
+                link_pair: color(0x1a4be026),
+                veil: color(0x131a2a75),
+                highlights: [0xffd0006b, 0x3884ff4d, 0xe23e3045, 0x34a8534d].map(color),
+            }
+        }
+    }
+
+    pub fn highlight(&self, color: HighlightColor) -> Hsla {
+        self.highlights[color as usize]
+    }
+}
+
+/// Registers the two fonts and starts in the system's light or dark mode.
+pub fn init(cx: &mut App) -> Result<()> {
+    cx.text_system().add_fonts(vec![
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/SourceSerif4.ttf").as_slice()),
+    ])?;
+    let mode = ThemeMode::from(cx.window_appearance());
+    set_mode(mode, cx);
+    Ok(())
+}
+
+pub fn toggle_mode(cx: &mut App) {
+    set_mode(if cx.theme().is_dark() { ThemeMode::Light } else { ThemeMode::Dark }, cx);
+}
+
+pub fn set_mode(mode: ThemeMode, cx: &mut App) {
+    Theme::change(mode, None, cx);
+    Theme::update(cx, |theme| {
+        let color = |hex: u32| Hsla::from(rgba(hex));
+        let dark = theme.is_dark();
+        let pick = |light: u32, night: u32| color(if dark { night } else { light });
+        theme.font_family = SANS.into();
+        theme.font_size = px(14.0);
+        theme.radius = px(8.0);
+        theme.radius_lg = px(12.0);
+        theme.background = pick(0xf3f5f9ff, 0x141a27ff);
+        theme.foreground = pick(0x131a2aff, 0xe9edf5ff);
+        theme.popover = pick(0xffffffff, 0x202939ff);
+        theme.popover_foreground = theme.foreground;
+        theme.primary = pick(0x1a4be0ff, 0x8aa6ffff);
+        theme.primary_hover = pick(0x143cb6ff, 0xa9beffff);
+        theme.primary_active = theme.primary_hover;
+        theme.primary_foreground = pick(0xffffffff, 0x0b1430ff);
+        theme.button_primary = theme.primary;
+        theme.button_primary_hover = theme.primary_hover;
+        theme.button_primary_active = theme.primary_hover;
+        theme.button_primary_foreground = theme.primary_foreground;
+        theme.muted = pick(0xe3e8f0ff, 0x0c111bff);
+        theme.muted_foreground = pick(0x434e64ff, 0xa6b1c6ff);
+        theme.accent = pick(0x1a4be01a, 0x8aa6ff26);
+        theme.accent_foreground = theme.foreground;
+        theme.danger = pick(0xa8231aff, 0xff9a90ff);
+        theme.border = pick(0x131a2a21, 0xdce6ff1f);
+        theme.ring = theme.primary;
+        theme.title_bar = pick(0xcdd6e4ff, 0x080b12ff);
+        theme.title_bar_border = theme.border;
+        theme.selection = pick(0x1a4be047, 0x8aa6ff4d);
+        theme.switch = pick(0x131a2a4d, 0xdce6ff4d);
+        theme.scrollbar_thumb = pick(0x131a2a66, 0xdce6ff66);
+        theme.scrollbar_thumb_hover = pick(0x131a2a99, 0xdce6ff99);
+    });
+}

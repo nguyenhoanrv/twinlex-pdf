@@ -1,0 +1,42 @@
+[package]
+name = "gpui-reader-probe"
+version = "0.1.0"
+description = "Side-by-side PDF reader on GPUI, to compare with the Twinlex desktop app by hand"
+license = "AGPL-3.0-or-later"
+edition = "2024"
+publish = false
+default-run = "gpui-reader-probe"
+
+# Not part of any other Cargo workspace.
+[workspace]
+
+[features]
+default = ["gpui-pre"]
+# The two GPUI backends of GPUI Kit. For the second: --no-default-features --features gpui-fast
+gpui-pre = ["gpui-kit/gpui-pre", "gpui-fps/gpui-pre"]
+gpui-fast = ["gpui-kit/gpui-fast", "gpui-fps/gpui-fast"]
+
+[dependencies]
+anyhow = "1"
+gpui-fps = { version = "~1.2", default-features = false }
+gpui-kit = { version = "~1.2", default-features = false, features = ["component", "assets", "x11"] }
+image = { version = "0.25", default-features = false }
+memory-stats = "1.2"
+moka = { version = "0.12", features = ["sync"] }
+# PDF only: no tesseract, JavaScript or other document formats.
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "system-fonts"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gpui-kit = { version = "~1.2", default-features = false, features = ["test-support"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
+
+[profile.dev]
+debug = 0
+
+# The user judges smoothness on this one.
+[profile.release]
+lto = "thin"
+strip = true

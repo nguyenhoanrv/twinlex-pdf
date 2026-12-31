@@ -1,0 +1,37 @@
+[package]
+name = "pdf-engine-bench"
+version = "0.1.0"
+description = "Compares PDF engines for the Twinlex reader: speed, memory, rendering, text selection"
+license = "AGPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+# Not part of any other Cargo workspace.
+[workspace]
+
+[features]
+# One engine at a time gives the size each one adds to a binary.
+default = ["mupdf", "pdfium", "hayro"]
+mupdf = ["dep:mupdf"]
+pdfium = ["dep:pdfium-render"]
+hayro = ["dep:hayro"]
+
+[dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+image-compare = "0.5"
+memory-stats = "1.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# No tesseract, JavaScript or non-PDF formats: the reader only opens PDF files.
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "system-fonts"], optional = true }
+pdfium-render = { version = "=0.9.8", optional = true }
+hayro = { version = "=0.10.0", optional = true }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

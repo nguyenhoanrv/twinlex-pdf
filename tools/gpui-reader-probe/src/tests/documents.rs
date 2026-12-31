@@ -1,0 +1,114 @@
+//! Reading PDFs.
+
+use std::sync::atomic::AtomicBool;
+
+use super::pdf::{Files, Page};
+use crate::document::{Document, MAX_PIXELS};
+use crate::geometry::Rotation;
+use crate::layout::PagePoint;
+
+fn open(pages: &[Page]) -> Document {
+    Document::open(&Files::new().pdf("a.pdf", pages)).unwrap()
+}
+
+fn at(page: usize, x: f32, y: f32) -> PagePoint {
+    PagePoint { page, x, y }
+}
+
+/// Lines 20 pt apart from 100 pt below the top of the page.
+fn lines() -> Page {
+    Page::new(&[(100, 700, "first line of words"), (100, 680, "second line of words"), (100, 660, "third line of words")])
+}
+
+#[test]
+fn a_page_has_its_size_and_rotation() {
+    let turned = Page { rotate: 90, ..lines() };
+    let document = open(&[lines(), turned]);
+    let [a, b] = document.pages() else { panic!() };
+    assert_eq!((a.size.width, a.size.height, a.rotation), (600.0, 800.0, Rotation::None));
+    assert_eq!((b.size.width, b.size.height, b.rotation), (800.0, 600.0, Rotation::Quarter));
+}
+
+#[test]
+fn a_picture_has_ink_where_the_text_is() {
+    let document = open(&[lines()]);
+    let image = document.picture(0, 2.0, &AtomicBool::new(false)).unwrap().unwrap();
+    let size = image.size(0);
+    assert_eq!((size.width.0, size.height.0), (1200, 1600));
+    let pixels = image.as_bytes(0).unwrap();
+    let dark = |rows: std::ops::Range<usize>| rows.flat_map(|y| (0..1200).map(move |x| (y * 1200 + x) * 4)).any(|i| pixels[i] < 100);
+    assert!(dark(180..205));
+    assert!(!dark(0..150));
+}
+
+#[test]
+fn a_picture_is_capped_and_a_cancelled_one_is_not_drawn() {
+    let document = open(&[lines()]);
+    let image = document.picture(0, 40.0, &AtomicBool::new(false)).unwrap().unwrap();
+    let size = image.size(0);
+    assert!((size.width.0 * size.height.0) as f32 <= MAX_PIXELS * 1.01);
+    assert!(document.picture(0, 1.0, &AtomicBool::new(true)).unwrap().is_none());
+    assert!(document.picture(7, 1.0, &AtomicBool::new(false)).is_err());
+}
+
+#[test]
+fn text_between_two_points_reads_in_order() {
+    let document = open(&[lines()]);
+    let selection = document.select(at(0, 99.0, 96.0), at(0, 138.0, 116.0)).unwrap();
+    assert_eq!(selection.text, "first line of words\nsecond");
+    assert_eq!(selection.parts.len(), 1);
+    assert_eq!(selection.parts[0].1.len(), 2);
+}
+
+#[test]
+fn text_across_pages() {
+    let document = open(&[lines(), lines(), lines()]);
+    // From below to above works the same.
+    let selection = document.select(at(2, 130.0, 96.0), at(0, 99.0, 136.0)).unwrap();
+    let pages: Vec<_> = selection.parts.iter().map(|(page, _)| *page).collect();
+    assert_eq!(pages, [0, 1, 2]);
+    assert!(selection.text.starts_with("third line of words\nfirst line"), "{}", selection.text);
+}
+
+#[test]
+fn no_text_gives_an_empty_selection() {
+    let document = open(&[Page::new(&[])]);
+    assert!(document.select(at(0, 10.0, 10.0), at(0, 300.0, 300.0)).unwrap().is_empty());
+    assert!(document.word(at(0, 10.0, 10.0)).unwrap().is_empty());
+}
+
+#[test]
+fn the_word_at_a_point() {
+    let document = open(&[lines()]);
+    let word = document.word(at(0, 110.0, 97.0)).unwrap();
+    assert_eq!(word.text, "first");
+    assert_eq!(word.parts[0].1.len(), 1);
+}
+
+#[test]
+fn only_lines_inside_the_boxes() {
+    let document = open(&[lines()]);
+    let selection = document.lines_in(0, &[[0.1, 0.11, 0.9, 0.16]]).unwrap();
+    assert_eq!(selection.text, "first line of words\nsecond line of words\n");
+    assert_eq!(selection.parts[0].1.len(), 2);
+}
+
+#[test]
+fn boxes_of_text_on_a_turned_page_are_where_it_is_shown() {
+    let document = open(&[Page { rotate: 90, ..lines() }]);
+    let turned = document.lines_in(0, &[[0.0, 0.0, 1.0, 1.0]]).unwrap();
+    let b = turned.parts[0].1[0];
+    // The top line of the page stands along its right edge, top to bottom.
+    let shown = Rotation::Quarter.show([100.0 / 600.0, 90.0 / 800.0, 200.0 / 600.0, 103.0 / 800.0]);
+    assert!((b[0] - shown[0]).abs() < 0.01 && (b[1] - shown[1]).abs() < 0.01, "{b:?} {shown:?}");
+}
+
+#[test]
+fn files_that_cannot_be_read_are_errors() {
+    let files = Files::new();
+    let error = |path: &std::path::Path| format!("{:#}", Document::open(path).err().unwrap());
+    let missing = files.write("x", "").with_file_name("missing.pdf");
+    assert!(error(&missing).contains("không có file này"));
+    assert!(error(&files.write("text.pdf", "hello")).contains("text.pdf"));
+    assert!(error(&files.write("empty.pdf", "")).contains("empty.pdf"));
+}
