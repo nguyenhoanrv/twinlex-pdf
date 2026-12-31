@@ -2,10 +2,11 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::TestSupportExt as _;
+use gpui_kit::assets::IconName;
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, Context, Entity, Pixels, Point, SharedString, Window, anchored, deferred, div, point, px};
+use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, Context, Entity, FontWeight, Pixels, Point, SharedString, Window, anchored, deferred, div, point, px};
 
 use super::geometry::{ScreenRect, union};
 use super::paragraph_map::Paragraph;
@@ -13,6 +14,8 @@ use super::{Reader, Side};
 use super::document::{SelectedPart, TextSelection};
 use super::layout::PagePoint;
 use crate::actions::hint;
+use crate::edits::dialog::term_list;
+use crate::edits::guard::readable;
 use crate::notes::anchor::Quote;
 use crate::notes::text::clean;
 use crate::notes::{COLORS, ColorLabel as _, Highlight, HighlightColor, boxes_of, page_of};
@@ -121,6 +124,20 @@ impl Reader {
             quote: None,
         };
         self.open_card(target, window, cx);
+    }
+
+    /// The card of a paragraph of the translation.
+    pub(super) fn open_paragraph(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paragraph) = self.map.get(id).cloned().filter(|_| !self.is_writing(cx)) else { return };
+        let side = Side::Translation;
+        let highlight = self.notes().and_then(|notes| {
+            let notes = notes.read(cx);
+            notes.of_paragraph(id, |side| paragraph.text(side).chars().count()).map(|h| h.id.clone())
+        });
+        let selection = self.whole(&paragraph, side, cx);
+        let target = Target { side, page: paragraph.page, paragraph: Some(id.into()), highlight, selection, quote: None };
+        self.open_card(target, window, cx);
+        self.fit_to_lines(&paragraph, side, cx);
     }
 
     /// Narrows what the card would highlight from the box of the paragraph to its lines of text, once they are read.
@@ -311,6 +328,7 @@ impl Reader {
                     .tooltip(self.cannot_mark(cx).unwrap_or_else(|| "Đánh dấu và viết ghi chú (N)".into()))
                     .on_click(cx.listener(|this, _, window, cx| this.write_note(window, cx))),
             )
+            .children(self.bar_edit(target, cx))
             .child(Button::new("bar-copy").ghost().small().icon(IconName::Copy).label("Sao chép").on_click(cx.listener(
                 |this, _, window, cx| {
                     this.copy(cx);
@@ -318,6 +336,13 @@ impl Reader {
                 },
             )));
         Some(Self::float(at, anchor, content))
+    }
+
+    /// Editing from selected text needs it to be the translation of one paragraph.
+    fn bar_edit(&self, target: &Target, cx: &mut Context<Self>) -> Option<Button> {
+        let of_one = target.side == Side::Translation && target.selection.parts.len() == 1;
+        let id = target.paragraph.as_deref().filter(|_| of_one)?;
+        Some(self.edit_button("bar-edit", id, cx))
     }
 
     pub(super) fn card(&self, target: &Target, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -334,7 +359,7 @@ impl Reader {
         let drawer = self.narrow;
         let height = if drawer { (self.area.size.height.as_f32() * 0.7).min(CARD_HEIGHT) } else { height };
         let (translation, original) = match (paragraph, &highlight) {
-            (Some(p), _) => (clean(&p.translation), clean(&p.source)),
+            (Some(p), _) => (self.current_text(p, cx), clean(&p.source)),
             (None, Some(h)) => (h.text.clone(), String::new()),
             (None, None) => (clean(&target.selection.text()), String::new()),
         };
@@ -343,6 +368,11 @@ impl Reader {
         let has_note = note.is_some();
         let marked = highlight.map(|h| h.color);
         let blocked = self.cannot_mark(cx);
+        let edits = paragraph.zip(self.edits()).map(|(p, edits)| (p, edits.read(cx)));
+        let terms = edits.map(|(p, edits)| edits.terms_in(p)).filter(|terms| !terms.is_empty());
+        let edited = edits.and_then(|(p, edits)| edits.edit_of(p)).is_some();
+        let refused = edits.and_then(|(p, edits)| Some((p.clone(), edits.refusal(p)?, readable(&edits.edit_of(p)?.translation))));
+        let edit = paragraph.map(|p| self.edit_button("card-edit", &p.id, cx));
         let copied = translation.clone();
         let muted = cx.theme().muted_foreground;
         let label = |text: &'static str| div().text_size(px(12.0)).text_color(muted).child(text);
@@ -400,7 +430,10 @@ impl Reader {
                     .flex_shrink(1.0)
                     .min_h_0()
                     .overflow_y_scroll()
+                    .children(refused.as_ref().map(|refused| self.refusal(refused, cx)))
                     .child(div().font_family(SERIF).text_size(px(16.0)).line_height(px(25.0)).child(translation))
+                    .when(edited && refused.is_none(), |card| card.child(label("Bạn đã sửa đoạn này.")))
+                    .children(terms.map(|terms| term_list(&terms, cx)))
                     .children(note.map(|note| {
                         div().rounded(cx.theme().radius).bg(cx.theme().muted).px(px(12.0)).py(px(8.0)).child(safe_markdown("card-note", note))
                     }))
@@ -434,11 +467,60 @@ impl Reader {
                             .on_click(cx.listener(move |this, _, window, cx| this.unmark(&id, window, cx)))
                     })),
             )
+            .when(!self.writing, |card| card.children(edit.map(|edit| h_flex().flex_none().gap_1().flex_wrap().child(edit))))
             .when(self.writing, |card| card.child(self.note_form(cx)));
         if drawer {
             return Some(deferred(div().absolute().left_0().right_0().bottom_0().child(content)).with_priority(1).into_any_element());
         }
         Some(Self::float(at, anchor, content))
+    }
+
+    fn edit_button(&self, id: &'static str, paragraph: &str, cx: &mut Context<Self>) -> Button {
+        let (locked, paragraph) = (self.edits_locked(cx), paragraph.to_owned());
+        Button::new(id)
+            .ghost()
+            .small()
+            .icon(Icon::new(IconName::Pencil))
+            .label("Sửa bản dịch")
+            .disabled(locked.is_some())
+            .when_some(locked, |button, why| button.tooltip(why))
+            .on_click(cx.listener(move |this, _, window, cx| this.edit_paragraph(&paragraph, window, cx)))
+    }
+
+    /// Why the core did not take the edit of the paragraph, and what to do about it.
+    fn refusal(&self, (paragraph, why, attempt): &(Paragraph, String, String), cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (id, dropped, locked) = (paragraph.id.clone(), paragraph.clone(), self.edits_locked(cx).is_some());
+        v_flex()
+            .id("card-refused")
+            .test_support()
+            .gap_2()
+            .p_3()
+            .text_sm()
+            .rounded(cx.theme().radius)
+            .bg(cx.theme().danger.opacity(0.1))
+            .child(div().font_weight(FontWeight::SEMIBOLD).text_color(cx.theme().danger).child("Chỗ sửa bị từ chối"))
+            .child(format!("Lý do: {why}. Trang đang hiện bản máy dịch."))
+            .child(div().text_color(cx.theme().muted_foreground).child(format!("Bản bạn đã sửa: {attempt}")))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("refused-fix")
+                            .primary()
+                            .small()
+                            .label("Sửa lại")
+                            .disabled(locked)
+                            .on_click(cx.listener(move |this, _, window, cx| this.edit_paragraph(&id, window, cx))),
+                    )
+                    .child(
+                        Button::new("refused-drop")
+                            .ghost()
+                            .small()
+                            .label("Bỏ chỗ sửa")
+                            .disabled(locked)
+                            .on_click(cx.listener(move |this, _, window, cx| this.drop_edit(&dropped, window, cx))),
+                    ),
+            )
     }
 
     fn note_form(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

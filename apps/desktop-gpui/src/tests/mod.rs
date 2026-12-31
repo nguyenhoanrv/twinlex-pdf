@@ -2,6 +2,7 @@ mod data;
 #[cfg(unix)]
 mod core;
 mod documents;
+mod edits;
 mod estimates;
 mod jobs;
 mod library;

@@ -263,19 +263,13 @@ impl TranslateDialog {
         Plan { pages: fresh.union(&redo), chosen_any: !chosen.is_empty(), translated, queued, rest, picking, fresh, redo, input_error }
     }
 
-    fn model(&self, cx: &App) -> Option<String> {
-        let state = AppState::global(cx).read(cx);
-        let chosen = Some(state.settings().model.trim()).filter(|model| !model.is_empty()).map(str::to_owned);
-        chosen.or_else(|| state.model_check().map(|check| check.model.clone()))
-    }
-
     fn estimate(&self, plan: &Plan, cx: &App) -> Option<Estimate> {
         if plan.pages.is_empty() || plan.input_error.is_some() {
             return None;
         }
         let queue = Queue::global(cx).read(cx);
         let history: Vec<&RunRecord> = queue.runs().iter().map(|run| &run.run).collect();
-        let (contents, options, model) = (self.contents.read(cx), self.options.read(cx), self.model(cx));
+        let (contents, options, model) = (self.contents.read(cx), self.options.read(cx), AppState::global(cx).read(cx).model_in_use());
         let basis = Basis { history: &history, model: model.as_deref(), review: options.review, lang: options.lang_or(contents.lang()) };
         // Laid out again from memory.
         let free = if self.new_sentences { PageSet::default() } else { plan.redo.clone() };
@@ -300,7 +294,7 @@ impl TranslateDialog {
         }
         let count = self.contents.read(cx).pages();
         let estimate = self.estimate(&plan, cx);
-        let options = self.options.read(cx).for_job(self.model(cx));
+        let options = self.options.read(cx).for_job(AppState::global(cx).read(cx).model_in_use());
         let translation = self.target.translation.as_ref();
         let pdf = self.target.pdf.clone();
         let queue = Queue::global(cx);

@@ -4,15 +4,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use desktop_core::recents::{Probe, RecentEntry};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Task, Window};
+use gpui_kit::{Context, SharedString, Task, Window};
+use serde_json::Value;
 
 use super::document::Document;
+use super::editing::copy_name;
 use super::outline::{self, Outline};
 use crate::page_set::PageSet;
 use super::pane::Partial;
 use super::paragraph_map::ParagraphMap;
 use super::{Reader, Side};
+use crate::edits::{self, LastRun};
 use crate::notes::Status;
 use crate::shell::Goal;
 use crate::state::AppState;
@@ -34,6 +40,10 @@ pub struct Translation {
     pub from_japanese: bool,
     /// It has no paragraph map: pages cannot be added to it or translated again, only all of it.
     pub whole_only: bool,
+    /// Why it has none, in the core's words.
+    pub unlinked: Option<SharedString>,
+    /// The core's `result.json`.
+    pub result: Arc<Value>,
 }
 
 impl From<&Probe> for Translation {
@@ -46,6 +56,8 @@ impl From<&Probe> for Translation {
             title: text("title"),
             title_vi: text("title_vi"),
             from_japanese: text("source_lang").as_deref() == Some("ja"),
+            unlinked: text("paragraph_map_error").map(|why| format!("Lõi không dựng được bản đồ đoạn: {why}").into()),
+            result: Arc::new(probe.result.clone()),
             whole_only: text("paragraph_map_error").is_some() || probe.result.get("paragraph_count").is_none_or(|count| count.is_null()),
         }
     }
@@ -66,6 +78,11 @@ pub(super) struct OpenDocument {
 impl OpenDocument {
     pub fn new(pdf: String) -> Self {
         Self { pdf, translation: None, titles: (None, None), waiting: 0, ready: false, reported: None, outline: Task::ready(()) }
+    }
+
+    /// A file is still being opened.
+    pub fn is_waiting(&self) -> bool {
+        self.waiting > 0
     }
 
     pub fn is_translated(&self) -> bool {
@@ -202,23 +219,42 @@ impl Reader {
         let backend = state.read(cx).backend().clone();
         let out_dir = translation.out_dir.clone();
         self.open_notes(&out_dir, cx);
+        self.open_edits(&out_dir, cx);
+        let result = translation.result.clone();
         self.document.translation = Some(translation);
         self.document.waiting += 2;
         let opening = cx.background_spawn(async move { Document::open(&path) });
+        let baseline = state.read(cx).run({
+            let (backend, out_dir) = (backend.clone(), out_dir.clone());
+            async move { backend.load_rebuild_baseline(out_dir).await }
+        });
+        let last_run = cx.background_spawn({
+            let out_dir = out_dir.clone();
+            async move { edits::read_last_run(&out_dir, &result) }
+        });
         let map = state.read(cx).run(async move { backend.load_paragraph_map(out_dir).await });
         let map = cx.background_spawn(async move { map.await.and_then(|file| file.map(|file| ParagraphMap::parse(&file).map_err(|e| format!("{e:#}"))).transpose()) });
         cx.spawn(async move |this, cx| {
             let document = opening.await;
             let _ = this.update(cx, |this, cx| this.set_document(Side::Translation, document, cx));
-            let map = map.await;
+            let (map, baseline, last_run) = (map.await, baseline.await, last_run.await);
             let _ = this.update(cx, |this, cx| {
                 this.document.waiting -= 1;
-                match map {
-                    Ok(map) => this.set_map(map.unwrap_or_default(), cx),
-                    Err(why) => {
-                        eprintln!("cannot read paragraphs.json: {why}");
-                        this.set_map(ParagraphMap::default(), cx);
+                let map = map.unwrap_or_else(|why| {
+                    eprintln!("cannot read paragraphs.json: {why}");
+                    if let Some(translation) = &mut this.document.translation {
+                        translation.unlinked = Some(format!("Không đọc được bản đồ đoạn (paragraphs.json): {why}").into());
                     }
+                    None
+                });
+                this.set_map(map.unwrap_or_default(), cx);
+                let baseline = baseline.unwrap_or_else(|why| {
+                    eprintln!("cannot read what the last run applied: {why}");
+                    Default::default()
+                });
+                if let Some(edits) = this.edits().cloned() {
+                    let last_run = LastRun { map: this.map.clone(), baseline, ..last_run };
+                    edits.update(cx, |edits, cx| edits.set_last_run(last_run, cx));
                 }
             });
         })
@@ -260,6 +296,7 @@ impl Reader {
         self.sync.lead(Side::Source);
         self.find.forget(side);
         self.marking.forget_places();
+        self.editing.show_again();
         self.panel.forget_pictures();
         self.read_outline(cx);
         cx.notify();
@@ -268,6 +305,7 @@ impl Reader {
     pub fn set_map(&mut self, map: ParagraphMap, cx: &mut Context<Self>) {
         let old = std::mem::replace(&mut self.map, Arc::new(map));
         self.marking.forget_places();
+        self.editing.show_again();
         if !old.is_empty() {
             self.follow_highlights(old, cx);
         }
@@ -347,12 +385,39 @@ impl Reader {
         }
     }
 
-    /// Asks where, and writes a copy of the translated PDF there.
+    /// Saves a copy of the translated PDF. Edits that are not in the file yet are mentioned first.
     pub(super) fn save_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = self.edits().map_or(0, |edits| edits.read(cx).waiting());
+        if waiting == 0 {
+            self.pick_copy(window, cx);
+            return;
+        }
+        let this = cx.weak_entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            let (save, rebuild) = (this.clone(), this.clone());
+            let footer = DialogFooter::new()
+                .child(Button::new("copy-as-is").outline().label("Lưu bản hiện có").on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let _ = save.update(cx, |this, cx| this.pick_copy(window, cx));
+                }))
+                .child(Button::new("copy-rebuild").primary().label("Xem và dựng lại").on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    let _ = rebuild.update(cx, |this, cx| this.open_rebuild(window, cx));
+                }));
+            dialog
+                .title(format!("Còn {waiting} chỗ sửa chưa vào file PDF"))
+                .on_ok(|_, _, _| false)
+                .child("Bản lưu lấy từ file PDF hiện có. Dựng lại trước thì bản lưu có đủ chỗ sửa.")
+                .footer(footer)
+        });
+    }
+
+    /// Asks where, and writes a copy of the translated PDF there.
+    fn pick_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(translation) = &self.document.translation else { return };
         let out_dir = translation.out_dir.clone();
         let path = Path::new(&self.document.pdf);
-        let name = format!("{}-vi.pdf", path.file_stem().unwrap_or_default().to_string_lossy());
+        let name = copy_name(&translation.pdf);
         let picked = cx.prompt_for_new_path(path.parent().unwrap_or(Path::new("")), Some(&name));
         cx.spawn_in(window, async move |_, cx| {
             let path = match picked.await {

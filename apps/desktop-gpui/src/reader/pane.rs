@@ -1,6 +1,6 @@
 //! One scrolled PDF: shows its pages, draws them in the background, and turns mouse input into selections and clicks.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +13,7 @@ use gpui_kit::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, Context, EventEmitter, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit, Pixels,
-    Point, SharedString, Size, Task, Window, canvas, div, img, point, px, size,
+    Point, RenderImage, Rgba, SharedString, Size, Task, UnderlineStyle, Window, canvas, div, img, point, px, size,
 };
 
 use super::Side;
@@ -22,6 +22,8 @@ use super::geometry::{PageBox, ScreenRect};
 use super::layout::{PageLayout, PagePoint, PageSize, ReadingPosition, Zoom};
 use super::outline::{Chapter, chapter_of};
 use super::page_cache::{PageCache, Picture, Spot, Tile};
+use super::preview;
+use crate::edits::Marked;
 use crate::page_set::PageSet;
 use crate::theme::ReaderColors;
 
@@ -43,6 +45,8 @@ pub enum PaneEvent {
     Selected,
     /// The page point under a resting or moving pointer; `None` when it is not over a page or a button is down.
     Hovered(Option<PagePoint>),
+    /// The label of a paragraph whose edit was refused.
+    Refused { id: String },
     /// The button on a page nobody translated yet.
     Translate { page: usize },
 }
@@ -64,6 +68,37 @@ pub struct Mark {
     pub color: Hsla,
     /// Has to be looked at: drawn with a dashed edge.
     pub uncertain: bool,
+}
+
+/// A paragraph whose edit is not in the PDF.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditMark {
+    /// Of the paragraph.
+    pub id: String,
+    pub page: usize,
+    /// On the displayed page.
+    pub boxes: Vec<PageBox>,
+    pub marked: Option<Marked>,
+    /// Drawn over the paragraph.
+    pub text: Option<NewText>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewText {
+    pub text: SharedString,
+    /// Printed there now.
+    pub now: SharedString,
+    pub bold: bool,
+}
+
+/// How a new text looks, found out once for each.
+struct Look {
+    /// In points.
+    size: f32,
+    /// From the picture of this document; `None` while there was no picture.
+    version: Option<u32>,
+    paper: Rgba,
+    ink: Rgba,
 }
 
 enum State {
@@ -112,6 +147,8 @@ pub struct Pane {
     selecting: Option<Task<()>>,
     auto_scroll: AutoScroll,
     marks: Vec<Mark>,
+    edits: Vec<EditMark>,
+    looks: HashMap<String, Look>,
     /// Page and boxes that stay clear while everything else is veiled.
     spotlight: Option<(usize, PageBox)>,
 }
@@ -143,6 +180,8 @@ impl Pane {
             selecting: None,
             auto_scroll: AutoScroll::default(),
             marks: Vec::new(),
+            edits: Vec::new(),
+            looks: HashMap::new(),
             spotlight: None,
         }
     }
@@ -171,6 +210,7 @@ impl Pane {
         self.version += 1;
         self.stop_job();
         self.failed.clear();
+        self.looks.clear();
         self.selecting = None;
         self.drag = None;
         self.clear_selection(cx);
@@ -305,6 +345,90 @@ impl Pane {
             self.spotlight = spotlight;
             cx.notify();
         }
+    }
+
+    pub fn set_edits(&mut self, edits: Vec<EditMark>, cx: &mut Context<Self>) {
+        if self.edits != edits {
+            self.edits = edits;
+            self.looks.clear();
+            cx.notify();
+        }
+    }
+
+    pub fn edits(&self) -> &[EditMark] {
+        &self.edits
+    }
+
+    /// Finds the size and the colours for the new texts on a page.
+    fn look_at_edits(&mut self, page: usize, window: &Window) {
+        let Some(info) = self.page_info(page) else { return };
+        let picture = self.cache.page(self.side, page).filter(|picture| picture.version == self.version);
+        for edit in self.edits.iter().filter(|edit| edit.page == page) {
+            let (Some(new), Some(b)) = (&edit.text, edit.boxes.first()) else { continue };
+            let known = self.looks.get(&edit.id);
+            if known.is_some_and(|look| look.version == Some(self.version) || picture.is_none()) {
+                continue;
+            }
+            let (width, height) = ((b[2] - b[0]) * info.size.width, (b[3] - b[1]) * info.size.height);
+            let size = known.map_or_else(|| preview::size(&new.now, &new.text, new.bold, width, height, window), |look| look.size);
+            let (paper, ink) = preview::paper_and_ink(picture.iter().flat_map(|picture| pixels_in(&picture.image, *b)));
+            self.looks.insert(edit.id.clone(), Look { size, version: picture.as_ref().map(|picture| picture.version), paper, ink });
+        }
+    }
+
+    /// The new texts and the lines under changed paragraphs of a page.
+    fn drawn_edits(&self, page: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let [_, _, w, h] = self.layout.page_rect(page);
+        let place = |b: &PageBox| div().absolute().left(px(b[0] * w)).top(px(b[1] * h)).w(px((b[2] - b[0]) * w)).h(px((b[3] - b[1]) * h));
+        let mut drawn = Vec::new();
+        for edit in self.edits.iter().filter(|edit| edit.page == page) {
+            if let (Some(new), Some(b), Some(look)) = (&edit.text, edit.boxes.first(), self.looks.get(&edit.id)) {
+                let size = look.size * self.layout.scale();
+                let font = preview::text_font(new.bold);
+                let text = place(b)
+                    .overflow_hidden()
+                    .bg(look.paper)
+                    .text_color(look.ink)
+                    .font_family(font.family)
+                    .font_weight(font.weight)
+                    .text_size(px(size))
+                    .line_height(px(size * preview::LINE))
+                    .child(new.text.clone());
+                drawn.push(text.into_any_element());
+            }
+            let Some(marked) = edit.marked else { continue };
+            let color = if marked == Marked::Refused { cx.theme().danger } else { cx.theme().primary };
+            for b in &edit.boxes {
+                let line = match marked {
+                    Marked::Edited => place(b).border_b_1().border_dashed().border_color(color).into_any_element(),
+                    Marked::Refused => place(b).child(wavy_line(color)).into_any_element(),
+                };
+                drawn.push(line);
+            }
+            if marked == Marked::Refused
+                && let Some(b) = edit.boxes.first()
+            {
+                let id = edit.id.clone();
+                // Over the paragraph; a page starts too close to its top edge for some.
+                let label = div()
+                    .id(SharedString::from(format!("refused-{id}")))
+                    .test_support()
+                    .absolute()
+                    .left(px(b[0] * w))
+                    .top(px((b[1] * h - 18.0).max(0.0)))
+                    .px_1()
+                    .rounded(px(4.0))
+                    .bg(color)
+                    .text_xs()
+                    .text_color(cx.theme().background)
+                    .cursor_pointer()
+                    .child("Bị từ chối")
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |_, _, _, cx| cx.emit(PaneEvent::Refused { id: id.clone() })));
+                drawn.push(label.into_any_element());
+            }
+        }
+        drawn
     }
 
     pub fn marks(&self) -> &[Mark] {
@@ -666,6 +790,7 @@ impl Pane {
                     .overflow_hidden()
                     .children(picture.map(|p| img(p.image).size_full().object_fit(ObjectFit::Fill)))
                     .children(self.tile_images(page))
+                    .children(self.drawn_edits(page, cx))
                     .child(area([0.0, 0.0, 1.0, 1.0], colors.page_dim))
                     .children(marks)
                     .children(selected)
@@ -712,8 +837,9 @@ impl Render for Pane {
             State::Empty => div().into_any_element(),
             State::Loading => message("Đang mở file…".into(), cx),
             State::Failed(error) => message(error.clone(), cx),
-            State::Open(_) => v_virtual_list(cx.entity(), "pages", self.slots.clone(), move |this, pages, _, cx| {
+            State::Open(_) => v_virtual_list(cx.entity(), "pages", self.slots.clone(), move |this, pages, window, cx| {
                 let selection = cx.theme().selection;
+                pages.clone().for_each(|page| this.look_at_edits(page, window));
                 pages.map(|page| this.slot(page, &colors, selection, cx)).collect()
             })
             .track_scroll(&self.scroll)
@@ -743,6 +869,29 @@ impl Render for Pane {
                 }
             }))
     }
+}
+
+/// The pixels of a part of a picture, blue first. A few thousand are plenty, whatever the zoom.
+fn pixels_in(image: &RenderImage, b: PageBox) -> impl Iterator<Item = [u8; 3]> + use<> {
+    let size = image.size(0);
+    let (width, height) = (size.width.0.max(0) as usize, size.height.0.max(0) as usize);
+    let at = |share: f32, length: usize| ((share.clamp(0.0, 1.0) * length as f32) as usize).min(length);
+    let (x, y) = (at(b[0], width)..at(b[2], width), at(b[1], height)..at(b[3], height));
+    let step = ((x.len() * y.len()) as f32 / 20_000.0).sqrt().ceil().max(1.0) as usize;
+    let bytes = image.as_bytes(0).unwrap_or_default();
+    let pixels: Vec<[u8; 3]> = y
+        .step_by(step)
+        .flat_map(|y| x.clone().step_by(step).map(move |x| (y * width + x) * 4))
+        .filter_map(|i| bytes.get(i..i + 3)?.try_into().ok())
+        .collect();
+    pixels.into_iter()
+}
+
+fn wavy_line(color: Hsla) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        window.paint_underline(bounds.bottom_left(), bounds.size.width, &UnderlineStyle { thickness: px(1.5), color: Some(color), wavy: true });
+    };
+    canvas(|_, _, _| (), paint).size_full()
 }
 
 fn message(text: SharedString, cx: &App) -> AnyElement {

@@ -16,7 +16,7 @@ impl Ui<'_> {
         self.frame();
     }
 
-    fn has_dialog(&mut self) -> bool {
+    pub fn has_dialog(&mut self) -> bool {
         self.window(|window, cx| window.has_active_dialog(cx))
     }
 }

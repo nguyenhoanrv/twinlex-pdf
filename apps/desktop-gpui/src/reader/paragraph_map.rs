@@ -22,6 +22,11 @@ pub struct Paragraph {
     pub source: String,
     pub translation: String,
     pub heading: bool,
+    /// What the core knows the source text by. Paragraphs with the same text share it, and with it an edit.
+    pub key: String,
+    /// The texts as the core works on them, with placeholders and tags.
+    pub raw_source: String,
+    pub raw_translation: String,
     boxes: [Vec<PageBox>; 2],
 }
 
@@ -44,6 +49,7 @@ pub struct ParagraphMap {
     paragraphs: Vec<Paragraph>,
     by_id: HashMap<String, usize>,
     by_page: HashMap<usize, Vec<usize>>,
+    by_key: HashMap<String, Vec<usize>>,
 }
 
 fn page_box(b: &[f64; 4]) -> Option<PageBox> {
@@ -76,12 +82,18 @@ impl ParagraphMap {
             let index = map.paragraphs.len();
             map.by_id.insert(record.id.clone(), index);
             map.by_page.entry(page).or_default().push(index);
+            if !record.source_key.is_empty() {
+                map.by_key.entry(record.source_key.clone()).or_default().push(index);
+            }
             map.paragraphs.push(Paragraph {
                 id: record.id,
                 page,
                 source: record.src_text.nfc().collect(),
                 translation: record.dst_text.nfc().collect(),
                 heading: record.kind == ParagraphRecordKind::Body && record.layout_label.as_deref() == Some("title"),
+                key: record.source_key,
+                raw_source: record.src_raw,
+                raw_translation: record.dst_raw,
                 boxes: [vec![source], translation],
             });
         }
@@ -102,6 +114,27 @@ impl ParagraphMap {
 
     pub fn get(&self, id: &str) -> Option<&Paragraph> {
         self.by_id.get(id).map(|i| &self.paragraphs[*i])
+    }
+
+    /// The paragraphs with a source text, in the order of the document.
+    pub fn with_key(&self, key: &str) -> impl Iterator<Item = &Paragraph> {
+        self.by_key.get(key).into_iter().flatten().map(|i| &self.paragraphs[*i])
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.by_key.keys().map(String::as_str)
+    }
+
+    /// Where a paragraph stands in the document.
+    pub fn place(&self, id: &str) -> Option<usize> {
+        self.by_id.get(id).copied()
+    }
+
+    /// "Trang 3 · đoạn 2"
+    pub fn label(&self, paragraph: &Paragraph) -> String {
+        let nth = self.on_page(paragraph.page).position(|p| p.id == paragraph.id);
+        let page = paragraph.page + 1;
+        nth.map_or_else(|| format!("Trang {page}"), |i| format!("Trang {page} · đoạn {}", i + 1))
     }
 
     pub fn on_page(&self, page: usize) -> impl Iterator<Item = &Paragraph> {

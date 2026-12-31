@@ -714,7 +714,7 @@ pub fn load_map_file(dir: &Path) -> Result<Option<serde_json::Value>, String> {
 }
 
 /// Baseline for the UI to count "changes not yet rebuilt": what the core applied in the last successful run. Read-only.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Default, Serialize, PartialEq)]
 pub struct RebuildBaseline {
     /// The user glossary the core applied (`glossary-user.applied.json`); None when missing or broken (the core treats it
     /// as empty, `edits.load_applied`).

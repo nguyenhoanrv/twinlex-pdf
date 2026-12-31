@@ -1,6 +1,7 @@
 //! The reader: the original beside its translation, with one zoom and one scroll, and everything around the pages.
 
 pub mod document;
+pub mod editing;
 mod find;
 mod first_hint;
 mod floating;
@@ -14,6 +15,7 @@ pub mod page_bar;
 pub mod page_cache;
 pub mod pane;
 pub mod paragraph_map;
+pub mod preview;
 pub mod sidebar;
 pub mod sync;
 mod title_bar;
@@ -39,6 +41,7 @@ use crate::shell::Goal;
 use desktop_core::contracts::notes;
 use crate::queue::Queue;
 use crate::theme::ReaderColors;
+use editing::Editing;
 use find::Find;
 use floating::Floating;
 use geometry::{PageBox, Rotation, ScreenRect, pair_thread, union};
@@ -152,6 +155,7 @@ pub struct Reader {
     cache: PageCache,
     map: Arc<ParagraphMap>,
     marking: Marking,
+    editing: Editing,
     notes_tab: NotesTab,
     sync: SyncScroll,
     zoom: Zoom,
@@ -222,6 +226,7 @@ impl Reader {
             cache,
             map: Arc::default(),
             marking: Marking::default(),
+            editing: Editing::default(),
             notes_tab: NotesTab::new(),
             sync: SyncScroll::default(),
             zoom: Zoom::FitWidth,
@@ -263,6 +268,10 @@ impl Reader {
 
     pub fn pane(&self, side: Side) -> &Entity<Pane> {
         &self.panes[side.index()]
+    }
+
+    pub fn map(&self) -> &Arc<ParagraphMap> {
+        &self.map
     }
 
     pub fn cache(&self) -> &PageCache {
@@ -319,6 +328,7 @@ impl Reader {
             PaneEvent::Clicked { at } => self.clicked(side, *at, window, cx),
             PaneEvent::Selected => self.selected(side, window, cx),
             PaneEvent::Hovered(at) => self.hover(side, *at, cx),
+            PaneEvent::Refused { id } => self.open_paragraph(id, window, cx),
             PaneEvent::Translate { page } => cx.emit(ReaderEvent::Translate(crate::translate::Want::ChapterOf(*page))),
         }
     }
@@ -579,6 +589,7 @@ impl Reader {
         self.last_scroll = self.panes.each_ref().map(|pane| pane.read(cx).scroll_top());
         self.report_page(cx);
         self.reach_goal(cx);
+        self.show_edits(cx);
         self.light(cx);
     }
 

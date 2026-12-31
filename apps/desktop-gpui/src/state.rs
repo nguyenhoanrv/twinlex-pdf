@@ -332,6 +332,12 @@ impl AppState {
         self.model.as_ref()
     }
 
+    /// The model a translation uses: the chosen one, or the one the file with the keys names.
+    pub fn model_in_use(&self) -> Option<String> {
+        let chosen = Some(self.settings().model.trim()).filter(|model| !model.is_empty()).map(str::to_owned);
+        chosen.or_else(|| self.model.as_ref().map(|check| check.model.clone()))
+    }
+
     /// Why nothing can be translated now.
     pub fn blocker(&self) -> Option<String> {
         if let CoreStatus::Missing(_) = self.core {
