@@ -1,0 +1,87 @@
+//! Opening the app, and saying why when it cannot open.
+
+use std::panic::catch_unwind;
+use std::path::PathBuf;
+
+use anyhow::{Context as _, Result};
+use cargo_packager_resource_resolver::{current_format, resources_dir};
+use desktop_core::{AppDirs, core_locator};
+use gpui_kit::component::TitleBar;
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Bounds, WindowBounds, WindowOptions, px, size};
+use tokio::sync::mpsc;
+
+use crate::actions::{self, Quit};
+use crate::shell::Shell;
+use crate::state::AppState;
+use crate::{APP_ID, APP_NAME, theme};
+
+pub fn run() {
+    let (files, mut opened) = mpsc::unbounded_channel::<Vec<PathBuf>>();
+    // The system hands over no screen or no graphics driver as a panic inside the platform.
+    let Ok(application) = catch_unwind(gpui_kit::application) else {
+        fail("Không khởi động được giao diện: máy không có màn hình hoặc trình điều khiển đồ họa phù hợp.");
+    };
+    // Files opened from Finder arrive as URLs, on other systems as arguments.
+    let from_system = files.clone();
+    application.on_open_urls(move |urls| {
+        let _ = from_system.send(urls.iter().filter_map(|url| url::Url::parse(url).ok()?.to_file_path().ok()).collect());
+    });
+    let _ = files.send(std::env::args_os().skip(1).map(PathBuf::from).filter(|path| path.is_file()).collect());
+    application.with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
+        cx.set_app_identity(APP_ID, APP_NAME);
+        let opening = match prepare(cx) {
+            Ok(()) => open_window(cx),
+            Err(error) => fail(&format!("Không mở được {APP_NAME}: {error:#}")),
+        };
+        cx.activate(true);
+        cx.spawn(async move |cx| {
+            let shell = match opening.await {
+                Ok(shell) => shell,
+                Err(error) => fail(&format!("Không mở được cửa sổ. Máy cần trình điều khiển đồ họa mới hơn (Metal, Direct3D 11 hoặc Vulkan). Chi tiết: {error:#}")),
+            };
+            while let Some(paths) = opened.recv().await {
+                shell.update(cx, |shell, cx| shell.open_paths(&paths, cx));
+            }
+        })
+        .detach();
+    });
+}
+
+/// Everything the window needs, in the order it needs it.
+fn prepare(cx: &mut App) -> Result<()> {
+    // A build that did not come out of the packager has no resources; the core is then found elsewhere.
+    if let Ok(dir) = current_format().and_then(resources_dir) {
+        core_locator::set_resource_dir(dir);
+    }
+    gpui_kit::init(cx);
+    theme::init(cx).context("không nạp được phông chữ")?;
+    AppState::init(AppDirs::of(APP_ID).map_err(anyhow::Error::msg)?, cx)?;
+    AppState::global(cx).update(cx, |state, cx| state.check_core(cx));
+    actions::init(cx);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    Ok(())
+}
+
+fn open_window(cx: &mut App) -> gpui_kit::Task<Result<gpui_kit::Entity<Shell>>> {
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1400.0), px(900.0)), cx))),
+        window_min_size: Some(size(px(420.0), px(560.0))),
+        ..TitleBar::window_options()
+    };
+    let opening = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)));
+    cx.spawn(async move |_| Ok(opening.await?.1))
+}
+
+/// Tells the user in a message box of the system, which needs no graphics driver, and quits.
+fn fail(message: &str) -> ! {
+    eprintln!("{message}");
+    rfd::MessageDialog::new().set_level(rfd::MessageLevel::Error).set_title(APP_NAME).set_description(message).show();
+    std::process::exit(1);
+}

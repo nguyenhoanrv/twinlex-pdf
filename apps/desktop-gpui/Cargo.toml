@@ -8,9 +8,27 @@ publish = false
 
 [workspace]
 
+[lib]
+name = "twinlex_pdf"
+
+[[bin]]
+name = "app"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1"
+cargo-packager-resource-resolver = { version = "0.1", features = ["auto-detect-format"] }
+desktop-core = { path = "../../packages/desktop-core" }
 gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+# The message box shown when the window cannot open. GPUI Kit already draws every other dialog.
+rfd = "0.18"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
+url = "2"
+
+[dev-dependencies]
+gpui-kit = { version = "~1.2", default-features = false, features = ["test-support"] }
+tempfile = "3"
 
 [profile.dev]
 debug = 0

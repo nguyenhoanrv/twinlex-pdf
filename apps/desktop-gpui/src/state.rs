@@ -1,0 +1,168 @@
+//! What every screen shares: the backend, the settings, the translation core that was found.
+
+use std::future::Future;
+use std::sync::Arc;
+
+use anyhow::{Context as _, Result};
+use desktop_core::assist::{self, StateMsg};
+use desktop_core::core_locator::CoreInfo;
+use desktop_core::settings::{Settings, SettingsFile};
+use desktop_core::{AppDirs, Backend, translate};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Context, Entity, EventEmitter, Global, SharedString, Task, Window};
+use tokio::runtime::Runtime;
+use tokio::sync::mpsc;
+
+use crate::theme;
+
+/// The translation core: everything but reading needs it.
+#[derive(Clone, Debug)]
+pub enum CoreStatus {
+    Checking,
+    Ready(CoreInfo),
+    Missing(SharedString),
+}
+
+/// What the assistant's process sends.
+#[derive(Debug)]
+pub enum AssistMessage {
+    Event(serde_json::Value),
+    State(StateMsg),
+}
+
+#[derive(Clone, Debug)]
+pub enum AppEvent {
+    /// Something went wrong that no screen is waiting for.
+    Failed(SharedString),
+    /// The answer to the last search for the core.
+    CoreChecked,
+}
+
+pub struct AppState {
+    backend: Backend,
+    /// Runs the backend's work, which is made for Tokio. Taken out when the app quits.
+    runtime: Option<Runtime>,
+    settings: SettingsFile,
+    core: CoreStatus,
+    core_check: Task<()>,
+}
+
+struct GlobalState(Entity<AppState>);
+
+impl Global for GlobalState {}
+
+impl EventEmitter<AppEvent> for AppState {}
+
+struct AssistSink(mpsc::UnboundedSender<AssistMessage>);
+
+impl assist::Sink for AssistSink {
+    fn event(&self, payload: serde_json::Value) {
+        let _ = self.0.send(AssistMessage::Event(payload));
+    }
+
+    fn state(&self, state: StateMsg) {
+        let _ = self.0.send(AssistMessage::State(state));
+    }
+}
+
+impl AppState {
+    /// Makes the one state of the app. Its files are in `dirs`. The core is not looked for until `check_core`.
+    pub fn init(dirs: AppDirs, cx: &mut App) -> Result<()> {
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().context("không tạo được luồng nền")?;
+        let settings = SettingsFile::load(&dirs.data);
+        theme::apply(settings.get().theme, cx);
+        let (assist, _assist_messages) = mpsc::unbounded_channel();
+        let state = cx.new(|_| AppState {
+            backend: Backend::new(dirs, Arc::new(AssistSink(assist))),
+            runtime: Some(runtime),
+            settings,
+            core: CoreStatus::Checking,
+            core_check: Task::ready(()),
+        });
+        state.update(cx, |_, cx| {
+            cx.on_app_quit(|state, _| {
+                state.backend.shutdown();
+                if let Some(runtime) = state.runtime.take() {
+                    runtime.shutdown_background();
+                }
+                async {}
+            })
+            .detach();
+        });
+        cx.set_global(GlobalState(state));
+        Ok(())
+    }
+
+    pub fn global(cx: &App) -> Entity<AppState> {
+        cx.global::<GlobalState>().0.clone()
+    }
+
+    pub fn backend(&self) -> &Backend {
+        &self.backend
+    }
+
+    pub fn settings(&self) -> &Settings {
+        self.settings.get()
+    }
+
+    pub fn core(&self) -> &CoreStatus {
+        &self.core
+    }
+
+    /// Runs work of the backend on its own threads. The result comes back to whoever awaits it; the work goes on when nobody does.
+    pub fn run<T, F>(&self, work: F) -> impl Future<Output = Result<T, String>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, String>> + Send + 'static,
+    {
+        let running = self.runtime.as_ref().map(|runtime| runtime.spawn(work));
+        async move {
+            match running {
+                Some(running) => running.await.map_err(|error| error.to_string())?,
+                None => Err("App đang thoát.".into()),
+            }
+        }
+    }
+
+    /// Changes the settings now and writes them.
+    pub fn change_settings(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut Settings)) {
+        let before = self.settings.get().clone();
+        if let Err(why) = self.settings.update(change) {
+            cx.emit(AppEvent::Failed(format!("Không lưu được cài đặt: {why}").into()));
+        }
+        let after = self.settings.get();
+        if after.theme != before.theme {
+            theme::apply(after.theme, cx);
+        }
+        if after.core_path != before.core_path {
+            self.check_core(cx);
+        }
+        cx.notify();
+    }
+
+    /// Looks for the core again. Only the last search counts.
+    pub fn check_core(&mut self, cx: &mut Context<Self>) {
+        self.core = CoreStatus::Checking;
+        let found = self.run(translate::core_info(self.settings().core_path.clone()));
+        self.core_check = cx.spawn(async move |this, cx| {
+            let found = found.await;
+            let _ = this.update(cx, |this, cx| {
+                this.core = match found {
+                    Ok(info) => CoreStatus::Ready(info),
+                    Err(why) => CoreStatus::Missing(why.into()),
+                };
+                cx.emit(AppEvent::CoreChecked);
+                cx.notify();
+            });
+        });
+        cx.notify();
+    }
+}
+
+/// Keeps the "follow the system" theme in step with the system.
+pub fn follow_system_theme(window: &Window) -> gpui_kit::Subscription {
+    window.observe_window_appearance(|_, cx| {
+        let setting = AppState::global(cx).read(cx).settings().theme;
+        theme::apply(setting, cx);
+    })
+}

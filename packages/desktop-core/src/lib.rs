@@ -26,6 +26,7 @@ pub mod proc_tree;
 pub mod provider_table;
 pub mod recents;
 pub mod save_copy;
+pub mod settings;
 pub mod sidecar_files;
 pub mod translate;
 #[cfg(all(test, unix))]
