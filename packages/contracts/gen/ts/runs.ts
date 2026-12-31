@@ -65,6 +65,10 @@ export interface RunRecord {
   };
   reviewed_items: number;
   changed_items: number;
+  /**
+   * Only when the run first downloaded files it needs (stage `prepare`): seconds of `finished_at` - `started_at` that say nothing about the speed of translating.
+   */
+  download_s?: number;
 }
 /**
  * Usage of one LLM pass (`LLM.usage_report`).
@@ -210,6 +214,11 @@ export const RunRecordJsonSchema: z.core.JSONSchema.JSONSchema = {
     },
     "changed_items": {
       "type": "integer",
+      "minimum": 0
+    },
+    "download_s": {
+      "description": "Only when the run first downloaded files it needs (stage `prepare`): seconds of `finished_at` - `started_at` that say nothing about the speed of translating.",
+      "type": "number",
       "minimum": 0
     }
   },

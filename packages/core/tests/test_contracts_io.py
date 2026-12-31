@@ -253,6 +253,7 @@ def test_hand_written_writers_match_schema(check, tmp_path: Path) -> None:
         pages="1-2",
         page_count=2,
         chars=10,
+        download_s=3.04,  # so the line has every key
     )
     record = run.write("ok")
     check(

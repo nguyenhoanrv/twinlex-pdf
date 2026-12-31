@@ -9,6 +9,7 @@ letters, with no extra library; the app (TypeScript) computes the same rule from
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from pathlib import Path
 
 import regex
@@ -138,13 +139,20 @@ def detect_scan(pdf: Path, pages: list[int] | None = None) -> Detection:
     return detection("\n".join(chunks))
 
 
-def resolve(requested: str, pdf: Path, pages_spec: str | None = None, ocr: str = "auto", log=print) -> tuple[str, str]:
+def resolve(
+    requested: str,
+    pdf: Path,
+    pages_spec: str | None = None,
+    ocr: str = "auto",
+    log=print,
+    before_ocr: Callable[[], object] = lambda: None,
+) -> tuple[str, str]:
     """Resolved source language: (`en` or `ja`, origin "chọn tay" (chosen by hand) or "tự nhận" (auto-detected)). `requested` is
     one of `CHOICES`.
 
     With a text layer: read the PDF's text. Image-only pages when there are not enough letters yet: quick OCR of those pages. Not
     enough evidence in a PDF with a text layer (too few letters): `en`, with a log line; in a scan: stop and ask for a manual
-    choice, never guess silently."""
+    choice, never guess silently. `before_ocr` is called before that OCR: the caller downloads the OCR models there."""
     if requested in SOURCE_LANGS:
         return requested, "chọn tay"
     if requested != "auto":
@@ -162,6 +170,7 @@ def resolve(requested: str, pdf: Path, pages_spec: str | None = None, ocr: str =
         if image_only:
             log("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan")
             scanned = True
+            before_ocr()
             found = detect_scan(pdf, image_only)
     if found.lang:
         return found.lang, "tự nhận"

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Progress } from "@/components/ui/progress";
 import type { ParagraphMap } from "../pdf/parmap";
-import { isFinishing } from "../queue/job-view";
+import { isFinishing, preparingLine } from "../queue/job-view";
 import type { QueueJob } from "../state/queue";
 import { formatDuration, formatUsd } from "../state/run-cost";
 import type { AppState } from "../state/store";
@@ -69,6 +69,8 @@ const VERB: Record<QueueJob["kind"], string> = { translate: "Đang dịch", appe
 function stageOf(job: QueueJob): { label: string; percent: number | null } {
   if (job.phase === "cancelling") return { label: "Đang dừng…", percent: null };
   if (job.phase !== "running" || !job.stage) return { label: "Đang khởi động lõi dịch…", percent: null };
+  const preparing = preparingLine(job);
+  if (preparing) return { label: preparing, percent: null };
   return { label: isFinishing(job) ? "Đang hoàn tất" : STAGE_LABELS[job.stage], percent: Math.min(99, Math.round(job.percent)) };
 }
 

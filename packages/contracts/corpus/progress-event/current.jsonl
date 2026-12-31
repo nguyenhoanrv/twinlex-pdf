@@ -1,3 +1,5 @@
+{"type": "stage", "stage": "prepare", "message": "Đang tải phần nhận diện bố cục (75 MB, chỉ một lần)", "cost_usd": 0.0}
+{"type": "progress", "stage": "prepare", "percent": 40.0, "current": null, "total": null, "message": "Đang tải phần nhận diện bố cục (75 MB, chỉ một lần)", "cost_usd": 0.0}
 {"type": "stage", "stage": "glossary", "message": "Rút và soát bảng thuật ngữ", "cost_usd": 0.0}
 {"type": "progress", "stage": "glossary", "percent": 50.0, "current": 2, "total": 4, "message": "", "cost_usd": 0.00045}
 {"type": "stage", "stage": "translate", "message": "Dịch và dựng lại PDF", "cost_usd": 0.000899}

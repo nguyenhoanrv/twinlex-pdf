@@ -28,9 +28,9 @@ export function FailedJob({
 }) {
   const why = explainError(job);
   const pages = pagesDone(job);
-  const step = job.stage ? STEPS.findIndex((s) => s.stage === job.stage) + 1 : null;
+  const step = job.stage && job.stage !== "prepare" ? STEPS.findIndex((s) => s.stage === job.stage) + 1 : null;
   const sub = [
-    step ? `Dừng ở bước ${step}/3` : "Dừng trước khi lõi chạy",
+    step ? `Dừng ở bước ${step}/3` : job.stage ? "Dừng khi đang tải phần cần cho lần dịch đầu" : "Dừng trước khi lõi chạy",
     pages ? `đã dịch ${pages.done}/${pages.total} trang` : null,
     jobCost(job),
   ]

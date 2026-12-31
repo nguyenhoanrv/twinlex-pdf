@@ -67,6 +67,8 @@ export interface QueueJob {
   startedAt: number | null;
   /** Start time of each stage (ms), from the core's `stage` events. */
   stageStartedAt: Partial<Record<Stage, number>>;
+  /** Time spent in `prepare` (downloads): `ms` finished, `since` the start of the one going on. Missing: no download. */
+  download?: { ms: number; since: number | null };
   /** Money spent by the run so far (USD), from the events' `cost_usd`, never decreasing; on completion it is `result.cost_usd`. null when the price is unknown. */
   costUsd: number | null;
   stderr: string[];
@@ -243,11 +245,19 @@ function finish(j: QueueJob, code: number | null, cancelled: boolean): QueueJob 
   return { ...base, phase: "error", error: { message: `Lõi dịch đã thoát bất ngờ (${how}).`, logPath: null, tail } };
 }
 
+/** Time spent downloading so far, kept apart from the time of the steps: `since` is when the current download started. */
+function downloadTime(j: QueueJob, stage: Stage, now: number): Pick<QueueJob, "download"> {
+  const { ms, since } = j.download ?? { ms: 0, since: null };
+  if (stage === "prepare") return { download: { ms, since: since ?? now } };
+  return since === null ? { download: j.download } : { download: { ms: ms + Math.max(0, now - since), since: null } };
+}
+
 function applyEvent(j: QueueJob, e: TranslateEvent, now: number): QueueJob {
   switch (e.type) {
     case "stage":
       return {
         ...j,
+        ...downloadTime(j, e.stage, now),
         stage: e.stage,
         percent: 0,
         message: e.message,
@@ -257,6 +267,7 @@ function applyEvent(j: QueueJob, e: TranslateEvent, now: number): QueueJob {
     case "progress":
       return {
         ...j,
+        ...downloadTime(j, e.stage, now),
         stage: e.stage,
         percent: e.percent,
         message: e.message || j.message,

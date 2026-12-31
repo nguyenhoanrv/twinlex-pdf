@@ -88,3 +88,7 @@ class RunRecord(BaseModel):
     """
     reviewed_items: Annotated[StrictInt, Field(ge=0)]
     changed_items: Annotated[StrictInt, Field(ge=0)]
+    download_s: Annotated[StrictFloat | None, Field(ge=0.0)] = None
+    """
+    Only when the run first downloaded files it needs (stage `prepare`): seconds of `finished_at` - `started_at` that say nothing about the speed of translating.
+    """

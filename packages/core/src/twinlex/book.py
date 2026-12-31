@@ -449,7 +449,8 @@ def _commit(job: BookJob, book: Book, work: Path, result: RunResult, mode: str =
     merged_map = parmap.read_map(work)  # the merged map: page 1 may not be part of this run
     title = P.document_title(Path(final.input), merged_map["paragraphs"] if merged_map else [])
     final.title, final.title_vi = title["title"], title["title_vi"]
-    final.elapsed_s = round(time.monotonic() - job.start)
+    downloading = job.opts.run.download_s if job.opts.run else 0.0  # first-use files: not time this translation takes
+    final.elapsed_s = round(time.monotonic() - job.start - downloading)
     final.finished_at = datetime.now().astimezone().isoformat(timespec="seconds")
     with cancel_deferred():
         skip = NOT_COMMITTED if mode == "append" else NOT_COMMITTED_REBUILD

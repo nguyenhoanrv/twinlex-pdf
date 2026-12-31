@@ -398,6 +398,12 @@ export function installFakeBackend(data: NonNullable<Scene["data"]>, theme: stri
       const id = String(a.jobId);
       const send = (event: unknown) => emit("translate://event", { job_id: id, event });
       window.setTimeout(async () => {
+        if (data === "download") {
+          const message = "Đang tải phần nhận diện bố cục (75 MB, chỉ một lần)";
+          await send({ type: "stage", stage: "prepare", message, cost_usd: 0 });
+          await send({ type: "progress", stage: "prepare", percent: 42, message, cost_usd: 0 });
+          return;
+        }
         await send({ type: "stage", stage: "glossary", cost_usd: 0.001 });
         await send({ type: "stage", stage: "translate", cost_usd: 0.002 });
         await send({ type: "progress", stage: "translate", percent: 62, cost_usd: 0.011 });

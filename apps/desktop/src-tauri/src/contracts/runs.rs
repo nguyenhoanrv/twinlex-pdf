@@ -80,6 +80,9 @@ pub struct RunRecord {
     #[doc = "Always written; null when a pass has an unknown price or was paid by a plan."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub cost_usd: ::std::option::Option<f64>,
+    #[doc = "Only when the run first downloaded files it needs (stage `prepare`): seconds of `finished_at` - `started_at` that say nothing about the speed of translating."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub download_s: ::std::option::Option<f64>,
     #[doc = "ISO 8601 with offset."]
     pub finished_at: ::std::string::String,
     pub kind: RunRecordKind,

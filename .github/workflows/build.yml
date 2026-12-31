@@ -34,6 +34,7 @@ jobs:
           - name: macOS Apple silicon
             os: macos-15
             bundle: dmg
+            max_core_mb: 190  # compressed core, measured plus 5%: raise it on purpose only
             bundles: app,dmg  # the update package is the .app.tar.gz, which needs the app bundle
             artifact: apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
           - name: Windows x64
@@ -152,7 +153,7 @@ jobs:
         run: uv run python tools/build-core/build-core.py
 
       - name: Check the core runs every command in a clean environment
-        run: uv run python tools/build-core/checks/bundled-core-check.py --trace
+        run: uv run python tools/build-core/checks/bundled-core-check.py --trace ${{ matrix.max_core_mb && format('--max-packed-mb {0}', matrix.max_core_mb) || '' }}
 
       - name: Check the core needs no glibc newer than Ubuntu 22.04's and list the system libraries it lacks
         if: runner.os == 'Linux'

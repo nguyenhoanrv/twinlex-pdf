@@ -1,53 +1,20 @@
 """RapidOCR engine (PP-OCRv6 small, ONNX) shared by the scanned-PDF path (`ocr_rapid.py`, the OCRmyPDF plugin) and the image-page
-path (`imagepage/rapid.py`, replacing Apple Vision where it is not available): model folder, first-download lock, warm-up read,
-text line reading.
+path (`imagepage/rapid.py`, replacing Apple Vision where it is not available): one engine per thread, text line
+reading.
 
-The model (about 31 MB) downloads itself on first use into ~/.cache/twinlex/rapidocr. The core bundled in the app ships the
-model and points to it with the TWINLEX_RAPIDOCR_MODELS variable: that folder is only read, no network needed.
+The two models (about 31 MB) are downloaded on first use into ~/.cache/twinlex/rapidocr by `downloads.ensure`, not by RapidOCR: it finds
+them there with the right hash. A translation has them before it starts reading (pipeline/steps/assets.py); the other commands get
+them here.
 """
 
 from __future__ import annotations
 
-import contextlib
-import os
 import sys
 import threading
-from pathlib import Path
 
-from filelock import FileLock  # inter-process lock on both macOS and Windows
-
-CACHE_DIR = Path("~/.cache/twinlex/rapidocr").expanduser()
-BUNDLED_ENV = "TWINLEX_RAPIDOCR_MODELS"
-MIN_MODEL_FILES = 2  # detection model and recognition model
+from . import downloads
 
 _LOCAL = threading.local()
-_BUILD_LOCK = threading.Lock()
-
-
-def bundled_dir() -> Path | None:
-    """The bundled model folder if the environment variable points to a place with enough onnx files; otherwise None (use the
-    cache, download when needed)."""
-    value = os.environ.get(BUNDLED_ENV)
-    if value and len(list(Path(value).glob("*.onnx"))) >= MIN_MODEL_FILES:
-        return Path(value)
-    return None
-
-
-def model_dir() -> Path:
-    return bundled_dir() or CACHE_DIR
-
-
-@contextlib.contextmanager
-def _download_lock():
-    """Lock between threads and OCRmyPDF worker processes: two parties downloading the model for the first time at once overwrite
-    each other and leave a broken onnx file. The bundled model (read-only) needs no lock."""
-    if bundled_dir():
-        with _BUILD_LOCK:
-            yield
-        return
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    with _BUILD_LOCK, FileLock(CACHE_DIR / ".lock"):
-        yield
 
 
 def get_engine(det_only: bool = False, unclip_ratio: float | None = None, threads: int | None = 1):
@@ -65,7 +32,10 @@ def get_engine(det_only: bool = False, unclip_ratio: float | None = None, thread
     if key not in cache:
         from rapidocr import RapidOCR
 
-        root = model_dir()
+        if downloads.missing(downloads.OCR_MODELS):
+            size = downloads.megabytes(downloads.OCR_MODELS.files)
+            print(f"Lần đầu OCR: đang tải model RapidOCR (khoảng {size} MB)", file=sys.stderr, flush=True)
+        root = downloads.ensure(downloads.OCR_MODELS)
         params = {
             "Global.log_level": "error",
             "Global.use_cls": False,
@@ -77,30 +47,8 @@ def get_engine(det_only: bool = False, unclip_ratio: float | None = None, thread
             params["EngineConfig.onnxruntime.intra_op_num_threads"] = threads
         if unclip_ratio is not None:
             params["Det.unclip_ratio"] = unclip_ratio
-        with _download_lock():
-            if not any(root.glob("*.onnx")):
-                print(f"Lần đầu OCR: đang tải model RapidOCR (khoảng 31 MB) vào {root}", file=sys.stderr, flush=True)
-            try:
-                engine = RapidOCR(params=params)
-            except Exception as exc:
-                if any(root.glob("*.onnx")):
-                    raise
-                raise RuntimeError(f"không tải được model OCR RapidOCR vào {root} (lần OCR đầu tiên cần mạng): {exc}") from exc
-            if not det_only:
-                _warm_up(engine)
-        cache[key] = engine
+        cache[key] = RapidOCR(params=params)
     return cache[key]
-
-
-def _warm_up(engine) -> None:
-    """RapidOCR only downloads and loads the recognition model on the first read that contains text; run that read inside the
-    download lock so other threads never see a half-written model file."""
-    import cv2
-    import numpy as np
-
-    image = np.full((64, 256, 3), 255, dtype=np.uint8)
-    cv2.putText(image, "OCR 2024", (8, 44), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 0), 2)
-    engine(image)
 
 
 Box = tuple[float, float, float, float]

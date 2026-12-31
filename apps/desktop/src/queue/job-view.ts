@@ -5,7 +5,10 @@ import type { QueueJob } from "../state/queue";
 import type { Stage } from "../translate/client";
 import { accountNameOf, planOf } from "../translate/plans";
 
-export const STEPS: readonly { stage: Stage; label: string }[] = [
+/** The steps of a translation. `prepare` is not one: it only occurs the first time, and is shown by its own message (`preparingLine`). */
+export type StepStage = Exclude<Stage, "prepare">;
+
+export const STEPS: readonly { stage: StepStage; label: string }[] = [
   { stage: "ocr", label: "Đọc chữ (OCR)" },
   { stage: "glossary", label: "Rút thuật ngữ" },
   { stage: "translate", label: "Dịch và dựng PDF" },
@@ -15,12 +18,17 @@ export const STEPS: readonly { stage: Stage; label: string }[] = [
 export type StepState = "done" | "active" | "skip" | "todo";
 
 export interface StepView {
-  stage: Stage;
+  stage: StepStage;
   label: string;
   state: StepState;
   /** Step percentage (0–100). */
   percent: number;
 }
+
+/** What is being downloaded and how far it is ("Đang tải … · 42%"), or null when nothing is. The percentage stays in the text: a bar would
+ * fill up and start again from zero when the first step begins. */
+export const preparingLine = (job: Pick<QueueJob, "stage" | "message" | "percent">): string | null =>
+  job.stage === "prepare" ? `${job.message} · ${Math.round(job.percent)}%` : null;
 
 const order = (s: Stage) => STEPS.findIndex((x) => x.stage === s);
 
@@ -30,7 +38,9 @@ export function stepViews(job: Pick<QueueJob, "stage" | "percent" | "stageStarte
   return STEPS.map(({ stage, label }, i) => {
     const seen = job.stageStartedAt[stage] !== undefined;
     let state: StepState;
-    if (i === current && !finished) state = "active";
+    if (job.stage === "prepare")
+      state = seen ? "done" : "todo"; // a download can come after the OCR step
+    else if (i === current && !finished) state = "active";
     else if (seen && (i < current || finished)) state = "done";
     else if (!seen && (i < current || finished)) state = "skip";
     else state = "todo";
@@ -53,7 +63,7 @@ const translatedShare = (percent: number): number => Math.min(Math.max(percent, 
 /** Seconds left for the running job; null when data is missing (no per-step estimate, or a step still ahead was never measured). */
 export function remainingSeconds(job: Pick<QueueJob, "stage" | "percent" | "stageStartedAt" | "phase" | "estimate">): number | null {
   const steps = job.estimate?.steps;
-  if (!steps || isFinishing(job)) return null;
+  if (!steps || isFinishing(job) || job.stage === "prepare") return null;
   let left = 0;
   for (const step of stepViews(job)) {
     if (step.state === "done" || step.state === "skip") continue;
@@ -73,10 +83,11 @@ const RUNNING_MAX = 99;
 
 /** Completed share of the whole job by estimated time; without data, the percentage of the running step. */
 export function overallPercent(job: QueueJob, now: number): number | null {
-  if (job.phase === "waiting" || job.phase === "starting" || !job.stage) return null;
+  if (job.phase === "waiting" || job.phase === "starting" || !job.stage || job.stage === "prepare") return null;
   if (isFinishing(job)) return Math.min(RUNNING_MAX, job.percent);
   const left = remainingSeconds(job);
-  const ran = elapsedSeconds(job, now);
+  const elapsed = elapsedSeconds(job, now);
+  const ran = elapsed === null ? null : elapsed - (job.download?.ms ?? 0) / 1000; // the estimate knows nothing of downloads
   if (left === null || ran === null || ran + left <= 0) return Math.min(RUNNING_MAX, job.percent);
   // the finishing part starts at FINISHING_FROM: staying below it keeps the bar from going back
   return Math.min(FINISHING_FROM, (100 * ran) / (ran + left));
@@ -236,6 +247,12 @@ function explainCode(code: string, model: string | null): ErrorExplanation | nul
         hint: "Giải phóng thêm dung lượng rồi bấm Thử lại. Phần đã dịch và đã lưu trước đó không phải dịch lại.",
         fix: "retry",
       };
+    case "asset_download":
+      return {
+        title: "Chưa tải được phần cần cho lần dịch đầu",
+        hint: "Kiểm tra mạng rồi bấm Thử lại. Lượt này chưa tốn tiền gọi AI.",
+        fix: "retry",
+      };
     case "file_access":
       return {
         title: "Không đọc hoặc ghi được file",
@@ -320,6 +337,8 @@ export const modelsUsed = (job: Pick<QueueJob, "earlierModels" | "options">): st
 export function runningLine(job: QueueJob): { text: string; left: number | null } {
   if (job.phase === "starting" || !job.stage) return { text: "Đang khởi động lõi dịch…", left: null };
   if (job.phase === "cancelling") return { text: "Đang dừng…", left: null };
+  const preparing = preparingLine(job);
+  if (preparing) return { text: preparing, left: null };
   if (isFinishing(job)) return { text: `Bước 3/3: Đang hoàn tất${job.message ? ` · ${job.message}` : ""}`, left: null };
   const i = STEPS.findIndex((s) => s.stage === job.stage);
   // the translate step has parts of its own (reading the layout, waiting for the AI, writing the PDF)

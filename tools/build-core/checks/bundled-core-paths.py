@@ -2,12 +2,12 @@
 not run on its own.
 
   <core python> -I -B tools/build-core/checks/bundled-core-paths.py <core> <work directory> <fake LLM base URL> --samples <directory>
-      [--trace <module log directory>]
+      --models <.cache directory> [--trace <module log directory>]
 
 `--samples` holds text.pdf (a PDF with text), scan.pdf (a scanned PDF) and slides.pdf (image-only slides).
 The core's environment has only a minimal PATH, an empty user directory (no caches at all), a fake key and a proxy pointing at a closed
 port: every outbound connection other than the local fake LLM fails, so a route that needs to download something fails here instead of on
-the user's machine.
+the user's machine. The models the core does download are copied from `--models` after the first check, which needs them missing.
 Standard library only, so it runs with the core's own python, on macOS and Windows.
 
 In --trace mode the core is invoked through bundled-trace-launch.py (same directory): it runs the core's own `launch.py`, only putting
@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import shutil
 import signal
 import subprocess
 import sys
@@ -84,6 +85,82 @@ def kill_tree(proc: subprocess.Popen) -> None:
 
 
 SLOW_ROUTE_SECONDS = 60
+
+# What the core downloads on first use, relative to the user's .cache.
+MODEL_FILES = (
+    "babeldoc/models/doclayout_yolo_docstructbench_imgsz1024.onnx",
+    "twinlex/rapidocr/PP-OCRv6_det_small.onnx",
+    "twinlex/rapidocr/PP-OCRv6_rec_small.onnx",
+)
+
+
+def leave_links_of_an_old_version(work: Path, cache: Path) -> None:
+    """Version 0.4.10 linked BabelDOC's folders to those of the app; after an update the links lead nowhere, or into an app that is signed."""
+    old = work / "old-app" / "core" / "models" / "babeldoc"
+    (cache / "babeldoc").mkdir(parents=True)
+    for name in ("fonts", "models", "cmap", "tiktoken"):
+        (old / name).mkdir(parents=True)
+        if WINDOWS:
+            import _winapi
+
+            _winapi.CreateJunction(str(old / name), str(cache / "babeldoc" / name))
+        else:
+            (cache / "babeldoc" / name).symlink_to(old / name, target_is_directory=True)
+        if name != "fonts":  # one of them still leads somewhere
+            (old / name).rmdir()
+
+
+def first_run_without_network(
+    cli: list[str], env: dict, work: Path, pdf: Path, llm: list[str]
+) -> tuple[bool, str]:
+    """No model, no network: the run ends with the error the app explains, before it calls the LLM, and the old links are gone."""
+    cache = Path(env["HOME"]) / ".cache"
+    leave_links_of_an_old_version(work, cache)
+    rc, stdout = run_bounded(
+        [
+            *cli,
+            "translate",
+            str(pdf),
+            "--out",
+            str(work / "first-run"),
+            *llm,
+            "--pages",
+            "1",
+            "--progress-json",
+        ],
+        env,
+        300,
+        work,
+        work / "first-run.log",
+        capture=True,
+    )
+    events, error = progress_events(stdout)
+    last = events[-1] if events else {}
+    prepared = any(
+        e.get("type") == "stage" and e.get("stage") == "prepare" for e in events
+    )
+    reached_llm = any(e.get("stage") in ("glossary", "translate") for e in events)
+    folders = [
+        cache / "babeldoc" / name for name in ("fonts", "models", "cmap", "tiktoken")
+    ]
+    links = [p.name for p in folders if p.is_symlink() or p.is_junction()]
+    fonts = len(list((cache / "babeldoc" / "fonts").glob("*.ttf")))
+    written = [p.name for p in (work / "old-app").rglob("*") if p.is_file()]
+    ok = (
+        rc == 1
+        and last.get("code") == "asset_download"
+        and prepared
+        and not reached_llm
+        and not links
+        and fonts > 0
+        and not written
+        and not error
+    )
+    return (
+        ok,
+        f"rc={rc} code={last.get('code')} font={fonts} liên kết cũ còn lại={links} {error}",
+    )
+
 
 # Whole-book search in the bundled core: tokenizers declares huggingface_hub, which build-core prunes, so Tokenizer.from_file must work
 # without it; then a small index over text.pdf (a random stand-in for the embedding model, which is downloaded on first use and not bundled)
@@ -159,6 +236,7 @@ def progress_events(stdout: bytes) -> tuple[list[dict], str]:
 def main() -> None:
     core, work, base = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3]
     samples = Path(sys.argv[sys.argv.index("--samples") + 1]).resolve()
+    models = Path(sys.argv[sys.argv.index("--models") + 1])
     trace_dir = Path(sys.argv[sys.argv.index("--trace") + 1]).resolve() if "--trace" in sys.argv else None
     env = clean_env(work)
     if trace_dir:
@@ -174,6 +252,20 @@ def main() -> None:
     t = time.monotonic()
     rc, out = run_bounded([*cli, "translate", "--help"], env, 120, work)
     report(rc == 0 and b"--progress-json" in out, "translate --help nhắc --progress-json", t, f"rc={rc}")
+
+    t = time.monotonic()
+    ok, detail = first_run_without_network(cli, env, work, text_pdf, llm)
+    report(
+        ok, "lần đầu chưa có model và mất mạng, sau khi cập nhật từ bản cũ", t, detail
+    )
+    for name in MODEL_FILES:
+        target = Path(env["HOME"]) / ".cache" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not (models / name).is_file():
+            sys.exit(
+                f"Lỗi: không thấy {models / name}; chạy tools/build-core/build-core.py trước, hoặc đặt --models"
+            )
+        shutil.copyfile(models / name, target)
 
     translated: dict[str, Path] = {}
     # Each file must take its own route: the scan through OCR (result.json has "ocr"), the slides through the image-page route (has

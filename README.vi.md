@@ -167,7 +167,8 @@ OCR không cần cài thêm gì:
 
 - Trang chỉ có ảnh dùng Apple Vision trên macOS (có sẵn) và RapidOCR trên hệ điều hành khác.
 - PDF scan luôn được OCR bằng RapidOCR (không cần Tesseract hay chương trình nào khác).
-- Lần đầu dùng RapidOCR sẽ tải khoảng 31 MB model OCR vào `~/.cache/twinlex/rapidocr`, nên cần mạng một lần.
+- Lần dịch đầu cần mạng để tải model nhận diện bố cục (75 MB); khi cần thì tải thêm model OCR (31 MB) và font tiếng Nhật (27 MB).
+  Mỗi phần chỉ tải một lần, xem [First downloads](docs/reader-app.md#first-downloads).
 - `TWINLEX_IMAGE_OCR=vision|rapid` buộc dùng một bộ đọc trang ảnh cụ thể (ví dụ để thử RapidOCR trên Mac).
 
 ### Cấu hình

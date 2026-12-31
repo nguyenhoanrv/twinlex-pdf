@@ -114,7 +114,7 @@ export function OnboardingScreen({
             kind: "trial",
             pdf: trial.pdf,
             mono: trial.mono,
-            progress: trial.job && trial.busy ? Math.min(100, Math.max(0, trial.job.percent)) : null,
+            progress: trial.job && trial.busy && trial.job.stage !== "prepare" ? Math.min(100, Math.max(0, trial.job.percent)) : null,
           }}
           loader={loader}
           windowButtons={windowButtons}

@@ -126,6 +126,7 @@ seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
 | `test_after_import.py`, `test_babeldoc_layout.py`, `test_babeldoc_tap.py` | The other changes to BabelDOC: import hook, layout model, data of the paragraph map |
 | `test_drawn_text.py` | Finding translated paragraphs in the finished PDF |
 | `test_imagepage_*.py` | Image-only pages: OCR, layout, translation, redraw |
+| `test_downloads.py`, `test_first_run.py`, `test_bundled_assets.py` | Files downloaded on first use: broken, cut and cancelled downloads, fallback address, no network, links left by old versions |
 | `test_ocr_rapid.py`, `test_deskew_box.py` | OCR of scanned pages with RapidOCR, straightening |
 | `tools/build-core/checks/test_ssim_shim.py` | The reduced `structural_similarity` of the bundled core |
 
@@ -276,8 +277,8 @@ apps/desktop/scripts/install-local.sh --no-build   # only copy the bundle alread
 build`, deletes the old version in /Applications, then copies the new one. After installing, the `.app` in the build
 directory is deleted so Launchpad does not show several icons; to reinstall, build again.
 
-The app carries that core in `Contents/Resources/core` (about 620 MB, about 290 MB compressed: portable Python,
-libraries, the model gateway, OCR models, BabelDOC fonts and models) and uses it before the repository's `uv run twinlex` and an
+The app carries that core in `Contents/Resources/core` (about 460 MB, about 180 MB compressed: portable Python,
+libraries, the model gateway and BabelDOC fonts; models are downloaded on first use) and uses it before the repository's `uv run twinlex` and an
 install on PATH, so the repository can be moved or deleted after installing. To make the app run the repository's code,
 set the core path in Settings. The core must have `--progress-json` and the `assist` and `annotate` commands; older
 ones are skipped.
@@ -290,13 +291,18 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
 ```
 
 - `build-core.py` builds the core for Apple-silicon macOS or Windows x64 from uv's portable Python, the libraries in
-  `uv.lock`, the model gateway (compiled here, so it needs Bun and `npm install`), the RapidOCR models, the BabelDOC fonts and
-  models, and the launcher `launch.py` copied from
+  `uv.lock`, the model gateway (compiled here, so it needs Bun and `npm install`), the BabelDOC fonts, and the launcher `launch.py` copied from
   `tools/build-core/core-launch.py`. It needs the network while building and prints the size of each part. Its only
   argument is the output directory, so do not pass `--help`. A core runs only on the platform that built it.
 - The bundled core carries no Python bytecode: the first translation is about 3 seconds slower while it compiles into
   `~/Library/Caches/twinlex/pycache` (Windows: `%LOCALAPPDATA%\twinlex\pycache`; about 60 MB); later runs
   are normal.
+- The layout and OCR models are downloaded into `apps/desktop/.build-cache/home` for the check only, not put into the core.
+  `bundled-core-check.py` first runs without them and without network, on a user folder as version 0.4.10 left it.
+- libpython and libonnxruntime are removed only when no binary links to them: some builds of uv's portable Python need libpython,
+  others do not.
+- The check fails when two files over 1 MB are identical and, on macOS, when a symlink is left (Tauri copies its target). `--max-packed-mb`
+  fails it when the core grows past a limit.
 - The fonts are trimmed (see [architecture.md](architecture.md#pipeline)).
 - The gateway goes to `gateway/`, with `THIRD-PARTY-LICENSES.txt`: Bun's own notice, the full LGPL texts for the libraries Bun links
   (JavaScriptCore, tinycc) and the license of every npm package inside. `packages/gateway/scripts/licenses.ts` writes it and

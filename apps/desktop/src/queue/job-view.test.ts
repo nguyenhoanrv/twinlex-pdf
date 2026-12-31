@@ -5,7 +5,17 @@ import type { TranslateEvent } from "../translate/client";
 import type { Estimate } from "../translate/estimate";
 import fresh from "./fixtures/progress-fresh.jsonl?raw";
 import reused from "./fixtures/progress-glossary-reused.jsonl?raw";
-import { explainError, formatDuration, isFinishing, overallPercent, pagesDone, remainingSeconds, stepViews } from "./job-view";
+import {
+  explainError,
+  formatDuration,
+  isFinishing,
+  overallPercent,
+  pagesDone,
+  preparingLine,
+  remainingSeconds,
+  runningLine,
+  stepViews,
+} from "./job-view";
 
 // Two event streams recorded for real from `twinlex translate --progress-json` (BERT pages 1-2, model stubbed via
 // packages/core/tests/support/stub_llm.py): the first run (the PDF has a text layer, so no OCR) and a rerun in the same directory (the
@@ -121,6 +131,50 @@ describe("hàng đợi với chuỗi sự kiện thật của lõi", () => {
   });
 });
 
+describe("tải phần cần cho lần dịch đầu", () => {
+  const message = "Đang tải phần nhận diện bố cục (75 MB, chỉ một lần)";
+  const download = (from: number, to: number): Line[] => [
+    { t: from, event: { type: "stage", stage: "prepare", message, cost_usd: 0 } },
+    ...[0, 42, 100].map(
+      (percent, i): Line => ({
+        t: from + ((to - from) * i) / 2,
+        event: { type: "progress", stage: "prepare", percent, current: null, total: null, message, cost_usd: 0 },
+      }),
+    ),
+  ];
+  const DOWNLOAD_S = 60;
+  const afterDownload = parse(fresh).map((l) => ({ ...l, t: l.t + DOWNLOAD_S }));
+  const run = [...download(1, 1 + DOWNLOAD_S), ...afterDownload];
+
+  it("có lời riêng kèm phần trăm, không thuộc ba bước, không có thanh đầy rồi về 0", () => {
+    const job = replay(run, (l) => l.event.type === "progress" && l.event.percent === 42);
+    expect(preparingLine(job)).toBe(`${message} · 42%`);
+    expect(runningLine(job)).toEqual({ text: `${message} · 42%`, left: null });
+    expect(states(job)).toEqual(["todo", "todo", "todo"]);
+    expect(overallPercent(job, 30_000)).toBeNull();
+    expect(remainingSeconds(job)).toBeNull();
+    expect(pagesDone(job)).toEqual({ done: 0, total: 2 });
+  });
+
+  it("tải sau bước OCR: bước OCR vẫn là đã xong", () => {
+    const ocr: Line = { t: 0.5, event: { type: "stage", stage: "ocr", message: "", cost_usd: 0 } };
+    expect(states(replay([ocr, ...download(1, 2)]))).toEqual(["done", "todo", "todo"]);
+  });
+
+  it("thời gian tải không tính vào phần đã làm: thanh giống hệt lần chạy không phải tải, và không chạy lùi", () => {
+    const plain = parse(fresh);
+    const bar = (lines: Line[], n: number) => overallPercent(replay(lines.slice(0, n)), lines[n - 1].t * 1000);
+    const without = plain.map((_, i) => bar(plain, i + 1)).slice(0, -1);
+    const withDownload = afterDownload.map((_, i) => bar(run, run.length - afterDownload.length + i + 1)).slice(0, -1);
+    withDownload.forEach((value, i) => {
+      // the download starts at 1 s and the first step 1 s after its end: at most that much is counted differently
+      expect(Math.abs((value ?? 0) - (without[i] ?? 0))).toBeLessThan(6);
+    });
+    const numbers = withDownload.filter((v) => v !== null);
+    expect(numbers).toEqual([...numbers].sort((a, b) => a - b));
+  });
+});
+
 describe("lời giải thích lỗi", () => {
   const err = (message: string) => explainError({ phase: "error", error: { message, logPath: null, tail: [] } });
   it("theo bảng chuyển thông báo của lõi", () => {
@@ -175,6 +229,7 @@ describe("lỗi về file và câu bị cắt", () => {
     ["pdf_broken", /hỏng/],
     ["pdf_translated", /đã là bản dịch/],
     ["disk_full", /đầy/],
+    ["asset_download", /Chưa tải được phần cần cho lần dịch đầu/],
     ["file_access", /ghi được file/],
     ["truncated", /cắt ngang/],
   ])("mã %s có câu giải thích riêng", (code, title) => {

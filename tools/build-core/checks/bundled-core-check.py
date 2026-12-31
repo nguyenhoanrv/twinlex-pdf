@@ -1,7 +1,9 @@
 """Check that the app's bundled core runs every command route in a clean environment, and print the core's size.
 
 The environment has a minimal PATH, an empty user directory, and a network blocked except for a local fake LLM. This is the proof
-that the core is self-contained: no uv, no repo, nothing downloaded at run time. Runs on macOS and Windows.
+that the core is self-contained: no uv, no repo, nothing downloaded at run time but the models (downloads.py). Those are taken from the
+folder build-core.py downloaded them into and put where the core would have, after one run without them, which must end with the error the
+app explains. The user directory also starts with what version 0.4.10 left there. Runs on macOS, Windows and Linux.
 
   uv run python tools/build-core/checks/bundled-core-check.py
   uv run python tools/build-core/checks/bundled-core-check.py --core ".../Twinlex PDF.app/Contents/Resources/core"   # core inside the app
@@ -17,6 +19,7 @@ on this check.
 """
 import argparse
 import gzip
+import hashlib
 import os
 import shutil
 import socket
@@ -74,6 +77,21 @@ def sizes(core: Path) -> tuple[int, int]:
     return raw, counter.size
 
 
+def duplicate_files(core: Path) -> list[list[Path]]:
+    """Files over 1 MB with the same content. A symlink counts as a file: Tauri copies what it points to."""
+    by_size: dict[int, list[Path]] = {}
+    for p in core.rglob("*"):
+        if p.is_file() and p.stat().st_size > MB:
+            by_size.setdefault(p.stat().st_size, []).append(p)
+    by_hash: dict[str, list[Path]] = {}
+    for p in (p for same in by_size.values() if len(same) > 1 for p in same):
+        with open(p, "rb") as f:
+            by_hash.setdefault(hashlib.file_digest(f, "sha256").hexdigest(), []).append(
+                p
+            )
+    return [same for same in by_hash.values() if len(same) > 1]
+
+
 def samples_dir(arg: str | None, work: Path) -> Path:
     """Directory with text.pdf, scan.pdf, slides.pdf: `--samples` if it has all three; else the real samples/ if present, else synthetic."""
     out = Path(arg).resolve() if arg else work / "samples"
@@ -96,6 +114,9 @@ def main() -> None:
     ap.add_argument("--samples", help="thư mục có text.pdf, scan.pdf, slides.pdf; nếu thư mục chưa có thì dựng PDF tổng hợp vào đó")
     ap.add_argument("--port", type=int, default=9971)
     ap.add_argument("--trace", action="store_true", help="ghi module mọi tiến trình đã nạp và liệt kê gói không được nạp")
+    ap.add_argument("--models", type=Path, default=ROOT / "apps" / "desktop" / ".build-cache" / "home" / ".cache",
+                    help="thư mục .cache có sẵn model (build-core.py tải vào đây)")
+    ap.add_argument("--max-packed-mb", type=int, help="báo lỗi khi lõi nén lớn hơn ngần này MB")
     args = ap.parse_args()
 
     core = Path(args.core).resolve()
@@ -121,7 +142,7 @@ def main() -> None:
             tail = (work / "stub-llm.log").read_text(encoding="utf-8", errors="replace")[-3000:]
             sys.exit(f"Lỗi: LLM giả không lên ở cổng {args.port} (mã thoát {stub.poll()}). Cuối log:\n{tail}")
         cmd = [str(python), "-I", "-B", "-X", "utf8", str(HERE / "bundled-core-paths.py"), str(core), str(work),
-               f"http://127.0.0.1:{args.port}/v1", "--samples", str(samples)]
+               f"http://127.0.0.1:{args.port}/v1", "--samples", str(samples), "--models", str(args.models.resolve())]
         mods = work / "mods"
         if args.trace:
             mods.mkdir()
@@ -136,6 +157,25 @@ def main() -> None:
     raw, packed = sizes(core)
     print(f"  {raw // MB} MB thô")
     print(f"  {packed // MB} MB nén gzip -6", flush=True)
+    if args.max_packed_mb and packed > args.max_packed_mb * MB:
+        print(f"  LỖI lõi nén lớn hơn giới hạn {args.max_packed_mb} MB")
+        rc = 1
+    copies = duplicate_files(core)
+    for same in copies:
+        print(
+            f"  LỖI trùng nội dung ({same[0].stat().st_size // MB} MB): {', '.join(str(p.relative_to(core)) for p in same)}"
+        )
+        rc = 1
+    links = (
+        [p for p in core.rglob("*") if p.is_symlink()]
+        if sys.platform == "darwin"
+        else []
+    )
+    for link in links:
+        print(f"  LỖI symlink (Tauri chép thành file thật): {link.relative_to(core)}")
+        rc = 1
+    if not copies and not links:
+        print("  ok   không có file lớn nào trùng nhau")
     if args.trace:
         subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "bundled-unused-report.py"), str(core), str(mods)])
     # The core ships no bytecode and its launcher writes bytecode to the user's cache: a .pyc inside the core means the app bundle was

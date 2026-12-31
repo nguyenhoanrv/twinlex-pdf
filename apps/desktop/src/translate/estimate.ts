@@ -116,9 +116,9 @@ export function learnable(run: RunRecord, model: string | null, review: boolean,
 
 const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
 
-/** Real duration of a run (seconds), from `started_at` to `finished_at`; null when a timestamp is broken. */
-function wallSeconds(run: RunRecord): number | null {
-  const s = (Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000;
+/** Seconds a run took, from `started_at` to `finished_at` without its first-use downloads; null when a timestamp is broken. */
+export function wallSeconds(run: RunRecord): number | null {
+  const s = (Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000 - (run.download_s ?? 0);
   return Number.isFinite(s) && s > 0 ? s : null;
 }
 

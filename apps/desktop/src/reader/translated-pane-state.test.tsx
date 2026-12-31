@@ -121,3 +121,10 @@ describe("TranslatedPaneState", () => {
     expect(h.onOpenSettings).toHaveBeenCalled();
   });
 });
+
+it("đang tải phần cần cho lần dịch đầu: hiện lời kèm phần trăm, cả ba bước chưa tới", () => {
+  show({ kind: "running", job: job({ stage: "prepare", message: "Đang tải model", percent: 42.4, stageStartedAt: { prepare: 1 } }) });
+  expect(screen.getByText("Đang tải model · 42%")).toBeTruthy();
+  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBeNull();
+  expect(screen.getAllByText("chưa tới")).toHaveLength(3);
+});

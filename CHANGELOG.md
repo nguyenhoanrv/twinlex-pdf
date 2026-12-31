@@ -6,6 +6,14 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ## [Chưa phát hành]
 
+- Bộ cài nhỏ hơn khoảng 40%: macOS còn khoảng 200 MB thay vì 335 MB.
+- Lần dịch đầu tiên sau khi cập nhật cần mạng để tải thêm 75 đến 106 MB, có hiện tiến độ và chỉ tải một lần. Sách tiếng Nhật tải thêm 27 MB font.
+
+### Chi tiết
+
+- Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
+- App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
+
 ## [0.4.10] - 2026-12-28
 
 - Danh sách đánh số và mục lục không còn bị dồn thành một đoạn văn liền; số chương không còn dính vào tên chương.

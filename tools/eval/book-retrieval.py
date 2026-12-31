@@ -18,6 +18,7 @@ text and live in the gitignored `samples/book-qa/`.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import statistics
 import sys
@@ -25,7 +26,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from twinlex import assist, book_index, embed_model
+from twinlex import assist, book_index, downloads, embed_model
 
 
 def load_questions(path: Path, split: str) -> list[dict]:
@@ -55,9 +56,8 @@ def main() -> int:
 
     folder = args.model_dir or embed_model.ensure_files()
     if args.model_dir:
-        for spec in embed_model.FILES:
-            if not embed_model.verified(folder / spec.name, spec):
-                sys.exit(f"{folder / spec.name} does not match the size and sha256 in embed_model.py")
+        if broken := downloads.missing(dataclasses.replace(embed_model.package(), folder=lambda: folder)):
+            sys.exit(f"{folder}: {', '.join(f.name for f in broken)} not as recorded in embed_model.py")
     embedder = embed_model.E5Embedder(folder, args.threads)
     out_dir = args.index_dir or Path(tempfile.mkdtemp(prefix="book-retrieval."))
     out_dir.mkdir(parents=True, exist_ok=True)

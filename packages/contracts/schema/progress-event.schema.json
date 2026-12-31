@@ -51,11 +51,11 @@
         "message": { "type": "string" },
         "log_path": { "description": "Always written; null when there is no log yet.", "type": ["string", "null"] },
         "cancelled": { "description": "Always written by the current core: the run was cancelled, not failed.", "type": "boolean" },
-        "code": { "description": "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`...).", "type": "string" }
+        "code": { "description": "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`, `asset_download`...).", "type": "string" }
       }
     }
   ],
   "definitions": {
-    "Stage": { "type": "string", "enum": ["ocr", "glossary", "translate"] }
+    "Stage": { "description": "`prepare`: downloading files the run needs and the app does not carry (first use only, once per set of files), before any call that costs money.", "type": "string", "enum": ["prepare", "ocr", "glossary", "translate"] }
   }
 }

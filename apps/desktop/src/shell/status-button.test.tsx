@@ -94,6 +94,12 @@ describe("bốn dạng của nút trạng thái", () => {
     expect(screen.getByText("≈ 0,012 USD")).toBeTruthy();
   });
 
+  it("đang tải phần cần cho lần dịch đầu: phần trăm nằm trong lời, thanh không đầy lên rồi về 0", () => {
+    show({ kind: "busy", job: job({ stage: "prepare", message: "Đang tải model", percent: 42.4 }) });
+    const trigger = screen.getByRole("button", { name: /Đang tải model · 42%/ });
+    expect(trigger.textContent).not.toContain("%");
+  });
+
   it("đang dừng: nút Dừng bị khóa", async () => {
     show({ kind: "busy", job: job({ kind: "rebuild", phase: "cancelling" }) });
     fireEvent.click(screen.getByRole("button", { name: /Đang dựng lại/ }));

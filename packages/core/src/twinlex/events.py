@@ -5,7 +5,7 @@ Two modes:
   - JSONL (`--progress-json`): stdout holds only JSON, one event per line, flushed immediately; the human-readable log goes to stderr.
 
 Event contract (read by the app; schema in packages/contracts/schema/progress-event.schema.json):
-  {"type": "stage", "stage": "ocr|glossary|translate", "message": str, "cost_usd": float|null}
+  {"type": "stage", "stage": "prepare|ocr|glossary|translate", "message": str, "cost_usd": float|null}
   {"type": "progress", "stage": str, "percent": float 0-100, "current": int|null, "total": int|null, "message": str, "cost_usd": float|null}
   {"type": "done", "result": <content of result.json>}
   {"type": "error", "message": str, "log_path": str|null, "cancelled": bool, "code"?: str}
@@ -14,12 +14,16 @@ Events are built by hand, not through `contracts_io.dump`: `cost_usd` can be the
 write as `0.0`. `done.result` is `result.json` (`contracts_io.result_data` of the `RunResult`, same key order and same values as the
 file).
 
+The `prepare` stage only occurs when a file has to be downloaded first (pipeline/steps/assets.py), once per set of files: the OCR models,
+the layout model, the Japanese fonts. It comes before every call that costs money, and `percent` starts again at 0 in the stage after it.
+
 `cost_usd` is the money (USD) this run has spent up to the moment the event is emitted: it never decreases across events, and the
 last event before `done` equals `result.cost_usd`; null when some call has no known price (neither the provider nor the catalog has one) or
 was paid by a plan (`result.billing`).
 
 `code` of `error` is present when failed model calls ended the run: `auth`, `plan_limit`, `billing` or `gateway` at once (see
 `llm.STOP_CODES`), `network`, `rate_limit`... at the end, because paragraphs were left untranslated (see `ProxyState.failure`).
+`asset_download`: a file of the `prepare` stage could not be had.
 """
 
 import _thread
@@ -36,7 +40,7 @@ from .contracts_io import RunResult, result_data
 
 CostSource = Callable[[], float | None]
 
-STAGES = ("ocr", "glossary", "translate")
+STAGES = ("prepare", "ocr", "glossary", "translate")
 
 # Set when the app asks to cancel (SIGTERM on Unix, stdin closed on Windows). The KeyboardInterrupt that goes with it is raised once, at
 # whatever instruction the main thread has reached, and can be lost there: pdf2zh_next's event stream swallows it, and Python discards an

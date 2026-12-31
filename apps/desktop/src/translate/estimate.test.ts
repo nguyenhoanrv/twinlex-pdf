@@ -10,6 +10,7 @@ import {
   JA_DEFAULTS,
   learnable,
   ROUGH_NOTE,
+  wallSeconds,
   wordsOf,
 } from "./estimate";
 import type { RunRecord } from "./sidecar";
@@ -44,6 +45,14 @@ const run = (over: Partial<RunRecord> & { seconds?: number } = {}): RunRecord =>
     ...rest,
   };
 };
+
+describe("wallSeconds", () => {
+  it("không tính thời gian tải lần đầu, để lần sau không bị ước lượng quá lâu", () => {
+    expect(wallSeconds(run({ seconds: 600 }))).toBe(600);
+    expect(wallSeconds(run({ seconds: 600, download_s: 480.5 }))).toBe(119.5);
+    expect(wallSeconds(run({ finished_at: "hỏng" }))).toBeNull();
+  });
+});
 
 describe("wordsOf", () => {
   it("cộng số chữ, đếm trang ảnh như một trang trung bình; còn trang chưa đếm thì null", () => {

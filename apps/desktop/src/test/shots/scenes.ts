@@ -15,7 +15,7 @@ export type Step =
 export interface Scene {
   name: string;
   /** Data set of the fake backend. */
-  data?: "full" | "empty" | "fresh" | "job" | "failed";
+  data?: "full" | "empty" | "fresh" | "job" | "download" | "failed";
   steps?: Step[];
 }
 
@@ -78,6 +78,7 @@ export const SCENES: Scene[] = [
   { name: "palette", steps: [{ key: "k", meta: true }, { wait: "[role=dialog] [role=option]" }, { pause: 600 }] },
   { name: "queue-empty", steps: [{ press: "Hàng đợi" }, { pause: 300 }] },
   { name: "queue", data: "job", steps: [...startJob, { wait: "section[aria-label^='Đang dịch'] img" }, { pause: 800 }] },
+  { name: "queue-download", data: "download", steps: [...startJob, { wait: "section[aria-label^='Đang dịch'] img" }, { pause: 800 }] },
   { name: "queue-failed", data: "failed", steps: [...startJob, { wait: "[role=alert]" }, { pause: 800 }] },
   {
     name: "queue-mini",

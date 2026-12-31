@@ -72,7 +72,7 @@ when a good translation already exists. A failed run therefore leaves no cost he
 
 - `billing` (`api` or `plan`, also per pass): who paid. `models`: every model that worked on the translation, when another one
   finished it after the calls of the first failed. `error_code`: which failure of model calls ended the run (`auth`, `plan_limit`,
-  `billing`, `gateway`, `network`, `rate_limit`, `internal`, `bad_request`); see
+  `billing`, `gateway`, `network`, `rate_limit`, `internal`, `bad_request`), or `asset_download`; see
   [resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel).
 
 Money is what OpenRouter, or a self-chosen server that reports a price, billed for each call, otherwise it is worked out from the prices in
@@ -93,7 +93,8 @@ of those pages), `usage` per pass `glossary`, `draft`, `review` (`prompt_tokens`
 `cost_usd`, `billing`), `cost_usd` (`null` when a pass had an unknown price or was paid by a plan), `billing` (`plan` when some pass was
 paid by a plan; old lines without the key are `api`), `timing` (`ocr_s`, `glossary_s`, `translate_s`,
 `map_s` always present, `null` when that step did not run, plus the other measured steps), `reviewed_items`,
-`changed_items`. The app's Statistics screen reads it.
+`changed_items`, and `download_s` only when the run first downloaded files it needs (seconds, left out of the time estimates). The
+app's Statistics screen reads it.
 
 ### `review.jsonl`
 
@@ -202,6 +203,7 @@ Checklist when raising a version: add the `upgrade` step for the old version, ad
 | `assist --stdio` stdin | [`assist-request.schema.json`](../packages/contracts/schema/assist-request.schema.json) (one line) | Requests to the reading assistant (`scope` `passage` or `book`; `pdf` filled by Rust for `book`); see [cli.md](cli.md#assist) |
 | `assist --stdio` stdout | [`assist-event.schema.json`](../packages/contracts/schema/assist-event.schema.json) (one line) | Events of the reading assistant: AG-UI events in an `{id, event}` envelope; see [cli.md](cli.md#assist) |
 | `~/.cache/twinlex/coreml` | | macOS only: BabelDOC's layout model as compiled by Core ML (about 180 MB), written by the first translation. Deleting it only makes the next one start about 5 s later |
-| `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (about 31 MB) |
+| `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (31 MB); see [First downloads](reader-app.md#first-downloads) |
+| `~/.cache/babeldoc` | | BabelDOC's files: `models` (layout model, 75 MB) and three Japanese fonts in `fonts` are downloaded on first use; the other `fonts`, `cmap` and `tiktoken` are copied from the app. Deleting it only makes the next translation fetch them again |
 | `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `embed_model.py`. Without network, download both files from that Release by hand and put them here |
 | `~/.cache/pdf2zh_next/cache.v1.db` | | pdf2zh_next's machine-wide translation cache. A cache hit bypasses the review proxy, so tests and golden runs use `--ignore-cache` |

@@ -276,6 +276,7 @@ export const exportNotes = (args: { pdf: string; outDir: string; side: "src" | "
   invoke<ExportReport>("export_notes", args);
 
 export const STAGE_LABELS: Record<Stage, string> = {
+  prepare: "Tải phần cần cho lần dịch đầu",
   ocr: "Nhận dạng chữ trong bản scan",
   glossary: "Rút và soát bảng thuật ngữ",
   translate: "Dịch và dựng lại PDF",

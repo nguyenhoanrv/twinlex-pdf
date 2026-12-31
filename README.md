@@ -171,8 +171,8 @@ OCR needs nothing extra to install:
 
 - Image-only pages use Apple Vision on macOS (built in) and RapidOCR elsewhere.
 - Scanned PDFs are always OCRed with RapidOCR (no Tesseract or any other program).
-- The first RapidOCR use downloads about 31 MB of OCR models into `~/.cache/twinlex/rapidocr`, so it needs the
-  network once.
+- The first translation downloads the layout model (75 MB), and when they are needed the
+  OCR models (31 MB) and Japanese fonts (27 MB). See [First downloads](docs/reader-app.md#first-downloads).
 - `TWINLEX_IMAGE_OCR=vision|rapid` forces the engine that reads image pages (to try RapidOCR on a Mac).
 
 ### Configure

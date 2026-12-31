@@ -1,24 +1,26 @@
-"""BabelDOC models and fonts shipped with the core bundled in the app, so the first translation needs no network.
+"""BabelDOC files shipped with the core bundled in the app: the fonts of every translation, cmap and tiktoken tables (about 40 MB).
 
-BabelDOC looks for fonts and the layout model in `~/.cache/babeldoc` (fixed relative to the home directory, cannot be changed
-with an environment variable) and downloads them when missing; before every translation it checks the full font set, so a single
-missing font is enough to make an offline translation fail. The bundled core carries that set (`models/babeldoc` next to
-`launch.py`, path given in TWINLEX_BABELDOC_ASSETS) and this module links it into the cache: no copying (the set is about
-130 MB), and no real directory the user already has is touched. macOS uses symlinks; Windows uses junctions, because creating a
-symlink on Windows needs admin rights or Developer Mode, a junction does not.
+BabelDOC looks for them in `~/.cache/babeldoc` (fixed relative to the home directory, cannot be changed with an environment variable) and
+downloads them when missing; before every translation it checks the full font set, so a single missing font is enough to make an offline
+translation fail. The bundled core carries that set (`models/babeldoc` next to `launch.py`, path given in TWINLEX_BABELDOC_ASSETS) and
+this module copies it into the cache.
+
+Versions up to 0.4.10 linked the folders instead (symlinks, junctions on Windows). Those links must go: the `models` one leads nowhere
+now that the app does not carry the layout model, and a font downloaded through the `fonts` one would be written into the signed app.
 """
 
 from __future__ import annotations
 
-import logging
+import filecmp
 import os
-import sys
+import shutil
 from pathlib import Path
 
-ASSETS_ENV = "TWINLEX_BABELDOC_ASSETS"
-SUBFOLDERS = ("fonts", "models", "cmap", "tiktoken")
+from filelock import FileLock
 
-log = logging.getLogger(__name__)
+ASSETS_ENV = "TWINLEX_BABELDOC_ASSETS"
+SUBFOLDERS = ("fonts", "cmap", "tiktoken")
+LINKED_BEFORE = ("fonts", "models", "cmap", "tiktoken")
 
 
 def _is_link(path: Path) -> bool:
@@ -32,55 +34,43 @@ def _remove_link(path: Path) -> None:
         path.unlink()
 
 
-def _without_extended_prefix(path: str) -> str:
-    r"""`\\?\C:\x` -> `C:\x`, `\\?\UNC\host\x` -> `\\host\x`; any other path is returned as is.
-
-    The app starts the core through a `\\?\` path on Windows (Tauri canonicalizes its own location) and `resolve()` keeps that prefix.
-    CreateJunction puts `\??\` in front of whatever it gets, so a prefixed source makes a junction that leads nowhere, without an error."""
-    if path.startswith("\\\\?\\UNC\\"):
-        return "\\\\" + path[8:]
-    return path.removeprefix("\\\\?\\")
+def _made_by_the_app(link: Path) -> bool:
+    """A link to `<core>/models/babeldoc/<name>`. A user may have moved the cache to another disk with links of their own: those stay."""
+    return Path(os.readlink(link)).parts[-3:-1] == ("models", "babeldoc")
 
 
-def _make_link(source: Path, target: Path) -> None:
-    if sys.platform == "win32":
-        import _winapi
+def _copy_missing(source: Path, target: Path) -> int:
+    """Copies the files of `source` that `target` lacks or has with other content (a damaged file, a font of another BabelDOC
+    version). Each file appears under its name only when complete. Files that only `target` has are left alone."""
+    target.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for file in source.iterdir():
+        if not file.is_file():
+            continue
+        there = target / file.name
+        if there.is_file() and filecmp.cmp(file, there, shallow=False):
+            continue
+        temp = target / f".{file.name}.copying"  # the lock means no other process is writing it
+        try:
+            shutil.copyfile(file, temp)
+            os.replace(temp, there)
+        finally:
+            temp.unlink(missing_ok=True)
+        copied += 1
+    return copied
 
-        _winapi.CreateJunction(_without_extended_prefix(str(source.resolve())), str(target))
-    else:
-        target.symlink_to(source, target_is_directory=True)
 
-
-def link_babeldoc_assets(cache: Path | None = None) -> list[str]:
-    """Link each subfolder of the bundled set into BabelDOC's cache; return the names of the folders just linked.
-
-    A real subfolder already in the cache (from an earlier BabelDOC self-download) is kept as is. An old link pointing to a place
-    that no longer exists (the app was moved or deleted) is re-linked; a link pointing to an existing place is kept. A new link that
-    does not open (a junction cannot lead to a network drive) is removed: BabelDOC fails on a dead link, but downloads a missing folder.
-    Does nothing when the environment variable is not set."""
-    root = os.environ.get(ASSETS_ENV)
-    if not root:
-        return []
+def copy_babeldoc_assets(cache: Path | None = None) -> int:
+    """Removes the links older versions of the app left in BabelDOC's cache, and dead links, then copies the bundled files that are missing.
+    Returns how many files were copied. Outside the app (the environment variable is not set) only the links are removed."""
     cache = cache or Path.home() / ".cache" / "babeldoc"
+    root = os.environ.get(ASSETS_ENV)
     cache.mkdir(parents=True, exist_ok=True)
-    linked = []
-    for name in SUBFOLDERS:
-        source, target = Path(root) / name, cache / name
-        if not source.is_dir():
-            continue
-        if _is_link(target):
-            if target.exists():
-                continue
-            _remove_link(target)
-        elif target.exists():
-            if name == "tiktoken" and not any(target.iterdir()):
-                target.rmdir()  # BabelDOC creates this empty folder on load; if empty, replace it with the bundled set
-            else:
-                continue
-        _make_link(source, target)
-        if not target.is_dir():
-            _remove_link(target)
-            log.warning("cannot link %s to %s, BabelDOC will download it", target, source)
-            continue
-        linked.append(name)
-    return linked
+    with FileLock(cache / ".twinlex.lock"):
+        for name in LINKED_BEFORE:
+            link = cache / name
+            if _is_link(link) and (not link.exists() or _made_by_the_app(link)):
+                _remove_link(link)
+        if not root:
+            return 0
+        return sum(_copy_missing(Path(root) / name, cache / name) for name in SUBFOLDERS if (Path(root) / name).is_dir())

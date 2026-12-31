@@ -254,6 +254,23 @@ What the core does with the edits is in [cli.md](cli.md#--rebuild) and [file-for
   The book must have been opened from its original PDF (directly or from the library) so the app knows which PDF to
   search; otherwise the question is refused with a message saying so.
 
+## First downloads
+
+The app does not carry everything a translation needs, which keeps the installer small. The first translation downloads what is missing
+and shows it in the running card; each part is downloaded once.
+
+| What | When | Size | From (second address if the first fails) | Folder |
+|---|---|---:|---|---|
+| Layout model | First translation | 75 MB | Hugging Face (ModelScope) | `~/.cache/babeldoc/models` |
+| OCR models | First scan; on Windows and Linux the first translation, unless reading text in figures is off | 31 MB | PyPI (ModelScope) | `~/.cache/twinlex/rapidocr` |
+| Japanese fonts | First Japanese document, or an English one with rare kanji | 27 MB | GitHub (Hugging Face) | `~/.cache/babeldoc/fonts` |
+| Search model | First question about a whole book | 135 MB | GitHub | `~/.cache/twinlex/embed` |
+
+- These hosts receive a plain request for a file, never anything about the document.
+- Every file is checked against a hash written in the app. A wrong or broken file is refused.
+- Downloads come before the first call to the AI, so a run that fails here has cost nothing. Press "Thử lại" once the network is back.
+- Without network, the error message lists the files to download by hand and the folder to put them in.
+
 ## Shortcuts
 
 On Windows use Ctrl instead of Cmd; the reference sheet opens with Cmd+/ or ?.

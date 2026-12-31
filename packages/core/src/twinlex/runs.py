@@ -9,7 +9,7 @@ with no translation yet, or appending pages already translated) writes nothing. 
   ocr.py), usage {glossary, draft, review} (per pass: prompt_tokens, completion_tokens, calls, cost_usd, billing), cost_usd (null when
   some pass has an unknown price or used a plan), billing (`plan` when some pass was paid by a subscription, else `api`), timing (ocr_s,
   glossary_s, translate_s, map_s always present, null when that step did not run; plus the other measured steps), reviewed_items,
-  changed_items.
+  changed_items, download_s (only when the run first downloaded files it needs: that part of finished_at - started_at is not translation).
 
 Shape of a line: packages/contracts/schema/runs.schema.json (model `contracts.runs.RunRecord`). Lines are built by hand, not through
 `contracts_io.dump`: `cost_usd` is the integer `0` while no pass has called the LLM, which the model would write as `0.0`.
@@ -76,6 +76,7 @@ class Run:
     page_count: int = 0
     chars: int = 0
     resume: Any = None  # the run's ResumeStore, once opened
+    download_s: float = 0.0  # time spent in the `prepare` stage
     started: bool = False  # passed input validation and started work; a run rejected before that is not written to the ledger
 
     def cost(self) -> float | None:
@@ -106,6 +107,7 @@ class Run:
             "timing": timing,
             "reviewed_items": int(stats.get("reviewed_items", 0)),
             "changed_items": int(stats.get("changed_items", 0)),
+            **({"download_s": round(self.download_s, 1)} if self.download_s else {}),
         }
 
     def write(self, status: str) -> dict | None:

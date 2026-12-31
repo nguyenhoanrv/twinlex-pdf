@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { explainError, type StepState, stepViews } from "../queue/job-view";
+import { explainError, preparingLine, type StepState, stepViews } from "../queue/job-view";
 import { ResumeActions } from "../queue/resume-actions";
 import type { QueueJob } from "../state/queue";
 import { type AppState, docJob } from "../state/store";
@@ -46,12 +46,14 @@ const STEP_TEXT: Record<StepState, string> = { done: "xong", active: "đang ch�
 function Steps({ job }: { job: QueueJob }) {
   const steps = stepViews(job);
   const active = steps.find((s) => s.state === "active");
+  const preparing = preparingLine(job);
   return (
     <div className="flex w-full max-w-xs flex-col gap-2 text-left">
       <Progress
         value={active ? Math.round(active.percent) : null}
-        aria-label={active ? `${active.label} ${Math.round(active.percent)}%` : "Đang khởi động lõi dịch"}
+        aria-label={active ? `${active.label} ${Math.round(active.percent)}%` : (preparing ?? "Đang khởi động lõi dịch")}
       />
+      {preparing && <p className="text-xs font-medium">{preparing}</p>}
       <ol className="flex flex-col gap-1 text-xs">
         {steps.map((s, i) => (
           <li

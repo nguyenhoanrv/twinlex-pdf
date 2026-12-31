@@ -3,6 +3,7 @@
 
 import { type MonthStats, monthOf, type PassStats, type RunStatsSummary, summarizeRuns } from "../state/run-stats";
 import type { RecentView } from "../translate/client";
+import { wallSeconds } from "../translate/estimate";
 import type { RunRecord, RunStats } from "../translate/sidecar";
 
 /** Time range: the most recent N months (including the current month) or everything. */
@@ -130,12 +131,6 @@ export function monthHint(view: RangeView): string {
   const diff = (spent - avg) / avg;
   if (Math.abs(diff) < 0.05) return `Tháng này ${usd(spent)}, gần bằng ${span}.`;
   return `Tháng này ${usd(spent)}, ${diff > 0 ? "cao" : "thấp"} hơn ${percent(Math.abs(diff))} so với ${span}.`;
-}
-
-/** Wall-clock duration of the run (seconds); null when a timestamp is invalid. */
-function wallSeconds(r: RunRecord): number | null {
-  const s = (Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000;
-  return Number.isFinite(s) && s > 0 ? s : null;
 }
 
 export interface ModelRow {

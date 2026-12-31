@@ -8,7 +8,10 @@ import * as z from "zod";
  * One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the web UI casts it. New keys may be added, existing ones never change meaning.
  */
 export type TranslateEvent = StageEvent | ProgressEvent | DoneEvent | ErrorEvent;
-export type Stage = "ocr" | "glossary" | "translate";
+/**
+ * `prepare`: downloading files the run needs and the app does not carry (first use only, once per set of files), before any call that costs money.
+ */
+export type Stage = "prepare" | "ocr" | "glossary" | "translate";
 /**
  * @minItems 4
  * @maxItems 4
@@ -218,7 +221,7 @@ export interface TranslateResult {
    */
   error?: string;
   /**
-   * May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.
+   * May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). `asset_download`: a file the run needs first could not be downloaded; nothing was paid for. An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.
    */
   error_code?: string;
   /**
@@ -422,7 +425,7 @@ export interface ErrorEvent {
    */
   cancelled?: boolean;
   /**
-   * May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`...).
+   * May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`, `asset_download`...).
    */
   code?: string;
 }
@@ -566,7 +569,7 @@ export const TranslateEventJsonSchema: z.core.JSONSchema.JSONSchema = {
           "type": "boolean"
         },
         "code": {
-          "description": "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`...).",
+          "description": "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`, `asset_download`...).",
           "type": "string"
         }
       }
@@ -574,8 +577,10 @@ export const TranslateEventJsonSchema: z.core.JSONSchema.JSONSchema = {
   ],
   "definitions": {
     "Stage": {
+      "description": "`prepare`: downloading files the run needs and the app does not carry (first use only, once per set of files), before any call that costs money.",
       "type": "string",
       "enum": [
+        "prepare",
         "ocr",
         "glossary",
         "translate"
@@ -1216,7 +1221,7 @@ export const TranslateEventJsonSchema: z.core.JSONSchema.JSONSchema = {
           "type": "string"
         },
         "error_code": {
-          "description": "May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.",
+          "description": "May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). `asset_download`: a file the run needs first could not be downloaded; nothing was paid for. An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.",
           "type": "string"
         },
         "elapsed_s": {

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { estimateCost, estimateTime, modelInUse } from "../dialogs/translate-parts";
 import { formatUsd } from "../library/library-model";
-import { explainError } from "../queue/job-view";
+import { explainError, preparingLine } from "../queue/job-view";
 import type { AppState } from "../state/store";
 import { STAGE_LABELS } from "../translate/client";
 import { planOf } from "../translate/plans";
@@ -57,14 +57,21 @@ export function StepTrial({ state, trial, priceKnown, ready, onStop, onChangeAi,
   }
 
   const head = <Heading>Dịch thử một trang</Heading>;
+  const preparing = job && preparingLine(job);
   if (job && busy)
     return (
       <>
         {head}
         <Lead>Bản dịch sẽ hiện ngay trên trang bên cạnh khi xong.</Lead>
-        <Progress value={job.phase === "running" ? Math.min(100, Math.max(0, job.percent)) : null}>
+        <Progress value={job.phase === "running" && !preparing ? Math.min(100, Math.max(0, job.percent)) : null}>
           <ProgressLabel>
-            {job.phase === "waiting" ? "Đang chờ tới lượt trong hàng đợi" : job.stage ? STAGE_LABELS[job.stage] : "Đang khởi động lõi"}
+            {job.phase === "waiting"
+              ? "Đang chờ tới lượt trong hàng đợi"
+              : preparing
+                ? preparing
+                : job.stage
+                  ? STAGE_LABELS[job.stage]
+                  : "Đang khởi động lõi"}
           </ProgressLabel>
           <ProgressValue />
         </Progress>

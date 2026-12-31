@@ -12,6 +12,7 @@ from ..runs import Run
 from .context import TranslateOptions
 from .orchestrator import _run
 from .rebuild import _rebuild
+from .steps import assets
 
 
 def translate(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progress | None = None) -> RunResult:
@@ -69,6 +70,6 @@ def _resolve_source_lang(pdf: Path, home: Path | None, opts: TranslateOptions, p
                 f"dịch thêm hay dựng lại bằng --source-lang {opts.source_lang} được"
             )
         return old_lang
-    lang, how = _lang.resolve(opts.source_lang, pdf, opts.pages, opts.ocr, progress.log)
+    lang, how = _lang.resolve(opts.source_lang, pdf, opts.pages, opts.ocr, progress.log, lambda: assets.before_detecting_language(progress))
     progress.log(f"== Ngôn ngữ nguồn: {_lang.NAMES[lang]} ({how})")
     return lang

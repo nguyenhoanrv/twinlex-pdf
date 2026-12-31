@@ -326,7 +326,7 @@ RUN_APPEND_ERROR = {
                                                  "review": ZERO},
     "cost_usd": None, "billing": "plan", "timing": {"translate_s": 3.2, "ocr_s": None, "glossary_s": None, "map_s": None}, "reviewed_items": 0, "changed_items": 0,
 }
-RUN_REBUILD_CANCELLED = {**RUN_LINE, "run_id": "20261121T100000-d4e5f6", "kind": "rebuild", "status": "cancelled", "reviewed_items": 0, "changed_items": 0}
+RUN_REBUILD_CANCELLED = {**RUN_LINE, "run_id": "20261121T100000-d4e5f6", "kind": "rebuild", "status": "cancelled", "reviewed_items": 0, "changed_items": 0, "download_s": 41.7}
 
 # ---------- review.jsonl ----------
 
@@ -348,6 +348,11 @@ MEMORY = {"version": 1, "model": "openai/gpt-5-mini", "source_lang": "en", "item
 APPLIED = {"routing": {"source": "routing", "target": "định tuyến"}, "sparse routing": {"source": "Sparse routing", "target": "định tuyến thưa"}}
 
 # ---------- --progress-json ----------
+DOWNLOADING = "Đang tải phần nhận diện bố cục (75 MB, chỉ một lần)"
+EVENTS_PREPARE = [  # only in a run that has to download something first
+    {"type": "stage", "stage": "prepare", "message": DOWNLOADING, "cost_usd": 0.0},
+    {"type": "progress", "stage": "prepare", "percent": 40.0, "current": None, "total": None, "message": DOWNLOADING, "cost_usd": 0.0},
+]
 
 EVENTS = [
     {"type": "stage", "stage": "glossary", "message": "Rút và soát bảng thuật ngữ", "cost_usd": 0.0},
@@ -540,7 +545,7 @@ def corpus_files() -> dict[str, str]:
     f["corpus-invalid/glossary-user-applied/array.json"] = core([APPLIED["routing"]], 1)
     f["corpus-invalid/glossary-user-applied/item-string.json"] = core({"routing": "định tuyến"}, 1)
     # --progress-json
-    f["corpus/progress-event/current.jsonl"] = core_lines(*EVENTS, EVENT_ERROR, EVENT_CANCELLED)
+    f["corpus/progress-event/current.jsonl"] = core_lines(*EVENTS_PREPARE, *EVENTS, EVENT_ERROR, EVENT_CANCELLED)
     f["corpus/progress-event/older.jsonl"] = core_lines(without(EVENTS[0], "cost_usd"), without(EVENT_ERROR, "cancelled", "code"), {"type": "done", "result": RESULT_OLDER})
     f["corpus-invalid/progress-event/unknown-type.jsonl"] = core_lines({"type": "log", "message": "x"})
     f["corpus-invalid/progress-event/missing-percent.jsonl"] = core_lines(without(EVENTS[1], "percent"))

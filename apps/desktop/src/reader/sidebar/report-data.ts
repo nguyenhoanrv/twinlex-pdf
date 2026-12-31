@@ -1,6 +1,7 @@
 import { shortModel } from "../../dialogs/translate-model";
 import { PASS_LABELS, type PassStats, summarizeRuns } from "../../state/run-stats";
 import type { PassName, ProxyStats, TranslateResult } from "../../translate/client";
+import { wallSeconds } from "../../translate/estimate";
 import type { ReviewEntry, RunRecord } from "../../translate/sidecar";
 
 export interface PassFigures extends PassStats {
@@ -61,11 +62,6 @@ const STEPS: [string, string][] = [
 const byStart = (a: RunRecord, b: RunRecord) => a.started_at.localeCompare(b.started_at);
 export const tokensOf = (p: PassStats): number => p.promptTokens + p.completionTokens;
 
-function secondsOf(r: RunRecord): number | null {
-  const s = (Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000;
-  return Number.isFinite(s) && s > 0 ? s : null;
-}
-
 /** A log line made from `result.json`, for a translation whose log is missing. */
 function recordOf(part: Partial<TranslateResult>, result: TranslateResult, kind: RunRecord["kind"]): RunRecord {
   const finished = part.finished_at ?? result.finished_at;
@@ -112,7 +108,7 @@ export function reportOf(result: TranslateResult, runs: readonly RunRecord[] | n
   const size = (p: PassStats) => (priced ? p.usd : tokensOf(p));
   // a skipped pass can still carry the token count of the run it was reused from; `summarizeRuns` already leaves it out
   const whole = passes.reduce((n, p) => n + size(p), 0);
-  const seconds = own.reduce((n, r) => n + (secondsOf(r) ?? 0), 0);
+  const seconds = own.reduce((n, r) => n + (wallSeconds(r) ?? 0), 0);
   return {
     model: first.model,
     models: [...new Set([...own.map((r) => r.model), ...(result.models ?? [])].flatMap((m) => (m ? [shortModel(m)] : [])))],
@@ -130,7 +126,7 @@ export function reportOf(result: TranslateResult, runs: readonly RunRecord[] | n
         status: r.status,
         pages: r.pages || null,
         date: r.finished_at,
-        seconds: secondsOf(r),
+        seconds: wallSeconds(r),
         usd: r.cost_usd,
         plan: r.cost_usd === null && r.billing === "plan",
       }))

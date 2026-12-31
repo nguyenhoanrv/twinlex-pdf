@@ -1,5 +1,6 @@
-"""Builds the self-contained Python core for the app: portable Python + locked libraries + OCR models + BabelDOC fonts/models,
-so the app runs on a machine without uv, without the repo and without network access (except LLM calls). Runs on Apple-silicon
+"""Builds the self-contained Python core for the app: portable Python + locked libraries + BabelDOC fonts, so the app runs on a
+machine without uv and without the repo. The layout and OCR models and the Japanese fonts are not in it: the core downloads them the
+first time they are needed (packages/core/src/twinlex/downloads.py). Runs on Apple-silicon
 macOS, Windows x64 and Linux x86_64/arm64 (gnu; build it on the oldest system the release supports, Ubuntu 22.04); the built core only runs on the same platform as the build machine (the binary libraries are that
 platform's builds).
 
@@ -21,7 +22,6 @@ Output (macOS about 620 MB, about 290 MB gzipped):
                          are stripped and ad-hoc signed
   gateway/               twinlex-gateway, the executable that calls the model providers (packages/gateway, compiled by Bun), and
                          THIRD-PARTY-LICENSES.txt, the licenses of the software inside it
-  models/rapidocr/       RapidOCR's two onnx files
   models/babeldoc/       English font families and one symbol font, the layout model, cmaps, BabelDOC's tiktoken
 """
 from __future__ import annotations
@@ -119,7 +119,72 @@ class Layout:
                 *(lib.glob("lib-dynload/_crypt*") if sys.platform.startswith("linux") else []), *(py / "lib").glob("tcl9*"), *(py / "lib").glob("tk9*"),
                 *(py / "lib").glob("thread*"), *(py / "lib").glob("itcl*"), *(py / "lib").glob("libtcl9*"), *(py / "lib").glob("libtk9*"),
                 py / "lib" / "pkgconfig", py / "include", py / "share",
-                *(py / "bin" / n for n in ("pip", "pip3", f"pip{PYVER}", "idle3", f"idle{PYVER}", "2to3", f"2to3-{PYVER}", "pydoc3", f"pydoc{PYVER}"))]
+                *(py / "bin" / n for n in ("pip", "pip3", f"pip{PYVER}", "idle3", f"idle{PYVER}", "2to3", f"2to3-{PYVER}", "pydoc3", f"pydoc{PYVER}",
+                                           "python3-config", f"python{PYVER}-config"))]
+
+
+def single_python(layout: Layout) -> None:
+    """One interpreter file instead of `python3.12` plus the symlinks `python` and `python3`: Tauri copies a symlink of its resources as a
+    full file, so the app would carry the same 10 MB executable three times."""
+    if WINDOWS:
+        return
+    real = layout.exe.resolve()
+    for name in ("python", "python3", f"python{PYVER}"):
+        link = layout.exe.with_name(name)
+        if link != real:
+            rm(link)
+    real.rename(layout.exe)
+
+
+def linked_names(root: Path) -> set[str]:
+    """File names of the shared libraries that the binaries under `root` link to, as their headers list them."""
+    names: set[str] = set()
+    for f in (f for f in root.rglob("*") if f.is_file() and not f.is_symlink()):
+        with open(f, "rb") as head:
+            magic = head.read(4)
+        if magic in (
+            b"\xcf\xfa\xed\xfe",
+            b"\xca\xfe\xba\xbe",
+        ):  # Mach-O, one or several architectures
+            lines = subprocess.run(
+                ["otool", "-L", f], capture_output=True, text=True, check=True
+            ).stdout.splitlines()
+            found = {
+                Path(line.split(" (")[0].strip()).name
+                for line in lines
+                if line.startswith("\t")
+            }
+            names |= found - (
+                {f.name} if f.suffix == ".dylib" else set()
+            )  # a dylib also lists itself
+        elif magic == b"\x7fELF":
+            out = subprocess.run(
+                ["objdump", "-p", f], capture_output=True, text=True, check=True
+            ).stdout
+            names |= set(re.findall(r"^\s+NEEDED\s+(\S+)", out, re.MULTILINE))
+    return names
+
+
+def drop_unlinked_libraries(layout: Layout, sp: Path) -> None:
+    """Removes libpython and libonnxruntime when no binary links to them, and macOS debug symbols.
+
+    onnxruntime's Python module has the runtime built in, and so has the interpreter of some builds of portable Python; other builds have a
+    small executable that needs libpython. uv picks the build, so what the files say decides, not a list. bundled-core-check.py runs
+    everything afterwards, in case one is loaded by name instead."""
+    rm(*sp.rglob("*.dSYM"))
+    if WINDOWS:  # the wheel's .pyd does not import onnxruntime.dll (read with lief, onnxruntime 1.32); python312.dll is needed
+        rm(sp / "onnxruntime" / "capi" / "onnxruntime.dll")
+        return
+    linked = linked_names(layout.root) | linked_names(sp)
+    for lib in [
+        *(layout.root / "lib").glob("libpython*"),
+        *sp.glob("onnxruntime/capi/libonnxruntime.*"),
+    ]:
+        if lib.is_file() and lib.name not in linked:
+            print(
+                f"  bỏ {lib.name} ({lib.lstat().st_size >> 20} MB): không file nào liên kết tới"
+            )
+            rm(lib)
 
 
 def install_packages(layout: Layout, sp: Path) -> None:
@@ -141,9 +206,11 @@ def prune(layout: Layout, sp: Path) -> None:
     rm(*(d for d in sp.rglob("*") if d.is_dir() and d.name in ("tests", "test")))
 
     step("Cắt phần thừa")
-    # The rapidocr wheel ships its models, identical to models/rapidocr below; rapid_engine always points Global.model_root_dir there.
+    # The rapidocr wheel ships its models; the core downloads them when first needed instead (downloads.OCR_MODELS).
     rm(*sp.glob("rapidocr/models/*.onnx"))
     rm(*layout.extras())
+    single_python(layout)
+    drop_unlinked_libraries(layout, sp)
     # onnxruntime dev tools (model conversion, quantization), C sources only needed at compile time.
     rm(*(sp / "onnxruntime" / d for d in ("transformers", "tools", "quantization")))
     rm(*(f for f in sp.rglob("*") if f.suffix in (".c", ".h", ".pyx", ".pxd") and f.is_file()))
@@ -151,31 +218,31 @@ def prune(layout: Layout, sp: Path) -> None:
     shutil.copytree(HERE / "core-shims", sp, dirs_exist_ok=True)
 
 
-def fetch_models(layout: Layout, out: Path, sp: Path) -> None:
+def fetch_assets(layout: Layout, out: Path, sp: Path) -> None:
+    """The BabelDOC fonts and tables the core carries. The models are downloaded too, but stay in the cache: bundled-core-check.py puts them
+    where the core would have downloaded them."""
     stage = CACHE / "home"
-    step(f"Model OCR và font BabelDOC (tải một lần vào {stage})")
+    step(f"Font BabelDOC, và model để kiểm tra (tải một lần vào {stage})")
     stage.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "HOME": str(stage), "USERPROFILE": str(stage), "PYTHONPATH": str(sp)}
-    run([layout.exe, "-c", "from twinlex import rapid_engine\n"
+    run([layout.exe, "-c", "from twinlex import downloads\n"
                            "from babeldoc.assets.assets import warmup\n"
-                           "rapid_engine.get_engine()  # hai model onnx vào ~/.cache/twinlex/rapidocr\n"
-                           "warmup()  # font, model bố cục, cmap, tiktoken vào ~/.cache/babeldoc\n"], env=env)
-    rapid = out / "models" / "rapidocr"
-    rapid.mkdir(parents=True)
-    for onnx in (stage / ".cache" / "twinlex" / "rapidocr").glob("*.onnx"):
-        shutil.copy2(onnx, rapid)
+                           "downloads.ensure(downloads.OCR_MODELS)\n"
+                           "downloads.ensure(downloads.LAYOUT_MODEL)\n"
+                           "warmup()  # font, cmap, tiktoken vào ~/.cache/babeldoc\n"], env=env)
     babeldoc = out / "models" / "babeldoc"
-    shutil.copytree(stage / ".cache" / "babeldoc", babeldoc, ignore=shutil.ignore_patterns("working", "cache.v1.db*"))
-    # Only the fonts in KEEP_FONTS: English families and one symbol font (twinlex/babeldoc_fonts.py explains why); the cache of
-    # older builds may still hold the whole CJK font set.
-    keep = subprocess.run([str(layout.exe), "-c", "from twinlex.babeldoc_fonts import KEEP_FONTS; print('\\n'.join(KEEP_FONTS))"],
+    for name in ("fonts", "cmap", "tiktoken"):
+        shutil.copytree(stage / ".cache" / "babeldoc" / name, babeldoc / name, ignore=shutil.ignore_patterns(".*"))
+    # Only the fonts in BASE_FONTS: English families and one symbol font (twinlex/babeldoc_fonts.py explains why); the cache of
+    # older builds may still hold more.
+    keep = subprocess.run([str(layout.exe), "-c", "from twinlex.babeldoc_fonts import BASE_FONTS; print('\\n'.join(BASE_FONTS))"],
                           env=env, check=True, capture_output=True, text=True).stdout.split()
     for font in (babeldoc / "fonts").iterdir():
         if font.name not in keep:
             rm(font)
     have = sorted(f.name for f in (babeldoc / "fonts").iterdir())
     if have != sorted(keep):
-        die(f"models/babeldoc/fonts không khớp KEEP_FONTS: thiếu {sorted(set(keep) - set(have))}.")
+        die(f"models/babeldoc/fonts không khớp BASE_FONTS: thiếu {sorted(set(keep) - set(have))}.")
 
 
 def build_gateway(out: Path) -> None:
@@ -207,7 +274,7 @@ def strip_and_sign(out: Path, layout: Layout) -> None:
     away when it loads a library with a broken signature (tried: import cv2 dies), so re-sign each file ad hoc, then verify; a file
     that cannot be signed fails the build."""
     step("Strip và ký lại thư viện nhị phân")
-    exes = (layout.root / "bin" / f"python{PYVER}", out / "gateway" / "twinlex-gateway")
+    exes = (layout.exe, out / "gateway" / "twinlex-gateway")
     libs = [f for f in out.rglob("*") if f.is_file() and not f.is_symlink() and (f.suffix in (".so", ".dylib") or f in exes)]
     for lib in libs:
         subprocess.run(["strip", "-x", lib], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # some files have nothing to strip
@@ -270,7 +337,7 @@ def main() -> None:
 
     install_packages(layout, sp)
     prune(layout, sp)
-    fetch_models(layout, out, sp)
+    fetch_assets(layout, out, sp)
     # No bundled bytecode (about 160 MB, next to the .py files themselves): launch.py lets Python compile into the user's cache on the first
     # run (about 3 seconds slower, once). The model download step above wrote __pycache__ into this tree, so delete it after that step.
     step("Bỏ bytecode")
@@ -285,7 +352,7 @@ def main() -> None:
         bundle_vc_runtime(layout)
 
     step("Kích thước")
-    for part in (out / "python", sp, out / "gateway", out / "models" / "rapidocr", out / "models" / "babeldoc"):
+    for part in (out / "python", sp, out / "gateway", out / "models" / "babeldoc"):
         print(f"  {tree_mb(part):6d} MB  {part}")
     print(f"  {tree_mb(out):6d} MB  tổng")
 

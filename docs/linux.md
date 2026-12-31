@@ -46,4 +46,4 @@ AppImage có thể cập nhật trong ứng dụng, chỉ khi file còn nằm �
   ```
 
 - Mở PDF trên đĩa ngoài hoặc thư mục không nằm trong các đường dẫn được hệ thống cho phép có thể cần chọn file qua hộp thoại mở thay vì kéo thả từ hệ thống.
-- Kích thước gói phụ thuộc vào lõi Python, model OCR và BabelDOC.
+- Lần dịch đầu tiên cần mạng để tải phần nhận diện bố cục (75 MB), và tùy tài liệu là model OCR (31 MB) hoặc font tiếng Nhật (27 MB). Các file nằm trong `~/.cache/babeldoc` và `~/.cache/twinlex`, chỉ tải một lần.

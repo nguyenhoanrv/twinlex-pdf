@@ -139,10 +139,17 @@ prompt and domain table ([translation-runs.md](translation-runs.md#japanese-sour
 
 The bundled BabelDOC fonts are trimmed: only the English font families (Noto Sans, Noto Serif, GoNotoKurrent), plus
 `SourceHanSansCN-Regular` as the fallback for symbols (→ ≤ ∈ ✓ ●) and for Chinese characters the LLM adds to the
-translation, plus `SourceHanSansJP-Regular` and `-Bold` (11.5 MB more) for Japanese text left in the translation
-(names, quotations, references) in Japanese glyph shapes, instead of the 34 Chinese, Japanese and Korean fonts before.
+translation, instead of the 34 Chinese, Japanese and Korean fonts before. Three more are downloaded before the first Japanese
+document is translated: `SourceHanSansJP-Regular` and `-Bold`, which draw the Japanese text left in the translation (names,
+quotations, references) in Japanese glyph shapes, and `GoNotoKurrent-Bold`. An English document gets them too when it holds a
+character only they have (rare kanji of names, as in 𠮷田 and 山﨑). Until then, other Japanese names in an English document are
+complete but drawn in Chinese glyph shapes, which differ in a few characters.
 Those symbols and Chinese characters are always drawn with Source Han Sans, even inside serif paragraphs. This also
 applies when running from the repository; details in `packages/core/src/twinlex/babeldoc_fonts.py`.
+
+The app does not carry the layout model, the OCR models or the Japanese fonts. `downloads.py` fetches each set when a document
+first needs it, from its original host, at a fixed revision and with its hash checked; `pipeline/steps/assets.py` does that before the
+first call to an LLM, so a missing network costs no money. `bundled_assets.py` copies the fonts the app does carry into BabelDOC's cache.
 
 BabelDOC itself is not forked. Three modules change it right after it is imported, also in the child process where
 pdf2zh_next runs it (`after_import.py`, `babeldoc_child.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster

@@ -273,7 +273,7 @@ pub struct Segment {
     #[serde(deserialize_with = "::std::option::Option::deserialize")]
     pub translate_usd: ::std::option::Option<f64>,
 }
-#[doc = "`Stage`"]
+#[doc = "`prepare`: downloading files the run needs and the app does not carry (first use only, once per set of files), before any call that costs money."]
 #[derive(
     :: serde :: Deserialize,
     :: serde :: Serialize,
@@ -287,6 +287,8 @@ pub struct Segment {
     PartialOrd,
 )]
 pub enum Stage {
+    #[serde(rename = "prepare")]
+    Prepare,
     #[serde(rename = "ocr")]
     Ocr,
     #[serde(rename = "glossary")]
@@ -297,6 +299,7 @@ pub enum Stage {
 impl ::std::fmt::Display for Stage {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
+            Self::Prepare => f.write_str("prepare"),
             Self::Ocr => f.write_str("ocr"),
             Self::Glossary => f.write_str("glossary"),
             Self::Translate => f.write_str("translate"),
@@ -307,6 +310,7 @@ impl ::std::str::FromStr for Stage {
     type Err = self::error::ConversionError;
     fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
+            "prepare" => Ok(Self::Prepare),
             "ocr" => Ok(Self::Ocr),
             "glossary" => Ok(Self::Glossary),
             "translate" => Ok(Self::Translate),
@@ -401,7 +405,7 @@ pub enum TranslateEvent {
         #[doc = "Always written by the current core: the run was cancelled, not failed."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         cancelled: ::std::option::Option<bool>,
-        #[doc = "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`...)."]
+        #[doc = "May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`, `asset_download`...)."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         code: ::std::option::Option<::std::string::String>,
         #[doc = "Always written; null when there is no log yet."]
@@ -433,7 +437,7 @@ pub struct TranslateResult {
     #[doc = "May be absent: error message of a failed run."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error: ::std::option::Option<::std::string::String>,
-    #[doc = "May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added."]
+    #[doc = "May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). `asset_download`: a file the run needs first could not be downloaded; nothing was paid for. An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub error_code: ::std::option::Option<::std::string::String>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
