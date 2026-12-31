@@ -221,6 +221,7 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
         "HTTP_PROXY": closed,
         "ALL_PROXY": closed,
         "TWINLEX_BABELDOC_ASSETS": str(bundle),
+        "TWINLEX_IMAGE_OCR": "rapid",  # as on Windows and Linux
     }
     out = tmp / "out"
     tag.write_text(INJECTED, encoding="utf-8")
@@ -237,6 +238,7 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
             "openai/stub",
             "--api-base",
             stub.url,
+            "--no-figure-labels",  # there are no figures, and off macOS it would first download the OCR models
         ],
         env=env,
         capture_output=True,
