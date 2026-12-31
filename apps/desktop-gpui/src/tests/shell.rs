@@ -51,6 +51,7 @@ fn buttons_keep_their_names_at_every_width(cx: &mut TestAppContext) {
 fn settings_and_shortcuts_open_from_the_keyboard_one_at_a_time(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
     ui.main_key(",");
+    ui.click("Ứng dụng");
     assert!(ui.shows("notify"));
     ui.main_key("/");
     ui.press("escape");
@@ -67,6 +68,7 @@ fn settings_and_shortcuts_open_from_the_keyboard_one_at_a_time(cx: &mut TestAppC
 fn app_settings_apply_and_are_written_at_once(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
     ui.main_key(",");
+    ui.click("Ứng dụng");
     ui.click("Tối");
     assert!(ui.window(|_, cx| cx.theme().is_dark()));
     ui.click("notify");

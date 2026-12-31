@@ -67,7 +67,7 @@ impl Reader {
                         .outline()
                         .small()
                         .label("Dịch…")
-                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ReaderEvent::Translate { page: None }))),
+                        .on_click(cx.listener(|_, _, _, cx| cx.emit(ReaderEvent::Translate(crate::translate::Want::Rest)))),
                 )
                 .child(
                     icon("focus-mode", IconName::Maximize, "Chế độ tập trung")

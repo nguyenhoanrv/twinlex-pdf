@@ -2,6 +2,7 @@
 
 pub mod log;
 mod settings;
+pub use settings::open as open_settings;
 mod shortcuts;
 mod sidebar;
 
@@ -14,8 +15,9 @@ use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_
 use gpui_kit::prelude::*;
 use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Subscription, Window, div, px};
 
-use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts};
+use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts, ShowWelcome};
 use crate::notebook::{self, Notebook, NotebookEvent};
+use crate::onboarding::{self, Welcome, WelcomeEvent};
 use crate::queue::errors::explain;
 use crate::queue::jobs::{Job, Kind, Phase};
 use crate::queue::screen::{QueueScreen, QueueScreenEvent, cost, file_name};
@@ -24,9 +26,11 @@ use crate::reader::{Reader, ReaderEvent};
 use crate::state::{AppEvent, AppState, CoreStatus, follow_system_theme};
 use crate::theme::SERIF;
 use crate::toasts::{self, Message};
+use crate::translate::Want;
+use crate::translate::dialog::{self, Target};
 use sidebar::Room;
 
-const LOGO: &str = "icons/book-open-text.svg";
+pub const LOGO: &str = "icons/book-open-text.svg";
 pub const INSTALL_COMMAND: &str = "uv tool install --from /đường/dẫn/tới/twinlex twinlex";
 /// The toast that says the core is missing, closed once it is found.
 const CORE_SCOPE: &str = "core-missing";
@@ -67,6 +71,7 @@ pub enum View {
 pub enum Screen {
     View(View),
     Reader,
+    Welcome,
 }
 
 pub struct Shell {
@@ -74,6 +79,7 @@ pub struct Shell {
     reader: Option<(Entity<Reader>, Subscription)>,
     notebook: Option<(Entity<Notebook>, Subscription)>,
     queue: Option<(Entity<QueueScreen>, Subscription)>,
+    welcome: Option<(Entity<Welcome>, Subscription)>,
     focus: FocusHandle,
     window: AnyWindowHandle,
     _subscriptions: Vec<Subscription>,
@@ -112,6 +118,7 @@ impl Shell {
         on_command::<OpenSettings>(cx, |_, window, cx| settings::open(window, cx));
         on_command::<ShowShortcuts>(cx, |_, window, cx| shortcuts::open(window, cx));
         on_command::<Palette>(cx, Self::open_palette);
+        on_command::<ShowWelcome>(cx, Self::show_welcome);
         on_command::<About>(cx, |_, window, cx| {
             window.open_alert_dialog(cx, |dialog, _, _| dialog.title(crate::APP_NAME).description(concat!("Phiên bản ", env!("CARGO_PKG_VERSION"))));
         });
@@ -122,7 +129,7 @@ impl Shell {
             // Keys go to the focused element: when that one is gone, back to the window
             cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
-        Self { screen: Screen::View(View::Library), reader: None, notebook: None, queue: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
+        Self { screen: Screen::View(View::Library), reader: None, notebook: None, queue: None, welcome: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
     }
 
     pub fn screen(&self) -> Screen {
@@ -156,12 +163,35 @@ impl Shell {
         cx.notify();
     }
 
+    /// Shows the Welcome screen.
+    pub fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_document(window, cx);
+        self.close_view(window, cx);
+        self.screen = Screen::Welcome;
+        let welcome = cx.new(|cx| Welcome::new(window, cx));
+        let events = cx.subscribe_in(&welcome, window, |this, _, event, window, cx| match event {
+            WelcomeEvent::Open { pdf } => this.open_document(pdf, None, window, cx),
+            WelcomeEvent::PickPdf => this.pick_pdf(window, cx),
+            WelcomeEvent::Leave => {
+                this.show(View::Library, window, cx);
+                if let Some(text) = onboarding::farewell(cx) {
+                    Message::new(text).show(window, cx);
+                }
+            }
+        });
+        self.welcome = Some((welcome, events));
+        cx.notify();
+    }
+
     fn close_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((notebook, _)) = self.notebook.take() {
             notebook::release(&notebook, window, cx);
         }
         if let Some((queue, _)) = self.queue.take() {
             queue.update(cx, |queue, cx| queue.release(window, cx));
+        }
+        if let Some((welcome, _)) = self.welcome.take() {
+            welcome.update(cx, |welcome, cx| welcome.release(window, cx));
         }
     }
 
@@ -194,7 +224,7 @@ impl Shell {
         });
         let events = cx.subscribe_in(&reader, window, |this, _, event, window, cx| match event {
             ReaderEvent::Close => this.show(View::Library, window, cx),
-            ReaderEvent::Translate { page } => this.open_translate(*page, window, cx),
+            ReaderEvent::Translate(want) => this.open_translate(*want, window, cx),
         });
         self.reader = Some((reader, events));
         self.screen = Screen::Reader;
@@ -203,6 +233,10 @@ impl Shell {
 
     /// Tells about a job that ended, in the system too when the window is not in front, and shows the new translation when its document is open.
     fn job_ended(&mut self, job: &Job, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((welcome, _)) = self.welcome.as_ref().filter(|(welcome, _)| welcome.read(cx).shows(&job.order.pdf)) {
+            welcome.clone().update(cx, |welcome, cx| welcome.translated(window, cx));
+            return;
+        }
         let reader = self.reader().filter(|reader| reader.read(cx).path() == job.order.pdf).cloned();
         let title = reader.as_ref().map_or_else(|| file_name(&job.order.pdf), |reader| reader.read(cx).name().into());
         let outside = AppState::global(cx).read(cx).settings().notify && !window.is_window_active();
@@ -239,7 +273,11 @@ impl Shell {
     }
 
     /// The dialog that says what a translation takes before it starts.
-    fn open_translate(&mut self, _page: Option<usize>, _: &mut Window, _: &mut Context<Self>) {}
+    pub fn open_translate(&mut self, want: Want, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(reader) = self.reader().map(|reader| reader.read(cx)) else { return };
+        let target = Target { pdf: reader.path().into(), name: reader.name(), translation: reader.translation().cloned(), want };
+        dialog::open(target, window, cx);
+    }
 
     fn app_event(&mut self, state: &Entity<AppState>, event: &AppEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
@@ -339,6 +377,7 @@ impl Render for Shell {
             .group_drag_over::<ExternalPaths>(DROP_GROUP, |style| style.visible());
         let (background, foreground) = (theme.sidebar, theme.foreground);
         let reader = self.reader().cloned();
+        let welcome = self.welcome.as_ref().map(|(welcome, _)| welcome.clone());
         let sidebar = self.sidebar(room, cx).into_any_element();
         v_flex()
             .key_context(crate::actions::APP)
@@ -352,6 +391,7 @@ impl Render for Shell {
             .when(reader.is_none(), |root| root.child(TitleBar::new().bg(background).border_color(gpui_kit::transparent_black()).h(px(38.0))))
             .map(|root| match (reader, room) {
                 (Some(reader), _) => root.child(reader),
+                (None, _) if welcome.is_some() => root.child(div().flex_1().min_h_0().children(welcome)),
                 (None, Room::Bar) => root.child(page).child(sidebar),
                 (None, _) => root.child(h_flex().flex_1().min_h_0().items_stretch().child(sidebar).child(page.h_auto())),
             })

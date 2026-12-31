@@ -9,8 +9,14 @@ mod opening;
 mod outlines;
 mod pdf;
 #[cfg(unix)]
-mod queue;
+mod models;
 mod reader;
+#[cfg(unix)]
+mod queue;
+#[cfg(unix)]
+mod translate;
+#[cfg(unix)]
+mod welcome;
 mod scrolling;
 mod shell;
 mod toasts;
@@ -30,6 +36,7 @@ use tempfile::TempDir;
 use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
+use crate::models::accounts::Accounts;
 use crate::{actions, theme};
 
 /// The whole app in a headless window, with its files in a directory of its own.
@@ -52,6 +59,8 @@ impl<'a> Ui<'a> {
     }
 
     fn sized(cx: &'a mut TestAppContext, width: f32) -> Self {
+        #[cfg(unix)]
+        core::use_fakes();
         let home = tempfile::tempdir().unwrap();
         let opened = Rc::new(RefCell::new(None));
         let _opening = cx.update(|cx| {
@@ -59,6 +68,7 @@ impl<'a> Ui<'a> {
             theme::init(cx).unwrap();
             AppState::init(dirs(home.path()), cx).unwrap();
             Queue::init(cx);
+            crate::models::init(cx);
             actions::init(cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),
@@ -113,6 +123,7 @@ impl<'a> Ui<'a> {
         for _ in 0..4 {
             self.window(|window, cx| {
                 Queue::global(cx).update(cx, |queue, cx| queue.hear(cx));
+                Accounts::global(cx).update(cx, |accounts, cx| accounts.hear(cx));
                 window.render_frame(cx);
             });
             self.cx.executor().advance_clock(Duration::from_millis(150));

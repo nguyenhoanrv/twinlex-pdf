@@ -25,6 +25,7 @@ use super::{BAR, MARGIN, Reader, ReaderEvent, Side};
 use crate::actions::hint;
 use crate::notes::{COLORS, HighlightColor, page_of};
 use crate::theme::{MONO, ReaderColors};
+use crate::translate::Want;
 
 const RAIL: f32 = 48.0;
 const PANEL: f32 = 300.0;
@@ -498,7 +499,7 @@ impl Reader {
                 let (page, reader) = (menu_page.get(), reader.clone());
                 let label = if translated.has(page) { "Dịch lại trang này…" } else { "Dịch trang này…" };
                 menu.item(PopupMenuItem::new(label).icon(Icon::new(IconName::Languages)).on_click(move |_, _, cx| {
-                    let _ = reader.update(cx, |_, cx| cx.emit(ReaderEvent::Translate { page: Some(page) }));
+                    let _ = reader.update(cx, |_, cx| cx.emit(ReaderEvent::Translate(Want::Page(page))));
                 }))
             })
             .into_any_element()

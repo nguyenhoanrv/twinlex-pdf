@@ -32,6 +32,8 @@ pub struct Translation {
     pub title: Option<String>,
     pub title_vi: Option<String>,
     pub from_japanese: bool,
+    /// It has no paragraph map: pages cannot be added to it or translated again, only all of it.
+    pub whole_only: bool,
 }
 
 impl From<&Probe> for Translation {
@@ -44,6 +46,7 @@ impl From<&Probe> for Translation {
             title: text("title"),
             title_vi: text("title_vi"),
             from_japanese: text("source_lang").as_deref() == Some("ja"),
+            whole_only: text("paragraph_map_error").is_some() || probe.result.get("paragraph_count").is_none_or(|count| count.is_null()),
         }
     }
 }

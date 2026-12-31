@@ -1,6 +1,6 @@
 //! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
-//! prints the memory it takes; `--notes` draws what its highlights look like.
+//! prints the memory it takes; `--notes` draws what its highlights look like, `--start` the Welcome screen and what stands before a translation.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -28,12 +28,15 @@ mod offscreen {
     use gpui_kit::prelude::*;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use twinlex_pdf::models::Load;
+    use twinlex_pdf::models::catalog::Catalog;
     use twinlex_pdf::queue::Queue;
     use twinlex_pdf::reader::sidebar::Tab;
     use twinlex_pdf::reader::{Reader, Side};
     use twinlex_pdf::shell::{Shell, View};
     use twinlex_pdf::state::AppState;
-    use twinlex_pdf::{actions, theme};
+    use twinlex_pdf::translate::Want;
+    use twinlex_pdf::{actions, models, theme};
 
     struct Stage {
         cx: HeadlessAppContext,
@@ -56,6 +59,7 @@ mod offscreen {
                 theme::init(cx)?;
                 AppState::init(AppDirs { data: out.clone(), local_data: out.clone(), config: out.clone() }, cx)?;
                 Queue::init(cx);
+                models::init(cx);
                 actions::init(cx);
                 let options = WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),
@@ -141,6 +145,23 @@ mod offscreen {
                 })
             })?;
             anyhow::bail!("the pages were not drawn: {state:?}")
+        }
+
+        /// Until the providers are there, at most ten seconds.
+        fn wait_for_core(&mut self) -> Result<()> {
+            for _ in 0..100 {
+                std::thread::sleep(Duration::from_millis(100));
+                self.settle()?;
+                if self.window(|_, cx| !matches!(Catalog::global(cx).read(cx).providers(), Load::Idle | Load::Loading))? {
+                    break;
+                }
+            }
+            // Accounts and models come after the providers.
+            for _ in 0..15 {
+                std::thread::sleep(Duration::from_millis(100));
+                self.settle()?;
+            }
+            Ok(())
         }
 
         fn press(&mut self, key: &str) -> Result<()> {
@@ -243,6 +264,32 @@ mod offscreen {
         Ok(())
     }
 
+    /// The Welcome screen, the Settings of the AI and the Translate dialog, with the core that is found on this machine.
+    fn start(out: &Path, document: &Path) -> Result<()> {
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            let shell = stage.shell.clone();
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                stage.window(|window, cx| shell.update(cx, |shell, cx| shell.show_welcome(window, cx)))?;
+                stage.wait_for_core()?;
+                stage.shot(&format!("welcome-{name}-{theme:?}"))?;
+                stage.window(|window, cx| window.click("welcome-keys", cx))?;
+                stage.shot(&format!("welcome-keys-{name}-{theme:?}"))?;
+                stage.open(document)?;
+                stage.window(|window, cx| shell.update(cx, |shell, cx| shell.open_translate(Want::ChapterOf(3), window, cx)))?;
+                stage.wait_for_core()?;
+                stage.shot(&format!("translate-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.press("main-,")?;
+                stage.wait_for_core()?;
+                stage.shot(&format!("settings-ai-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn run() -> Result<()> {
         let out = std::env::args_os().nth(1).map(PathBuf::from).context("usage: screenshot <directory>")?;
         std::fs::create_dir_all(&out)?;
@@ -250,6 +297,7 @@ mod offscreen {
             return match std::env::args().nth(3).as_deref() {
                 Some("--memory") => scroll_through(&out, &document),
                 Some("--notes") => notes(&out, &document),
+                Some("--start") => start(&out, &document),
                 _ => read(&out, &document),
             };
         }

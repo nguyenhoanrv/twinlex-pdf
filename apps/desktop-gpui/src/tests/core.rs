@@ -16,6 +16,10 @@ if [ "$1" = catalog ]; then
   if [ "$2" = --provider ]; then cat "$here/models-$3.json"; else cat "$here/catalog.json"; fi
   exit 0
 fi
+if [ "$1" = check ]; then
+  echo '{"ok":true,"model":"openai/small","latency_s":1.44,"price_known":true,"error":null}'
+  exit 0
+fi
 echo "$*" >> "$here/runs"
 trap 'echo "{\"type\":\"error\",\"message\":\"Đã hủy\",\"log_path\":null,\"cancelled\":true}"; exit 130' TERM
 echo '{"type":"stage","stage":"glossary","message":"Rút thuật ngữ","cost_usd":0}'
@@ -28,9 +32,55 @@ cp -R "$here/made/." "$(cat "$here/out")"
 echo "{\"type\":\"done\",\"result\":$(cat "$here/made/result.json")}"
 "#;
 
-/// One provider with a key and one with an account.
+/// A gateway made of a shell script, in place of the real one for every test. Its account is signed in once `login` was allowed to end.
+const GATEWAY: &str = r#"#!/bin/sh
+state=$(dirname "$TWINLEX_ACCOUNTS_FILE")
+case "$1" in
+  accounts)
+    if [ -e "$state/signed-in" ]; then signed=true; else signed=false; fi
+    echo "{\"accounts\":[{\"id\":\"claude\",\"label\":\"Claude\",\"billing\":\"plan\",\"signed_in\":$signed,\"expired\":false}]}" ;;
+  login)
+    echo '{"event":"device_code","user_code":"AB-12","url":"https://example.test/device","expires_in":600}'
+    echo '{"event":"paste_allowed"}'
+    if ! read -r address; then echo '{"event":"error","code":"cancelled","message":"đã hủy"}'; exit 1; fi
+    touch "$state/signed-in"
+    echo '{"event":"done","account":"claude"}' ;;
+  logout) rm -f "$state/signed-in"; echo '{"account":"claude","signed_in":false}' ;;
+esac
+"#;
+
+/// Puts the gateway in place, and a core for the tests that do not bring their own, so that none starts a real one. The directory stays until
+/// the process ends.
+pub fn use_fakes() {
+    static HOME: std::sync::LazyLock<tempfile::TempDir> = std::sync::LazyLock::new(|| {
+        let home = tempfile::tempdir().unwrap();
+        let gateway = home.path().join("core/gateway/twinlex-gateway");
+        std::fs::create_dir_all(gateway.parent().unwrap()).unwrap();
+        script(&gateway, GATEWAY);
+        let core = Core::new(home.path());
+        // The app starts the core that comes with it as `python3 -B -s launch.py …`.
+        let python = home.path().join("core/python/bin");
+        std::fs::create_dir_all(&python).unwrap();
+        script(&python.join("python3"), "#!/bin/sh\nshift 3\nexec \"$(dirname \"$0\")/../../twinlex\" \"$@\"\n");
+        core.put("launch.py", "");
+        desktop_core::core_locator::set_resource_dir(home.path().into());
+        std::fs::create_dir(home.path().join("accounts")).unwrap();
+        desktop_core::accounts::set_accounts_file(home.path().join("accounts/accounts.json"));
+        home
+    });
+    std::sync::LazyLock::force(&HOME);
+}
+
+fn script(path: &Path, text: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// One provider with a key, one with an account, and a server of the user's own.
 const CATALOG: &str = r#"{"providers":[
 {"id":"openai","label":"OpenAI","prefix":"openai","auth":"api_key","billing":"api","fields":[{"name":"OPENAI_API_KEY","label":"API key","secret":true}],"required_sets":[["OPENAI_API_KEY"]],"needs_base_url":false,"default_model":"openai/small","live":true},
+{"id":"claude","label":"Claude","prefix":"claude","auth":"account","billing":"plan","fields":[],"required_sets":[],"needs_base_url":false,"default_model":"claude/quick","live":true},
 {"id":"other","label":"Khác (tương thích OpenAI)","prefix":"other","auth":"none","billing":"api","fields":[{"name":"TWINLEX_CUSTOM_API_KEY","label":"API key","secret":true}],"required_sets":[],"needs_base_url":true,"default_model":null,"live":true}
 ],"provider":null,"models":null,"source":null}"#;
 
@@ -43,16 +93,19 @@ pub struct Core(PathBuf);
 
 impl Core {
     pub fn new(home: &Path) -> Self {
-        use std::os::unix::fs::PermissionsExt as _;
         let dir = home.join("core");
         std::fs::create_dir_all(&dir).unwrap();
         let core = Self(dir);
-        std::fs::write(core.program(), SCRIPT).unwrap();
-        std::fs::set_permissions(core.program(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        script(&core.program(), SCRIPT);
         core.put("catalog.json", &one_line(CATALOG));
-        let model = |id: &str, chat: &str| format!(r#"{{"chat":{chat},"id":"openai/{id}","max_input_tokens":null,"name":"{id}","price_in":0.1,"price_out":0.4}}"#);
-        let models = format!(r#""provider":"openai","models":[{},{},{}],"source":"live"}}"#, model("small", "true"), model("big", "true"), model("voice", "false"));
-        core.put("models-openai.json", &one_line(CATALOG).replace(r#""provider":null,"models":null,"source":null}"#, &models));
+        let model = |id: &str, chat: &str| format!(r#"{{"chat":{chat},"id":"{id}","max_input_tokens":null,"name":"{id}","price_in":0.1,"price_out":0.4}}"#);
+        for (provider, models) in [
+            ("openai", [model("openai/small", "true"), model("openai/big", "true"), model("openai/voice", "false")].join(",")),
+            ("claude", [model("claude/quick", "true"), model("claude/clever", "true")].join(",")),
+        ] {
+            let end = format!(r#""provider":"{provider}","models":[{models}],"source":"live"}}"#);
+            core.put(&format!("models-{provider}.json"), &one_line(CATALOG).replace(r#""provider":null,"models":null,"source":null}"#, &end));
+        }
         core
     }
 

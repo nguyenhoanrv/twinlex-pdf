@@ -95,7 +95,7 @@ impl Files {
         std::fs::create_dir_all(self.0.path().join(&folder)).unwrap();
         let result = serde_json::json!({
             "status": "ok", "finished_at": "2027-01-01T08:00:00+07:00", "out_dir": self.0.path().join(&folder), "pages": pages,
-            "total_pages": source.len(), "title": "A paper", "title_vi": "Một bài báo", "model": "test",
+            "total_pages": source.len(), "title": "A paper", "title_vi": "Một bài báo", "model": "test", "paragraph_count": 3,
         });
         self.write(&format!("{folder}/result.json"), result.to_string());
         self.write(&format!("{folder}/paragraphs.json"), map);

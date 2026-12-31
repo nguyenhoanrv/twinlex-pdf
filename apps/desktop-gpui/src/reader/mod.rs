@@ -127,7 +127,7 @@ pub enum ReaderEvent {
     /// Back to the library.
     Close,
     /// Choose what to translate; starting from the chapter of a page when there is one.
-    Translate { page: Option<usize> },
+    Translate(crate::translate::Want),
 }
 
 #[derive(Clone)]
@@ -319,7 +319,7 @@ impl Reader {
             PaneEvent::Clicked { at } => self.clicked(side, *at, window, cx),
             PaneEvent::Selected => self.selected(side, window, cx),
             PaneEvent::Hovered(at) => self.hover(side, *at, cx),
-            PaneEvent::Translate { page } => cx.emit(ReaderEvent::Translate { page: Some(*page) }),
+            PaneEvent::Translate { page } => cx.emit(ReaderEvent::Translate(crate::translate::Want::ChapterOf(*page))),
         }
     }
 

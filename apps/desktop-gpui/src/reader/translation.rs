@@ -15,6 +15,7 @@ use crate::queue::errors::explain;
 use crate::queue::jobs::{Job, Kind, Phase};
 use crate::queue::progress::{self, STEPS, StepState};
 use crate::queue::screen::ways_on;
+use crate::translate::Want;
 
 /// Compact progress: the bar of the step that runs, and all three steps.
 fn steps(job: &Job, cx: &Context<Reader>) -> impl IntoElement + use<> {
@@ -79,7 +80,7 @@ impl Reader {
                     .primary()
                     .icon(Icon::new(IconName::Languages))
                     .label("Dịch…")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReaderEvent::Translate { page: None })));
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReaderEvent::Translate(Want::Rest))));
                 let text = "Dịch để đọc bản gốc và bản dịch cạnh nhau. Bạn sẽ thấy ước tính thời gian và chi phí trước khi chạy.";
                 ("no-translation", icon(IconName::FileText), "Chưa có bản dịch".into(), text.into(), Some(button.into_any_element()))
             }

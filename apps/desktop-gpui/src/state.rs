@@ -173,6 +173,13 @@ impl AppState {
         }
     }
 
+    /// Starts work of the backend that tells how it goes by itself.
+    pub fn start(&self, work: impl Future<Output = ()> + Send + 'static) {
+        if let Some(runtime) = &self.runtime {
+            runtime.spawn(work);
+        }
+    }
+
     /// Like `run`, for reading files `save` writes: what waits is written first.
     pub fn run_after_saves<T, F>(&self, work: F) -> impl Future<Output = Result<T, String>> + use<T, F>
     where

@@ -11,6 +11,7 @@ use crate::reader::opening::Translation;
 use crate::reader::sidebar::Tab;
 use crate::reader::{ReaderEvent, Side};
 use crate::shell::{Screen, View};
+use crate::translate::Want;
 
 impl Ui<'_> {
     pub fn library(&self) -> Vec<RecentEntry> {
@@ -69,7 +70,7 @@ fn a_pdf_without_a_translation_offers_to_make_one(cx: &mut TestAppContext) {
     let reader = ui.reader();
     let mut events = ui.cx.events::<ReaderEvent, _>(&reader);
     ui.click("translate-document");
-    assert_eq!(events.try_recv().unwrap(), ReaderEvent::Translate { page: None });
+    assert_eq!(events.try_recv().unwrap(), ReaderEvent::Translate(Want::Rest));
 }
 
 #[gpui_kit::test]
@@ -136,7 +137,7 @@ fn a_page_nobody_translated_says_so_and_offers_its_chapter(cx: &mut TestAppConte
     let reader = ui.reader();
     let mut events = ui.cx.events::<ReaderEvent, _>(&reader);
     ui.click(("translate-page", 3usize));
-    assert_eq!(events.try_recv().unwrap(), ReaderEvent::Translate { page: Some(3) });
+    assert_eq!(events.try_recv().unwrap(), ReaderEvent::Translate(Want::ChapterOf(3)));
 }
 
 #[gpui_kit::test]

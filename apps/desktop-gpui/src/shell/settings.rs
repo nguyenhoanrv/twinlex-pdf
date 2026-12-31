@@ -1,9 +1,11 @@
-//! The Settings dialog. The app's own settings apply as soon as they are changed.
+//! The Settings dialog. The app's own settings apply as soon as they are changed; the AI only when it is saved, except for what its buttons say
+//! and for signing in and out.
 
 use desktop_core::core_locator::CoreSource;
 use desktop_core::settings::ThemeSetting;
-use gpui_kit::component::button::{Button, Toggle, ToggleGroup, ToggleVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
+use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
@@ -11,19 +13,47 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FontWeight, PathPromptOptions, SharedString, Subscription, Window, div, px};
 
 use super::shortcuts;
+use crate::actions::ShowWelcome;
+use crate::models::form::{ModelForm, Offer};
+use crate::models::sign_in::account_note;
 use crate::state::{AppState, CoreStatus};
 use crate::theme::MONO;
+use crate::translate::options::switch_row;
 
 const THEMES: [(ThemeSetting, &str); 3] = [(ThemeSetting::System, "Hệ thống"), (ThemeSetting::Light, "Sáng"), (ThemeSetting::Dark, "Tối")];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab {
+    Ai,
+    App,
+}
+
+const TABS: [(Tab, &str); 2] = [(Tab::Ai, "AI dịch"), (Tab::App, "Ứng dụng")];
+
 pub struct SettingsView {
     state: Entity<AppState>,
-    _changes: Subscription,
+    tab: Tab,
+    form: Entity<ModelForm>,
+    /// As it will be saved.
+    review: bool,
+    _changes: [Subscription; 2],
 }
 
 pub fn open(window: &mut Window, cx: &mut App) {
-    let view = cx.new(SettingsView::new);
-    window.open_dialog(cx, move |dialog, _, _| dialog.title("Cài đặt").w(px(600.0)).child(view.clone()));
+    let view = cx.new(|cx| SettingsView::new(window, cx));
+    window.open_dialog(cx, move |dialog, _, cx| {
+        let enter = view.clone();
+        dialog
+            .title("Cài đặt")
+            .w(px(600.0))
+            .on_ok(move |_, window, cx| {
+                // Enter in a field saves; it closes the dialog once it is done.
+                enter.update(cx, |this, cx| if this.tab == Tab::Ai { this.save(window, cx) });
+                false
+            })
+            .child(view.clone())
+            .footer(view.update(cx, |this, cx| this.footer(cx)))
+    });
 }
 
 /// One setting: its name, a line about it, and its control at the end.
@@ -45,10 +75,79 @@ fn row(title: &'static str, detail: Option<SharedString>, control: impl IntoElem
 }
 
 impl SettingsView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = AppState::global(cx);
-        let changes = cx.observe(&state, |_, _, cx| cx.notify());
-        Self { state, _changes: changes }
+        let form = cx.new(|cx| ModelForm::new(Offer::All, window, cx));
+        let changes = [cx.observe(&state, |_, _, cx| cx.notify()), cx.observe(&form, |_, _, cx| cx.notify())];
+        // Without the core nothing works, so it opens where the core can be found.
+        let tab = if matches!(state.read(cx).core(), CoreStatus::Missing(_)) { Tab::App } else { Tab::Ai };
+        let review = !state.read(cx).settings().no_review;
+        Self { state, tab, form, review, _changes: changes }
+    }
+
+    fn review_changed(&self, cx: &App) -> bool {
+        self.review == self.state.read(cx).settings().no_review
+    }
+
+    /// Something of the AI was edited and not saved.
+    fn is_unsaved(&self, cx: &App) -> bool {
+        self.review_changed(cx) || self.form.read(cx).is_changed(cx)
+    }
+
+    /// Whether Save has to write the AI: what did not change is not written again, and a missing core must not keep the rest from being saved.
+    fn writes_model(&self, cx: &App) -> bool {
+        let form = self.form.read(cx);
+        form.is_unset(cx) || form.is_changed(cx)
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let review = self.review;
+        if !self.writes_model(cx) {
+            self.state.update(cx, |state, cx| state.change_settings(cx, |s| s.no_review = !review));
+            window.close_dialog(cx);
+            return;
+        }
+        let saving = self.form.update(cx, |form, cx| form.save(window, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            if saving.await.is_none() {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.state.update(cx, |state, cx| state.change_settings(cx, |s| s.no_review = !review));
+                window.close_dialog(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn footer(&mut self, cx: &mut Context<Self>) -> DialogFooter {
+        let unsaved = self.is_unsaved(cx);
+        let close = |label: &'static str| Button::new("close-settings").outline().label(label).on_click(|_, window, cx| window.close_dialog(cx));
+        if self.tab == Tab::App && !unsaved {
+            return DialogFooter::new().child(close("Đóng"));
+        }
+        let form = self.form.read(cx);
+        let blocked = form.is_busy() || self.writes_model(cx) && form.problem(cx).is_some();
+        let quiet = cx.theme().muted_foreground;
+        // Leaving from here must not drop the edits unnoticed.
+        let hint = (self.tab == Tab::App).then(|| div().flex_1().text_xs().text_color(quiet).child("Thay đổi ở mục AI dịch chưa lưu."));
+        DialogFooter::new()
+            .items_center()
+            .children(hint)
+            .child(close("Hủy"))
+            .child(Button::new("save-settings").primary().label("Lưu cài đặt").disabled(blocked).on_click(cx.listener(|this, _, window, cx| this.save(window, cx))))
+    }
+
+    fn ai(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let review = Switch::new("review").checked(self.review).accessibility_label("Soát lại bản dịch").on_change(cx.listener(|this, on: &bool, _, cx| {
+            this.review = *on;
+            cx.notify();
+        }));
+        v_flex()
+            .gap_4()
+            .child(self.form.clone())
+            .children(account_note(cx))
+            .child(div().pt_4().border_t_1().border_color(cx.theme().border).child(switch_row("Soát lại bản dịch", "Đọc lại để sửa lỗi. Chậm và tốn gần gấp đôi.", review, cx)))
     }
 
     fn pick_core(&mut self, cx: &mut Context<Self>) {
@@ -148,7 +247,28 @@ impl Render for SettingsView {
                 let on = *on;
                 this.state.update(cx, |state, cx| state.change_settings(cx, |s| s.notify = on));
             }));
-        v_flex()
+        let tabs = ToggleGroup::new("settings-tabs")
+            .segmented()
+            .outline()
+            .single()
+            .accessibility_label("Mục cài đặt")
+            .children(TABS.map(|(tab, label)| Toggle::new(label).label(label).checked(tab == self.tab)))
+            .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
+                if let Some(i) = checked.iter().position(|on| *on) {
+                    this.tab = TABS[i].0;
+                    cx.notify();
+                }
+            }));
+        // Leaving would drop what is not saved.
+        let welcome = Button::new("show-welcome").outline().small().label("Mở hướng dẫn").disabled(self.is_unsaved(cx)).on_click(|_, window, cx| {
+            window.close_dialog(cx);
+            cx.defer(|cx| cx.dispatch_action(&ShowWelcome));
+        });
+        let body = v_flex().gap_4().text_sm().child(tabs);
+        if self.tab == Tab::Ai {
+            return body.child(self.ai(cx));
+        }
+        body.child(v_flex()
             .rounded(cx.theme().radius_lg)
             .border_1()
             .border_color(cx.theme().border)
@@ -160,6 +280,7 @@ impl Render for SettingsView {
                 Button::new("shortcuts").outline().small().label("Xem phím tắt").on_click(|_, window, cx| shortcuts::open(window, cx)),
                 cx,
             ))
-            .child(self.core(cx))
+            .child(row("Hướng dẫn cài đặt", None, welcome, cx))
+            .child(self.core(cx)))
     }
 }

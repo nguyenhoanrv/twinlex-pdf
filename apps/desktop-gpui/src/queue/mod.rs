@@ -18,6 +18,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Global, SharedString, Task};
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+use crate::inbox::Inbox;
 use crate::page_set::PageSet;
 use crate::state::AppState;
 use jobs::{Added, Job, Jobs, Kind, Order, Phase};
@@ -45,8 +46,7 @@ pub struct Queue {
     jobs: Jobs,
     /// The run logs of the library: what estimates and statistics are made of.
     runs: Arc<Vec<DocRun>>,
-    sink: Sink,
-    words: mpsc::UnboundedReceiver<Word>,
+    words: Inbox<Word>,
     reading_runs: Task<()>,
 }
 
@@ -67,11 +67,10 @@ impl Queue {
     /// Makes the one queue of the app, after its state.
     pub fn init(cx: &mut App) {
         let state = AppState::global(cx);
-        let (sink, words) = mpsc::unbounded_channel();
         let queue = cx.new(|cx| {
-            let mut queue = Self { state, jobs: Jobs::default(), runs: Arc::default(), sink: Sink(sink), words, reading_runs: Task::ready(()) };
-            queue.listen(cx);
-            queue
+            let mut words = Inbox::default();
+            words.deliver(cx, Self::told);
+            Self { state, jobs: Jobs::default(), runs: Arc::default(), words, reading_runs: Task::ready(()) }
         });
         cx.set_global(GlobalQueue(queue));
     }
@@ -103,30 +102,9 @@ impl Queue {
         });
     }
 
-    /// Tests ask for what the core said with `hear`: their scheduler does not accept being woken by another thread.
-    fn listen(&mut self, cx: &mut Context<Self>) {
-        if cfg!(test) {
-            return;
-        }
-        let (_, none) = mpsc::unbounded_channel();
-        let mut words = std::mem::replace(&mut self.words, none);
-        cx.spawn(async move |this, cx| {
-            while let Some(first) = words.recv().await {
-                let mut said = vec![first];
-                while let Ok(word) = words.try_recv() {
-                    said.push(word);
-                }
-                let _ = this.update(cx, |this, cx| said.into_iter().for_each(|word| this.told(word, cx)));
-            }
-        })
-        .detach();
-    }
-
     #[cfg(test)]
     pub fn hear(&mut self, cx: &mut Context<Self>) {
-        while let Ok(word) = self.words.try_recv() {
-            self.told(word, cx);
-        }
+        self.words.hear().into_iter().for_each(|word| self.told(word, cx));
     }
 
     fn told(&mut self, (channel, payload): Word, cx: &mut Context<Self>) {
@@ -167,7 +145,7 @@ impl Queue {
             retranslate: order.options.again.map(|again| again.code().to_owned()).filter(|_| job.kind == Kind::Append),
             source_lang: order.options.lang.map(|lang| lang.code().to_owned()),
         };
-        let (id, sink) = (job.id.clone(), self.sink.clone());
+        let (id, sink) = (job.id.clone(), Sink(self.words.sender()));
         // The core reads the edits when it starts, so they are written first.
         let starting = state.run_after_saves(async move {
             // The settings may have moved on since the job was added, and the key may be gone.
@@ -312,7 +290,7 @@ impl Queue {
 
     /// The pages of a document that wait or are being translated.
     pub fn pages_of(&self, pdf: &str, pages: usize) -> PageSet {
-        let specs = self.jobs.pending(pdf).filter_map(|job| job.order.pages.as_deref());
-        specs.filter_map(|spec| PageSet::parse(spec, pages)).fold(PageSet::default(), |all, set| all.union(&set))
+        let jobs = self.jobs.pending(pdf).filter(|job| job.kind != Kind::Rebuild);
+        jobs.filter_map(|job| PageSet::parse(job.order.pages.as_deref().unwrap_or_default(), pages)).fold(PageSet::default(), |all, set| all.union(&set))
     }
 }

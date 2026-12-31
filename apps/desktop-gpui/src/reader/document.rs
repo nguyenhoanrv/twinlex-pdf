@@ -323,6 +323,14 @@ impl Document {
         })
     }
 
+    /// The text of a page, without breaks between the lines.
+    pub fn page_text(&self, page: usize) -> Result<String> {
+        self.with_text(page, |text, _| {
+            let lines = text.blocks().flat_map(|block| block.lines().map(|line| line.chars().filter_map(|c| c.char()).collect::<String>()).collect::<Vec<_>>());
+            Ok(lines.collect())
+        })
+    }
+
     fn with_text<T>(&self, page: usize, f: impl FnOnce(&mut TextPage, &Bounds) -> Result<T>) -> Result<T> {
         let size = self.0.pages.get(page).context("no such page")?.size;
         let mut handle = self.handle();

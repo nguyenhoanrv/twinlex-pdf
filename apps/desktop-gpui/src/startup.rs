@@ -15,7 +15,7 @@ use crate::actions::{self, Quit};
 use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
-use crate::{APP_ID, APP_NAME, theme};
+use crate::{APP_ID, APP_NAME, models, onboarding, theme};
 
 pub fn run() {
     let (files, mut opened) = mpsc::unbounded_channel::<Vec<PathBuf>>();
@@ -60,6 +60,7 @@ fn prepare(cx: &mut App) -> Result<()> {
     theme::init(cx).context("không nạp được phông chữ")?;
     AppState::init(AppDirs::of(APP_ID).map_err(anyhow::Error::msg)?, cx)?;
     Queue::init(cx);
+    models::init(cx);
     AppState::global(cx).update(cx, |state, cx| {
         state.check_core(cx);
         state.check_model(cx);
@@ -82,7 +83,15 @@ fn open_window(cx: &mut App) -> gpui_kit::Task<Result<(AnyWindowHandle, Entity<S
         window_min_size: Some(size(px(420.0), px(560.0))),
         ..TitleBar::window_options()
     };
-    gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)))
+    gpui_kit::open_window(options, cx, |window, cx| {
+        cx.new(|cx| {
+            let mut shell = Shell::new(window, cx);
+            if onboarding::is_needed(cx) {
+                shell.show_welcome(window, cx);
+            }
+            shell
+        })
+    })
 }
 
 /// Tells the user in a message box of the system, which needs no graphics driver, and quits.

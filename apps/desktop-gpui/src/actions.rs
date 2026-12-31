@@ -7,7 +7,7 @@ actions!(
     app,
     [
         About, CheckForUpdates, FindInDocument, FindNext, FindPrevious, FocusMode, MarkSelection, NextPage, OpenPdf, OpenSettings, Palette, PreviousPage, Quit,
-        SaveNote, SaveTranslation, ShowBoth, ShowShortcuts, ShowSource, ShowTranslation, ToggleSidebar, ToggleSync, WriteNote, ZoomFit, ZoomIn, ZoomOut, Dismiss
+        SaveNote, SaveTranslation, ShowBoth, ShowShortcuts, ShowSource, ShowTranslation, ShowWelcome, ToggleSidebar, ToggleSync, WriteNote, ZoomFit, ZoomIn, ZoomOut, Dismiss
     ]
 );
 
