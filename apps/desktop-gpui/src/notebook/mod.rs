@@ -1,7 +1,5 @@
 //! The notebook: what is highlighted in every document of the library, by document.
 
-mod clips;
-
 use std::path::Path;
 use std::rc::Rc;
 
@@ -16,18 +14,25 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListState, ObjectFit, Role, SharedString, Task, Window, div, img, list, px};
+use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListState, ObjectFit, Role, SharedString, Subscription, Task, Window, div, img, list, px};
 
-use crate::notes::{COLORS, ColorLabel as _, HighlightColor, Removed, file, in_reading_order, page_of};
+use crate::notes::{COLORS, ColorLabel as _, HighlightColor, Removed, boxes_of, file, in_reading_order, page_of};
+use crate::page_pictures::{PagePictures, Shot};
 use crate::reader::Side;
+use crate::reader::geometry::{PageBox, union};
 use crate::reader::notes_tab::{dot, quoted};
 use crate::safe_markdown::safe_markdown;
 use crate::shell::{Goal, library_title, page_header};
 use crate::state::AppState;
 use crate::theme::{ReaderColors, SERIF};
 use crate::toasts::{self, Message};
-pub use clips::around;
-use clips::{CLIP_WIDTH, Clips};
+
+/// Width of the picture of a highlight, in px.
+const CLIP_WIDTH: f32 = 340.0;
+/// Shown around the highlight, in shares of the page.
+const AROUND: f32 = 0.012;
+/// A few screens of them.
+const MOST_CLIPS: usize = 60;
 
 /// A window narrower than this has no room for the pictures.
 const WITH_CLIPS: f32 = 1024.0;
@@ -58,14 +63,21 @@ pub struct Notebook {
     color: Option<HighlightColor>,
     rows: Vec<Row>,
     list: ListState,
-    clips: Clips,
+    clips: Entity<PagePictures>,
     _loading: Task<()>,
+    _drawn: Subscription,
 }
 
 impl EventEmitter<NotebookEvent> for Notebook {}
 
 impl Notebook {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let clips = cx.new(|_| PagePictures::new(MOST_CLIPS));
+        let drawn = cx.observe(&clips, |this: &mut Self, _, cx| {
+            // Rows measured without the picture may be too low for it.
+            this.list.remeasure();
+            cx.notify();
+        });
         let mut this = Self {
             documents: None,
             failed: None,
@@ -73,8 +85,9 @@ impl Notebook {
             color: None,
             rows: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(600.0)),
-            clips: Clips::default(),
+            clips,
             _loading: Task::ready(()),
+            _drawn: drawn,
         };
         this.load(cx);
         this
@@ -253,7 +266,8 @@ impl Notebook {
             Side::Source => pdf.clone(),
             Side::Translation => translation_of(&pdf, &document.notes.out_dir),
         };
-        let clip = if with_clips { self.clip(file, &h, window, cx) } else { None };
+        let area = around(&boxes_of(&h)).filter(|_| with_clips);
+        let clip = area.and_then(|area| self.clips.update(cx, |clips, cx| clips.get(Shot::part(file, page_of(&h), area, CLIP_WIDTH), window, cx)));
         let (theme, id) = (cx.theme(), SharedString::from(h.id.clone()));
         let goal = Goal { page: page_of(&h), highlight: Some(h.id.clone()) };
         let tint = ReaderColors::of(cx).highlight(h.color);
@@ -335,6 +349,13 @@ impl Notebook {
     }
 }
 
+/// The part of the page around the boxes of a highlight.
+pub fn around(boxes: &[PageBox]) -> Option<PageBox> {
+    let [x0, y0, x1, y1] = union(boxes)?;
+    let area = [x0 - AROUND, y0 - AROUND, x1 + AROUND, y1 + AROUND].map(|v| v.clamp(0.0, 1.0));
+    (area[2] > area[0] && area[3] > area[1]).then_some(area)
+}
+
 fn file_name(path: &str) -> String {
     Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
@@ -346,7 +367,6 @@ fn translation_of(pdf: &str, out_dir: &str) -> String {
 
 impl Render for Notebook {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.clips.drop_old(window, cx);
         if let Some(why) = self.failed.take() {
             cx.defer_in(window, |_, window, cx| Message::error(why).title("Không đọc được ghi chú của thư viện").show(window, cx));
         }
@@ -379,5 +399,5 @@ impl Render for Notebook {
 
 /// Gives the pictures back to the graphics card before the screen goes away.
 pub fn release(notebook: &Entity<Notebook>, window: &mut Window, cx: &mut App) {
-    notebook.update(cx, |notebook, cx| notebook.clips.clear(window, cx));
+    notebook.update(cx, |notebook, cx| notebook.clips.update(cx, |clips, cx| clips.clear(window, cx)));
 }

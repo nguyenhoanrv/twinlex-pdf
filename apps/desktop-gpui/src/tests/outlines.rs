@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::pdf::{Files, Page};
 use crate::reader::document::Document;
 use crate::reader::outline::{Chapter, Entry, FRONT_MATTER, active, chapter_of, chapters, entry, flatten, from_text, from_titles};
-use crate::reader::page_set::PageSet;
+use crate::page_set::PageSet;
 use crate::reader::paragraph_map::ParagraphMap;
 
 const OPTIMIZATION: &str = include_str!("../../../desktop/src/pdf/fixtures/optimization-toc.json");

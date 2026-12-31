@@ -3,6 +3,9 @@
 pub mod actions;
 pub mod notebook;
 pub mod notes;
+pub mod page_pictures;
+pub mod page_set;
+pub mod queue;
 pub mod reader;
 pub mod safe_markdown;
 pub mod saver;
@@ -11,6 +14,7 @@ pub mod startup;
 pub mod state;
 pub mod theme;
 pub mod toasts;
+pub mod translate;
 
 #[cfg(test)]
 mod tests;

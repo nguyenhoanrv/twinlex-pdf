@@ -22,7 +22,7 @@ use super::geometry::{PageBox, ScreenRect};
 use super::layout::{PageLayout, PagePoint, PageSize, ReadingPosition, Zoom};
 use super::outline::{Chapter, chapter_of};
 use super::page_cache::{PageCache, Picture, Spot, Tile};
-use super::page_set::PageSet;
+use crate::page_set::PageSet;
 use crate::theme::ReaderColors;
 
 /// The pointer may move this far between press and release and still be a click.

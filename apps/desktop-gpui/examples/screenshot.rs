@@ -28,6 +28,7 @@ mod offscreen {
     use gpui_kit::prelude::*;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use twinlex_pdf::queue::Queue;
     use twinlex_pdf::reader::sidebar::Tab;
     use twinlex_pdf::reader::{Reader, Side};
     use twinlex_pdf::shell::{Shell, View};
@@ -54,6 +55,7 @@ mod offscreen {
                 gpui_kit::init(cx);
                 theme::init(cx)?;
                 AppState::init(AppDirs { data: out.clone(), local_data: out.clone(), config: out.clone() }, cx)?;
+                Queue::init(cx);
                 actions::init(cx);
                 let options = WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),

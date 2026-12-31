@@ -13,7 +13,7 @@ use crate::reader::{ReaderEvent, Side};
 use crate::shell::{Screen, View};
 
 impl Ui<'_> {
-    fn library(&self) -> Vec<RecentEntry> {
+    pub fn library(&self) -> Vec<RecentEntry> {
         read_recents(&self.home.path().join("recents.json"))
     }
 

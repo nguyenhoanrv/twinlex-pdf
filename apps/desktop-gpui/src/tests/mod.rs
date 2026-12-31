@@ -1,9 +1,15 @@
 mod data;
+#[cfg(unix)]
+mod core;
 mod documents;
+mod estimates;
+mod jobs;
 mod notes;
 mod opening;
 mod outlines;
 mod pdf;
+#[cfg(unix)]
+mod queue;
 mod reader;
 mod scrolling;
 mod shell;
@@ -21,6 +27,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, TestAppContext, Window, WindowBounds, WindowOptions, px, size};
 use tempfile::TempDir;
 
+use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
 use crate::{actions, theme};
@@ -51,6 +58,7 @@ impl<'a> Ui<'a> {
             gpui_kit::init(cx);
             theme::init(cx).unwrap();
             AppState::init(dirs(home.path()), cx).unwrap();
+            Queue::init(cx);
             actions::init(cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),
@@ -103,7 +111,10 @@ impl<'a> Ui<'a> {
     /// Draws, and lets animations and what waits for them come to an end.
     fn frame(&mut self) {
         for _ in 0..4 {
-            self.window(|window, cx| window.render_frame(cx));
+            self.window(|window, cx| {
+                Queue::global(cx).update(cx, |queue, cx| queue.hear(cx));
+                window.render_frame(cx);
+            });
             self.cx.executor().advance_clock(Duration::from_millis(150));
             self.cx.run_until_parked();
         }

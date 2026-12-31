@@ -7,7 +7,8 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use desktop_core::assist::{self, StateMsg};
 use desktop_core::core_locator::CoreInfo;
-use desktop_core::settings::{Settings, SettingsFile};
+use desktop_core::env_check::EnvCheck;
+use desktop_core::settings::{self, Settings, SettingsFile};
 use desktop_core::{AppDirs, Backend, translate};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, EventEmitter, Global, SharedString, Task, Window};
@@ -50,6 +51,9 @@ pub struct AppState {
     settings: SettingsFile,
     core: CoreStatus,
     core_check: Task<()>,
+    /// What the file with the keys has for the chosen model; `None` until it was looked at.
+    model: Option<EnvCheck>,
+    model_check: Task<()>,
     reading: Option<ReadingPlace>,
 }
 
@@ -101,6 +105,8 @@ impl AppState {
             settings,
             core: CoreStatus::Checking,
             core_check: Task::ready(()),
+            model: None,
+            model_check: Task::ready(()),
             reading: None,
         });
         state.update(cx, |state, cx| {
@@ -235,8 +241,13 @@ impl AppState {
         if after.theme != before.theme {
             theme::apply(after.theme, cx);
         }
-        if after.core_path != before.core_path {
+        let model = |s: &Settings| (s.env_file.clone(), s.model.clone(), s.provider.clone(), s.api_base.clone(), s.core_path.clone());
+        let (core_changed, model_changed) = (after.core_path != before.core_path, model(after) != model(&before));
+        if core_changed {
             self.check_core(cx);
+        }
+        if model_changed {
+            self.check_model(cx);
         }
         cx.notify();
     }
@@ -286,6 +297,40 @@ impl AppState {
             });
         });
         cx.notify();
+    }
+
+    /// The file with the keys, when the app keeps them itself.
+    pub fn env_file(&self) -> Option<String> {
+        settings::managed_env_file(self.settings().env_file.as_deref(), &self.backend.model_config_path().path).map(str::to_owned)
+    }
+
+    /// Looks whether the chosen model has its key or account. Only the last look counts.
+    pub fn check_model(&mut self, cx: &mut Context<Self>) {
+        let model = settings::model_arg(&self.settings().model).map(str::to_owned);
+        let (backend, env_file, core_path) = (self.backend.clone(), self.env_file(), self.settings().core_path.clone());
+        let checked = self.run(async move { backend.check_env_file(env_file, model, core_path).await });
+        self.model_check = cx.spawn(async move |this, cx| {
+            let checked = checked.await;
+            let _ = this.update(cx, |this, cx| {
+                match checked {
+                    Ok(check) => this.model = Some(check),
+                    Err(why) => eprintln!("cannot check the model: {why}"),
+                }
+                cx.notify();
+            });
+        });
+    }
+
+    pub fn model_check(&self) -> Option<&EnvCheck> {
+        self.model.as_ref()
+    }
+
+    /// Why nothing can be translated now.
+    pub fn blocker(&self) -> Option<String> {
+        if let CoreStatus::Missing(_) = self.core {
+            return Some("Chưa tìm thấy lõi dịch twinlex. Cài lõi hoặc chọn đường dẫn tới lõi trong Cài đặt.".into());
+        }
+        settings::translate_blocker(self.settings(), self.model.as_ref(), &self.backend.model_config_path().path, None)
     }
 }
 

@@ -1,0 +1,50 @@
+{
+ "comment": "Ca kiểm nhận ngôn ngữ nguồn dùng chung cho Python (packages/core/tests/test_source_lang.py) và TypeScript. expect: ja | en | null (chưa đủ 200 chữ, hoặc nhiều chữ Hán mà không có kana).",
+ "cases": [
+  {
+   "name": "ja technical, kanji and kana",
+   "text": "大規模言語モデルの発展は目覚ましく、自然言語処理の諸技術、特に機械翻訳を含むテキスト生成技術は大きな進展を遂げている。本稿では、大規模言語モデルを用いた機械翻訳研究の進展と主な課題を紹介するとともに、今後の展望を述べる。大規模言語モデルの発展は目覚ましく、自然言語処理の諸技術、特に機械翻訳を含むテキスト生成技術は大きな進展を遂げている。本稿では、大規模言語モデルを用いた機械翻訳研究の進展と主な課題を紹介するとともに、今後の展望を述べる。",
+   "expect": "ja"
+  },
+  {
+   "name": "ja with embedded Latin terms",
+   "text": "本研究ではTransformerの構造を再考し、LLMにおけるhallucinationの発生要因を実験により検証した。具体的には、プロンプトにおけるロールの変化が結果に及ぼす影響を示し、論文の書誌情報の生成を通じて二つのパターンに類型化した。本研究ではTransformerの構造を再考し、LLMにおけるhallucinationの発生要因を実験により検証した。具体的には、プロンプトにおけるロールの変化が結果に及ぼす影響を示し、論文の書誌情報の生成を通じて二つのパターンに類型化した。",
+   "expect": "ja"
+  },
+  {
+   "name": "ja with stray spaces from line breaks",
+   "text": "大 規 模 言 語 モ デ ル の 発 展 は 目 覚 ま し く 、 自 然 言 語 処 理 の 諸 技 術 、 特 に 機 械 翻 訳 を 含 む テ キ ス ト 生 成 技 術 は 大 き な 進 展 を 遂 げ て い る 。 本大規模言語モデルの発展は目覚ましく、自然言語処理の諸技術、特に機械翻訳を含むテキスト生成技術は大きな進展を遂げている。本稿では、大規模言語モデルを用いた機械翻訳研究の進展と主な課題を紹介するとともに、今後の展望を述べる。大規模言語モデルの発展は目覚ましく、自然言語処理の諸技術、特に機械翻訳を含むテキスト生成技術は大きな進展を遂げている。本稿では、大規模言語モデルを用いた機械翻訳研究の進展と主な課題を紹介するとともに、今後の展望を述べる。",
+   "expect": "ja"
+  },
+  {
+   "name": "en technical",
+   "text": "The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. The best performing models also connect the encoder and decoder through an attention mechanism. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms. The dominant sequence transduction models are based on complex recurrent or convolutional neural networks that include an encoder and a decoder. The best performing models also connect the encoder and decoder through an attention mechanism. We propose a new simple network architecture, the Transformer, based solely on attention mechanisms. ",
+   "expect": "en"
+  },
+  {
+   "name": "en with a few Japanese names",
+   "text": "Yasunori Ozaki (尾崎安範), Ryuji Mishima (三嶋隆史), and Toshiki Tomihira (冨平準喜) propose a diffusion transformer conditioned on a Japanese large language model. After 30,000 GPU hours of training, quantitative evaluation showed the highest performance compared with conventional approaches on both Japanese and English prompts. Yasunori Ozaki (尾崎安範), Ryuji Mishima (三嶋隆史), and Toshiki Tomihira (冨平準喜) propose a diffusion transformer conditioned on a Japanese large language model. After 30,000 GPU hours of training, quantitative evaluation showed the highest performance compared with conventional approaches on both Japanese and English prompts. ",
+   "expect": "en"
+  },
+  {
+   "name": "too short (ja)",
+   "text": "大規模言語モデルの発展は目覚ましく、自然言語処理の諸技術、特に機械翻訳を含むテキ",
+   "expect": null
+  },
+  {
+   "name": "too short (en)",
+   "text": "Attention is all you need.",
+   "expect": null
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "expect": null
+  },
+  {
+   "name": "kanji only, no kana (not supported)",
+   "text": "大规模语言模型的发展十分迅速，自然语言处理的各项技术，特别是包括机器翻译在内的文本生成技术取得了巨大进展。本文介绍了使用大规模语言模型的机器翻译研究的进展和主要课题，并阐述了今后的展望。我们还讨论了数据集的构建方法以及评估指标的选择，并比较了不同模型在多个任务上的表现。大规模语言模型的发展十分迅速，自然语言处理的各项技术，特别是包括机器翻译在内的文本生成技术取得了巨大进展。本文介绍了使用大规模语言模型的机器翻译研究的进展和主要课题，并阐述了今后的展望。我们还讨论了数据集的构建方法以及评估指标的选择，并比较了不同模型在多个任务上的表现。",
+   "expect": null
+  }
+ ]
+}

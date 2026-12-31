@@ -886,6 +886,9 @@ pub struct RunRecord {
     pub billing: Option<RunRecordBilling>,
     /// `ocr_s`, `glossary_s`, `translate_s`, `map_s` (null when that step did not run) plus the other measured steps.
     pub timing: BTreeMap<String, Option<f64>>,
+    /// Seconds of the run spent downloading files the core needs once; says nothing about the speed of translating.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download_s: Option<f64>,
     pub reviewed_items: u64,
     pub changed_items: u64,
 }

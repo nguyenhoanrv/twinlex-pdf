@@ -1,5 +1,6 @@
 //! The window: which screen shows, the title bar, and the commands that work everywhere.
 
+pub mod log;
 mod settings;
 mod shortcuts;
 mod sidebar;
@@ -15,6 +16,10 @@ use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, Foc
 
 use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts};
 use crate::notebook::{self, Notebook, NotebookEvent};
+use crate::queue::errors::explain;
+use crate::queue::jobs::{Job, Kind, Phase};
+use crate::queue::screen::{QueueScreen, QueueScreenEvent, cost, file_name};
+use crate::queue::{Queue, QueueEvent};
 use crate::reader::{Reader, ReaderEvent};
 use crate::state::{AppEvent, AppState, CoreStatus, follow_system_theme};
 use crate::theme::SERIF;
@@ -68,6 +73,7 @@ pub struct Shell {
     screen: Screen,
     reader: Option<(Entity<Reader>, Subscription)>,
     notebook: Option<(Entity<Notebook>, Subscription)>,
+    queue: Option<(Entity<QueueScreen>, Subscription)>,
     focus: FocusHandle,
     window: AnyWindowHandle,
     _subscriptions: Vec<Subscription>,
@@ -112,10 +118,11 @@ impl Shell {
         let subscriptions = vec![
             follow_system_theme(window),
             cx.subscribe_in(&state, window, Self::app_event),
+            cx.subscribe_in(&Queue::global(cx), window, |this, _, QueueEvent::Ended(job), window, cx| this.job_ended(job, window, cx)),
             // Keys go to the focused element: when that one is gone, back to the window
             cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
-        Self { screen: Screen::View(View::Library), reader: None, notebook: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
+        Self { screen: Screen::View(View::Library), reader: None, notebook: None, queue: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
     }
 
     pub fn screen(&self) -> Screen {
@@ -138,12 +145,23 @@ impl Shell {
             });
             self.notebook = Some((notebook, events));
         }
+        if view == View::Queue {
+            let queue = cx.new(QueueScreen::new);
+            let events = cx.subscribe_in(&queue, window, |this, _, event, window, cx| match event {
+                QueueScreenEvent::Open { pdf } => this.open_document(pdf, None, window, cx),
+                QueueScreenEvent::Library => this.show(View::Library, window, cx),
+            });
+            self.queue = Some((queue, events));
+        }
         cx.notify();
     }
 
     fn close_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((notebook, _)) = self.notebook.take() {
             notebook::release(&notebook, window, cx);
+        }
+        if let Some((queue, _)) = self.queue.take() {
+            queue.update(cx, |queue, cx| queue.release(window, cx));
         }
     }
 
@@ -181,6 +199,43 @@ impl Shell {
         self.reader = Some((reader, events));
         self.screen = Screen::Reader;
         cx.notify();
+    }
+
+    /// Tells about a job that ended, in the system too when the window is not in front, and shows the new translation when its document is open.
+    fn job_ended(&mut self, job: &Job, window: &mut Window, cx: &mut Context<Self>) {
+        let reader = self.reader().filter(|reader| reader.read(cx).path() == job.order.pdf).cloned();
+        let title = reader.as_ref().map_or_else(|| file_name(&job.order.pdf), |reader| reader.read(cx).name().into());
+        let outside = AppState::global(cx).read(cx).settings().notify && !window.is_window_active();
+        match &job.phase {
+            Phase::Done(_) => {
+                let done = match job.kind {
+                    Kind::Translate => "Đã dịch xong",
+                    Kind::Rebuild => "Đã dựng lại xong",
+                    Kind::Append => "Đã dịch thêm xong",
+                };
+                let message = Message::new(title).title(format!("{done} · {}", cost(job))).also_in_system(outside);
+                match reader {
+                    Some(reader) => {
+                        reader.update(cx, |reader, cx| reader.look_for_translation(cx));
+                        message.show(window, cx);
+                    }
+                    None => {
+                        let (this, pdf) = (cx.weak_entity(), job.order.pdf.clone());
+                        let open = move |window: &mut Window, cx: &mut App| {
+                            let _ = this.update(cx, |this, cx| this.open_document(&pdf, None, window, cx));
+                        };
+                        message.action("Mở", open).show(window, cx);
+                    }
+                }
+            }
+            // The reader says it in place of the translation.
+            _ if reader.is_some_and(|reader| reader.read(cx).translation().is_none()) => {}
+            Phase::Failed(_) => {
+                let why = explain(job);
+                Message::error(format!("{}. {}", why.title, why.hint)).title(format!("Dịch “{title}” không thành công")).also_in_system(outside).show(window, cx);
+            }
+            _ => Message::new(explain(job).hint).title(format!("Đã dừng dịch “{title}”")).show(window, cx),
+        }
     }
 
     /// The dialog that says what a translation takes before it starts.
@@ -266,6 +321,7 @@ impl Render for Shell {
             .overflow_hidden()
             .bg(theme.background)
             .children(self.notebook.as_ref().map(|(notebook, _)| notebook.clone()))
+            .children(self.queue.as_ref().map(|(queue, _)| queue.clone()))
             .when(room != Room::Bar, |page| page.mb_2().mr_2().rounded(theme.radius_lg).border_1().border_color(theme.border));
         let drop = div()
             .absolute()

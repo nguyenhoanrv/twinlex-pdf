@@ -1,6 +1,6 @@
 //! The table of contents: the one of the PDF, or one made from the headings; and the chapters with their pages.
 
-use super::page_set::PageSet;
+use crate::page_set::PageSet;
 use super::paragraph_map::ParagraphMap;
 
 /// An entry that points further down than this share of the page starts in the middle of it.

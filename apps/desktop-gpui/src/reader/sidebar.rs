@@ -20,7 +20,7 @@ use gpui_kit::{
 
 use super::outline::{self, Outline};
 use super::page_cache::{PageCache, Picture, Spot};
-use super::page_set::PageSet;
+use crate::page_set::PageSet;
 use super::{BAR, MARGIN, Reader, ReaderEvent, Side};
 use crate::actions::hint;
 use crate::notes::{COLORS, HighlightColor, page_of};

@@ -9,7 +9,7 @@ use gpui_kit::{Context, Task, Window};
 
 use super::document::Document;
 use super::outline::{self, Outline};
-use super::page_set::PageSet;
+use crate::page_set::PageSet;
 use super::pane::Partial;
 use super::paragraph_map::ParagraphMap;
 use super::{Reader, Side};
@@ -85,6 +85,10 @@ impl Reader {
         &self.document.pdf
     }
 
+    pub fn name(&self) -> String {
+        self.document.names().0
+    }
+
     pub fn translation(&self) -> Option<&Translation> {
         self.document.translation.as_ref()
     }
@@ -126,6 +130,25 @@ impl Reader {
                 if let Some(probe) = &translation {
                     this.set_translation(Translation::from(probe), page, cx);
                 }
+            });
+        })
+        .detach();
+    }
+
+    /// Shows the translation the core has just made.
+    pub fn look_for_translation(&mut self, cx: &mut Context<Self>) {
+        let state = AppState::global(cx).read(cx);
+        let (backend, pdf) = (state.backend().clone(), self.document.pdf.clone());
+        let looking = state.run_after_saves(async move { backend.probe_translation(pdf).await });
+        cx.spawn(async move |this, cx| {
+            let found = looking.await;
+            let _ = this.update(cx, |this, cx| match found {
+                Ok(Some(probe)) => {
+                    let page = this.reading_page(cx);
+                    this.set_translation(Translation::from(&probe), page, cx);
+                }
+                Ok(None) => {}
+                Err(why) => eprintln!("cannot look for the new translation: {why}"),
             });
         })
         .detach();

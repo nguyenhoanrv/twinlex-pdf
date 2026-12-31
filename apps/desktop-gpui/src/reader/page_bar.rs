@@ -14,7 +14,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Entity, Focusable as _, Pixels, Point, Role, Subscription, Task, Window, div, px};
 
 use super::layout::ZOOM_STEP;
-use super::page_set::PageSet;
+use crate::page_set::PageSet;
 use super::{HEAD, Reader, Side};
 use crate::actions::hint;
 use crate::theme::{MONO, ReaderColors};

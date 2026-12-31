@@ -12,6 +12,7 @@ use gpui_kit::{AnyWindowHandle, App, Bounds, Entity, WindowBounds, WindowOptions
 use tokio::sync::mpsc;
 
 use crate::actions::{self, Quit};
+use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
 use crate::{APP_ID, APP_NAME, theme};
@@ -58,7 +59,12 @@ fn prepare(cx: &mut App) -> Result<()> {
     gpui_kit::init(cx);
     theme::init(cx).context("không nạp được phông chữ")?;
     AppState::init(AppDirs::of(APP_ID).map_err(anyhow::Error::msg)?, cx)?;
-    AppState::global(cx).update(cx, |state, cx| state.check_core(cx));
+    Queue::init(cx);
+    AppState::global(cx).update(cx, |state, cx| {
+        state.check_core(cx);
+        state.check_model(cx);
+    });
+    Queue::global(cx).update(cx, |queue, cx| queue.read_runs(cx));
     actions::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_window_closed(|cx, _| {

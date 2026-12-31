@@ -17,6 +17,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 cargo-packager-resource-resolver = { version = "0.1", features = ["auto-detect-format"] }
 desktop-core = { path = "../../packages/desktop-core" }
 gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
@@ -26,6 +27,7 @@ moka = { version = "0.12", features = ["sync"] }
 mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "system-fonts"] }
 # The message box shown when the window cannot open. GPUI Kit already draws every other dialog.
 rfd = "0.18"
+regex = "1"
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 unicode-normalization = "0.1"

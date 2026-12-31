@@ -54,6 +54,10 @@ impl PageSet {
         self.0.iter().any(|(a, b)| a <= pages.start() && pages.end() <= b)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
+        self.0.iter().flat_map(|(a, b)| *a..=*b)
+    }
+
     pub fn len(&self) -> usize {
         self.0.iter().map(|(a, b)| b - a + 1).sum()
     }

@@ -12,7 +12,6 @@ pub mod opening;
 pub mod outline;
 mod page_bar;
 pub mod page_cache;
-pub mod page_set;
 pub mod pane;
 pub mod paragraph_map;
 pub mod sidebar;
@@ -38,6 +37,7 @@ use crate::actions::*;
 use crate::notes::HighlightColor;
 use crate::shell::Goal;
 use desktop_core::contracts::notes;
+use crate::queue::Queue;
 use crate::theme::ReaderColors;
 use find::Find;
 use floating::Floating;
@@ -210,6 +210,8 @@ impl Reader {
                 cx.notify();
             }
         }));
+        // How far the translation of this document is.
+        subscriptions.push(cx.observe(&Queue::global(cx), |_, _, cx| cx.notify()));
         let page_bar = PageBar::new(&mut subscriptions, window, cx);
         let find = Find::new(&mut subscriptions, window, cx);
         let focus = cx.focus_handle();
