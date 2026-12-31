@@ -31,4 +31,3 @@ brag-output/
 # Rust tools: build output and the pinned PDFium download
 tools/pdf-engine-bench/target/
 tools/pdf-engine-bench/.pdfium/
-tools/gpui-reader-probe/target/

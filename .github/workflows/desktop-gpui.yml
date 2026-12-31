@@ -1,0 +1,96 @@
+# Builds and tests the GPUI app on macOS, Windows and Linux, opens it in a real window with a sample and uploads pictures of it.
+# Nothing here is released.
+name: desktop-gpui
+
+on:
+  push:
+    branches: [nguyenhoanrv/gpui-kit-migration]
+    paths:
+      - apps/desktop-gpui/**
+      - packages/desktop-core/**
+      - .github/workflows/desktop-gpui.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-gpui-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SOURCE: tools/golden/fixtures/text.pdf
+  MANIFEST: apps/desktop-gpui/Cargo.toml
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  app:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false  # each system fails for its own reasons
+      matrix:
+        include:
+          - { name: macOS, os: macos-15 }
+          - { name: Windows, os: windows-latest }
+          - { name: Linux, os: ubuntu-24.04 }
+    steps:
+      - uses: actions/checkout@v7
+
+      # Vulkan in software (lavapipe) and a display without a screen: the runner has neither a GPU nor a monitor.
+      - name: Install what GPUI and MuPDF need
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-dev make pkg-config libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan1 mesa-vulkan-drivers xvfb xauth
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-gpui
+
+      - name: Test
+        run: cargo test --locked --manifest-path "$MANIFEST" --lib
+
+      - name: Lint
+        run: cargo clippy --locked --manifest-path "$MANIFEST" --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --locked --manifest-path "$MANIFEST"
+
+      # GPUI has no offscreen renderer on Windows, so there the screen itself is photographed.
+      - name: Take pictures
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p pictures/app pictures/reader
+          cargo run --locked --manifest-path "$MANIFEST" --example screenshot -- pictures/app
+          cargo run --locked --manifest-path "$MANIFEST" --example screenshot -- pictures/reader "$SOURCE"
+
+      - name: Take a picture of the screen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pictures | Out-Null
+          $reader = Start-Process -PassThru apps/desktop-gpui/target/debug/app.exe -ArgumentList "$PWD/$env:SOURCE"
+          Start-Sleep -Seconds 10
+          if ($reader.HasExited) { throw "the app closed by itself with code $($reader.ExitCode)" }
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $picture.Save("$PWD/pictures/screen.png")
+          Stop-Process $reader
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-gpui-${{ runner.os }}
+          path: pictures
+          if-no-files-found: warn
