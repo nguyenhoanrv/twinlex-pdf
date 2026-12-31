@@ -17,12 +17,14 @@ use super::outline::{self, Outline};
 use crate::page_set::PageSet;
 use super::pane::Partial;
 use super::paragraph_map::ParagraphMap;
-use super::{Reader, Side};
+use super::{Reader, ReaderEvent, Side};
 use crate::edits::{self, LastRun};
 use crate::notes::Status;
+use crate::queue::Queue;
 use crate::shell::Goal;
 use crate::state::AppState;
 use crate::toasts::Message;
+use crate::translate::Want;
 
 /// Pages read to find headings by the size of their text. A thicker book is read up to here.
 const MOST_PAGES_READ: usize = 1500;
@@ -63,6 +65,11 @@ impl From<&Probe> for Translation {
     }
 }
 
+/// Counts the writes of a translation made in parts, in each of its files.
+fn book_rev(file: &Value) -> u64 {
+    file["book_rev"].as_u64().unwrap_or_default()
+}
+
 pub(super) struct OpenDocument {
     pub pdf: String,
     pub translation: Option<Translation>,
@@ -73,11 +80,13 @@ pub(super) struct OpenDocument {
     ready: bool,
     reported: Option<usize>,
     outline: Task<()>,
+    /// The map and the PDF are not from the same write, which the user has not been told yet.
+    pub out_of_step: bool,
 }
 
 impl OpenDocument {
     pub fn new(pdf: String) -> Self {
-        Self { pdf, translation: None, titles: (None, None), waiting: 0, ready: false, reported: None, outline: Task::ready(()) }
+        Self { pdf, translation: None, titles: (None, None), waiting: 0, ready: false, reported: None, outline: Task::ready(()), out_of_step: false }
     }
 
     /// A file is still being opened.
@@ -220,7 +229,9 @@ impl Reader {
         let out_dir = translation.out_dir.clone();
         self.open_notes(&out_dir, cx);
         self.open_edits(&out_dir, cx);
+        self.open_chat_of(&out_dir, cx);
         let result = translation.result.clone();
+        let written = book_rev(&result);
         self.document.translation = Some(translation);
         self.document.waiting += 2;
         let opening = cx.background_spawn(async move { Document::open(&path) });
@@ -237,7 +248,10 @@ impl Reader {
             async move { backend.load_review(out_dir).await }
         });
         let map = state.read(cx).run(async move { backend.load_paragraph_map(out_dir).await });
-        let map = cx.background_spawn(async move { map.await.and_then(|file| file.map(|file| ParagraphMap::parse(&file).map_err(|e| format!("{e:#}"))).transpose()) });
+        let map = cx.background_spawn(async move {
+            let parse = |file: Value| Ok((ParagraphMap::parse(&file).map_err(|e| format!("{e:#}"))?, book_rev(&file)));
+            map.await.and_then(|file| file.map(parse).transpose())
+        });
         cx.spawn(async move |this, cx| {
             let document = opening.await;
             let _ = this.update(cx, |this, cx| this.set_document(Side::Translation, document, cx));
@@ -256,7 +270,8 @@ impl Reader {
                     }
                     None
                 });
-                this.set_map(map.unwrap_or_default(), cx);
+                this.document.out_of_step = map.as_ref().is_some_and(|(_, rev)| *rev != written);
+                this.set_map(map.map(|(map, _)| map).unwrap_or_default(), cx);
                 let baseline = baseline.unwrap_or_else(|why| {
                     eprintln!("cannot read what the last run applied: {why}");
                     Default::default()
@@ -269,6 +284,25 @@ impl Reader {
         })
         .detach();
         cx.notify();
+    }
+
+    /// The app or the machine went down while the core was putting new files in place: light may fall on the wrong paragraph.
+    pub(super) fn say_out_of_step(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // While the document is being translated the files are about to change anyway.
+        if !self.document.out_of_step || Queue::global(cx).read(cx).jobs().active().is_some_and(|job| job.order.pdf == self.document.pdf) {
+            return;
+        }
+        self.document.out_of_step = false;
+        let reader = cx.weak_entity();
+        Message::error(
+            "Có thể app bị tắt đột ngột lúc đang dịch thêm, nên làm sáng chéo có thể lệch. Hãy dịch lại để đồng bộ; trước đó chưa dịch thêm được.",
+        )
+        .title("Bản dịch và bản đồ đoạn không cùng một lần ghi")
+        .scope(self.document.pdf.clone())
+        .action("Dịch lại…", move |_, cx| {
+            let _ = reader.update(cx, |_, cx| cx.emit(ReaderEvent::Translate(Want::Rest)));
+        })
+        .show(window, cx);
     }
 
     /// Goes to the highlight or the paragraph this document was opened for, once the pages and the notes are there.

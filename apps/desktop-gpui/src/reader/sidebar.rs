@@ -49,15 +49,17 @@ pub enum Tab {
     Notes,
     Glossary,
     Report,
+    Chat,
 }
 
-const TABS: [(Tab, &str, IconName); 6] = [
+const TABS: [(Tab, &str, IconName); 7] = [
     (Tab::Outline, "Mục lục", IconName::TextAlignStart),
     (Tab::Find, "Tìm trong tài liệu", IconName::TextSearch),
     (Tab::Pages, "Các trang", IconName::LayoutGrid),
     (Tab::Notes, "Ghi chú", IconName::StickyNote),
     (Tab::Glossary, "Thuật ngữ", IconName::BookA),
     (Tab::Report, "Bản dịch", IconName::ClipboardCheck),
+    (Tab::Chat, "Hỏi AI", IconName::MessageCircle),
 ];
 
 /// The panel stays as it was left when another document opens.
@@ -205,6 +207,8 @@ impl Reader {
                             this.panel.close(cx);
                         } else if tab == Tab::Find {
                             this.open_find(window, cx);
+                        } else if tab == Tab::Chat {
+                            this.open_chat(None, window, cx);
                         } else {
                             this.panel.open(tab, cx);
                         }
@@ -219,6 +223,7 @@ impl Reader {
                 Tab::Notes => ("Ghi chú", self.notes_tab(cx)),
                 Tab::Glossary => ("Thuật ngữ", self.glossary_tab(cx)),
                 Tab::Report => ("Bản dịch", self.report_tab(cx)),
+                Tab::Chat => ("Hỏi AI", self.chat_tab(cx)),
             };
             let theme = cx.theme();
             v_flex()

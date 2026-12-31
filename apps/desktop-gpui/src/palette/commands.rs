@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{App, Context, Window};
 
-use crate::actions::{FindInDocument, FocusMode, OpenPdf, SaveTranslation, ShowShortcuts};
+use crate::actions::{AskAi, FindInDocument, FocusMode, OpenPdf, SaveTranslation, ShowShortcuts};
 use crate::shell::{SettingsTab, Shell, View, open_settings_at};
 use crate::state::AppState;
 use crate::translate::Want;
@@ -61,6 +61,7 @@ pub fn all(reading: Option<bool>, cx: &App) -> Vec<Command> {
     }
     if reading == Some(true) {
         all.extend([
+            command("Hỏi AI về bài này", IconName::MessageCircle, |shell, window, cx| shell.to_reader(&AskAi, window, cx)),
             command("Lưu bản dịch", IconName::Save, |shell, window, cx| shell.to_reader(&SaveTranslation, window, cx)),
             command(REVEAL, IconName::FolderOpen, |shell, _, cx| {
                 if let Some(translation) = shell.reader().and_then(|reader| reader.read(cx).translation()) {

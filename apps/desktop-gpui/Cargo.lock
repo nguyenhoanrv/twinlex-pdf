@@ -344,6 +344,7 @@ dependencies = [
  "desktop-core",
  "gpui-kit",
  "image",
+ "markdown",
  "memory-stats",
  "moka",
  "mupdf",

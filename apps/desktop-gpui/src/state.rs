@@ -15,6 +15,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Global, SharedString, Task, W
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
+use crate::inbox::Inbox;
 use crate::saver::Saver;
 use crate::theme;
 
@@ -24,13 +25,6 @@ pub enum CoreStatus {
     Checking,
     Ready(CoreInfo),
     Missing(SharedString),
-}
-
-/// What the assistant's process sends.
-#[derive(Debug)]
-pub enum AssistMessage {
-    Event(serde_json::Value),
-    State(StateMsg),
 }
 
 #[derive(Clone, Debug)]
@@ -46,6 +40,8 @@ pub struct AppState {
     /// Runs the backend's work, which is made for Tokio. Taken out when the app quits.
     runtime: Option<Runtime>,
     saver: Saver,
+    /// Goes to the assistant, which hands the events out.
+    assist_words: Inbox<serde_json::Value>,
     /// Files that could not be written.
     unsaved: mpsc::UnboundedReceiver<String>,
     settings: SettingsFile,
@@ -77,16 +73,15 @@ impl Global for GlobalState {}
 
 impl EventEmitter<AppEvent> for AppState {}
 
-struct AssistSink(mpsc::UnboundedSender<AssistMessage>);
+struct AssistSink(mpsc::UnboundedSender<serde_json::Value>);
 
 impl assist::Sink for AssistSink {
     fn event(&self, payload: serde_json::Value) {
-        let _ = self.0.send(AssistMessage::Event(payload));
+        let _ = self.0.send(payload);
     }
 
-    fn state(&self, state: StateMsg) {
-        let _ = self.0.send(AssistMessage::State(state));
-    }
+    /// Questions the process took with it are told so one by one.
+    fn state(&self, _: StateMsg) {}
 }
 
 impl AppState {
@@ -95,12 +90,13 @@ impl AppState {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().context("không tạo được luồng nền")?;
         let settings = SettingsFile::load(&dirs.data);
         theme::apply(settings.get().theme, cx);
-        let (assist, _assist_messages) = mpsc::unbounded_channel();
+        let assist_words = Inbox::default();
         let (failures, unsaved) = mpsc::unbounded_channel();
         let state = cx.new(|_| AppState {
-            backend: Backend::new(dirs, Arc::new(AssistSink(assist))),
+            backend: Backend::new(dirs, Arc::new(AssistSink(assist_words.sender()))),
             runtime: Some(runtime),
             saver: Saver::new(failures),
+            assist_words,
             unsaved,
             settings,
             core: CoreStatus::Checking,
@@ -134,6 +130,10 @@ impl AppState {
 
     pub fn global(cx: &App) -> Entity<AppState> {
         cx.global::<GlobalState>().0.clone()
+    }
+
+    pub fn take_assist_words(&mut self) -> Inbox<serde_json::Value> {
+        std::mem::take(&mut self.assist_words)
     }
 
     pub fn backend(&self) -> &Backend {

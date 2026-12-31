@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::text::{Letter, clean, find_all, offset, places};
 use super::{Draft, Highlight, HighlightColor, boxes_of, page_of, sentences, to_file};
 use crate::reader::Side;
-use crate::reader::document::{Document, TextSelection};
+use crate::reader::document::{Document, SelectedPart, TextSelection};
 use crate::reader::geometry::{PageBox, Rotation, overlap};
 use crate::reader::paragraph_map::{Paragraph, ParagraphMap};
 
@@ -94,6 +94,14 @@ impl Pages {
             main.note = note.map(str::to_owned);
         }
         drafts
+    }
+
+    /// Words of a paragraph as if they had been selected on the page. All of its boxes when the words are not found there.
+    pub fn select(&self, id: &str, side: Side, words: &str) -> Option<TextSelection> {
+        let paragraph = self.map.get(id)?;
+        let on_page = places(&self.letters(paragraph, side), words).into_iter().next().filter(|boxes| !boxes.is_empty());
+        let boxes = on_page.unwrap_or_else(|| self.boxes(paragraph, side));
+        Some(TextSelection { parts: vec![SelectedPart { page: paragraph.page, boxes, text: words.into() }] })
     }
 
     /// Boxes on the other side of the sentences that match `quote`. `None` stands for the whole paragraph.

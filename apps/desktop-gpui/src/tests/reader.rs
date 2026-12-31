@@ -120,6 +120,18 @@ impl Ui<'_> {
         self.frame();
     }
 
+    pub fn double_click_at(&mut self, at: Point<Pixels>) {
+        use gpui_kit::{MouseDownEvent, MouseUpEvent, PlatformInput};
+        self.click_at(at);
+        self.window(|window, cx| {
+            let (button, click_count) = (MouseButton::Left, 2);
+            window.dispatch_event(PlatformInput::MouseDown(MouseDownEvent { button, position: at, click_count, ..Default::default() }), cx);
+            window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button, position: at, click_count, ..Default::default() }), cx);
+        });
+        self.cx.run_until_parked();
+        self.frame();
+    }
+
     pub fn drag(&mut self, from: Point<Pixels>, to: Point<Pixels>) {
         self.window(|window, cx| window.drag(from, to, cx));
         self.cx.run_until_parked();
@@ -359,27 +371,7 @@ fn a_highlight_keeps_its_text_in_one_line_and_the_card_copies_the_translation(cx
 fn a_double_click_selects_a_word(cx: &mut TestAppContext) {
     let mut ui = Ui::reading(cx);
     let at = ui.at(Side::Source, 0, 110.0, 97.0);
-    ui.click_at(at);
-    ui.window(|window, cx| {
-        for input in [
-            gpui_kit::PlatformInput::MouseDown(gpui_kit::MouseDownEvent {
-                button: MouseButton::Left,
-                position: at,
-                click_count: 2,
-                ..Default::default()
-            }),
-            gpui_kit::PlatformInput::MouseUp(gpui_kit::MouseUpEvent {
-                button: MouseButton::Left,
-                position: at,
-                click_count: 2,
-                ..Default::default()
-            }),
-        ] {
-            window.dispatch_event(input, cx);
-        }
-    });
-    ui.cx.run_until_parked();
-    ui.frame();
+    ui.double_click_at(at);
     assert!(ui.read(|reader, _| reader.has_bar()));
     ui.press(&main_key("c"));
     assert_eq!(ui.clipboard().as_deref(), Some("First"));

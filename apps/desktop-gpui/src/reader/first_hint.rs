@@ -19,7 +19,7 @@ const SWIPE_HINT: &str = "swipe";
 
 impl Reader {
     pub(super) fn first_hint(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
-        if self.floating.is_some() || self.focus_mode || self.solo() == Some(Side::Source) || self.was_told(CLICK_HINT, cx) {
+        if self.floating.is_some() || self.focus_mode || self.panel.is_over_pages() || self.solo() == Some(Side::Source) || self.was_told(CLICK_HINT, cx) {
             return None;
         }
         let pane = self.pane(Side::Translation).read(cx);

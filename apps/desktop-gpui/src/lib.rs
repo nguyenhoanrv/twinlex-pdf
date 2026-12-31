@@ -1,6 +1,7 @@
 //! Twinlex PDF: the original PDF beside its Vietnamese translation. Everything without a window is in `packages/desktop-core`.
 
 pub mod actions;
+pub mod assistant;
 pub mod edits;
 pub mod inbox;
 pub mod library;

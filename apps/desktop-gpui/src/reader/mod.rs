@@ -2,6 +2,8 @@
 
 pub mod document;
 pub mod editing;
+mod chat_tab;
+mod explain;
 mod find;
 mod first_hint;
 mod floating;
@@ -45,7 +47,9 @@ use crate::shell::Goal;
 use desktop_core::contracts::notes;
 use crate::queue::Queue;
 use crate::theme::ReaderColors;
+use chat_tab::ChatTab;
 use editing::Editing;
+use explain::Explanation;
 use find::Find;
 use floating::Floating;
 use glossary_tab::GlossaryTab;
@@ -165,6 +169,7 @@ pub struct Reader {
     notes_tab: NotesTab,
     glossary_tab: GlossaryTab,
     report_tab: ReportTab,
+    chat_tab: ChatTab,
     sync: SyncScroll,
     zoom: Zoom,
     split: f32,
@@ -185,6 +190,7 @@ pub struct Reader {
     scrolled_at: Option<Instant>,
     hovered: Option<String>,
     floating: Option<Floating>,
+    explanation: Option<Explanation>,
     note: Entity<TextareaState>,
     saved_note: String,
     /// The card shows the box to write the note in.
@@ -227,6 +233,7 @@ impl Reader {
         let page_bar = PageBar::new(&mut subscriptions, window, cx);
         let find = Find::new(&mut subscriptions, window, cx);
         let glossary_tab = GlossaryTab::new(&mut subscriptions, window, cx);
+        let chat_tab = ChatTab::new(&mut subscriptions, window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
@@ -239,6 +246,7 @@ impl Reader {
             notes_tab: NotesTab::new(),
             glossary_tab,
             report_tab: ReportTab::default(),
+            chat_tab,
             sync: SyncScroll::default(),
             zoom: Zoom::FitWidth,
             split: 0.5,
@@ -254,6 +262,7 @@ impl Reader {
             scrolled_at: None,
             hovered: None,
             floating: None,
+            explanation: None,
             note,
             saved_note: String::new(),
             writing: false,
@@ -331,7 +340,7 @@ impl Reader {
         match event {
             PaneEvent::Pressed => {
                 window.focus(&self.focus, cx);
-                if !self.is_writing(cx) {
+                if !self.is_held(cx) {
                     self.close_floating(window, cx);
                 }
                 self.pane(side.other()).clone().update(cx, |pane, cx| pane.clear_selection(cx));
@@ -566,6 +575,9 @@ impl Reader {
         if self.narrow {
             cx.defer_in(window, |this, window, cx| this.say_how_to_swipe(window, cx));
         }
+        if self.document.out_of_step {
+            cx.defer_in(window, Self::say_out_of_step);
+        }
         let (from, to) = (self.area.left(), self.area.right());
         let middle = from + (self.area.size.width * self.split).round();
         for side in Side::BOTH {
@@ -589,7 +601,7 @@ impl Reader {
             self.scrolled_at = Some(Instant::now());
             self.hovered = None;
             self.page_bar.scrolled(window, cx);
-            if self.floating.is_some() && !self.is_writing(cx) {
+            if self.floating.is_some() && !self.is_held(cx) {
                 self.close_floating(window, cx);
             }
         }
@@ -703,6 +715,7 @@ impl Render for Reader {
         let floating = match self.floating.clone() {
             Some(Floating::Bar(target)) => self.bar(&target, cx),
             Some(Floating::Card(target)) => self.card(&target, cx),
+            Some(Floating::Explain(target)) => self.explain_card(&target, cx),
             None => None,
         };
         let panes = self.visible_sides().map(|side| {
@@ -771,6 +784,8 @@ impl Render for Reader {
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.dismiss(window, cx)))
             .on_action(cx.listener(|this, _: &MarkSelection, window, cx| this.mark(this.last_color, window, cx)))
             .on_action(cx.listener(|this, _: &WriteNote, window, cx| this.write_note(window, cx)))
+            .on_action(cx.listener(|this, _: &Explain, window, cx| this.explain(window, cx)))
+            .on_action(cx.listener(|this, _: &AskAi, window, cx| this.open_chat(None, window, cx)))
             .on_action(cx.listener(|this, _: &SaveNote, window, cx| this.save_note(window, cx)))
             .on_action(cx.listener(|this, _: &NextPage, _, cx| this.turn_page(true, cx)))
             .on_action(cx.listener(|this, _: &PreviousPage, _, cx| this.turn_page(false, cx)))

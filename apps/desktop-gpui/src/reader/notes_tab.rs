@@ -168,7 +168,7 @@ impl Reader {
                     .text_color(theme.muted_foreground)
                     .child(dot(h.color, cx))
                     .child(h.color.meaning())
-                    .when(h.needs_review == Some(true), |line| line.child(Tag::warning().small().child("Đã mở rộng thành cả đoạn"))),
+                    .when(h.needs_review == Some(true), |line| line.child(Tag::warning().outline().small().child("Đã mở rộng thành cả đoạn"))),
             )
             .child(quoted(h, 3, cx).id(("note-text", i)).test_support().cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
                 this.go_to_highlight(&go, cx);

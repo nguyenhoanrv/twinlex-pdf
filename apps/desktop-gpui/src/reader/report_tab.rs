@@ -214,7 +214,7 @@ impl Reader {
                 cx.notify();
             }))
         });
-        let head = h_flex().justify_between().child(div().font_weight(FontWeight::SEMIBOLD).child("Cần kiểm tra")).child(Tag::warning().small().child(checks.len().to_string()));
+        let head = h_flex().justify_between().child(div().font_weight(FontWeight::SEMIBOLD).child("Cần kiểm tra")).child(Tag::warning().outline().small().child(checks.len().to_string()));
         v_flex()
             .id("checks")
             .test_support()

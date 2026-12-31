@@ -6,7 +6,7 @@ use gpui_kit::{App, KeyBinding, Menu, MenuItem, OsAction, SharedString, actions}
 actions!(
     app,
     [
-        About, CheckForUpdates, FindInDocument, FindNext, FindPrevious, FocusMode, MarkSelection, NextPage, OpenPdf, OpenSettings, Palette, PreviousPage, Quit,
+        About, AskAi, CheckForUpdates, Explain, FindInDocument, FindNext, FindPrevious, FocusMode, MarkSelection, NextPage, OpenPdf, OpenSettings, Palette, PreviousPage, Quit,
         SaveNote, SaveTranslation, ShowBoth, ShowShortcuts, ShowSource, ShowTranslation, ShowWelcome, ToggleSidebar, ToggleSync, WriteNote, ZoomFit, ZoomIn, ZoomOut, Dismiss
     ]
 );
@@ -56,6 +56,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(main_key!("c"), Copy, READING),
         KeyBinding::new("h", MarkSelection, READING),
         KeyBinding::new("n", WriteNote, READING),
+        KeyBinding::new("e", Explain, READING),
         KeyBinding::new(main_key!("enter"), SaveNote, Some("Card")),
         KeyBinding::new("f", FocusMode, READING),
         KeyBinding::new("right", NextPage, READING),

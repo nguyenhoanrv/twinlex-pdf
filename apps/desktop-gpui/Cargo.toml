@@ -21,6 +21,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 cargo-packager-resource-resolver = { version = "0.1", features = ["auto-detect-format"] }
 desktop-core = { path = "../../packages/desktop-core" }
 gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+# What GPUI Kit reads Markdown with: the text of the assistant is changed the way it will be read.
+markdown = "1"
 image = { version = "0.25", default-features = false }
 moka = { version = "0.12", features = ["sync"] }
 # PDF only: no tesseract, JavaScript or other document formats.

@@ -1,7 +1,7 @@
 //! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
 //! prints the memory it takes; `--notes` draws what its highlights look like, `--library` the shelves, the palette and the
-//! statistics of the PDFs beside it, `--edits` changes
+//! statistics of the PDFs beside it, `--chat` the assistant, `--edits` changes
 //! to its translation, which it keeps in the files of the document, `--start` the Welcome screen and what stands before a translation.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
@@ -30,6 +30,7 @@ mod offscreen {
     use gpui_kit::prelude::*;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use twinlex_pdf::assistant::Assistant;
     use twinlex_pdf::library::Library;
     use twinlex_pdf::models::Load;
     use twinlex_pdf::models::catalog::Catalog;
@@ -63,6 +64,7 @@ mod offscreen {
                 AppState::init(AppDirs { data: out.clone(), local_data: out.clone(), config: out.clone() }, cx)?;
                 Queue::init(cx);
                 models::init(cx);
+                Assistant::init(cx);
                 Library::init(cx);
                 Library::global(cx).update(cx, Library::read);
                 actions::init(cx);
@@ -349,6 +351,39 @@ mod offscreen {
         Ok(())
     }
 
+    /// What the assistant answers, with the core and the conversation the files of the app and of the document name.
+    fn chat(out: &Path, document: &Path) -> Result<()> {
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.check_model(cx)))?;
+            stage.open(document)?;
+            stage.rest()?;
+            let mut paragraph = None;
+            stage.update_reader(|reader, _, _| paragraph = reader.map().all().iter().find(|p| p.translation.len() > 200).map(|p| p.id.clone()))?;
+            let paragraph = paragraph.context("no paragraph to explain")?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                stage.update_reader(|reader, _, cx| reader.go_to_paragraph(&paragraph, cx))?;
+                stage.update_reader(|reader, window, cx| {
+                    reader.open_paragraph(&paragraph, window, cx);
+                    reader.explain(window, cx);
+                })?;
+                stage.rest()?;
+                stage.shot(&format!("explain-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.update_reader(|reader, window, cx| {
+                    reader.open_paragraph(&paragraph, window, cx);
+                    reader.ask_about(window, cx);
+                })?;
+                stage.rest()?;
+                stage.shot(&format!("chat-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.press("escape")?;
+            }
+        }
+        Ok(())
+    }
+
     /// The Welcome screen, the Settings of the AI and the Translate dialog, with the core that is found on this machine.
     fn start(out: &Path, document: &Path) -> Result<()> {
         for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
@@ -383,6 +418,7 @@ mod offscreen {
                 Some("--memory") => scroll_through(&out, &document),
                 Some("--notes") => notes(&out, &document),
                 Some("--edits") => edits(&out, &document),
+                Some("--chat") => chat(&out, &document),
                 Some("--start") => start(&out, &document),
                 Some("--library") => library(&out, &document),
                 _ => read(&out, &document),

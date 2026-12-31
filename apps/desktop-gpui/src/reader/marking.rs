@@ -69,7 +69,7 @@ impl Reader {
     }
 
     /// Marks `selection`, one highlight for each page. Gives the id of the one with the note, else of the first.
-    fn add_highlights(
+    pub(super) fn add_highlights(
         &self,
         side: Side,
         selection: TextSelection,
@@ -138,7 +138,7 @@ impl Reader {
 
     /// The card shows the highlight just made for it, unless it shows something else by now.
     fn tie_card_to(&mut self, id: String, paragraph: Option<&str>, cx: &mut Context<Self>) {
-        if let Some(Floating::Card(target)) = &mut self.floating
+        if let Some(Floating::Card(target) | Floating::Explain(target)) = &mut self.floating
             && target.highlight.is_none()
             && target.paragraph.as_deref() == paragraph
         {
@@ -150,7 +150,7 @@ impl Reader {
     /// Opens the card on what is selected, or uses the open one, with the caret in the note.
     pub fn write_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.target().cloned() else { return };
-        if self.cannot_mark(cx).is_some() {
+        if self.cannot_mark(cx).is_some() || self.explanation.is_some() {
             return;
         }
         if self.has_bar() {

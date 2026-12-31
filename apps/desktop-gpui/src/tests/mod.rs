@@ -1,3 +1,5 @@
+#[cfg(unix)]
+mod assistant;
 mod data;
 #[cfg(unix)]
 mod core;
@@ -38,6 +40,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, TestAppContext, Window, WindowBounds, WindowOptions, px, size};
 use tempfile::TempDir;
 
+use crate::assistant::Assistant;
 use crate::library::Library;
 use crate::queue::Queue;
 use crate::shell::Shell;
@@ -75,6 +78,7 @@ impl<'a> Ui<'a> {
             AppState::init(dirs(home.path()), cx).unwrap();
             Queue::init(cx);
             crate::models::init(cx);
+            Assistant::init(cx);
             Library::init(cx);
             Library::global(cx).update(cx, Library::read);
             actions::init(cx);
@@ -132,6 +136,7 @@ impl<'a> Ui<'a> {
             self.window(|window, cx| {
                 Queue::global(cx).update(cx, |queue, cx| queue.hear(cx));
                 Accounts::global(cx).update(cx, |accounts, cx| accounts.hear(cx));
+                Assistant::global(cx).update(cx, |assistant, cx| assistant.hear(cx));
                 window.render_frame(cx);
             });
             self.cx.executor().advance_clock(Duration::from_millis(150));

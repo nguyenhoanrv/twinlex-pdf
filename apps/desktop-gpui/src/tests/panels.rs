@@ -189,3 +189,10 @@ fn terms_are_saved_as_a_file(cx: &mut TestAppContext) {
     ui.wait_until("the file is written", |_| dest.exists());
     assert!(std::fs::read_to_string(dest).unwrap().contains("attention,chú ý"));
 }
+
+#[gpui_kit::test]
+fn files_of_different_writes_are_told_once(cx: &mut TestAppContext) {
+    let (mut ui, _, _) = Ui::editing(cx, |book| book.change_result(|result| result["book_rev"] = json!(2)));
+    ui.frame();
+    assert_eq!(ui.window(|window, cx| window.notifications(cx).len()), 1);
+}

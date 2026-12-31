@@ -1,7 +1,9 @@
 //! The bar over selected text, and the card of a paragraph or a highlight.
 
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
@@ -37,7 +39,7 @@ const SPACE: f32 = 8.0;
 #[derive(Clone, Debug)]
 pub(super) struct Target {
     pub side: Side,
-    page: usize,
+    pub page: usize,
     pub paragraph: Option<String>,
     pub highlight: Option<String>,
     /// What a new highlight covers.
@@ -52,6 +54,8 @@ pub(super) enum Floating {
     Bar(Target),
     /// The card of a paragraph or a highlight.
     Card(Target),
+    /// What the assistant says about it, which `Reader::explanation` holds.
+    Explain(Target),
 }
 
 impl Reader {
@@ -63,14 +67,14 @@ impl Reader {
 
     pub(super) fn active(&self) -> Option<&str> {
         match self.floating.as_ref()? {
-            Floating::Bar(target) | Floating::Card(target) => target.paragraph.as_deref(),
+            Floating::Bar(target) | Floating::Card(target) | Floating::Explain(target) => target.paragraph.as_deref(),
         }
     }
 
     pub fn card_paragraph(&self) -> Option<&str> {
         match self.floating.as_ref()? {
             Floating::Card(target) => target.paragraph.as_deref(),
-            Floating::Bar(_) => None,
+            Floating::Bar(_) | Floating::Explain(_) => None,
         }
     }
 
@@ -84,7 +88,7 @@ impl Reader {
 
     /// A click opens the card of the paragraph under it, or of the highlight, and shows the other side of the paragraph.
     pub fn clicked(&mut self, side: Side, at: PagePoint, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_writing(cx) {
+        if self.is_held(cx) {
             return;
         }
         let paragraph = self.paragraph_at(side, at, cx).cloned();
@@ -127,8 +131,8 @@ impl Reader {
     }
 
     /// The card of a paragraph of the translation.
-    pub(super) fn open_paragraph(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(paragraph) = self.map.get(id).cloned().filter(|_| !self.is_writing(cx)) else { return };
+    pub fn open_paragraph(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(paragraph) = self.map.get(id).cloned().filter(|_| !self.is_held(cx)) else { return };
         let side = Side::Translation;
         let highlight = self.notes().and_then(|notes| {
             let notes = notes.read(cx);
@@ -186,6 +190,7 @@ impl Reader {
     pub(super) fn open_card(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
         self.saved_note = self.highlight_of(&target, cx).and_then(|h| h.note).unwrap_or_default();
         self.writing = false;
+        self.explanation = None;
         self.note_error = None;
         self.note.update(cx, |note, cx| note.set_value(self.saved_note.clone(), window, cx));
         self.floating = Some(Floating::Card(target));
@@ -193,7 +198,7 @@ impl Reader {
     }
 
     pub(super) fn selected(&mut self, side: Side, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_writing(cx) {
+        if self.is_held(cx) {
             return;
         }
         let pane = self.pane(side).read(cx);
@@ -239,8 +244,14 @@ impl Reader {
         self.writing && matches!(self.floating, Some(Floating::Card(_))) && self.note.read(cx).value().as_ref() != self.saved_note
     }
 
+    /// The card stays until the user closes it: a click or a scroll must not lose what is written in it, or what the assistant wrote.
+    pub(super) fn is_held(&self, cx: &App) -> bool {
+        self.is_writing(cx) || matches!(self.floating, Some(Floating::Explain(_)))
+    }
+
     pub(super) fn close_floating(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.writing = false;
+        self.explanation = None;
         if self.floating.take().is_some() {
             window.focus(&self.focus, cx);
             cx.notify();
@@ -255,20 +266,20 @@ impl Reader {
 
     pub(super) fn target(&self) -> Option<&Target> {
         match self.floating.as_ref()? {
-            Floating::Bar(target) | Floating::Card(target) => Some(target),
+            Floating::Bar(target) | Floating::Card(target) | Floating::Explain(target) => Some(target),
         }
     }
 
     pub(super) fn target_mut(&mut self) -> Option<&mut Target> {
         match self.floating.as_mut()? {
-            Floating::Bar(target) | Floating::Card(target) => Some(target),
+            Floating::Bar(target) | Floating::Card(target) | Floating::Explain(target) => Some(target),
         }
     }
 
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
         let selected = Side::BOTH.iter().map(|side| self.pane(*side).read(cx).selection()).find(|s| !s.is_empty()).map(TextSelection::text);
         let text = selected.or_else(|| match self.floating.as_ref()? {
-            Floating::Bar(target) | Floating::Card(target) => Some(target.selection.text()),
+            Floating::Bar(target) | Floating::Card(target) | Floating::Explain(target) => Some(target.selection.text()),
         });
         if let Some(text) = text.filter(|t| !t.is_empty()) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -328,6 +339,8 @@ impl Reader {
                     .tooltip(self.cannot_mark(cx).unwrap_or_else(|| "Đánh dấu và viết ghi chú (N)".into()))
                     .on_click(cx.listener(|this, _, window, cx| this.write_note(window, cx))),
             )
+            .child(self.explain_button("bar-explain", cx))
+            .child(self.ask_button("bar-ask", cx))
             .children(self.bar_edit(target, cx))
             .child(Button::new("bar-copy").ghost().small().icon(IconName::Copy).label("Sao chép").on_click(cx.listener(
                 |this, _, window, cx| {
@@ -354,10 +367,6 @@ impl Reader {
             (None, None) => target.selection.parts.last()?.boxes.clone(),
         };
         let area = self.pane(target.side).read(cx).on_screen(target.page, union(&boxes)?)?;
-        let (at, anchor, height) = self.beside(area, target.side, CARD_HEIGHT, cx);
-        // A narrow window has no room beside the text: the card is a drawer at the bottom.
-        let drawer = self.narrow;
-        let height = if drawer { (self.area.size.height.as_f32() * 0.7).min(CARD_HEIGHT) } else { height };
         let (translation, original) = match (paragraph, &highlight) {
             (Some(p), _) => (self.current_text(p, cx), clean(&p.source)),
             (None, Some(h)) => (h.text.clone(), String::new()),
@@ -381,18 +390,10 @@ impl Reader {
             .test_support()
             .key_context("Card")
             .occlude()
-            .map(|card| if drawer { card.w_full() } else { card.w(px(CARD_WIDTH)) })
-            .max_h(px(height))
             .flex()
             .flex_col()
             .gap(px(10.0))
             .p(px(14.0))
-            .rounded(cx.theme().radius_lg)
-            .bg(cx.theme().popover)
-            .text_color(cx.theme().popover_foreground)
-            .border_1()
-            .border_color(cx.theme().border)
-            .shadow_lg()
             .child(
                 div()
                     .flex()
@@ -424,6 +425,7 @@ impl Reader {
             .child(
                 div()
                     .id("card-text")
+                    .test_support()
                     .flex()
                     .flex_col()
                     .gap(px(8.0))
@@ -431,14 +433,14 @@ impl Reader {
                     .min_h_0()
                     .overflow_y_scroll()
                     .children(refused.as_ref().map(|refused| self.refusal(refused, cx)))
-                    .child(div().font_family(SERIF).text_size(px(16.0)).line_height(px(25.0)).child(translation))
+                    .child(div().font_family(SERIF).text_size(px(16.0)).line_height(px(25.0)).child(Label::new(translation).selectable(true)))
                     .when(edited && refused.is_none(), |card| card.child(label("Bạn đã sửa đoạn này.")))
                     .children(terms.map(|terms| term_list(&terms, cx)))
                     .children(note.map(|note| {
                         div().rounded(cx.theme().radius).bg(cx.theme().muted).px(px(12.0)).py(px(8.0)).child(safe_markdown("card-note", note))
                     }))
                     .when(!original.is_empty(), |this| {
-                        this.child(label("Bản gốc")).child(div().font_family(SERIF).line_height(px(21.0)).text_color(muted).child(original))
+                        this.child(label("Bản gốc")).child(div().font_family(SERIF).line_height(px(21.0)).text_color(muted).child(Label::new(original).selectable(true)))
                     }),
             )
             .child(
@@ -467,12 +469,34 @@ impl Reader {
                             .on_click(cx.listener(move |this, _, window, cx| this.unmark(&id, window, cx)))
                     })),
             )
-            .when(!self.writing, |card| card.children(edit.map(|edit| h_flex().flex_none().gap_1().flex_wrap().child(edit))))
+            .when(!self.writing, |card| {
+                let of_paragraph = edit.map(|edit| (self.explain_button("card-explain", cx), self.ask_button("card-ask", cx), edit));
+                card.children(of_paragraph.map(|(explain, ask, edit)| {
+                    // Words picked in the card above are what the buttons are about.
+                    h_flex().flex_none().gap_1().flex_wrap().child(explain).child(ask).child(edit).keep_text_selection("card-actions")
+                }))
+            })
             .when(self.writing, |card| card.child(self.note_form(cx)));
-        if drawer {
-            return Some(deferred(div().absolute().left_0().right_0().bottom_0().child(content)).with_priority(1).into_any_element());
+        Some(self.place_card(area, target.side, content, cx))
+    }
+
+    /// Puts a card beside `area`.
+    pub(super) fn place_card(&self, area: ScreenRect, side: Side, card: impl IntoElement + Styled, cx: &App) -> AnyElement {
+        let card = card
+            .rounded(cx.theme().radius_lg)
+            .bg(cx.theme().popover)
+            .text_color(cx.theme().popover_foreground)
+            .border_1()
+            .border_color(cx.theme().border)
+            .shadow_lg();
+        // A narrow window has no room beside the text: the card is a drawer at the bottom.
+        if self.narrow {
+            let height = (self.area.size.height.as_f32() * 0.7).min(CARD_HEIGHT);
+            let drawer = div().absolute().left_0().right_0().bottom_0().child(card.w_full().max_h(px(height)));
+            return deferred(drawer).with_priority(1).into_any_element();
         }
-        Some(Self::float(at, anchor, content))
+        let (at, anchor, height) = self.beside(area, side, CARD_HEIGHT, cx);
+        Self::float(at, anchor, card.w(px(CARD_WIDTH)).max_h(px(height)))
     }
 
     fn edit_button(&self, id: &'static str, paragraph: &str, cx: &mut Context<Self>) -> Button {

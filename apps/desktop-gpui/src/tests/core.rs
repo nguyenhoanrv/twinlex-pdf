@@ -20,6 +20,26 @@ if [ "$1" = check ]; then
   echo '{"ok":true,"model":"openai/small","latency_s":1.44,"price_known":true,"error":null}'
   exit 0
 fi
+if [ "$1" = assist ]; then
+  # Answers with the lines of `begin`, and with those of `finish` once that file is there. `@` stands for the id of the question.
+  say() { sed "s/@/$id/g" "$1"; }
+  trap 'kill $waiting 2>/dev/null' EXIT
+  echo '{"type":"ready","version":"0-test"}'
+  while IFS= read -r line; do
+    printf '%s\n' "$line" >> "$here/asked"
+    id=$(printf '%s' "$line" | sed 's/^{"id":"\([^"]*\)".*/\1/')
+    case "$line" in
+      *'"type":"cancel"'*)
+        kill $waiting 2>/dev/null
+        echo "{\"id\":\"$id\",\"event\":{\"type\":\"RUN_ERROR\",\"message\":\"đã dừng\",\"code\":\"cancelled\"}}" ;;
+      *)
+        say "$here/begin"
+        (while [ ! -e "$here/finish" ]; do sleep 0.02; done; say "$here/finish"; rm "$here/finish") &
+        waiting=$! ;;
+    esac
+  done
+  exit 0
+fi
 echo "$*" >> "$here/runs"
 trap 'echo "{\"type\":\"error\",\"message\":\"Đã hủy\",\"log_path\":null,\"cancelled\":true}"; exit 130' TERM
 echo '{"type":"stage","stage":"glossary","message":"Rút thuật ngữ","cost_usd":0}'
@@ -88,6 +108,10 @@ fn one_line(json: &str) -> String {
     json.replace('\n', "")
 }
 
+fn lines(events: &[serde_json::Value]) -> String {
+    events.iter().map(|event| format!("{}\n", serde_json::json!({"id": "@", "event": event}))).collect()
+}
+
 /// The files of the core, to steer it from a test.
 pub struct Core(PathBuf);
 
@@ -136,6 +160,22 @@ impl Core {
     pub fn fail(&self, code: &str) {
         self.put("failure", &format!("{{\"type\":\"error\",\"message\":\"nhà cung cấp từ chối\",\"log_path\":null,\"code\":\"{code}\"}}\n"));
         self.go();
+    }
+
+    /// The next question gets `begin` at once and `finish` when `answer_ends` is called: the events of the core, one by one.
+    pub fn answers(&self, begin: &[serde_json::Value]) {
+        self.put("begin", &lines(begin));
+    }
+
+    pub fn answer_ends(&self, finish: &[serde_json::Value]) {
+        self.put("finish.new", &lines(finish));
+        std::fs::rename(self.0.join("finish.new"), self.0.join("finish")).unwrap();
+    }
+
+    /// The lines the assistant was sent.
+    pub fn asked(&self) -> Vec<serde_json::Value> {
+        let lines = std::fs::read_to_string(self.0.join("asked")).unwrap_or_default();
+        lines.lines().map(|line| serde_json::from_str(line).unwrap()).collect()
     }
 
     /// The arguments of every run.

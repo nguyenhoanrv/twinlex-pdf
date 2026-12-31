@@ -11,6 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyWindowHandle, App, Bounds, Entity, WindowBounds, WindowOptions, px, size};
 use tokio::sync::mpsc;
 
+use crate::assistant::Assistant;
 use crate::actions::{self, Quit};
 use crate::library::Library;
 use crate::queue::Queue;
@@ -62,6 +63,7 @@ fn prepare(cx: &mut App) -> Result<()> {
     AppState::init(AppDirs::of(APP_ID).map_err(anyhow::Error::msg)?, cx)?;
     Queue::init(cx);
     models::init(cx);
+    Assistant::init(cx);
     Library::init(cx);
     AppState::global(cx).update(cx, |state, cx| {
         state.check_core(cx);
