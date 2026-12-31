@@ -13,6 +13,8 @@ use super::page_set::PageSet;
 use super::pane::Partial;
 use super::paragraph_map::ParagraphMap;
 use super::{Reader, Side};
+use crate::notes::Status;
+use crate::shell::Goal;
 use crate::state::AppState;
 use crate::toasts::Message;
 
@@ -88,7 +90,9 @@ impl Reader {
     }
 
     /// Opens the document of this reader with its translation, at the page it was left at, and puts it first in the library.
-    pub fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn open(&mut self, goal: Option<Goal>, window: &mut Window, cx: &mut Context<Self>) {
+        let asked = goal.as_ref().map(|goal| goal.page);
+        self.goal = goal;
         self.pane(Side::Source).clone().update(cx, |pane, cx| pane.set_loading(cx));
         let state = AppState::global(cx);
         let backend = state.read(cx).backend().clone();
@@ -115,9 +119,10 @@ impl Reader {
                     (None, None)
                 });
                 // The library counts pages from 1.
-                let page = known.as_ref().and_then(|entry| entry.last_page).map_or(0, |page| page.saturating_sub(1) as usize);
+                let read = known.as_ref().and_then(|entry| entry.last_page).map_or(0, |page| page.saturating_sub(1) as usize);
+                let page = asked.unwrap_or(read);
                 this.document.titles = known.map_or((None, None), |entry| (entry.title, entry.title_vi));
-                this.open_source(page, window, cx);
+                this.open_source(page, asked.is_none(), window, cx);
                 if let Some(probe) = &translation {
                     this.set_translation(Translation::from(probe), page, cx);
                 }
@@ -126,7 +131,7 @@ impl Reader {
         .detach();
     }
 
-    fn open_source(&mut self, page: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_source(&mut self, page: usize, say_where: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.pane(Side::Source).clone().update(cx, |pane, _| pane.open_at(page));
         let path = PathBuf::from(&self.document.pdf);
         let opening = cx.background_spawn(async move { Document::open(&path) });
@@ -137,7 +142,7 @@ impl Reader {
                 this.set_document(Side::Source, document, cx);
                 let pane = this.pane(Side::Source).read(cx);
                 this.document.ready = pane.document().is_some();
-                if page > 0 && this.document.ready && pane.layout().page_count() > page {
+                if say_where && page > 0 && this.document.ready && pane.layout().page_count() > page {
                     let reader = cx.weak_entity();
                     Message::new(format!("Tiếp tục ở trang {}, chỗ bạn đọc lần trước", page + 1))
                         .scope(this.document.pdf.clone())
@@ -170,6 +175,7 @@ impl Reader {
         let state = AppState::global(cx);
         let backend = state.read(cx).backend().clone();
         let out_dir = translation.out_dir.clone();
+        self.open_notes(&out_dir, cx);
         self.document.translation = Some(translation);
         self.document.waiting += 2;
         let opening = cx.background_spawn(async move { Document::open(&path) });
@@ -194,6 +200,17 @@ impl Reader {
         cx.notify();
     }
 
+    /// Goes to the highlight this document was opened for, once the pages and the notes are there.
+    pub(super) fn reach_goal(&mut self, cx: &mut Context<Self>) {
+        let ready = self.document.ready && self.document.waiting == 0;
+        if self.goal.is_none() || !ready || self.notes().is_some_and(|notes| *notes.read(cx).status() == Status::Loading) {
+            return;
+        }
+        if let Some(id) = self.goal.take().and_then(|goal| goal.highlight) {
+            cx.spawn(async move |this, cx| this.update(cx, |this, cx| this.go_to_highlight(&id, cx))).detach_and_log_err(cx);
+        }
+    }
+
     fn set_document(&mut self, side: Side, document: anyhow::Result<Document>, cx: &mut Context<Self>) {
         self.document.waiting -= 1;
         self.pane(side).clone().update(cx, |pane, cx| pane.set_document(document, cx));
@@ -201,13 +218,18 @@ impl Reader {
         self.last_scroll[side.index()] = top;
         self.sync.lead(Side::Source);
         self.find.forget(side);
+        self.marking.forget_places();
         self.panel.forget_pictures();
         self.read_outline(cx);
         cx.notify();
     }
 
     pub fn set_map(&mut self, map: ParagraphMap, cx: &mut Context<Self>) {
-        self.map = Arc::new(map);
+        let old = std::mem::replace(&mut self.map, Arc::new(map));
+        self.marking.forget_places();
+        if !old.is_empty() {
+            self.follow_highlights(old, cx);
+        }
         self.read_outline(cx);
         cx.notify();
     }

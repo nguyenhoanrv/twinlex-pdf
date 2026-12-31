@@ -1,5 +1,6 @@
 mod data;
 mod documents;
+mod notes;
 mod opening;
 mod outlines;
 mod pdf;

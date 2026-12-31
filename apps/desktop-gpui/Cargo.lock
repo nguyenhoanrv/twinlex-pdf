@@ -350,6 +350,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "unicode-normalization",
+ "unicode-segmentation",
  "url",
 ]
 

@@ -83,6 +83,7 @@ impl Find {
     pub fn marks(&self, colors: &ReaderColors) -> impl Iterator<Item = Mark> + use<'_> {
         let (found, now) = (colors.found, colors.found_now);
         self.results.iter().enumerate().map(move |(i, place)| Mark {
+            uncertain: false,
             page: place.page,
             boxes: place.boxes.clone(),
             color: if Some(i) == self.active { now } else { found },

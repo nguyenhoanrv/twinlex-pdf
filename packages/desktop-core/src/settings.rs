@@ -42,6 +42,8 @@ pub struct Settings {
     pub provider: Option<String>,
     /// Base URL of the self-chosen OpenAI-compatible endpoint; the managed file holds the copy the core reads.
     pub api_base: Option<String>,
+    /// Hints that show only once and have been shown.
+    pub hints_seen: Vec<String>,
 }
 
 impl Default for Settings {
@@ -57,6 +59,7 @@ impl Default for Settings {
             theme: ThemeSetting::System,
             provider: None,
             api_base: None,
+            hints_seen: Vec::new(),
         }
     }
 }
@@ -82,6 +85,7 @@ impl Settings {
         take(raw, "theme", &mut s.theme);
         take(raw, "provider", &mut s.provider);
         take(raw, "apiBase", &mut s.api_base);
+        take(raw, "hintsSeen", &mut s.hints_seen);
         // Models of the self-chosen server were saved as `openai/<name>` before the catalog gave that server its own prefix.
         if s.provider.as_deref() == Some("other")
             && let Some(name) = s.model.strip_prefix("openai/")

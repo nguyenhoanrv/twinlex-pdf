@@ -2,24 +2,30 @@
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, Context, Entity, Pixels, Point, Window, anchored, deferred, div, point, px};
+use gpui_kit::{Anchor, AnyElement, App, ClipboardItem, Context, Entity, Pixels, Point, SharedString, Window, anchored, deferred, div, point, px};
 
 use super::geometry::{ScreenRect, union};
-use super::highlights::{Highlight, HighlightColor};
 use super::paragraph_map::Paragraph;
 use super::{Reader, Side};
-use super::document::TextSelection;
+use super::document::{SelectedPart, TextSelection};
 use super::layout::PagePoint;
 use crate::actions::hint;
+use crate::notes::anchor::Quote;
+use crate::notes::text::clean;
+use crate::notes::{COLORS, ColorLabel as _, Highlight, HighlightColor, boxes_of, page_of};
+use crate::safe_markdown::safe_markdown;
 use crate::theme::{ReaderColors, SERIF};
 
 const CARD_WIDTH: f32 = 420.0;
 const CARD_HEIGHT: f32 = 520.0;
 const CARD_MIN_HEIGHT: f32 = 300.0;
 const SELECTION_BAR_HEIGHT: f32 = 44.0;
+
+/// Said once: that a paragraph can be clicked.
+pub(super) const CLICK_HINT: &str = "paragraph";
 
 /// Between a card or bar and the text it belongs to, and to the edge of the window.
 const SPACE: f32 = 8.0;
@@ -30,9 +36,11 @@ pub(super) struct Target {
     pub side: Side,
     page: usize,
     pub paragraph: Option<String>,
-    highlight: Option<u64>,
+    pub highlight: Option<String>,
     /// What a new highlight covers.
-    selection: TextSelection,
+    pub selection: TextSelection,
+    /// The selected words in their paragraph, once they are found there.
+    pub quote: Option<Quote>,
 }
 
 #[derive(Clone, Debug)]
@@ -76,20 +84,42 @@ impl Reader {
             return;
         }
         let paragraph = self.paragraph_at(side, at, cx).cloned();
-        let highlight = self.fractions(side, at, cx).and_then(|(x, y)| self.highlights.hit(side, at.page, x, y)).map(|h| h.id);
+        let highlight = self.notes().zip(self.fractions(side, at, cx)).and_then(|(notes, (x, y))| {
+            let notes = notes.read(cx);
+            // The mark may have been made on the other side.
+            let whole = || paragraph.as_ref().and_then(|p| notes.of_paragraph(&p.id, |side| p.text(side).chars().count()));
+            notes.hit(side, at.page, x, y).or_else(whole).map(|h| h.id.clone())
+        });
         if paragraph.is_none() && highlight.is_none() {
             self.close_floating(window, cx);
             return;
         }
+        self.told(CLICK_HINT, cx);
         let selection = paragraph.as_ref().map(|p| self.whole(p, side, cx)).unwrap_or_default();
         if let Some(paragraph) = &paragraph {
             self.bring_into_view(paragraph, side.other(), cx);
         }
-        let target = Target { side, page: at.page, paragraph: paragraph.as_ref().map(|p| p.id.clone()), highlight, selection };
+        let target = Target { side, page: at.page, paragraph: paragraph.as_ref().map(|p| p.id.clone()), highlight, selection, quote: None };
         self.open_card(target, window, cx);
         if let Some(paragraph) = paragraph {
             self.fit_to_lines(&paragraph, side, cx);
         }
+    }
+
+    /// The card of a highlight, wherever it is.
+    pub(super) fn open_highlight(&mut self, highlight: &Highlight, window: &mut Window, cx: &mut Context<Self>) {
+        let side = Side::from(highlight.side);
+        let paragraph = self.map.get(&highlight.paragraph_id).cloned();
+        let selection = paragraph.as_ref().map(|p| self.whole(p, side, cx)).unwrap_or_default();
+        let target = Target {
+            side,
+            page: page_of(highlight),
+            paragraph: paragraph.map(|p| p.id),
+            highlight: Some(highlight.id.clone()),
+            selection,
+            quote: None,
+        };
+        self.open_card(target, window, cx);
     }
 
     /// Narrows what the card would highlight from the box of the paragraph to its lines of text, once they are read.
@@ -115,7 +145,10 @@ impl Reader {
                     && target.side == side
                     && target.paragraph.as_ref() == Some(&id)
                 {
-                    target.selection.parts = lines.parts;
+                    // The words stay those of the map, which knows no line breaks.
+                    if let ([part], [lines]) = (target.selection.parts.as_mut_slice(), lines.parts.as_slice()) {
+                        part.boxes.clone_from(&lines.boxes);
+                    }
                 }
             });
         })
@@ -124,11 +157,18 @@ impl Reader {
 
     /// A paragraph as if all of it had been selected.
     fn whole(&self, paragraph: &Paragraph, side: Side, cx: &App) -> TextSelection {
-        TextSelection { text: paragraph.text(side).to_owned(), parts: vec![(paragraph.page, self.shown_boxes(paragraph, side, cx))] }
+        let part = SelectedPart { page: paragraph.page, boxes: self.shown_boxes(paragraph, side, cx), text: paragraph.text(side).to_owned() };
+        TextSelection { parts: vec![part] }
+    }
+
+    fn highlight_of(&self, target: &Target, cx: &App) -> Option<Highlight> {
+        self.notes()?.read(cx).get(target.highlight.as_ref()?).cloned()
     }
 
     pub(super) fn open_card(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
-        self.saved_note = target.highlight.and_then(|id| self.highlights.get(id)).map(|h| h.note.clone()).unwrap_or_default();
+        self.saved_note = self.highlight_of(&target, cx).and_then(|h| h.note).unwrap_or_default();
+        self.writing = false;
+        self.note_error = None;
         self.note.update(cx, |note, cx| note.set_value(self.saved_note.clone(), window, cx));
         self.floating = Some(Floating::Card(target));
         cx.notify();
@@ -140,138 +180,98 @@ impl Reader {
         }
         let pane = self.pane(side).read(cx);
         let selection = pane.selection().clone();
-        let Some((page, _)) = selection.parts.last().filter(|_| !selection.is_empty()) else {
+        let Some(page) = selection.parts.last().filter(|_| !selection.is_empty()).map(|part| part.page) else {
             self.close_floating(window, cx);
             return;
         };
-        let page = *page;
         let parts: Vec<_> =
-            selection.parts.iter().map(|(page, boxes)| (*page, self.info_rotation(side, *page, cx), boxes.clone())).collect();
+            selection.parts.iter().map(|part| (part.page, self.info_rotation(side, part.page, cx), part.boxes.clone())).collect();
         let paragraph = self.map.holding(side, &parts).cloned();
         if let Some(paragraph) = &paragraph {
             self.bring_into_view(paragraph, side.other(), cx);
         }
-        self.floating = Some(Floating::Bar(Target { side, page, paragraph: paragraph.map(|p| p.id), highlight: None, selection }));
+        self.find_words(side, selection.clone(), cx);
+        self.floating = Some(Floating::Bar(Target { side, page, paragraph: paragraph.map(|p| p.id), highlight: None, selection, quote: None }));
         cx.notify();
     }
 
-    /// A note with text that is not saved yet, or the caret in it, keeps the card open.
+    /// Finds the selected words in their paragraph, for the other side to light the matching sentences only.
+    fn find_words(&self, side: Side, selection: TextSelection, cx: &mut Context<Self>) {
+        if selection.parts.len() != 1 {
+            return;
+        }
+        let (pages, asked) = (self.files(cx), selection.clone());
+        let finding = cx.background_spawn(async move { pages.drafts(side, &asked, HighlightColor::Yellow, None).pop() });
+        cx.spawn(async move |this, cx| {
+            let Some(found) = finding.await.filter(|draft| draft.offset >= 0) else { return };
+            let _ = this.update(cx, |this, cx| {
+                if let Some(Floating::Bar(target)) = &mut this.floating
+                    && target.selection == selection
+                {
+                    target.quote = Some(Quote { side, paragraph: found.paragraph, text: found.text, offset: found.offset });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A note with text that is not saved yet keeps the card open.
     pub(super) fn is_writing(&self, cx: &App) -> bool {
-        matches!(self.floating, Some(Floating::Card(_))) && self.note.read(cx).value().as_ref() != self.saved_note
+        self.writing && matches!(self.floating, Some(Floating::Card(_))) && self.note.read(cx).value().as_ref() != self.saved_note
     }
 
     pub(super) fn close_floating(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.writing = false;
         if self.floating.take().is_some() {
             window.focus(&self.focus, cx);
             cx.notify();
         }
     }
 
-    fn target_mut(&mut self) -> Option<&mut Target> {
+    pub(super) fn drop_selection(&self, cx: &mut Context<Self>) {
+        for pane in &self.panes {
+            pane.update(cx, |pane, cx| pane.clear_selection(cx));
+        }
+    }
+
+    pub(super) fn target(&self) -> Option<&Target> {
+        match self.floating.as_ref()? {
+            Floating::Bar(target) | Floating::Card(target) => Some(target),
+        }
+    }
+
+    pub(super) fn target_mut(&mut self) -> Option<&mut Target> {
         match self.floating.as_mut()? {
             Floating::Bar(target) | Floating::Card(target) => Some(target),
         }
     }
 
-    /// Recolours the highlight of the card, or marks the selection. Returns the highlight.
-    pub fn mark(&mut self, color: HighlightColor, cx: &mut Context<Self>) -> Option<u64> {
-        self.last_color = color;
-        let target = match self.floating.as_ref()? {
-            Floating::Bar(target) | Floating::Card(target) => target.clone(),
-        };
-        cx.notify();
-        if let Some(highlight) = target.highlight.and_then(|id| self.highlights.get_mut(id)) {
-            highlight.color = color;
-            return Some(highlight.id);
-        }
-        if target.selection.is_empty() {
-            return None;
-        }
-        let id = self.highlights.add(Highlight {
-            id: 0,
-            side: target.side,
-            parts: target.selection.parts,
-            color,
-            // One running text: where the page broke the lines means nothing in a list of highlights.
-            text: target.selection.text.lines().map(str::trim).collect::<Vec<_>>().join(" "),
-            paragraph: target.paragraph,
-            note: String::new(),
-        });
-        self.target_mut()?.highlight = Some(id);
-        Some(id)
-    }
-
-    pub(super) fn mark_from_bar(&mut self, color: HighlightColor, window: &mut Window, cx: &mut Context<Self>) {
-        self.mark(color, cx);
-        if self.has_bar() {
-            for pane in self.panes.clone() {
-                pane.update(cx, |pane, cx| pane.clear_selection(cx));
-            }
-            self.close_floating(window, cx);
-        }
-    }
-
-    /// Opens the card on the current selection with the caret in the note.
-    pub(super) fn write_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = self.target_mut().cloned() else {
-            return;
-        };
-        if self.has_bar() {
-            self.open_card(target, window, cx);
-        }
-        self.note.update(cx, |note, cx| note.focus(window, cx));
-    }
-
-    /// Saves the note on the highlight of the card. A paragraph that has none gets one.
-    pub fn save_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = self.note.read(cx).value().trim().to_owned();
-        let highlight = match self.floating.as_ref() {
-            Some(Floating::Card(target)) => target.highlight,
-            _ => return,
-        };
-        let Some(id) = highlight.or_else(|| self.mark(self.last_color, cx)) else {
-            return;
-        };
-        if let Some(highlight) = self.highlights.get_mut(id) {
-            highlight.note = text.clone();
-        }
-        self.note.update(cx, |note, cx| note.set_value(text.clone(), window, cx));
-        self.saved_note = text;
-        window.focus(&self.focus, cx);
-        cx.notify();
-    }
-
-    fn unmark(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(id) = self.target_mut().and_then(|t| t.highlight.take()) {
-            self.highlights.remove(id);
-            self.saved_note.clear();
-            self.note.update(cx, |note, cx| note.set_value("", window, cx));
-            cx.notify();
-        }
-    }
-
     pub(super) fn copy(&mut self, cx: &mut Context<Self>) {
-        let selected = Side::BOTH.iter().map(|side| self.pane(*side).read(cx).selection()).find(|s| !s.is_empty()).map(|s| s.text.clone());
+        let selected = Side::BOTH.iter().map(|side| self.pane(*side).read(cx).selection()).find(|s| !s.is_empty()).map(TextSelection::text);
         let text = selected.or_else(|| match self.floating.as_ref()? {
-            Floating::Bar(target) | Floating::Card(target) => Some(target.selection.text.clone()),
+            Floating::Bar(target) | Floating::Card(target) => Some(target.selection.text()),
         });
         if let Some(text) = text.filter(|t| !t.is_empty()) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
-    fn swatches(&self, highlight: Option<u64>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn swatches(&self, marked: Option<HighlightColor>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = ReaderColors::of(cx);
-        let marked = highlight.and_then(|id| self.highlights.get(id)).map(|h| h.color);
+        let blocked = self.cannot_mark(cx);
         let ring = marked.unwrap_or(self.last_color);
-        div().flex().gap(px(2.0)).children(HighlightColor::ALL.map(|color| {
-            let hint = if color == self.last_color { format!("{} (H)", color.meaning()) } else { color.meaning().to_owned() };
+        div().flex().gap(px(2.0)).children(COLORS.map(|color| {
+            let hint = if let Some(why) = &blocked {
+                why.to_string()
+            } else if color == self.last_color { format!("{} (H)", color.meaning()) } else { color.meaning().to_owned() };
             Button::new(("mark", color as usize))
                 .ghost()
                 .small()
                 .tooltip(hint)
                 .accessibility_label(format!("Highlight {}: {}", color.name(), color.meaning()))
                 .selected(marked == Some(color))
+                .disabled(blocked.is_some())
                 .child(
                     div()
                         .size(px(16.0))
@@ -280,13 +280,13 @@ impl Reader {
                         .border_color(cx.theme().foreground)
                         .when(color == ring, |this| this.border_2()),
                 )
-                .on_click(cx.listener(move |this, _, window, cx| this.mark_from_bar(color, window, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.mark(color, window, cx)))
         }))
     }
 
     pub(super) fn bar(&self, target: &Target, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (page, boxes) = target.selection.parts.last()?;
-        let area = self.pane(target.side).read(cx).on_screen(*page, union(boxes)?)?;
+        let part = target.selection.parts.last()?;
+        let area = self.pane(target.side).read(cx).on_screen(part.page, union(&part.boxes)?)?;
         let (at, anchor, _) = self.beside(area, target.side, SELECTION_BAR_HEIGHT, cx);
         let content = div()
             .id("selection-bar")
@@ -306,7 +306,8 @@ impl Reader {
                     .ghost()
                     .small()
                     .label("Ghi chú")
-                    .tooltip("Highlight và viết ghi chú (N)")
+                    .disabled(self.cannot_mark(cx).is_some())
+                    .tooltip(self.cannot_mark(cx).unwrap_or_else(|| "Đánh dấu và viết ghi chú (N)".into()))
                     .on_click(cx.listener(|this, _, window, cx| this.write_note(window, cx))),
             )
             .child(Button::new("bar-copy").ghost().small().icon(IconName::Copy).label("Sao chép").on_click(cx.listener(
@@ -320,22 +321,27 @@ impl Reader {
 
     pub(super) fn card(&self, target: &Target, cx: &mut Context<Self>) -> Option<AnyElement> {
         let paragraph = target.paragraph.as_ref().and_then(|id| self.map.get(id));
-        let highlight = target.highlight.and_then(|id| self.highlights.get(id));
-        let boxes = match (paragraph, highlight) {
+        let highlight = self.highlight_of(target, cx);
+        let boxes = match (paragraph, &highlight) {
             (Some(p), _) => self.shown_boxes(p, target.side, cx),
-            (None, Some(h)) => h.parts.iter().find(|(page, _)| *page == target.page)?.1.clone(),
-            (None, None) => target.selection.parts.last()?.1.clone(),
+            (None, Some(h)) => boxes_of(h),
+            (None, None) => target.selection.parts.last()?.boxes.clone(),
         };
         let area = self.pane(target.side).read(cx).on_screen(target.page, union(&boxes)?)?;
         let (at, anchor, height) = self.beside(area, target.side, CARD_HEIGHT, cx);
         // A narrow window has no room beside the text: the card is a drawer at the bottom.
         let drawer = self.narrow;
         let height = if drawer { (self.area.size.height.as_f32() * 0.7).min(CARD_HEIGHT) } else { height };
-        let (translation, original) = match (paragraph, highlight) {
-            (Some(p), _) => (p.translation.clone(), p.source.clone()),
+        let (translation, original) = match (paragraph, &highlight) {
+            (Some(p), _) => (clean(&p.translation), clean(&p.source)),
             (None, Some(h)) => (h.text.clone(), String::new()),
-            (None, None) => (target.selection.text.clone(), String::new()),
+            (None, None) => (clean(&target.selection.text()), String::new()),
         };
+        let (id, note) = highlight.as_ref().map(|h| (h.id.clone(), h.note.clone())).unzip();
+        let note = note.flatten().filter(|_| !self.writing);
+        let has_note = note.is_some();
+        let marked = highlight.map(|h| h.color);
+        let blocked = self.cannot_mark(cx);
         let copied = translation.clone();
         let muted = cx.theme().muted_foreground;
         let label = |text: &'static str| div().text_size(px(12.0)).text_color(muted).child(text);
@@ -394,41 +400,67 @@ impl Reader {
                     .min_h_0()
                     .overflow_y_scroll()
                     .child(div().font_family(SERIF).text_size(px(16.0)).line_height(px(25.0)).child(translation))
+                    .children(note.map(|note| {
+                        div().rounded(cx.theme().radius).bg(cx.theme().muted).px(px(12.0)).py(px(8.0)).child(safe_markdown("card-note", note))
+                    }))
                     .when(!original.is_empty(), |this| {
                         this.child(label("Bản gốc")).child(div().font_family(SERIF).line_height(px(21.0)).text_color(muted).child(original))
                     }),
             )
             .child(
-                div().flex().items_center().justify_between().child(self.swatches(target.highlight, cx)).when(
-                    target.highlight.is_some(),
-                    |this| {
-                        this.child(
-                            Button::new("card-unmark")
+                h_flex()
+                    .gap_1()
+                    .child(self.swatches(marked, cx))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.0)).text_color(muted).children(marked.map(|color| color.meaning())))
+                    .when(!self.writing, |row| {
+                        row.child(
+                            Button::new("card-write")
                                 .ghost()
                                 .small()
-                                .icon(IconName::Delete)
-                                .label("Bỏ đánh dấu")
-                                .on_click(cx.listener(|this, _, window, cx| this.unmark(window, cx))),
+                                .label(if has_note { "Sửa ghi chú" } else { "Ghi chú" })
+                                .disabled(blocked.is_some())
+                                .tooltip(blocked.unwrap_or_else(|| "Ghi chú (N)".into()))
+                                .on_click(cx.listener(|this, _, window, cx| this.write_note(window, cx))),
                         )
-                    },
-                ),
+                    })
+                    .children(id.map(|id| {
+                        Button::new("card-unmark")
+                            .ghost()
+                            .small()
+                            .icon(IconName::Delete)
+                            .accessibility_label("Bỏ đánh dấu")
+                            .tooltip("Bỏ đánh dấu")
+                            .on_click(cx.listener(move |this, _, window, cx| this.unmark(&id, window, cx)))
+                    })),
             )
-            .child(Textarea::new(&self.note).aria_label("Ghi chú của bạn").h(px(84.0)).flex_none())
-            .child(
-                div().flex().justify_end().child(
-                    Button::new("card-save")
-                        .primary()
-                        .small()
-                        .label("Lưu ghi chú")
-                        .disabled(!self.is_writing(cx))
-                        .tooltip(hint("Lưu", &["⌘", "Enter"]))
-                        .on_click(cx.listener(|this, _, window, cx| this.save_note(window, cx))),
-                ),
-            );
+            .when(self.writing, |card| card.child(self.note_form(cx)));
         if drawer {
             return Some(deferred(div().absolute().left_0().right_0().bottom_0().child(content)).with_priority(1).into_any_element());
         }
         Some(Self::float(at, anchor, content))
+    }
+
+    fn note_form(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let error: Option<SharedString> = self.note_error.clone();
+        v_flex()
+            .flex_none()
+            .gap_2()
+            .child(Textarea::new(&self.note).aria_label("Ghi chú của bạn").h(px(96.0)))
+            .children(error.map(|why| div().id("note-error").test_support().text_size(px(12.0)).text_color(cx.theme().danger).child(why)))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .justify_end()
+                    .child(Button::new("card-cancel").outline().small().label("Hủy").on_click(cx.listener(|this, _, window, cx| this.leave_note(window, cx))))
+                    .child(
+                        Button::new("card-save")
+                            .primary()
+                            .small()
+                            .label("Lưu ghi chú")
+                            .tooltip(hint("Lưu", &["⌘", "Enter"]))
+                            .on_click(cx.listener(|this, _, window, cx| this.save_note(window, cx))),
+                    ),
+            )
     }
 
     /// Where something `wanted` high goes so that it does not cover `area`: under it, or above when only that side has room. Returns the

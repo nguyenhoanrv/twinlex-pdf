@@ -18,12 +18,12 @@ use gpui_kit::{
     UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
-use super::highlights::HighlightColor;
 use super::outline::{self, Outline};
 use super::page_cache::{PageCache, Picture, Spot};
 use super::page_set::PageSet;
 use super::{BAR, MARGIN, Reader, ReaderEvent, Side};
 use crate::actions::hint;
+use crate::notes::{COLORS, HighlightColor, page_of};
 use crate::theme::{MONO, ReaderColors};
 
 const RAIL: f32 = 48.0;
@@ -45,10 +45,15 @@ pub enum Tab {
     Outline,
     Find,
     Pages,
+    Notes,
 }
 
-const TABS: [(Tab, &str, IconName); 3] =
-    [(Tab::Outline, "Mục lục", IconName::TextAlignStart), (Tab::Find, "Tìm trong tài liệu", IconName::TextSearch), (Tab::Pages, "Các trang", IconName::LayoutGrid)];
+const TABS: [(Tab, &str, IconName); 4] = [
+    (Tab::Outline, "Mục lục", IconName::TextAlignStart),
+    (Tab::Find, "Tìm trong tài liệu", IconName::TextSearch),
+    (Tab::Pages, "Các trang", IconName::LayoutGrid),
+    (Tab::Notes, "Ghi chú", IconName::StickyNote),
+];
 
 /// The panel stays as it was left when another document opens.
 #[derive(Clone, Copy)]
@@ -132,7 +137,7 @@ impl Panel {
     }
 
     /// After going somewhere from a panel that covers the pages.
-    fn went(&mut self, cx: &mut Context<Reader>) {
+    pub fn went(&mut self, cx: &mut Context<Reader>) {
         if self.over_pages {
             self.close(cx);
         }
@@ -206,6 +211,7 @@ impl Reader {
                 Tab::Outline => ("Mục lục", self.outline_tab(cx)),
                 Tab::Find => ("Tìm trong tài liệu", self.find_tab(cx)),
                 Tab::Pages => ("Các trang", self.pages_tab(cx)),
+                Tab::Notes => ("Ghi chú", self.notes_tab(cx)),
             };
             let theme = cx.theme();
             v_flex()
@@ -501,8 +507,8 @@ impl Reader {
     fn page_picture(&self, side: Side, page: usize, now: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = ReaderColors::of(cx);
         let picture = self.panel.pictures.page(side, page);
-        let marked = |color: HighlightColor| self.highlights.all().iter().any(|h| h.color == color && h.parts.iter().any(|(p, _)| *p == page));
-        let dots = HighlightColor::ALL.into_iter().filter(|color| marked(*color)).map(|color| {
+        let marked = |color: HighlightColor| self.highlights(cx).iter().any(|h| h.color == color && page_of(h) == page);
+        let dots = COLORS.into_iter().filter(|color| marked(*color)).map(|color| {
             div().size(px(8.0)).rounded_full().border_1().border_color(colors.paper).bg(colors.highlight(color).opacity(1.0))
         });
         let theme = cx.theme();

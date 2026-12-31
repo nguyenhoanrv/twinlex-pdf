@@ -17,11 +17,11 @@ impl Ui<'_> {
         read_recents(&self.home.path().join("recents.json"))
     }
 
-    fn book(&mut self, pages: Option<&str>) -> std::path::PathBuf {
+    pub fn book(&mut self, pages: Option<&str>) -> std::path::PathBuf {
         self.files.book("paper", &vec![source_page(); PAGES], &vec![translated_page(); PAGES], &paragraphs(), pages)
     }
 
-    fn page(&mut self) -> usize {
+    pub fn page(&mut self) -> usize {
         self.read(|reader, cx| reader.reading_page(cx))
     }
 

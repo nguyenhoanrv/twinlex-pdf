@@ -14,6 +14,7 @@ use gpui_kit::{App, Context, Entity, EventEmitter, Global, SharedString, Task, W
 use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
+use crate::saver::Saver;
 use crate::theme;
 
 /// The translation core: everything but reading needs it.
@@ -43,6 +44,9 @@ pub struct AppState {
     backend: Backend,
     /// Runs the backend's work, which is made for Tokio. Taken out when the app quits.
     runtime: Option<Runtime>,
+    saver: Saver,
+    /// Files that could not be written.
+    unsaved: mpsc::UnboundedReceiver<String>,
     settings: SettingsFile,
     core: CoreStatus,
     core_check: Task<()>,
@@ -59,6 +63,9 @@ struct ReadingPlace {
 
 /// The page being read is written this long after it last changed: scrolling through a book writes once.
 const WRITE_PAGE_AFTER: Duration = Duration::from_secs(1);
+
+/// Quitting waits this long for files that cannot be written.
+const WRITE_BEFORE_QUIT: Duration = Duration::from_secs(10);
 
 struct GlobalState(Entity<AppState>);
 
@@ -85,15 +92,19 @@ impl AppState {
         let settings = SettingsFile::load(&dirs.data);
         theme::apply(settings.get().theme, cx);
         let (assist, _assist_messages) = mpsc::unbounded_channel();
+        let (failures, unsaved) = mpsc::unbounded_channel();
         let state = cx.new(|_| AppState {
             backend: Backend::new(dirs, Arc::new(AssistSink(assist))),
             runtime: Some(runtime),
+            saver: Saver::new(failures),
+            unsaved,
             settings,
             core: CoreStatus::Checking,
             core_check: Task::ready(()),
             reading: None,
         });
-        state.update(cx, |_, cx| {
+        state.update(cx, |state, cx| {
+            state.report_unsaved(cx);
             cx.on_app_quit(|state, _| {
                 state.backend.shutdown();
                 if let Some(runtime) = state.runtime.take() {
@@ -101,6 +112,9 @@ impl AppState {
                         && let Err(why) = runtime.block_on(state.backend.set_last_page(place.pdf, place.page))
                     {
                         eprintln!("cannot write the page being read: {why}");
+                    }
+                    if runtime.block_on(async { tokio::time::timeout(WRITE_BEFORE_QUIT, state.saver.finish()).await }).is_err() {
+                        eprintln!("quit before every file was written");
                     }
                     runtime.shutdown_background();
                 }
@@ -151,6 +165,64 @@ impl AppState {
             let runtime = self.runtime.as_ref().map(|runtime| runtime.handle().clone());
             async move { runtime.map_or_else(quitting, |runtime| runtime.block_on(work)) }
         }
+    }
+
+    /// Like `run`, for reading files `save` writes: what waits is written first.
+    pub fn run_after_saves<T, F>(&self, work: F) -> impl Future<Output = Result<T, String>> + use<T, F>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, String>> + Send + 'static,
+    {
+        let saver = self.saver.clone();
+        self.run(async move {
+            saver.finish().await;
+            work.await
+        })
+    }
+
+    /// Writes a file soon. A newer call with the same `key` replaces one that still waits. `failure` tells the user what could not be written.
+    pub fn save<F>(&mut self, key: String, failure: &'static str, cx: &mut Context<Self>, write: impl Fn() -> F + Send + Sync + 'static)
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.write(Some(key), failure, cx, write);
+    }
+
+    /// Changes a file soon, in turn with everything else that is written: `write` reads it first, and may run again when it fails.
+    pub fn save_step<F>(&mut self, failure: &'static str, cx: &mut Context<Self>, write: impl Fn() -> F + Send + Sync + 'static)
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        self.write(None, failure, cx, write);
+    }
+
+    fn write<F>(&mut self, key: Option<String>, failure: &'static str, cx: &mut Context<Self>, write: impl Fn() -> F + Send + Sync + 'static)
+    where
+        F: Future<Output = Result<(), String>> + Send + 'static,
+    {
+        let Some(runtime) = &self.runtime else { return };
+        self.saver.save(runtime.handle(), key, failure, write);
+        if cfg!(test) {
+            runtime.block_on(self.saver.finish());
+            while let Ok(why) = self.unsaved.try_recv() {
+                cx.emit(AppEvent::Failed(why.into()));
+            }
+        }
+    }
+
+    /// Tells the user about files that could not be written, for as long as the app runs. Tests hear of them in `save`.
+    fn report_unsaved(&mut self, cx: &mut Context<Self>) {
+        if cfg!(test) {
+            return;
+        }
+        let (_, none) = mpsc::unbounded_channel();
+        let mut unsaved = std::mem::replace(&mut self.unsaved, none);
+        cx.spawn(async move |this, cx| {
+            while let Some(why) = unsaved.recv().await {
+                let _ = this.update(cx, |_, cx| cx.emit(AppEvent::Failed(why.into())));
+            }
+        })
+        .detach();
     }
 
     /// Changes the settings now and writes them.

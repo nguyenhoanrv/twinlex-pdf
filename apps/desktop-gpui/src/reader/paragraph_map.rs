@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
+use unicode_normalization::UnicodeNormalization as _;
 
 use super::Side;
 use super::geometry::{PageBox, Rotation, area, contains, overlap};
@@ -17,6 +18,7 @@ pub struct Paragraph {
     pub id: String,
     /// From 0.
     pub page: usize,
+    /// Both texts are composed (NFC): places in them are counted that way in `notes.json`.
     pub source: String,
     pub translation: String,
     pub heading: bool,
@@ -77,8 +79,8 @@ impl ParagraphMap {
             map.paragraphs.push(Paragraph {
                 id: record.id,
                 page,
-                source: record.src_text,
-                translation: record.dst_text,
+                source: record.src_text.nfc().collect(),
+                translation: record.dst_text.nfc().collect(),
                 heading: record.kind == ParagraphRecordKind::Body && record.layout_label.as_deref() == Some("title"),
                 boxes: [vec![source], translation],
             });

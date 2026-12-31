@@ -58,9 +58,9 @@ fn a_picture_is_capped_and_a_cancelled_one_is_not_drawn() {
 fn text_between_two_points_reads_in_order() {
     let document = open(&[lines()]);
     let selection = document.select(at(0, 99.0, 96.0), at(0, 138.0, 116.0)).unwrap();
-    assert_eq!(selection.text, "first line of words\nsecond");
+    assert_eq!(selection.text(), "first line of words\nsecond");
     assert_eq!(selection.parts.len(), 1);
-    assert_eq!(selection.parts[0].1.len(), 2);
+    assert_eq!(selection.parts[0].boxes.len(), 2);
 }
 
 #[test]
@@ -68,9 +68,9 @@ fn text_across_pages() {
     let document = open(&[lines(), lines(), lines()]);
     // From below to above works the same.
     let selection = document.select(at(2, 130.0, 96.0), at(0, 99.0, 136.0)).unwrap();
-    let pages: Vec<_> = selection.parts.iter().map(|(page, _)| *page).collect();
+    let pages: Vec<_> = selection.parts.iter().map(|part| part.page).collect();
     assert_eq!(pages, [0, 1, 2]);
-    assert!(selection.text.starts_with("third line of words\nfirst line"), "{}", selection.text);
+    assert!(selection.text().starts_with("third line of words\nfirst line"), "{}", selection.text());
 }
 
 #[test]
@@ -84,23 +84,23 @@ fn no_text_gives_an_empty_selection() {
 fn the_word_at_a_point() {
     let document = open(&[lines()]);
     let word = document.word(at(0, 110.0, 97.0)).unwrap();
-    assert_eq!(word.text, "first");
-    assert_eq!(word.parts[0].1.len(), 1);
+    assert_eq!(word.text(), "first");
+    assert_eq!(word.parts[0].boxes.len(), 1);
 }
 
 #[test]
 fn only_lines_inside_the_boxes() {
     let document = open(&[lines()]);
     let selection = document.lines_in(0, &[[0.1, 0.11, 0.9, 0.16]]).unwrap();
-    assert_eq!(selection.text, "first line of words\nsecond line of words\n");
-    assert_eq!(selection.parts[0].1.len(), 2);
+    assert_eq!(selection.text(), "first line of words\nsecond line of words\n");
+    assert_eq!(selection.parts[0].boxes.len(), 2);
 }
 
 #[test]
 fn boxes_of_text_on_a_turned_page_are_where_it_is_shown() {
     let document = open(&[Page { rotate: 90, ..lines() }]);
     let turned = document.lines_in(0, &[[0.0, 0.0, 1.0, 1.0]]).unwrap();
-    let b = turned.parts[0].1[0];
+    let b = turned.parts[0].boxes[0];
     // The top line of the page stands along its right edge, top to bottom.
     let shown = Rotation::Quarter.show([100.0 / 600.0, 90.0 / 800.0, 200.0 / 600.0, 103.0 / 800.0]);
     assert!((b[0] - shown[0]).abs() < 0.01 && (b[1] - shown[1]).abs() < 0.01, "{b:?} {shown:?}");

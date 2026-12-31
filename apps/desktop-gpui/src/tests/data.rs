@@ -7,7 +7,6 @@ use image::{Frame, RgbaImage};
 
 use crate::reader::Side;
 use crate::reader::geometry::{PageBox, Rotation, ScreenRect, pair_thread, union};
-use crate::reader::highlights::{Highlight, HighlightColor, Highlights};
 use crate::reader::page_cache::{PageCache, Picture, Spot};
 use crate::reader::paragraph_map::ParagraphMap;
 
@@ -126,32 +125,6 @@ fn a_selection_belongs_to_the_paragraph_that_holds_most_of_it() {
 fn union_of_boxes() {
     assert_eq!(union(&[]), None);
     assert_eq!(union(&[[0.1, 0.5, 0.2, 0.6], [0.3, 0.1, 0.4, 0.2]]), Some([0.1, 0.1, 0.4, 0.6]));
-}
-
-#[test]
-fn the_newest_highlight_is_on_top() {
-    let mut highlights = Highlights::default();
-    let mut add = |side, page, b: PageBox| {
-        highlights.add(Highlight {
-            id: 0,
-            side,
-            parts: vec![(page, vec![b])],
-            color: HighlightColor::Yellow,
-            text: String::new(),
-            paragraph: None,
-            note: String::new(),
-        })
-    };
-    let old = add(Side::Source, 0, [0.0, 0.0, 0.5, 0.5]);
-    let new = add(Side::Source, 0, [0.2, 0.2, 0.7, 0.7]);
-    add(Side::Translation, 0, [0.0, 0.0, 1.0, 1.0]);
-    add(Side::Source, 1, [0.0, 0.0, 1.0, 1.0]);
-    let id = |h: &Highlights, x| h.hit(Side::Source, 0, x, x).map(|h| h.id);
-    assert_eq!(id(&highlights, 0.3), Some(new));
-    assert_eq!(id(&highlights, 0.1), Some(old));
-    assert_eq!(id(&highlights, 0.9), None);
-    highlights.remove(new);
-    assert_eq!(id(&highlights, 0.3), Some(old));
 }
 
 fn picture() -> Picture {

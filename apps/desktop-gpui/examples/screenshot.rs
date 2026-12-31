@@ -1,6 +1,6 @@
 //! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
-//! prints the memory it takes.
+//! prints the memory it takes; `--notes` draws what its highlights look like.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -30,7 +30,7 @@ mod offscreen {
     use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
     use twinlex_pdf::reader::sidebar::Tab;
     use twinlex_pdf::reader::{Reader, Side};
-    use twinlex_pdf::shell::Shell;
+    use twinlex_pdf::shell::{Shell, View};
     use twinlex_pdf::state::AppState;
     use twinlex_pdf::{actions, theme};
 
@@ -211,12 +211,45 @@ mod offscreen {
         stage.shot("reader-zoomed")
     }
 
+    /// The card of the first highlight, the notes beside the document, and the notebook.
+    fn notes(out: &Path, document: &Path) -> Result<()> {
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                stage.open(document)?;
+                let mut first = None;
+                stage.update_reader(|reader, _, cx| {
+                    first = reader.highlights(cx).first().map(|h| h.id.clone());
+                    reader.open_tab(Tab::Notes, cx);
+                })?;
+                let first = first.context("the document has no highlights")?;
+                stage.shot(&format!("notes-{name}-{theme:?}"))?;
+                stage.update_reader(|reader, window, cx| reader.edit_note_of(&first, window, cx))?;
+                stage.settle()?;
+                stage.shot(&format!("note-{name}-{theme:?}"))?;
+                let shell = stage.shell.clone();
+                stage.window(|window, cx| shell.update(cx, |shell, cx| shell.show(View::Notebook, window, cx)))?;
+                // The pictures of the pages.
+                for _ in 0..40 {
+                    std::thread::sleep(Duration::from_millis(20));
+                    stage.settle()?;
+                }
+                stage.shot(&format!("notebook-{name}-{theme:?}"))?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn run() -> Result<()> {
         let out = std::env::args_os().nth(1).map(PathBuf::from).context("usage: screenshot <directory>")?;
         std::fs::create_dir_all(&out)?;
         if let Some(document) = std::env::args_os().nth(2).map(PathBuf::from) {
-            let memory = std::env::args().nth(3).is_some_and(|a| a == "--memory");
-            return if memory { scroll_through(&out, &document) } else { read(&out, &document) };
+            return match std::env::args().nth(3).as_deref() {
+                Some("--memory") => scroll_through(&out, &document),
+                Some("--notes") => notes(&out, &document),
+                _ => read(&out, &document),
+            };
         }
         for (name, width) in [("full", 1400.0), ("icons", 1000.0), ("narrow", 600.0)] {
             Stage::new(out.clone(), width)?.shot(name)?;

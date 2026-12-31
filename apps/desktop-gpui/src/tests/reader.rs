@@ -6,7 +6,7 @@ use gpui_kit::{App, Context, Entity, MouseButton, PinchEvent, Pixels, Point, Scr
 use super::Ui;
 use super::data::{map_json, record};
 use super::pdf::Page;
-use crate::reader::highlights::HighlightColor;
+use crate::notes::{COLORS, ColorLabel as _, HighlightColor};
 use crate::reader::{Reader, Side};
 
 pub const PAGES: usize = 12;
@@ -313,14 +313,14 @@ fn a_note_in_vietnamese_is_saved_on_a_highlight_of_the_paragraph(cx: &mut TestAp
     ui.type_text("Đoạn này hay, nhớ đọc lại");
     ui.press("left");
     assert_eq!(ui.scroll(), [0.0; 2]);
-    assert!(ui.read(|reader, _| reader.highlights().all().is_empty()));
+    assert!(ui.read(|reader, cx| reader.highlights(cx).is_empty()));
     ui.press(&main_key("enter"));
-    ui.read(|reader, _| {
-        let [highlight] = reader.highlights().all() else { panic!("one highlight") };
-        assert_eq!(highlight.note, "Đoạn này hay, nhớ đọc lại");
-        assert_eq!(highlight.paragraph.as_deref(), Some("p1-0"));
+    ui.read(|reader, cx| {
+        let [highlight] = reader.highlights(cx) else { panic!("one highlight") };
+        assert_eq!(highlight.note.as_deref(), Some("Đoạn này hay, nhớ đọc lại"));
+        assert_eq!(highlight.paragraph_id, "p1-0");
         // Its two lines, not the whole box.
-        assert_eq!(highlight.parts[0].1.len(), 2);
+        assert_eq!(highlight.rects.len(), 2);
     });
     // The note is there again on the next click.
     ui.press("escape");
@@ -348,7 +348,7 @@ fn a_highlight_keeps_its_text_in_one_line_and_the_card_copies_the_translation(cx
     let (from, to) = (ui.at(Side::Source, 0, 99.0, 96.0), ui.at(Side::Source, 0, 400.0, 116.0));
     ui.drag(from, to);
     ui.press("h");
-    assert_eq!(ui.read(|reader, _| reader.highlights().all()[0].text.clone()), "First paragraph, line one and line two");
+    assert_eq!(ui.read(|reader, cx| reader.highlights(cx)[0].text.clone()), "First paragraph, line one and line two");
     let at = ui.at(Side::Source, 0, 150.0, 98.0);
     ui.click_at(at);
     ui.window(|window, cx| window.click("card-copy", cx));
@@ -398,23 +398,24 @@ fn a_drag_over_nothing_opens_nothing(cx: &mut TestAppContext) {
 fn four_colours_and_the_last_one_again_with_a_key(cx: &mut TestAppContext) {
     let mut ui = Ui::reading(cx);
     let (from, to) = (ui.at(Side::Source, 0, 99.0, 96.0), ui.at(Side::Source, 0, 180.0, 96.0));
-    for color in HighlightColor::ALL {
+    for color in COLORS {
         ui.drag(from, to);
         ui.window(|window, cx| window.click(("mark", color as usize), cx));
         ui.frame();
-        let last = ui.read(|reader, _| reader.highlights().all().last().unwrap().color);
+        let last = ui.read(|reader, cx| reader.highlights(cx).last().unwrap().color);
         assert_eq!(last, color);
         assert!(!ui.read(|reader, _| reader.has_bar()));
     }
     ui.drag(from, to);
     ui.press("h");
-    ui.read(|reader, _| {
-        let all = reader.highlights().all();
-        assert_eq!(all.len(), 5);
-        assert_eq!(all[4].color, HighlightColor::Green);
+    ui.read(|reader, cx| {
+        let all = reader.highlights(cx);
+        // The same words again change their colour.
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].color, HighlightColor::Green);
         // Exactly the selected text, on the side it is on.
-        assert_eq!(all[4].side, Side::Source);
-        assert!(all[4].text.starts_with("First"));
+        assert_eq!(Side::from(all[0].side), Side::Source);
+        assert!(all[0].text.starts_with("First"));
     });
 }
 
@@ -423,16 +424,17 @@ fn the_card_recolours_and_removes_the_highlight_under_it(cx: &mut TestAppContext
     let mut ui = Ui::reading(cx);
     let at = ui.at(Side::Source, 0, 150.0, 98.0);
     ui.click_at(at);
-    ui.update(|reader, _, cx| reader.mark(HighlightColor::Blue, cx));
+    ui.update(|reader, window, cx| reader.mark(HighlightColor::Blue, window, cx));
+    ui.frame();
     ui.press("escape");
     ui.click_at(at);
     ui.window(|window, cx| window.click(("mark", HighlightColor::Red as usize), cx));
-    ui.read(|reader, _| {
-        let [highlight] = reader.highlights().all() else { panic!("recoloured, not added") };
+    ui.read(|reader, cx| {
+        let [highlight] = reader.highlights(cx) else { panic!("recoloured, not added") };
         assert_eq!(highlight.color, HighlightColor::Red);
     });
     ui.window(|window, cx| window.click("card-unmark", cx));
-    assert!(ui.read(|reader, _| reader.highlights().all().is_empty()));
+    assert!(ui.read(|reader, cx| reader.highlights(cx).is_empty()));
 }
 
 #[gpui_kit::test]
@@ -611,7 +613,7 @@ fn colours_say_what_they_mean(cx: &mut TestAppContext) {
     let (from, to) = (ui.at(Side::Source, 0, 99.0, 96.0), ui.at(Side::Source, 0, 180.0, 96.0));
     ui.drag(from, to);
     ui.window(|window, _| {
-        for color in HighlightColor::ALL {
+        for color in COLORS {
             let label = format!("Highlight {}: {}", color.name(), color.meaning());
             assert_eq!(window.find(("mark", color as usize)).label(), Some(label.as_str()));
         }
@@ -631,7 +633,7 @@ fn selecting_on_one_side_drops_the_selection_of_the_other(cx: &mut TestAppContex
     ui.drag(from, to);
     ui.read(|reader, cx| {
         assert!(reader.pane(Side::Source).read(cx).selection().is_empty());
-        assert_eq!(reader.pane(Side::Translation).read(cx).selection().text, "Doan hai");
+        assert_eq!(reader.pane(Side::Translation).read(cx).selection().text(), "Doan hai");
     });
 }
 

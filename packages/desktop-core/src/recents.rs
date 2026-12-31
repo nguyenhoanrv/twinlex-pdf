@@ -344,7 +344,7 @@ fn view_of(mut entry: RecentEntry) -> RecentView {
 }
 
 /// Local time as ISO 8601 with a time zone, as the core writes it (`2026-11-24T13:35:00+07:00`).
-fn now_iso() -> String {
+pub fn now_iso() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 

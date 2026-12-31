@@ -5,16 +5,19 @@ mod shortcuts;
 mod sidebar;
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use desktop_core::recents::RecentEntry;
+use gpui_kit::FontWeight;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Subscription, Window, div, px};
 
 use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts};
+use crate::notebook::{self, Notebook, NotebookEvent};
 use crate::reader::{Reader, ReaderEvent};
 use crate::state::{AppEvent, AppState, CoreStatus, follow_system_theme};
+use crate::theme::SERIF;
 use crate::toasts::{self, Message};
 use sidebar::Room;
 
@@ -24,6 +27,27 @@ pub const INSTALL_COMMAND: &str = "uv tool install --from /đường/dẫn/tới
 const CORE_SCOPE: &str = "core-missing";
 /// The parts that light up while files are dragged over the window.
 const DROP_GROUP: &str = "window";
+
+/// Where to go in a document that opens.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Goal {
+    /// From 0.
+    pub page: usize,
+    /// The id of a highlight.
+    pub highlight: Option<String>,
+}
+
+/// The name of a document in the library: its Vietnamese title, else the original one, else the name of the file.
+pub fn library_title(entry: &RecentEntry) -> String {
+    let title = [&entry.title_vi, &entry.title].into_iter().flatten().map(|title| title.trim()).find(|title| !title.is_empty());
+    title.map_or_else(|| Path::new(&entry.pdf).file_name().unwrap_or_default().to_string_lossy().into_owned(), str::to_owned)
+}
+
+/// The top of a screen of the sidebar, in the width its content takes.
+pub fn page_header(title: &'static str) -> gpui_kit::Div {
+    let heading = div().font_family(SERIF).text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).child(title);
+    v_flex().flex_none().w_full().max_w(px(1200.0)).mx_auto().px(px(40.0)).pt(px(32.0)).pb_3().gap_4().child(heading)
+}
 
 /// A screen of the sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +67,7 @@ pub enum Screen {
 pub struct Shell {
     screen: Screen,
     reader: Option<(Entity<Reader>, Subscription)>,
+    notebook: Option<(Entity<Notebook>, Subscription)>,
     focus: FocusHandle,
     window: AnyWindowHandle,
     _subscriptions: Vec<Subscription>,
@@ -90,7 +115,7 @@ impl Shell {
             // Keys go to the focused element: when that one is gone, back to the window
             cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
-        Self { screen: Screen::View(View::Library), reader: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
+        Self { screen: Screen::View(View::Library), reader: None, notebook: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
     }
 
     pub fn screen(&self) -> Screen {
@@ -103,8 +128,23 @@ impl Shell {
 
     pub fn show(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
         self.close_document(window, cx);
+        self.close_view(window, cx);
         self.screen = Screen::View(view);
+        if view == View::Notebook {
+            let notebook = cx.new(Notebook::new);
+            let events = cx.subscribe_in(&notebook, window, |this, _, event, window, cx| match event {
+                NotebookEvent::Open { pdf, goal } => this.open_document(pdf, Some(goal.clone()), window, cx),
+                NotebookEvent::Library => this.show(View::Library, window, cx),
+            });
+            self.notebook = Some((notebook, events));
+        }
         cx.notify();
+    }
+
+    fn close_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((notebook, _)) = self.notebook.take() {
+            notebook::release(&notebook, window, cx);
+        }
     }
 
     fn take_focus(&self, window: &mut Window, cx: &mut App) {
@@ -122,15 +162,16 @@ impl Shell {
         window.focus(&self.focus, cx);
     }
 
-    fn open_document(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_document(&mut self, path: &str, goal: Option<Goal>, window: &mut Window, cx: &mut Context<Self>) {
         // Opening what is already open would lose the place.
         if self.reader().is_some_and(|reader| reader.read(cx).path() == path) {
             return;
         }
         self.close_document(window, cx);
+        self.close_view(window, cx);
         let reader = cx.new(|cx| {
             let mut reader = Reader::new(path, window, cx);
-            reader.open(window, cx);
+            reader.open(goal, window, cx);
             reader
         });
         let events = cx.subscribe_in(&reader, window, |this, _, event, window, cx| match event {
@@ -174,7 +215,7 @@ impl Shell {
         let pdfs: BTreeSet<String> = paths.iter().filter(is_pdf).filter_map(|path| path.to_str()).map(str::to_owned).collect();
         match (pdfs.len(), pdfs.first()) {
             (0, _) if paths.is_empty() => {}
-            (1, Some(path)) => self.open_document(path, window, cx),
+            (1, Some(path)) => self.open_document(path, None, window, cx),
             (0, _) => Message::error("Chỉ mở được file PDF. Hãy chọn hoặc thả file có đuôi .pdf.").show(window, cx),
             _ => self.add_to_library(pdfs, window, cx),
         }
@@ -224,6 +265,7 @@ impl Render for Shell {
             .min_w_0()
             .overflow_hidden()
             .bg(theme.background)
+            .children(self.notebook.as_ref().map(|(notebook, _)| notebook.clone()))
             .when(room != Room::Bar, |page| page.mb_2().mr_2().rounded(theme.radius_lg).border_1().border_color(theme.border));
         let drop = div()
             .absolute()

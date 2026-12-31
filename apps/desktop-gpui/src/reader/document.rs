@@ -15,6 +15,7 @@ use super::geometry::{PageBox, Rotation, contains, union};
 use super::layout::{PagePoint, PageSize};
 use super::outline::{self, Entry, MID_PAGE, TextLine};
 use super::page_cache::Tile;
+use crate::notes::text::Letter;
 
 /// Most pixels the picture of a whole page may have (36 MB). Four pages of this size, two in each pane, still fit the page cache, so a page in
 /// view is never dropped to make room for another one in view. A page that would need more is drawn in tiles.
@@ -35,17 +36,28 @@ pub struct PageInfo {
     pub rotation: Rotation,
 }
 
+/// What is selected on one page.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SelectedPart {
+    pub page: usize,
+    /// On the displayed page.
+    pub boxes: Vec<PageBox>,
+    pub text: String,
+}
+
 /// Text selected on one or more pages.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextSelection {
-    pub text: String,
-    /// Page and boxes on the displayed page.
-    pub parts: Vec<(usize, Vec<PageBox>)>,
+    pub parts: Vec<SelectedPart>,
 }
 
 impl TextSelection {
     pub fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() || self.parts.iter().all(|(_, boxes)| boxes.is_empty())
+        self.parts.iter().all(|part| part.boxes.is_empty() || part.text.trim().is_empty())
+    }
+
+    pub fn text(&self) -> String {
+        self.parts.iter().map(|part| part.text.as_str()).collect::<Vec<_>>().join("\n")
     }
 }
 
@@ -171,6 +183,20 @@ impl Document {
         draw(&list, size, tile.scale(), area, cancelled)
     }
 
+    /// Picture `width` pixels wide of a part of a page, and its width to height.
+    pub fn part(&self, page: usize, area: PageBox, width: f32) -> Result<(Arc<RenderImage>, f32)> {
+        let size = self.0.pages.get(page).context("no such page")?.size;
+        let (w, h) = ((area[2] - area[0]) * size.width, (area[3] - area[1]) * size.height);
+        ensure!(w > 0.0 && h > 0.0, "nothing to draw");
+        // A narrow part is not blown up without end, and a tall one stays small.
+        let scale = (width / w).min(4.0).min((MAX_PIXELS / 4.0 / (w * h)).sqrt());
+        let list = self.handle().doc.load_page(i32::try_from(page)?)?.to_display_list(true)?;
+        let (left, top) = (area[0] * size.width * scale, area[1] * size.height * scale);
+        let pixels = IRect::new(left as i32, top as i32, (left + w * scale).ceil() as i32, (top + h * scale).ceil() as i32);
+        let image = draw(&list, size, scale, pixels, &AtomicBool::new(false))?.context("nothing drawn")?;
+        Ok((image, w / h))
+    }
+
     /// Text between two points, in reading order, across pages.
     pub fn select(&self, from: PagePoint, to: PagePoint) -> Result<TextSelection> {
         let (from, to) = if from.page <= to.page { (from, to) } else { (to, from) };
@@ -180,11 +206,7 @@ impl Document {
             let end = if page == to.page { Caret::At(to.x, to.y) } else { Caret::End };
             let (text, boxes) = self.select_on(page, start, end)?;
             if !boxes.is_empty() {
-                if !selection.text.is_empty() {
-                    selection.text.push('\n');
-                }
-                selection.text.push_str(&text);
-                selection.parts.push((page, boxes));
+                selection.parts.push(SelectedPart { page, boxes, text });
             }
         }
         Ok(selection)
@@ -198,8 +220,7 @@ impl Document {
                 contains(b, at.x / page.size.width, at.y / page.size.height, 0.0)
             });
             Ok(word.map_or_else(TextSelection::default, |w| TextSelection {
-                parts: vec![(at.page, vec![page.on_page(&w.bounds.into())])],
-                text: w.text,
+                parts: vec![SelectedPart { page: at.page, boxes: vec![page.on_page(&w.bounds.into())], text: w.text }],
             }))
         })
     }
@@ -207,21 +228,28 @@ impl Document {
     /// The lines whose middle lies in one of `boxes` (on the displayed page).
     pub fn lines_in(&self, page: usize, boxes: &[PageBox]) -> Result<TextSelection> {
         self.with_text(page, |text, info| {
-            let mut selection = TextSelection::default();
+            let mut found = String::new();
             let mut rects = Vec::new();
             for line in text.blocks().flat_map(|b| b.lines().map(|l| line_of(&l, info)).collect::<Vec<_>>()) {
                 let (line, rect) = line;
                 let (x, y) = ((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
                 if !line.trim().is_empty() && boxes.iter().any(|b| contains(*b, x, y, 0.0)) {
-                    selection.text.push_str(&line);
-                    selection.text.push('\n');
+                    found.push_str(&line);
+                    found.push('\n');
                     rects.push(rect);
                 }
             }
-            if !rects.is_empty() {
-                selection.parts.push((page, rects));
-            }
-            Ok(selection)
+            let parts = if rects.is_empty() { Vec::new() } else { vec![SelectedPart { page, boxes: rects, text: found }] };
+            Ok(TextSelection { parts })
+        })
+    }
+
+    /// The letters of a page whose middle lies in one of `boxes` (on the displayed page), in reading order.
+    pub fn letters_in(&self, page: usize, boxes: &[PageBox]) -> Result<Vec<Letter>> {
+        self.with_text(page, |text, info| {
+            let mut letters = chars_of(text, info);
+            letters.retain(|(_, place)| place.is_none_or(|b| boxes.iter().any(|a| contains(*a, (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0, 0.004))));
+            Ok(letters)
         })
     }
 
@@ -372,7 +400,7 @@ fn draw(list: &DisplayList, size: PageSize, scale: f32, area: IRect, cancelled: 
 }
 
 /// Every character in reading order. A line ends with a break, which has no box.
-fn chars_of(text: &TextPage, page: &Bounds) -> Vec<(char, Option<PageBox>)> {
+fn chars_of(text: &TextPage, page: &Bounds) -> Vec<Letter> {
     let mut chars = Vec::new();
     for block in text.blocks() {
         for line in block.lines() {

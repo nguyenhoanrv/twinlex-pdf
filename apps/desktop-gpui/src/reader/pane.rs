@@ -62,6 +62,8 @@ pub struct Mark {
     /// On the displayed page.
     pub boxes: Vec<PageBox>,
     pub color: Hsla,
+    /// Has to be looked at: drawn with a dashed edge.
+    pub uncertain: bool,
 }
 
 enum State {
@@ -639,8 +641,9 @@ impl Pane {
                 .bg(color)
         };
         let picture = self.cache.page(self.side, page);
-        let marks = self.marks.iter().filter(|m| m.page == page).flat_map(|m| m.boxes.iter().map(|b| area(*b, m.color).rounded(px(2.0))));
-        let selected = self.selection.parts.iter().filter(|(p, _)| *p == page).flat_map(|(_, boxes)| boxes.iter().map(|b| area(*b, selection)));
+        let uncertain = cx.theme().danger;
+        let marks = self.marks.iter().filter(|m| m.page == page).flat_map(|m| m.boxes.iter().map(|b| area(*b, m.color).rounded(px(2.0)).when(m.uncertain, |area| area.border_1().border_dashed().border_color(uncertain))));
+        let selected = self.selection.parts.iter().filter(|part| part.page == page).flat_map(|part| part.boxes.iter().map(|b| area(*b, selection)));
         let veil: Vec<PageBox> = match self.spotlight {
             None => Vec::new(),
             Some((lit, [x0, y0, x1, y1])) if lit == page => {

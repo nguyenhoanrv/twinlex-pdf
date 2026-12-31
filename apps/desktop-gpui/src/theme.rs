@@ -7,7 +7,7 @@ use desktop_core::settings::ThemeSetting;
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::{Anchor, App, Hsla, px, rgba};
 
-use crate::reader::highlights::HighlightColor;
+use crate::notes::HighlightColor;
 
 pub const SANS: &str = "Geist";
 pub const SERIF: &str = "Source Serif 4";
@@ -70,10 +70,15 @@ impl ReaderColors {
 }
 
 pub fn init(cx: &mut App) -> Result<()> {
+    // One file for each weight: of a variable font GPUI draws only the default one.
     cx.text_system().add_fonts(vec![
-        Cow::Borrowed(include_bytes!("../assets/fonts/Geist.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/GeistMono.ttf").as_slice()),
-        Cow::Borrowed(include_bytes!("../assets/fonts/SourceSerif4.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Medium.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-SemiBold.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Bold.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/GeistMono-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/SourceSerif4-Regular.ttf").as_slice()),
+        Cow::Borrowed(include_bytes!("../assets/fonts/SourceSerif4-Semibold.ttf").as_slice()),
     ])
 }
 

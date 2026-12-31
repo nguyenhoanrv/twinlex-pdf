@@ -2,10 +2,12 @@
 
 pub mod document;
 mod find;
+mod first_hint;
 mod floating;
 pub mod geometry;
-pub mod highlights;
 pub mod layout;
+mod marking;
+pub(crate) mod notes_tab;
 pub mod opening;
 pub mod outline;
 mod page_bar;
@@ -29,15 +31,19 @@ use gpui_kit::component::resizable::resize_handle_appearance;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Axis, Bounds, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseMoveEvent,
-    PathBuilder, PinchEvent, Pixels, ScrollEvent, Subscription, Task, Window, canvas, div, point, px, size,
+    PathBuilder, PinchEvent, Pixels, ScrollEvent, SharedString, Subscription, Task, Window, canvas, div, point, px, size,
 };
 
 use crate::actions::*;
+use crate::notes::HighlightColor;
+use crate::shell::Goal;
+use desktop_core::contracts::notes;
 use crate::theme::ReaderColors;
 use find::Find;
 use floating::Floating;
 use geometry::{PageBox, Rotation, ScreenRect, pair_thread, union};
-use highlights::{HighlightColor, Highlights};
+use marking::Marking;
+use notes_tab::NotesTab;
 use layout::{PagePoint, ZOOM_MAX, ZOOM_MIN, ZOOM_STEP, Zoom};
 use opening::OpenDocument;
 use page_bar::PageBar;
@@ -73,6 +79,24 @@ const SWIPE_PAUSE: Duration = Duration::from_millis(600);
 pub enum Side {
     Source,
     Translation,
+}
+
+impl From<notes::Side> for Side {
+    fn from(side: notes::Side) -> Self {
+        match side {
+            notes::Side::Src => Side::Source,
+            notes::Side::Dst => Side::Translation,
+        }
+    }
+}
+
+impl From<Side> for notes::Side {
+    fn from(side: Side) -> Self {
+        match side {
+            Side::Source => notes::Side::Src,
+            Side::Translation => notes::Side::Dst,
+        }
+    }
 }
 
 impl Side {
@@ -127,11 +151,14 @@ pub struct Reader {
     panes: [Entity<Pane>; 2],
     cache: PageCache,
     map: Arc<ParagraphMap>,
-    highlights: Highlights,
+    marking: Marking,
+    notes_tab: NotesTab,
     sync: SyncScroll,
     zoom: Zoom,
     split: f32,
     solo: Option<Side>,
+    /// Where to go once everything is there.
+    goal: Option<Goal>,
     /// The side a narrow window shows.
     narrow_side: Side,
     narrow: bool,
@@ -148,6 +175,9 @@ pub struct Reader {
     floating: Option<Floating>,
     note: Entity<TextareaState>,
     saved_note: String,
+    /// The card shows the box to write the note in.
+    writing: bool,
+    note_error: Option<SharedString>,
     last_color: HighlightColor,
     page_bar: PageBar,
     find: Find,
@@ -189,11 +219,13 @@ impl Reader {
             panes,
             cache,
             map: Arc::default(),
-            highlights: Highlights::default(),
+            marking: Marking::default(),
+            notes_tab: NotesTab::new(),
             sync: SyncScroll::default(),
             zoom: Zoom::FitWidth,
             split: 0.5,
             solo: None,
+            goal: None,
             narrow_side: Side::Source,
             narrow: false,
             swipe: Swipe::default(),
@@ -206,6 +238,8 @@ impl Reader {
             floating: None,
             note,
             saved_note: String::new(),
+            writing: false,
+            note_error: None,
             last_color: HighlightColor::Yellow,
             page_bar,
             find,
@@ -231,10 +265,6 @@ impl Reader {
 
     pub fn cache(&self) -> &PageCache {
         &self.cache
-    }
-
-    pub fn highlights(&self) -> &Highlights {
-        &self.highlights
     }
 
     pub fn split(&self) -> f32 {
@@ -312,11 +342,14 @@ impl Reader {
 
     /// Scrolls one pane to a paragraph that is not all in view, and leaves the other pane alone.
     fn bring_into_view(&mut self, paragraph: &Paragraph, side: Side, cx: &mut Context<Self>) {
-        let Some(area) = union(&self.shown_boxes(paragraph, side, cx)) else {
-            return;
-        };
+        if let Some(area) = union(&self.shown_boxes(paragraph, side, cx)) {
+            self.bring_box_into_view(side, paragraph.page, area, cx);
+        }
+    }
+
+    fn bring_box_into_view(&mut self, side: Side, page: usize, area: PageBox, cx: &mut Context<Self>) {
         let pane = self.pane(side).clone();
-        if let Some(top) = pane.read(cx).reveal(paragraph.page, area) {
+        if let Some(top) = pane.read(cx).reveal(page, area) {
             pane.update(cx, |pane, cx| pane.scroll_to(top, cx));
             self.placed(side, top);
         }
@@ -454,9 +487,7 @@ impl Reader {
     /// Esc closes one thing at a time: the bar or card, the panel over the pages, the focus mode, then the single-pane view.
     pub fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.floating.is_some() {
-            for pane in self.panes.clone() {
-                pane.update(cx, |pane, cx| pane.clear_selection(cx));
-            }
+            self.drop_selection(cx);
             self.close_floating(window, cx);
         } else if !self.focus.is_focused(window) {
             window.focus(&self.focus, cx);
@@ -509,6 +540,9 @@ impl Reader {
             cx.drop_image(image, Some(window));
         }
         self.place(window, cx);
+        if self.narrow {
+            cx.defer_in(window, |this, window, cx| this.say_how_to_swipe(window, cx));
+        }
         let (from, to) = (self.area.left(), self.area.right());
         let middle = from + (self.area.size.width * self.split).round();
         for side in Side::BOTH {
@@ -542,41 +576,35 @@ impl Reader {
         }
         self.last_scroll = self.panes.each_ref().map(|pane| pane.read(cx).scroll_top());
         self.report_page(cx);
+        self.reach_goal(cx);
         self.light(cx);
     }
 
     /// Gives each pane its coloured areas.
     fn light(&mut self, cx: &mut Context<Self>) {
         let colors = ReaderColors::of(cx);
-        let mut marks: [Vec<Mark>; 2] = Default::default();
-        for highlight in self.highlights.all() {
-            let color = colors.highlight(highlight.color);
-            for (page, boxes) in &highlight.parts {
-                marks[highlight.side.index()].push(Mark { page: *page, boxes: boxes.clone(), color });
-            }
-            // The other side shows the whole paragraph faintly.
-            if let Some(paragraph) = highlight.paragraph.as_ref().and_then(|id| self.map.get(id)) {
-                let other = highlight.side.other();
-                let boxes = self.shown_boxes(paragraph, other, cx);
-                marks[other.index()].push(Mark { page: paragraph.page, boxes, color: color.opacity(0.45) });
-            }
-        }
+        let mut marks = self.highlight_marks(&colors, cx);
         marks[self.find.side().index()].extend(self.find.marks(&colors));
         let mut spotlight = [None; 2];
         if self.solo().is_none() {
             let active = self.active().is_some();
-            if let Some(paragraph) = self.linked().and_then(|id| self.map.get(id)) {
+            let quote = self.target().and_then(|target| target.quote.clone());
+            if let Some(paragraph) = self.linked().and_then(|id| self.map.get(id)).cloned() {
                 for side in Side::BOTH {
                     // Selected text shows its own colour on the side it is on.
                     if matches!(&self.floating, Some(Floating::Bar(target)) if target.side == side) {
                         continue;
                     }
-                    let boxes = self.shown_boxes(paragraph, side, cx);
+                    let boxes = match &quote {
+                        // Only the sentences that match the selected words.
+                        Some(quote) => self.counterpart(quote.clone(), cx),
+                        None => self.shown_boxes(&paragraph, side, cx),
+                    };
                     if self.card_paragraph().is_some() {
                         spotlight[side.index()] = union(&boxes).map(|b| (paragraph.page, b));
                     }
                     let color = if active { colors.link_pair } else { colors.link_pair.opacity(0.6) };
-                    marks[side.index()].push(Mark { page: paragraph.page, boxes, color });
+                    marks[side.index()].push(Mark { page: paragraph.page, boxes, color, uncertain: false });
                 }
             }
         }
@@ -706,6 +734,7 @@ impl Render for Reader {
             .children(self.page_bar(window, cx))
             .children(self.focus_exit(cx))
             .when(!self.focus_mode, |this| this.child(self.sidebar(window, cx)))
+            .children(self.first_hint(cx))
             .children(floating)
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<SplitDrag>, _, cx| {
                 let (at, area) = (event.event.position.x, this.area);
@@ -716,7 +745,7 @@ impl Render for Reader {
             .on_action(cx.listener(|this, _: &ZoomFit, _, cx| this.zoom_fit(cx)))
             .on_action(cx.listener(|this, _: &Copy, _, cx| this.copy(cx)))
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.dismiss(window, cx)))
-            .on_action(cx.listener(|this, _: &MarkSelection, window, cx| this.mark_from_bar(this.last_color, window, cx)))
+            .on_action(cx.listener(|this, _: &MarkSelection, window, cx| this.mark(this.last_color, window, cx)))
             .on_action(cx.listener(|this, _: &WriteNote, window, cx| this.write_note(window, cx)))
             .on_action(cx.listener(|this, _: &SaveNote, window, cx| this.save_note(window, cx)))
             .on_action(cx.listener(|this, _: &NextPage, _, cx| this.turn_page(true, cx)))
