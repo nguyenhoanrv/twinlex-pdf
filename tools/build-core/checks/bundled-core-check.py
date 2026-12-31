@@ -166,15 +166,16 @@ def main() -> None:
             f"  LỖI trùng nội dung ({same[0].stat().st_size // MB} MB): {', '.join(str(p.relative_to(core)) for p in same)}"
         )
         rc = 1
-    links = (
-        [p for p in core.rglob("*") if p.is_symlink()]
-        if sys.platform == "darwin"
-        else []
-    )
+    links = [p for p in core.rglob("*") if p.is_symlink()]
+    broken = [p for p in links if not p.exists()]
+    for link in broken:
+        print(f"  LỖI liên kết hỏng (Tauri dừng khi đóng gói): {link.relative_to(core)}")
+        rc = 1
+    links = [p for p in links if p.exists()] if sys.platform == "darwin" else []
     for link in links:
         print(f"  LỖI symlink (Tauri chép thành file thật): {link.relative_to(core)}")
         rc = 1
-    if not copies and not links:
+    if not copies and not links and not broken:
         print("  ok   không có file lớn nào trùng nhau")
     if args.trace:
         subprocess.call([str(python), "-I", "-B", "-X", "utf8", str(HERE / "bundled-unused-report.py"), str(core), str(mods)])

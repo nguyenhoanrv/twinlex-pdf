@@ -301,7 +301,8 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
   `bundled-core-check.py` first runs without them and without network, on a user folder as version 0.4.10 left it.
 - libpython and libonnxruntime are removed only when no binary links to them: some builds of uv's portable Python need libpython,
   others do not.
-- The check fails when two files over 1 MB are identical and, on macOS, when a symlink is left (Tauri copies its target). `--max-packed-mb`
+- The check fails when two files over 1 MB are identical, when a symlink leads nowhere (Tauri stops there)
+  and, on macOS, when any symlink is left (Tauri copies its target). `--max-packed-mb`
   fails it when the core grows past a limit.
 - The fonts are trimmed (see [architecture.md](architecture.md#pipeline)).
 - The gateway goes to `gateway/`, with `THIRD-PARTY-LICENSES.txt`: Bun's own notice, the full LGPL texts for the libraries Bun links

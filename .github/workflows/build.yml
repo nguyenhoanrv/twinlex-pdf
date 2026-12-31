@@ -45,6 +45,7 @@ jobs:
           - name: Linux x64
             os: ubuntu-22.04  # the oldest system the release supports (glibc 2.35, WebKitGTK 4.1): Tauri builds on the oldest target
             bundle: appimage-x64
+            max_core_mb: 260
             bundles: appimage,deb
             artifact: |
               apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
@@ -52,6 +53,7 @@ jobs:
           - name: Linux arm64
             os: ubuntu-22.04-arm  # same glibc as the x64 build; linuxdeploy cannot cross-build an ARM AppImage, so it is built natively
             bundle: appimage-arm64
+            max_core_mb: 230
             bundles: appimage,deb
             artifact: |
               apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage

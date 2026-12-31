@@ -136,33 +136,18 @@ def single_python(layout: Layout) -> None:
     real.rename(layout.exe)
 
 
-def linked_names(root: Path) -> set[str]:
-    """File names of the shared libraries that the binaries under `root` link to, as their headers list them."""
-    names: set[str] = set()
-    for f in (f for f in root.rglob("*") if f.is_file() and not f.is_symlink()):
-        with open(f, "rb") as head:
-            magic = head.read(4)
-        if magic in (
-            b"\xcf\xfa\xed\xfe",
-            b"\xca\xfe\xba\xbe",
-        ):  # Mach-O, one or several architectures
-            lines = subprocess.run(
-                ["otool", "-L", f], capture_output=True, text=True, check=True
-            ).stdout.splitlines()
-            found = {
-                Path(line.split(" (")[0].strip()).name
-                for line in lines
-                if line.startswith("\t")
-            }
-            names |= found - (
-                {f.name} if f.suffix == ".dylib" else set()
-            )  # a dylib also lists itself
-        elif magic == b"\x7fELF":
-            out = subprocess.run(
-                ["objdump", "-p", f], capture_output=True, text=True, check=True
-            ).stdout
-            names |= set(re.findall(r"^\s+NEEDED\s+(\S+)", out, re.MULTILINE))
-    return names
+def linked_names(f: Path) -> set[str]:
+    """File names of the shared libraries that the binary `f` links to, as its header lists them; empty when it is not a Mach-O or ELF file."""
+    with open(f, "rb") as head:
+        magic = head.read(4)
+    if magic in (b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):  # Mach-O, one or several architectures
+        lines = subprocess.run(["otool", "-L", f], capture_output=True, text=True, check=True).stdout.splitlines()
+        found = {Path(line.split(" (")[0].strip()).name for line in lines if line.startswith("\t")}
+        return found - ({f.name} if f.suffix == ".dylib" else set())  # a dylib also lists itself
+    if magic == b"\x7fELF":
+        out = subprocess.run(["objdump", "-p", f], capture_output=True, text=True, check=True).stdout
+        return {Path(name).name for name in re.findall(r"^\s+NEEDED\s+(\S+)", out, re.MULTILINE)}  # some entries are paths ($ORIGIN/../lib/…)
+    return set()
 
 
 def drop_unlinked_libraries(layout: Layout, sp: Path) -> None:
@@ -175,16 +160,19 @@ def drop_unlinked_libraries(layout: Layout, sp: Path) -> None:
     if WINDOWS:  # the wheel's .pyd does not import onnxruntime.dll (read with lief, onnxruntime 1.32); python312.dll is needed
         rm(sp / "onnxruntime" / "capi" / "onnxruntime.dll")
         return
-    linked = linked_names(layout.root) | linked_names(sp)
-    for lib in [
-        *(layout.root / "lib").glob("libpython*"),
-        *sp.glob("onnxruntime/capi/libonnxruntime.*"),
-    ]:
-        if lib.is_file() and lib.name not in linked:
-            print(
-                f"  bỏ {lib.name} ({lib.lstat().st_size >> 20} MB): không file nào liên kết tới"
-            )
-            rm(lib)
+    libs = [*(layout.root / "lib").glob("libpython*"), *sp.glob("onnxruntime/capi/libonnxruntime.*")]
+    ours = {lib.resolve() for lib in libs}
+    files = [f for root in (layout.root, sp) for f in root.rglob("*") if f.is_file() and not f.is_symlink()]
+    # libraries that only a removed one links to (libpython3.so needs libpython3.12.so.1.0) are not needed either
+    linked = set().union(*(linked_names(f) for f in files if f.resolve() not in ours))
+    used: set[Path] = set()
+    while more := {lib.resolve() for lib in libs if lib.name in linked} - used:
+        used |= more
+        linked = linked.union(*(linked_names(f) for f in more))
+    # Linux has version links (libpython3.12.so -> libpython3.12.so.1.0): they go or stay together with the file, decided before any is removed
+    for lib in [lib for lib in libs if lib.resolve() not in used]:
+        print(f"  bỏ {lib.name} ({lib.lstat().st_size >> 20} MB): không file nào liên kết tới")
+        rm(lib)
 
 
 def install_packages(layout: Layout, sp: Path) -> None:
