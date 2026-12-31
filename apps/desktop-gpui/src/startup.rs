@@ -8,7 +8,7 @@ use cargo_packager_resource_resolver::{current_format, resources_dir};
 use desktop_core::{AppDirs, core_locator};
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{AnyWindowHandle, App, Bounds, Entity, WindowBounds, WindowOptions, px, size};
 use tokio::sync::mpsc;
 
 use crate::actions::{self, Quit};
@@ -36,12 +36,13 @@ pub fn run() {
         };
         cx.activate(true);
         cx.spawn(async move |cx| {
-            let shell = match opening.await {
-                Ok(shell) => shell,
+            let (window, shell) = match opening.await {
+                Ok(opened) => opened,
                 Err(error) => fail(&format!("Không mở được cửa sổ. Máy cần trình điều khiển đồ họa mới hơn (Metal, Direct3D 11 hoặc Vulkan). Chi tiết: {error:#}")),
             };
             while let Some(paths) = opened.recv().await {
-                shell.update(cx, |shell, cx| shell.open_paths(&paths, cx));
+                // Fails only when the window is gone.
+                let _ = window.update(cx, |_, window, cx| shell.update(cx, |shell, cx| shell.open_paths(&paths, window, cx)));
             }
         })
         .detach();
@@ -69,14 +70,13 @@ fn prepare(cx: &mut App) -> Result<()> {
     Ok(())
 }
 
-fn open_window(cx: &mut App) -> gpui_kit::Task<Result<gpui_kit::Entity<Shell>>> {
+fn open_window(cx: &mut App) -> gpui_kit::Task<Result<(AnyWindowHandle, Entity<Shell>)>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size(px(1400.0), px(900.0)), cx))),
         window_min_size: Some(size(px(420.0), px(560.0))),
         ..TitleBar::window_options()
     };
-    let opening = gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)));
-    cx.spawn(async move |_| Ok(opening.await?.1))
+    gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx)))
 }
 
 /// Tells the user in a message box of the system, which needs no graphics driver, and quits.

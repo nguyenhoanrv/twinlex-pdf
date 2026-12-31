@@ -1,10 +1,17 @@
+mod data;
+mod documents;
+mod opening;
+mod outlines;
+mod pdf;
+mod reader;
+mod scrolling;
 mod shell;
 mod toasts;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use desktop_core::AppDirs;
 use gpui_kit::component::TitleBar;
@@ -23,6 +30,8 @@ struct Ui<'a> {
     window: AnyWindowHandle,
     shell: Entity<Shell>,
     home: TempDir,
+    /// The documents of the test.
+    files: pdf::Files,
 }
 
 fn dirs(home: &Path) -> AppDirs {
@@ -56,9 +65,30 @@ impl<'a> Ui<'a> {
         cx.run_until_parked();
         let window = cx.windows()[0];
         let shell = opened.borrow_mut().take().unwrap();
-        let mut ui = Self { cx, window, shell, home };
+        let mut ui = Self { cx, window, shell, home, files: pdf::Files::new() };
         ui.frame();
         ui
+    }
+
+    /// Opens files as if they were dropped on the window.
+    fn open_all(&mut self, paths: &[PathBuf]) {
+        let shell = self.shell.clone();
+        self.window(|window, cx| shell.update(cx, |shell, cx| shell.open_paths(paths, window, cx)));
+        self.frame();
+    }
+
+    fn open(&mut self, path: &Path) {
+        self.open_all(&[path.into()]);
+    }
+
+    /// Draws until `done`: the backend works on threads of its own, which the clock of the test does not move.
+    fn wait_until(&mut self, what: &str, mut done: impl FnMut(&mut Self) -> bool) {
+        let start = Instant::now();
+        while !done(self) {
+            assert!(start.elapsed() < Duration::from_secs(20), "waited too long until {what}");
+            std::thread::sleep(Duration::from_millis(2));
+            self.frame();
+        }
     }
 
     fn window<R>(&mut self, f: impl FnOnce(&mut Window, &mut App) -> R) -> R {
@@ -84,13 +114,13 @@ impl<'a> Ui<'a> {
         self.frame();
     }
 
-    fn click(&mut self, id: &'static str) {
+    fn click(&mut self, id: impl Into<gpui_kit::ElementId>) {
         self.window(|window, cx| window.click(id, cx));
         self.cx.run_until_parked();
         self.frame();
     }
 
-    fn shows(&mut self, id: &'static str) -> bool {
+    fn shows(&mut self, id: impl Into<gpui_kit::ElementId>) -> bool {
         self.window(|window, _| window.try_find(id).is_some())
     }
 }

@@ -20,6 +20,10 @@ anyhow = "1"
 cargo-packager-resource-resolver = { version = "0.1", features = ["auto-detect-format"] }
 desktop-core = { path = "../../packages/desktop-core" }
 gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+image = { version = "0.25", default-features = false }
+moka = { version = "0.12", features = ["sync"] }
+# PDF only: no tesseract, JavaScript or other document formats.
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "system-fonts"] }
 # The message box shown when the window cannot open. GPUI Kit already draws every other dialog.
 rfd = "0.18"
 serde_json = "1"
@@ -28,6 +32,7 @@ url = "2"
 
 [dev-dependencies]
 gpui-kit = { version = "~1.2", default-features = false, features = ["test-support"] }
+memory-stats = "1.2"
 tempfile = "3"
 
 [profile.dev]

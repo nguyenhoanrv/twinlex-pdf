@@ -1,4 +1,6 @@
-//! Pictures of the app without a window on the screen: `screenshot <directory>`. The app starts empty, with its files in that directory.
+//! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
+//! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
+//! prints the memory it takes.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -13,7 +15,9 @@ fn main() -> anyhow::Result<()> {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod offscreen {
-    use std::path::PathBuf;
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -23,7 +27,9 @@ mod offscreen {
     use gpui_kit::component::TitleBar;
     use gpui_kit::prelude::*;
     use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{AnyWindowHandle, App, Bounds, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use twinlex_pdf::reader::sidebar::Tab;
+    use twinlex_pdf::reader::{Reader, Side};
     use twinlex_pdf::shell::Shell;
     use twinlex_pdf::state::AppState;
     use twinlex_pdf::{actions, theme};
@@ -31,6 +37,7 @@ mod offscreen {
     struct Stage {
         cx: HeadlessAppContext,
         window: AnyWindowHandle,
+        shell: Entity<Shell>,
         out: PathBuf,
     }
 
@@ -41,6 +48,8 @@ mod offscreen {
                 Arc::new(gpui_kit::assets::AllAssets),
                 gpui_kit::platform::current_headless_renderer,
             );
+            cx.allow_parking();
+            let opened = Rc::new(RefCell::new(None));
             cx.update(|cx| {
                 gpui_kit::init(cx);
                 theme::init(cx)?;
@@ -50,12 +59,21 @@ mod offscreen {
                     window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),
                     ..TitleBar::window_options()
                 };
-                gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Shell::new(window, cx))).detach();
+                gpui_kit::open_window(options, cx, {
+                    let opened = opened.clone();
+                    move |window, cx| {
+                        let shell = cx.new(|cx| Shell::new(window, cx));
+                        *opened.borrow_mut() = Some(shell.clone());
+                        shell
+                    }
+                })
+                .detach();
                 anyhow::Ok(())
             })?;
             cx.run_until_parked();
             let window = cx.update(|cx| cx.windows().first().copied()).context("the window did not open")?;
-            Ok(Self { cx, window, out })
+            let shell = opened.borrow_mut().take().context("the window did not open")?;
+            Ok(Self { cx, window, shell, out })
         }
 
         fn window<R>(&mut self, f: impl FnOnce(&mut Window, &mut App) -> R) -> Result<R> {
@@ -74,6 +92,55 @@ mod offscreen {
             Ok(())
         }
 
+        fn open(&mut self, document: &Path) -> Result<()> {
+            let shell = self.shell.clone();
+            self.window(|window, cx| shell.update(cx, |shell, cx| shell.open_paths(&[document.into()], window, cx)))?;
+            // First the library is looked at, then the files are opened.
+            for _ in 0..40 {
+                std::thread::sleep(Duration::from_millis(10));
+                self.settle()?;
+            }
+            Ok(())
+        }
+
+        fn update_reader(&mut self, f: impl FnOnce(&mut Reader, &mut Window, &mut Context<Reader>)) -> Result<()> {
+            let shell = self.shell.clone();
+            self.window(|window, cx| {
+                if let Some(reader) = shell.read(cx).reader().cloned() {
+                    reader.update(cx, |reader, cx| f(reader, window, cx));
+                }
+            })
+        }
+
+        /// Waits for the backend, which works on threads of its own, and for the pages.
+        fn settle(&mut self) -> Result<()> {
+            for _ in 0..1000 {
+                self.window(|window, cx| window.render_frame(cx))?;
+                self.cx.run_until_parked();
+                self.cx.advance_clock(Duration::from_millis(100));
+                let shell = self.shell.clone();
+                let busy = self.window(|_, cx| {
+                    let reader = shell.read(cx).reader().map(|reader| reader.read(cx));
+                    reader.is_some_and(|reader| !reader.is_drawn(cx))
+                })?;
+                if !busy {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let shell = self.shell.clone();
+            let state = self.window(|_, cx| {
+                shell.read(cx).reader().map(|reader| {
+                    let reader = reader.read(cx);
+                    Side::BOTH.map(|side| {
+                        let pane = reader.pane(side).read(cx);
+                        (pane.document().is_some(), pane.is_drawn(), pane.reading_page(), pane.error().cloned())
+                    })
+                })
+            })?;
+            anyhow::bail!("the pages were not drawn: {state:?}")
+        }
+
         fn press(&mut self, key: &str) -> Result<()> {
             let key = if cfg!(target_os = "macos") { key.replace("main", "cmd") } else { key.replace("main", "ctrl") };
             self.window(|window, cx| window.press(&key, cx))?;
@@ -82,9 +149,75 @@ mod offscreen {
         }
     }
 
+    /// One screen for each frame, so most pages are gone before they are drawn, like a hard flick; then the memory at rest.
+    fn scroll_through(out: &Path, document: &Path) -> Result<()> {
+        let mut stage = Stage::new(out.into(), 1400.0)?;
+        stage.open(document)?;
+        let shell = stage.shell.clone();
+        let report = |stage: &mut Stage, when: &str| {
+            let resident = memory_stats::memory_stats().map_or(0, |m| m.physical_mem) / 1_000_000;
+            let (cached, pictures) = stage.window(|_, cx| shell.read(cx).reader().map_or((0, 0), |r| (r.read(cx).cache().bytes(), r.read(cx).cache().len())))?;
+            println!("{when}: {resident} MB, of it {} MB in {pictures} pictures", cached / 1_000_000);
+            anyhow::Ok(())
+        };
+        report(&mut stage, "opened")?;
+        for pass in 1..=3 {
+            for page in (0..700).chain((0..700).rev()) {
+                stage.update_reader(|reader, _, cx| reader.go_to_page(page, cx))?;
+                stage.window(|window, cx| window.render_frame(cx))?;
+                // Each page is drawn in one pass, and only some in the next: both kinds of scrolling.
+                if pass == 1 || page % 7 == 0 {
+                    stage.cx.run_until_parked();
+                }
+                if page % 50 == 0 {
+                    stage.cx.capture_screenshot(stage.window)?;
+                }
+            }
+            stage.settle()?;
+            report(&mut stage, &format!("pass {pass}"))?;
+        }
+        Ok(())
+    }
+
+    fn read(out: &Path, document: &Path) -> Result<()> {
+        for (name, width) in [("reader", 1400.0), ("reader-small", 1000.0), ("reader-narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            stage.open(document)?;
+            stage.shot(name)?;
+        }
+        let mut stage = Stage::new(out.into(), 1400.0)?;
+        stage.open(document)?;
+        for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+            stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+            stage.update_reader(|reader, _, cx| reader.go_to_page(2, cx))?;
+            for tab in [Tab::Outline, Tab::Pages] {
+                stage.update_reader(|reader, _, cx| reader.open_tab(tab, cx))?;
+                stage.settle()?;
+                stage.shot(&format!("reader-{tab:?}-{theme:?}"))?;
+            }
+            stage.press("main-f")?;
+            stage.window(|window, cx| window.input("model", cx))?;
+            stage.settle()?;
+            stage.shot(&format!("reader-find-{theme:?}"))?;
+            stage.press("escape")?;
+            stage.press("escape")?;
+        }
+        stage.press("f")?;
+        stage.settle()?;
+        stage.shot("reader-focus")?;
+        stage.press("escape")?;
+        stage.update_reader(|reader, _, cx| reader.zoom_by(4.0, Side::Source, None, cx))?;
+        stage.settle()?;
+        stage.shot("reader-zoomed")
+    }
+
     pub fn run() -> Result<()> {
         let out = std::env::args_os().nth(1).map(PathBuf::from).context("usage: screenshot <directory>")?;
         std::fs::create_dir_all(&out)?;
+        if let Some(document) = std::env::args_os().nth(2).map(PathBuf::from) {
+            let memory = std::env::args().nth(3).is_some_and(|a| a == "--memory");
+            return if memory { scroll_through(&out, &document) } else { read(&out, &document) };
+        }
         for (name, width) in [("full", 1400.0), ("icons", 1000.0), ("narrow", 600.0)] {
             Stage::new(out.clone(), width)?.shot(name)?;
         }

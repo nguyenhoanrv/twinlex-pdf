@@ -4,12 +4,70 @@ use std::borrow::Cow;
 
 use anyhow::Result;
 use desktop_core::settings::ThemeSetting;
-use gpui_kit::component::{Theme, ThemeMode};
+use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode};
 use gpui_kit::{Anchor, App, Hsla, px, rgba};
+
+use crate::reader::highlights::HighlightColor;
 
 pub const SANS: &str = "Geist";
 pub const SERIF: &str = "Source Serif 4";
 pub const MONO: &str = "Geist Mono";
+
+/// Colours the reader needs beyond the ones of the kit.
+#[derive(Clone, Copy)]
+pub struct ReaderColors {
+    /// Around the pages.
+    pub desk: Hsla,
+    pub paper: Hsla,
+    /// Over the pages in dark mode.
+    pub page_dim: Hsla,
+    /// A paragraph and its translation.
+    pub link_pair: Hsla,
+    /// Over everything but the paragraph whose card is open.
+    pub veil: Hsla,
+    /// Where the searched text stands, and the place being looked at.
+    pub found: Hsla,
+    pub found_now: Hsla,
+    /// A page of the strip that is not translated.
+    pub tick: Hsla,
+    highlights: [Hsla; 4],
+}
+
+impl ReaderColors {
+    pub fn of(cx: &App) -> Self {
+        let color = |hex: u32| Hsla::from(rgba(hex));
+        let (found, found_now) = (color(0xffa01f59), color(0xff6a00a6));
+        if cx.theme().is_dark() {
+            Self {
+                desk: color(0x0e131dff),
+                paper: color(0xf3f2eeff),
+                page_dim: color(0x0000001a),
+                link_pair: color(0x7d9bff3d),
+                veil: color(0x080c16a8),
+                found,
+                found_now,
+                tick: color(0xdce6ff33),
+                highlights: [0xffcd0066, 0x3884ff47, 0xf0443842, 0x46c06c4d].map(color),
+            }
+        } else {
+            Self {
+                desk: color(0xaebbcdff),
+                paper: color(0xffffffff),
+                page_dim: color(0x00000000),
+                link_pair: color(0x1a4be026),
+                veil: color(0x131a2a75),
+                found,
+                found_now,
+                tick: color(0x131a2a33),
+                highlights: [0xffd0006b, 0x3884ff4d, 0xe23e3045, 0x34a8534d].map(color),
+            }
+        }
+    }
+
+    pub fn highlight(&self, color: HighlightColor) -> Hsla {
+        self.highlights[color as usize]
+    }
+}
 
 pub fn init(cx: &mut App) -> Result<()> {
     cx.text_system().add_fonts(vec![

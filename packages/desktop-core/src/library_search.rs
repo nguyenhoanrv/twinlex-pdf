@@ -145,10 +145,26 @@ impl Query {
         let at = hay.windows(self.needle.len()).position(|w| w == self.needle)?;
         Some((from[at].0, from[at + self.needle.len() - 1].1))
     }
+
+    /// Byte ranges of every match in `text`, in order. Matches do not overlap.
+    pub fn find_all(&self, text: &str) -> Vec<(usize, usize)> {
+        let (hay, from) = fold(text, self.strip);
+        let mut found = Vec::new();
+        let mut at = 0;
+        while let Some(window) = hay.get(at..at + self.needle.len()) {
+            if window == self.needle {
+                found.push((from[at].0, from[at + self.needle.len() - 1].1));
+                at += self.needle.len();
+            } else {
+                at += 1;
+            }
+        }
+        found
+    }
 }
 
 /// The match with a little of the line around it, on one line.
-fn snippet(text: &str, start: usize, end: usize) -> (String, String, String) {
+pub fn snippet(text: &str, start: usize, end: usize) -> (String, String, String) {
     let flat = |s: &str| s.replace(['\n', '\r', '\t'], " ");
     let head = &text[..start];
     let skip = head.chars().count().saturating_sub(BEFORE);
@@ -211,6 +227,15 @@ mod tests {
         let text: String = "Định tuyến".nfd().collect();
         let (a, b) = Query::new("định").unwrap().find(&text).unwrap();
         assert_eq!(text[a..b].nfc().collect::<String>(), "Định");
+    }
+
+    #[test]
+    fn finds_every_match_in_order() {
+        let text = "Định tuyến, DINH vị, định";
+        let all: Vec<&str> = Query::new("dinh").unwrap().find_all(text).into_iter().map(|(a, b)| &text[a..b]).collect();
+        assert_eq!(all, ["Định", "DINH", "định"]);
+        assert_eq!(Query::new("aa").unwrap().find_all("aaaaa"), [(0, 2), (2, 4)]);
+        assert!(Query::new("dài hơn cả đoạn").unwrap().find_all("dài").is_empty());
     }
 
     #[test]

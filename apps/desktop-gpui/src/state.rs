@@ -2,6 +2,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use desktop_core::assist::{self, StateMsg};
@@ -45,7 +46,19 @@ pub struct AppState {
     settings: SettingsFile,
     core: CoreStatus,
     core_check: Task<()>,
+    reading: Option<ReadingPlace>,
 }
+
+/// The page being read that is not in the library yet.
+struct ReadingPlace {
+    pdf: String,
+    /// From 1.
+    page: u32,
+    _write: Task<()>,
+}
+
+/// The page being read is written this long after it last changed: scrolling through a book writes once.
+const WRITE_PAGE_AFTER: Duration = Duration::from_secs(1);
 
 struct GlobalState(Entity<AppState>);
 
@@ -78,11 +91,17 @@ impl AppState {
             settings,
             core: CoreStatus::Checking,
             core_check: Task::ready(()),
+            reading: None,
         });
         state.update(cx, |_, cx| {
             cx.on_app_quit(|state, _| {
                 state.backend.shutdown();
                 if let Some(runtime) = state.runtime.take() {
+                    if let Some(place) = state.reading.take()
+                        && let Err(why) = runtime.block_on(state.backend.set_last_page(place.pdf, place.page))
+                    {
+                        eprintln!("cannot write the page being read: {why}");
+                    }
                     runtime.shutdown_background();
                 }
                 async {}
@@ -115,12 +134,22 @@ impl AppState {
         T: Send + 'static,
         F: Future<Output = Result<T, String>> + Send + 'static,
     {
-        let running = self.runtime.as_ref().map(|runtime| runtime.spawn(work));
-        async move {
-            match running {
-                Some(running) => running.await.map_err(|error| error.to_string())?,
-                None => Err("App đang thoát.".into()),
+        let quitting = || Err("App đang thoát.".into());
+        #[cfg(not(test))]
+        {
+            let running = self.runtime.as_ref().map(|runtime| runtime.spawn(work));
+            async move {
+                match running {
+                    Some(running) => running.await.map_err(|error| error.to_string())?,
+                    None => quitting(),
+                }
             }
+        }
+        // GPUI's test scheduler does not accept being woken by a thread it does not know.
+        #[cfg(test)]
+        {
+            let runtime = self.runtime.as_ref().map(|runtime| runtime.handle().clone());
+            async move { runtime.map_or_else(quitting, |runtime| runtime.block_on(work)) }
         }
     }
 
@@ -138,6 +167,35 @@ impl AppState {
             self.check_core(cx);
         }
         cx.notify();
+    }
+
+    /// Remembers the page (from 1) a document is read at.
+    pub fn read_page(&mut self, pdf: &str, page: u32, cx: &mut Context<Self>) {
+        match &self.reading {
+            Some(place) if place.pdf == pdf && place.page == page => return,
+            Some(place) if place.pdf != pdf => self.write_page(cx),
+            _ => {}
+        }
+        let write = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WRITE_PAGE_AFTER).await;
+            let _ = this.update(cx, Self::write_page);
+        });
+        self.reading = Some(ReadingPlace { pdf: pdf.into(), page, _write: write });
+    }
+
+    /// Writes the page being read now.
+    pub fn write_page(&mut self, cx: &mut Context<Self>) {
+        let Some(place) = self.reading.take() else { return };
+        let backend = self.backend.clone();
+        let written = self.run(async move { backend.set_last_page(place.pdf, place.page).await });
+        cx.spawn(async move |_, _| {
+            if let Err(why) = written.await {
+                eprintln!("cannot write the page being read: {why}");
+            }
+        })
+        .detach();
+        // The write that waited is this one.
+        drop(place._write);
     }
 
     /// Looks for the core again. Only the last search counts.

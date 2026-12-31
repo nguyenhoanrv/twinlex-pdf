@@ -54,6 +54,51 @@ pub struct RecentEntry {
     pub added_at: Option<String>,
 }
 
+impl RecentEntry {
+    /// For the translation `result.json` describes, just made or just opened. The page being read stays the one of the item in the library.
+    pub fn translated(pdf: &str, result: &serde_json::Value) -> Option<Self> {
+        let text = |key: &str| result.get(key)?.as_str().map(str::to_owned);
+        Some(Self {
+            pdf: pdf.into(),
+            out_dir: text("out_dir")?,
+            date: text("finished_at")?,
+            total_pages: result.get("total_pages").and_then(|v| v.as_u64()).and_then(|n| n.try_into().ok()),
+            model: text("model"),
+            pages: text("pages"),
+            status: if text("status")? == "ok" { RecentStatus::Ok } else { RecentStatus::Error },
+            opened_at: now_iso(),
+            last_page: None,
+            last_read_at: None,
+            title: text("title"),
+            title_vi: text("title_vi"),
+            added_at: None,
+        })
+    }
+
+    /// For a PDF without a translation that can be read: the item of the library opened again, else a new one. `None` when `pdf` names no file.
+    pub fn untranslated(pdf: &str, existing: Option<RecentEntry>) -> Option<Self> {
+        let now = now_iso();
+        if let Some(entry) = existing {
+            return Some(Self { opened_at: now, ..entry });
+        }
+        Some(Self {
+            pdf: pdf.into(),
+            out_dir: expected_out_dir(pdf, None)?.to_string_lossy().into_owned(),
+            date: now.clone(),
+            total_pages: None,
+            model: None,
+            pages: None,
+            status: RecentStatus::New,
+            opened_at: now,
+            last_page: None,
+            last_read_at: None,
+            title: None,
+            title_vi: None,
+            added_at: None,
+        })
+    }
+}
+
 /// Item sent to the UI: with a flag telling whether the file is still on disk.
 #[derive(Debug, Serialize, PartialEq)]
 pub struct RecentView {
@@ -467,6 +512,30 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn an_item_is_made_from_the_result_of_a_translation() {
+        let mut result = serde_json::json!({
+            "out_dir": "/a/b-vi", "finished_at": "2027-01-01T00:00:00Z", "status": "ok", "total_pages": 12, "model": "m", "pages": "1-3", "title": "B",
+        });
+        let entry = RecentEntry::translated("/a/b.pdf", &result).unwrap();
+        assert_eq!((entry.out_dir.as_str(), entry.total_pages, entry.pages.as_deref()), ("/a/b-vi", Some(12), Some("1-3")));
+        assert!(entry.status == RecentStatus::Ok && entry.title.as_deref() == Some("B") && entry.title_vi.is_none());
+        result["status"] = "error".into();
+        assert!(RecentEntry::translated("/a/b.pdf", &result).unwrap().status == RecentStatus::Error);
+        result.as_object_mut().unwrap().remove("out_dir");
+        assert!(RecentEntry::translated("/a/b.pdf", &result).is_none());
+    }
+
+    #[test]
+    fn opening_a_pdf_again_keeps_what_the_library_knows() {
+        let new = RecentEntry::untranslated("/a/b.pdf", None).unwrap();
+        assert!(new.status == RecentStatus::New && new.out_dir.ends_with("b-vi"));
+        let known = RecentEntry { last_page: Some(7), opened_at: "2020".into(), ..new };
+        let again = RecentEntry::untranslated("/a/b.pdf", Some(known)).unwrap();
+        assert_eq!(again.last_page, Some(7));
+        assert_ne!(again.opened_at, "2020");
     }
 
     #[test]

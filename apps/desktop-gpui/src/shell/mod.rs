@@ -4,13 +4,16 @@ mod settings;
 mod shortcuts;
 mod sidebar;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use desktop_core::recents::RecentEntry;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Subscription, Window, div, px};
 
 use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts};
+use crate::reader::{Reader, ReaderEvent};
 use crate::state::{AppEvent, AppState, CoreStatus, follow_system_theme};
 use crate::toasts::{self, Message};
 use sidebar::Room;
@@ -34,10 +37,12 @@ pub enum View {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
     View(View),
+    Reader,
 }
 
 pub struct Shell {
     screen: Screen,
+    reader: Option<(Entity<Reader>, Subscription)>,
     focus: FocusHandle,
     window: AnyWindowHandle,
     _subscriptions: Vec<Subscription>,
@@ -83,19 +88,62 @@ impl Shell {
             follow_system_theme(window),
             cx.subscribe_in(&state, window, Self::app_event),
             // Keys go to the focused element: when that one is gone, back to the window
-            cx.on_focus_lost(window, |this, window, cx| window.focus(&this.focus, cx)),
+            cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
-        Self { screen: Screen::View(View::Library), focus, window: window.window_handle(), _subscriptions: subscriptions }
+        Self { screen: Screen::View(View::Library), reader: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
     }
 
     pub fn screen(&self) -> Screen {
         self.screen
     }
 
-    pub fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
-        self.screen = screen;
+    pub fn reader(&self) -> Option<&Entity<Reader>> {
+        self.reader.as_ref().map(|(reader, _)| reader)
+    }
+
+    pub fn show(&mut self, view: View, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_document(window, cx);
+        self.screen = Screen::View(view);
         cx.notify();
     }
+
+    fn take_focus(&self, window: &mut Window, cx: &mut App) {
+        let focus = self.reader().map_or_else(|| self.focus.clone(), |reader| reader.read(cx).focus_handle(cx));
+        window.focus(&focus, cx);
+    }
+
+    fn close_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((reader, _)) = self.reader.take() else { return };
+        let path = reader.read(cx).path().to_owned();
+        reader.update(cx, |reader, cx| reader.release(window, cx));
+        // Their buttons work on a document that is no longer open.
+        toasts::close_scope(&path, window, cx);
+        AppState::global(cx).update(cx, |state, cx| state.write_page(cx));
+        window.focus(&self.focus, cx);
+    }
+
+    fn open_document(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // Opening what is already open would lose the place.
+        if self.reader().is_some_and(|reader| reader.read(cx).path() == path) {
+            return;
+        }
+        self.close_document(window, cx);
+        let reader = cx.new(|cx| {
+            let mut reader = Reader::new(path, window, cx);
+            reader.open(window, cx);
+            reader
+        });
+        let events = cx.subscribe_in(&reader, window, |this, _, event, window, cx| match event {
+            ReaderEvent::Close => this.show(View::Library, window, cx),
+            ReaderEvent::Translate { page } => this.open_translate(*page, window, cx),
+        });
+        self.reader = Some((reader, events));
+        self.screen = Screen::Reader;
+        cx.notify();
+    }
+
+    /// The dialog that says what a translation takes before it starts.
+    fn open_translate(&mut self, _page: Option<usize>, _: &mut Window, _: &mut Context<Self>) {}
 
     fn app_event(&mut self, state: &Entity<AppState>, event: &AppEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
@@ -110,18 +158,58 @@ impl Shell {
         }
     }
 
-    fn pick_pdf(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn pick_pdf(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: Some("Mở PDF".into()) });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picked.await {
-                let _ = this.update(cx, |this, cx| this.open_paths(&paths, cx));
+                let _ = this.update_in(cx, |this, window, cx| this.open_paths(&paths, window, cx));
             }
         })
         .detach();
     }
 
-    /// Files picked, dropped on the window or opened from the system.
-    pub fn open_paths(&mut self, _paths: &[PathBuf], _: &mut Context<Self>) {}
+    /// Files picked, dropped on the window or opened from the system: one opens, several only go into the library.
+    pub fn open_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let is_pdf = |path: &&PathBuf| path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+        let pdfs: BTreeSet<String> = paths.iter().filter(is_pdf).filter_map(|path| path.to_str()).map(str::to_owned).collect();
+        match (pdfs.len(), pdfs.first()) {
+            (0, _) if paths.is_empty() => {}
+            (1, Some(path)) => self.open_document(path, window, cx),
+            (0, _) => Message::error("Chỉ mở được file PDF. Hãy chọn hoặc thả file có đuôi .pdf.").show(window, cx),
+            _ => self.add_to_library(pdfs, window, cx),
+        }
+    }
+
+    fn add_to_library(&mut self, pdfs: BTreeSet<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let state = AppState::global(cx);
+        let backend = state.read(cx).backend().clone();
+        let count = pdfs.len();
+        let adding = state.read(cx).run(async move {
+            let known = backend.list_recents().await?;
+            for pdf in pdfs {
+                let entry = known.iter().find(|view| view.entry.pdf == pdf).map(|view| view.entry.clone());
+                let entry = match backend.probe_translation(pdf.clone()).await? {
+                    Some(probe) => RecentEntry::translated(&pdf, &probe.result),
+                    None => RecentEntry::untranslated(&pdf, entry),
+                };
+                if let Some(entry) = entry {
+                    backend.add_recent(entry).await?;
+                }
+            }
+            Ok(())
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let added = adding.await;
+            let _ = this.update_in(cx, |this, window, cx| match added {
+                Ok(()) => {
+                    this.show(View::Library, window, cx);
+                    Message::new(format!("Đã thêm {count} tài liệu vào Thư viện")).show(window, cx);
+                }
+                Err(why) => Message::error(why).title("Không thêm được vào Thư viện").show(window, cx),
+            });
+        })
+        .detach();
+    }
 
     fn open_palette(&mut self, _: &mut Window, _: &mut Context<Self>) {}
 }
@@ -152,6 +240,7 @@ impl Render for Shell {
             .invisible()
             .group_drag_over::<ExternalPaths>(DROP_GROUP, |style| style.visible());
         let (background, foreground) = (theme.sidebar, theme.foreground);
+        let reader = self.reader().cloned();
         let sidebar = self.sidebar(room, cx).into_any_element();
         v_flex()
             .key_context(crate::actions::APP)
@@ -161,11 +250,12 @@ impl Render for Shell {
             .size_full()
             .bg(background)
             .text_color(foreground)
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.open_paths(paths.paths(), cx)))
-            .child(TitleBar::new().bg(background).border_color(gpui_kit::transparent_black()).h(px(38.0)))
-            .map(|root| match room {
-                Room::Bar => root.child(page).child(sidebar),
-                _ => root.child(h_flex().flex_1().min_h_0().items_stretch().child(sidebar).child(page.h_auto())),
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.open_paths(paths.paths(), window, cx)))
+            .when(reader.is_none(), |root| root.child(TitleBar::new().bg(background).border_color(gpui_kit::transparent_black()).h(px(38.0))))
+            .map(|root| match (reader, room) {
+                (Some(reader), _) => root.child(reader),
+                (None, Room::Bar) => root.child(page).child(sidebar),
+                (None, _) => root.child(h_flex().flex_1().min_h_0().items_stretch().child(sidebar).child(page.h_auto())),
             })
             .child(drop)
     }

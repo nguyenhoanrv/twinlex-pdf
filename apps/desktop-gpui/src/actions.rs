@@ -1,12 +1,13 @@
 //! Every command with a key, the menus of macOS, and the list of keys shown to the user.
 
+use gpui_kit::base::input::Copy;
 use gpui_kit::{App, KeyBinding, Menu, MenuItem, OsAction, SharedString, actions};
 
 actions!(
     app,
     [
-        About, CheckForUpdates, FindInDocument, FindNext, FindPrevious, FocusMode, NextPage, OpenPdf, OpenSettings, Palette, PreviousPage, Quit,
-        SaveTranslation, ShowBoth, ShowShortcuts, ShowSource, ShowTranslation, ToggleSidebar, ZoomFit, ZoomIn, ZoomOut, Dismiss
+        About, CheckForUpdates, FindInDocument, FindNext, FindPrevious, FocusMode, MarkSelection, NextPage, OpenPdf, OpenSettings, Palette, PreviousPage, Quit,
+        SaveNote, SaveTranslation, ShowBoth, ShowShortcuts, ShowSource, ShowTranslation, ToggleSidebar, ToggleSync, WriteNote, ZoomFit, ZoomIn, ZoomOut, Dismiss
     ]
 );
 
@@ -51,6 +52,11 @@ pub fn init(cx: &mut App) {
         KeyBinding::new(main_key!("shift-0"), ShowBoth, READING),
         KeyBinding::new(main_key!("shift-1"), ShowSource, READING),
         KeyBinding::new(main_key!("shift-2"), ShowTranslation, READING),
+        KeyBinding::new(main_key!("shift-l"), ToggleSync, READER),
+        KeyBinding::new(main_key!("c"), Copy, READING),
+        KeyBinding::new("h", MarkSelection, READING),
+        KeyBinding::new("n", WriteNote, READING),
+        KeyBinding::new(main_key!("enter"), SaveNote, Some("Card")),
         KeyBinding::new("f", FocusMode, READING),
         KeyBinding::new("right", NextPage, READING),
         KeyBinding::new("pagedown", NextPage, READING),
@@ -67,7 +73,7 @@ pub fn init(cx: &mut App) {
 }
 
 fn menus() -> Vec<Menu> {
-    use gpui_kit::base::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+    use gpui_kit::base::input::{Cut, Paste, Redo, SelectAll, Undo};
     vec![
         Menu::new(crate::APP_NAME).items([
             MenuItem::action("Về Twinlex PDF", About),
@@ -151,6 +157,7 @@ pub const SHORTCUTS: [(&str, &[Shortcut]); 3] = [
             ("Chỉ xem bản gốc (bấm lại để về hai khung)", &[&["⇧", "⌘", "1"]]),
             ("Chỉ xem bản dịch (bấm lại để về hai khung)", &[&["⇧", "⌘", "2"]]),
             ("Về hai khung", &[&["⇧", "⌘", "0"]]),
+            ("Bật hoặc tắt cuộn đồng bộ", &[&["⇧", "⌘", "L"]]),
             ("Ẩn hoặc hiện thanh bên", &[&["⌘", "\\"]]),
             ("Tìm trong tài liệu", &[&["⌘", "F"]]),
             ("Kết quả tìm sau, trước", &[&["⌘", "G"], &["⇧", "⌘", "G"]]),

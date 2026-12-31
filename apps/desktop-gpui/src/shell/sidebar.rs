@@ -58,7 +58,7 @@ impl Shell {
             item(label, label, label.into(), icon, room, cx)
                 .ghost()
                 .selected(self.screen == Screen::View(view))
-                .on_click(cx.listener(move |this, _, _, cx| this.show(Screen::View(view), cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.show(view, window, cx)))
         });
         let settings =
             item("settings", "Cài đặt", hint("Cài đặt", &["⌘", ","]), IconName::Settings, room, cx).ghost().on_click(|_, window, cx| super::settings::open(window, cx));
