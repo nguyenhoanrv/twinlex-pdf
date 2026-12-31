@@ -1,0 +1,36 @@
+[package]
+name = "app"  # the executable keeps the name it has in the Tauri app, which shortcuts and the installer point at
+version = "0.5.0"
+description = "Twinlex PDF: read a PDF side by side with its Vietnamese translation"
+license = "AGPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[package.metadata.packager]
+product-name = "Twinlex PDF"
+identifier = "com.twinlex.pdf"
+category = "Productivity"
+description = "Đọc song song PDF gốc và bản dịch tiếng Việt"
+publisher = "twinlex"  # the Windows registry key of the Tauri app (second part of the identifier): the installer must find and replace that one
+icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+resources = [{ src = "../desktop/src-tauri/resources/core", target = "core" }]
+before-packaging-command = "cargo build --release --locked"
+out-dir = "installers"
+
+[package.metadata.packager.macos]
+minimum-system-version = "15.0"
+signing-identity = "-"
+entitlements = "entitlements.plist"
