@@ -239,6 +239,25 @@ impl Reader {
         if let Some(paragraph) = self.map.get(&highlight.paragraph_id).cloned() {
             self.bring_into_view(&paragraph, side.other(), cx);
         }
+        self.flash(highlight.id, cx);
+    }
+
+    /// Goes to a paragraph and shows it for a moment, on both sides.
+    pub fn go_to_paragraph(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(paragraph) = self.map.get(id).cloned() else { return };
+        self.go_to_page(paragraph.page, cx);
+        for side in Side::BOTH {
+            self.bring_into_view(&paragraph, side, cx);
+        }
+        self.flash(paragraph.id, cx);
+    }
+
+    /// The paragraph that is shown for a moment.
+    pub(super) fn flashed(&self) -> Option<&str> {
+        self.marking.flash.as_ref().map(|(id, _)| id.as_str())
+    }
+
+    fn flash(&mut self, id: String, cx: &mut Context<Self>) {
         let over = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(FLASH).await;
             let _ = this.update(cx, |this, cx| {
@@ -246,7 +265,7 @@ impl Reader {
                 cx.notify();
             });
         });
-        self.marking.flash = Some((highlight.id, over));
+        self.marking.flash = Some((id, over));
         cx.notify();
     }
 

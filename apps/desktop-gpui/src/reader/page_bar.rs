@@ -75,8 +75,8 @@ impl PageBar {
     }
 }
 
-/// The first page of each tick, and whether all its pages are in `done`.
-pub(super) fn ticks(pages: usize, done: &PageSet) -> Vec<(usize, usize, bool)> {
+/// The first and the last page of each tick, and whether all its pages are in `done`.
+pub fn ticks(pages: usize, done: &PageSet) -> Vec<(usize, usize, bool)> {
     let count = pages.min(MOST_TICKS);
     (0..count)
         .map(|i| {

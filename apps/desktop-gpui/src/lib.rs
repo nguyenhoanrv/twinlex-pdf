@@ -2,18 +2,21 @@
 
 pub mod actions;
 pub mod inbox;
+pub mod library;
 pub mod models;
 pub mod notebook;
 pub mod notes;
 pub mod onboarding;
 pub mod page_pictures;
 pub mod page_set;
+pub mod palette;
 pub mod queue;
 pub mod reader;
 pub mod safe_markdown;
 pub mod saver;
 pub mod shell;
 pub mod startup;
+pub mod stats;
 pub mod state;
 pub mod theme;
 pub mod toasts;

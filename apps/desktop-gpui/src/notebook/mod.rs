@@ -1,6 +1,5 @@
 //! The notebook: what is highlighted in every document of the library, by document.
 
-use std::path::Path;
 use std::rc::Rc;
 
 use desktop_core::contracts::notes::Highlight;
@@ -16,13 +15,14 @@ use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _,
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListState, ObjectFit, Role, SharedString, Subscription, Task, Window, div, img, list, px};
 
+use crate::library::model::{file_name, translation_of};
 use crate::notes::{COLORS, ColorLabel as _, HighlightColor, Removed, boxes_of, file, in_reading_order, page_of};
 use crate::page_pictures::{PagePictures, Shot};
 use crate::reader::Side;
 use crate::reader::geometry::{PageBox, union};
 use crate::reader::notes_tab::{dot, quoted};
 use crate::safe_markdown::safe_markdown;
-use crate::shell::{Goal, library_title, page_header};
+use crate::shell::{Goal, library_title, page_header, page_margin};
 use crate::state::AppState;
 use crate::theme::{ReaderColors, SERIF};
 use crate::toasts::{self, Message};
@@ -233,7 +233,7 @@ impl Notebook {
             Some(Row::Note(d, h)) => self.note(*d, *h, with_clips, window, cx),
             None => return div().into_any_element(),
         };
-        div().w_full().flex().justify_center().child(div().w_full().max_w(px(1200.0)).px(px(40.0)).child(content)).into_any_element()
+        div().w_full().flex().justify_center().child(div().w_full().max_w(px(1200.0)).px(page_margin(window)).child(content)).into_any_element()
     }
 
     fn title(&self, d: usize, cx: &Context<Self>) -> AnyElement {
@@ -269,7 +269,7 @@ impl Notebook {
         let area = around(&boxes_of(&h)).filter(|_| with_clips);
         let clip = area.and_then(|area| self.clips.update(cx, |clips, cx| clips.get(Shot::part(file, page_of(&h), area, CLIP_WIDTH), window, cx)));
         let (theme, id) = (cx.theme(), SharedString::from(h.id.clone()));
-        let goal = Goal { page: page_of(&h), highlight: Some(h.id.clone()) };
+        let goal = Goal { page: page_of(&h), highlight: Some(h.id.clone()), paragraph: None };
         let tint = ReaderColors::of(cx).highlight(h.color);
         h_flex()
             .id(id.clone())
@@ -356,15 +356,6 @@ pub fn around(boxes: &[PageBox]) -> Option<PageBox> {
     (area[2] > area[0] && area[3] > area[1]).then_some(area)
 }
 
-fn file_name(path: &str) -> String {
-    Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned()
-}
-
-fn translation_of(pdf: &str, out_dir: &str) -> String {
-    let stem = Path::new(pdf).file_stem().unwrap_or_default().to_string_lossy();
-    Path::new(out_dir).join(format!("{stem}.vi.mono.pdf")).to_string_lossy().into_owned()
-}
-
 impl Render for Notebook {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(why) = self.failed.take() {
@@ -377,7 +368,7 @@ impl Render for Notebook {
         v_flex()
             .id("notebook")
             .size_full()
-            .child(page_header("Sổ tay").when(has_notes, |header| header.child(self.filters(cx))))
+            .child(page_header("Sổ tay", window).when(has_notes, |header| header.child(self.filters(cx))))
             .map(|page| {
                 if empty {
                     return page.child(self.nothing(cx));

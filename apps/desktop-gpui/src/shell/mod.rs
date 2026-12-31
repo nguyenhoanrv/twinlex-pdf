@@ -2,7 +2,7 @@
 
 pub mod log;
 mod settings;
-pub use settings::open as open_settings;
+pub use settings::{Tab as SettingsTab, open as open_settings, open_at as open_settings_at};
 mod shortcuts;
 mod sidebar;
 
@@ -13,22 +13,28 @@ use desktop_core::recents::RecentEntry;
 use gpui_kit::FontWeight;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Subscription, Window, div, px};
+use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Pixels, Subscription, Window, div, px};
 
-use crate::actions::{About, OpenPdf, OpenSettings, Palette, ShowShortcuts, ShowWelcome};
+use crate::actions::{self, About, OpenPdf, OpenSettings, ShowShortcuts, ShowWelcome};
+use crate::library::Library;
+use crate::library::model::Filter;
+use crate::library::screen::{LibraryEvent, LibraryScreen};
 use crate::notebook::{self, Notebook, NotebookEvent};
 use crate::onboarding::{self, Welcome, WelcomeEvent};
+use crate::palette::{self, PaletteEvent, commands};
 use crate::queue::errors::explain;
 use crate::queue::jobs::{Job, Kind, Phase};
 use crate::queue::screen::{QueueScreen, QueueScreenEvent, cost, file_name};
 use crate::queue::{Queue, QueueEvent};
 use crate::reader::{Reader, ReaderEvent};
+use crate::reader::opening::Translation;
+use crate::stats::{StatsEvent, StatsScreen};
 use crate::state::{AppEvent, AppState, CoreStatus, follow_system_theme};
 use crate::theme::SERIF;
 use crate::toasts::{self, Message};
-use crate::translate::Want;
+use crate::translate::{Want, batch};
 use crate::translate::dialog::{self, Target};
-use sidebar::Room;
+pub use sidebar::Room;
 
 pub const LOGO: &str = "icons/book-open-text.svg";
 pub const INSTALL_COMMAND: &str = "uv tool install --from /đường/dẫn/tới/twinlex twinlex";
@@ -44,6 +50,8 @@ pub struct Goal {
     pub page: usize,
     /// The id of a highlight.
     pub highlight: Option<String>,
+    /// The id of a paragraph, when there is no highlight.
+    pub paragraph: Option<String>,
 }
 
 /// The name of a document in the library: its Vietnamese title, else the original one, else the name of the file.
@@ -52,10 +60,15 @@ pub fn library_title(entry: &RecentEntry) -> String {
     title.map_or_else(|| Path::new(&entry.pdf).file_name().unwrap_or_default().to_string_lossy().into_owned(), str::to_owned)
 }
 
+/// Beside the content of a screen of the sidebar.
+pub fn page_margin(window: &Window) -> Pixels {
+    px(if Room::of(window.viewport_size().width.into()) == Room::Bar { 16.0 } else { 40.0 })
+}
+
 /// The top of a screen of the sidebar, in the width its content takes.
-pub fn page_header(title: &'static str) -> gpui_kit::Div {
+pub fn page_header(title: &'static str, window: &Window) -> gpui_kit::Div {
     let heading = div().font_family(SERIF).text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).child(title);
-    v_flex().flex_none().w_full().max_w(px(1200.0)).mx_auto().px(px(40.0)).pt(px(32.0)).pb_3().gap_4().child(heading)
+    v_flex().flex_none().w_full().max_w(px(1200.0)).mx_auto().px(page_margin(window)).pt(px(32.0)).pb_3().gap_4().child(heading)
 }
 
 /// A screen of the sidebar.
@@ -77,6 +90,10 @@ pub enum Screen {
 pub struct Shell {
     screen: Screen,
     reader: Option<(Entity<Reader>, Subscription)>,
+    library: Option<(Entity<LibraryScreen>, Subscription)>,
+    stats: Option<(Entity<StatsScreen>, Subscription)>,
+    /// What was picked in the palette.
+    picked: Option<Subscription>,
     notebook: Option<(Entity<Notebook>, Subscription)>,
     queue: Option<(Entity<QueueScreen>, Subscription)>,
     welcome: Option<(Entity<Welcome>, Subscription)>,
@@ -117,7 +134,7 @@ impl Shell {
         on_command::<OpenPdf>(cx, Self::pick_pdf);
         on_command::<OpenSettings>(cx, |_, window, cx| settings::open(window, cx));
         on_command::<ShowShortcuts>(cx, |_, window, cx| shortcuts::open(window, cx));
-        on_command::<Palette>(cx, Self::open_palette);
+        on_command::<actions::Palette>(cx, Self::open_palette);
         on_command::<ShowWelcome>(cx, Self::show_welcome);
         on_command::<About>(cx, |_, window, cx| {
             window.open_alert_dialog(cx, |dialog, _, _| dialog.title(crate::APP_NAME).description(concat!("Phiên bản ", env!("CARGO_PKG_VERSION"))));
@@ -125,11 +142,27 @@ impl Shell {
         let subscriptions = vec![
             follow_system_theme(window),
             cx.subscribe_in(&state, window, Self::app_event),
+            cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
+            cx.observe(&Queue::global(cx), |_, _, cx| cx.notify()),
             cx.subscribe_in(&Queue::global(cx), window, |this, _, QueueEvent::Ended(job), window, cx| this.job_ended(job, window, cx)),
             // Keys go to the focused element: when that one is gone, back to the window
             cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
-        Self { screen: Screen::View(View::Library), reader: None, notebook: None, queue: None, welcome: None, focus, window: window.window_handle(), _subscriptions: subscriptions }
+        let mut this = Self {
+            screen: Screen::View(View::Library),
+            reader: None,
+            library: None,
+            stats: None,
+            picked: None,
+            notebook: None,
+            queue: None,
+            welcome: None,
+            focus,
+            window: window.window_handle(),
+            _subscriptions: subscriptions,
+        };
+        this.show_library(Filter::All, window, cx);
+        this
     }
 
     pub fn screen(&self) -> Screen {
@@ -144,6 +177,15 @@ impl Shell {
         self.close_document(window, cx);
         self.close_view(window, cx);
         self.screen = Screen::View(view);
+        Library::global(cx).update(cx, Library::read);
+        if view == View::Library {
+            self.show_library(Filter::All, window, cx);
+        }
+        if view == View::Stats {
+            let stats = cx.new(StatsScreen::new);
+            let events = cx.subscribe_in(&stats, window, |this, _, StatsEvent::PickPdf, window, cx| this.pick_pdf(window, cx));
+            self.stats = Some((stats, events));
+        }
         if view == View::Notebook {
             let notebook = cx.new(Notebook::new);
             let events = cx.subscribe_in(&notebook, window, |this, _, event, window, cx| match event {
@@ -156,11 +198,61 @@ impl Shell {
             let queue = cx.new(QueueScreen::new);
             let events = cx.subscribe_in(&queue, window, |this, _, event, window, cx| match event {
                 QueueScreenEvent::Open { pdf } => this.open_document(pdf, None, window, cx),
-                QueueScreenEvent::Library => this.show(View::Library, window, cx),
+                QueueScreenEvent::Library => this.show_documents(Filter::New, window, cx),
             });
             self.queue = Some((queue, events));
         }
         cx.notify();
+    }
+
+    fn show_library(&mut self, filter: Filter, window: &mut Window, cx: &mut Context<Self>) {
+        let library = cx.new(|cx| LibraryScreen::new(filter, window, cx));
+        let events = cx.subscribe_in(&library, window, |this, _, event, window, cx| match event {
+            LibraryEvent::Open { pdf } => this.open_document(pdf, None, window, cx),
+            LibraryEvent::Translate { pdf } => this.translate_from_library(pdf.clone(), window, cx),
+            LibraryEvent::TranslateMany(docs) => batch::open(docs.clone(), window, cx),
+            LibraryEvent::PickPdf => this.pick_pdf(window, cx),
+        });
+        self.library = Some((library, events));
+    }
+
+    fn show_documents(&mut self, filter: Filter, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(View::Library, window, cx);
+        if let Some((library, _)) = &self.library {
+            library.update(cx, |library, cx| library.show(filter, cx));
+        }
+    }
+
+    #[cfg(test)]
+    pub fn library(&self) -> Option<&Entity<LibraryScreen>> {
+        self.library.as_ref().map(|(library, _)| library)
+    }
+
+    /// The Translate dialog for a document that is not open.
+    fn translate_from_library(&mut self, pdf: String, window: &mut Window, cx: &mut Context<Self>) {
+        let state = AppState::global(cx);
+        let backend = state.read(cx).backend().clone();
+        let path = pdf.clone();
+        let looking = state.read(cx).run(async move { backend.probe_translation(path).await });
+        cx.spawn_in(window, async move |_, cx| {
+            let found = looking.await;
+            let _ = cx.update(|window, cx| {
+                let translation = match found {
+                    Ok(probe) => probe.as_ref().map(Translation::from),
+                    Err(why) => return Message::error(why).title("Không đọc được bản dịch").show(window, cx),
+                };
+                let name = Library::global(cx).read(cx).get(&pdf).map_or_else(|| file_name(&pdf).to_string(), |view| library_title(&view.entry));
+                // From the first page that is left; with chapters to choose from there is nothing to open to.
+                dialog::open(Target { pdf, name, translation, want: Want::Rest }, window, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Runs a command of the reader that is open.
+    pub fn to_reader(&self, action: &dyn Action, window: &mut Window, cx: &mut Context<Self>) {
+        self.take_focus(window, cx);
+        window.dispatch_action(action.boxed_clone(), cx);
     }
 
     /// Shows the Welcome screen.
@@ -187,6 +279,10 @@ impl Shell {
         if let Some((notebook, _)) = self.notebook.take() {
             notebook::release(&notebook, window, cx);
         }
+        if let Some((library, _)) = self.library.take() {
+            library.update(cx, |library, cx| library.release(window, cx));
+        }
+        self.stats = None;
         if let Some((queue, _)) = self.queue.take() {
             queue.update(cx, |queue, cx| queue.release(window, cx));
         }
@@ -212,7 +308,10 @@ impl Shell {
 
     fn open_document(&mut self, path: &str, goal: Option<Goal>, window: &mut Window, cx: &mut Context<Self>) {
         // Opening what is already open would lose the place.
-        if self.reader().is_some_and(|reader| reader.read(cx).path() == path) {
+        if let Some(reader) = self.reader().filter(|reader| reader.read(cx).path() == path).cloned() {
+            if let Some(goal) = goal {
+                reader.update(cx, |reader, cx| reader.go_to_goal(goal, cx));
+            }
             return;
         }
         self.close_document(window, cx);
@@ -345,7 +444,18 @@ impl Shell {
         .detach();
     }
 
-    fn open_palette(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    fn open_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reading = self.reader().map(|reader| reader.read(cx).translation().is_some());
+        let palette = palette::open(commands::all(reading, cx), window, cx);
+        self.picked = Some(cx.subscribe_in(&palette, window, |this, _, event, window, cx| match event {
+            PaletteEvent::Open { pdf } => this.open_document(pdf, None, window, cx),
+            PaletteEvent::Hit(hit) => {
+                let goal = Goal { page: hit.page.saturating_sub(1) as usize, highlight: None, paragraph: Some(hit.paragraph_id.clone()) };
+                this.open_document(&hit.pdf, Some(goal), window, cx);
+            }
+            PaletteEvent::Run(run) => run(this, window, cx),
+        }));
+    }
 }
 
 impl Render for Shell {
@@ -359,6 +469,8 @@ impl Render for Shell {
             .overflow_hidden()
             .bg(theme.background)
             .children(self.notebook.as_ref().map(|(notebook, _)| notebook.clone()))
+            .children(self.library.as_ref().map(|(library, _)| library.clone()))
+            .children(self.stats.as_ref().map(|(stats, _)| stats.clone()))
             .children(self.queue.as_ref().map(|(queue, _)| queue.clone()))
             .when(room != Room::Bar, |page| page.mb_2().mr_2().rounded(theme.radius_lg).border_1().border_color(theme.border));
         let drop = div()

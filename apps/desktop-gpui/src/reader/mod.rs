@@ -10,7 +10,7 @@ mod marking;
 pub(crate) mod notes_tab;
 pub mod opening;
 pub mod outline;
-mod page_bar;
+pub mod page_bar;
 pub mod page_cache;
 pub mod pane;
 pub mod paragraph_map;

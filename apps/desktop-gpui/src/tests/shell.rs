@@ -36,7 +36,7 @@ fn buttons_keep_their_names_at_every_width(cx: &mut TestAppContext) {
         let mut ui = Ui::sized(cx, width);
         for label in ["Mở PDF", "Thư viện", "Sổ tay", "Hàng đợi", "Thống kê", "Cài đặt"] {
             let inside = ui.window(|window, _| {
-                let found = window.find_by_label(label).bounds();
+                let found = window.find_all_by_label(label)[0].bounds();
                 f32::from(found.right()) <= width && f32::from(found.bottom()) <= 900.0
             });
             assert!(inside, "{label} ở cửa sổ rộng {width}");

@@ -24,6 +24,17 @@ pub enum ThemeSetting {
     Dark,
 }
 
+/// The order of the shelf in the library.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LibrarySort {
+    /// The last opened first.
+    #[default]
+    Read,
+    Added,
+    Name,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -44,6 +55,7 @@ pub struct Settings {
     pub api_base: Option<String>,
     /// Hints that show only once and have been shown.
     pub hints_seen: Vec<String>,
+    pub library_sort: LibrarySort,
 }
 
 impl Default for Settings {
@@ -60,6 +72,7 @@ impl Default for Settings {
             provider: None,
             api_base: None,
             hints_seen: Vec::new(),
+            library_sort: LibrarySort::default(),
         }
     }
 }
@@ -86,6 +99,7 @@ impl Settings {
         take(raw, "provider", &mut s.provider);
         take(raw, "apiBase", &mut s.api_base);
         take(raw, "hintsSeen", &mut s.hints_seen);
+        take(raw, "librarySort", &mut s.library_sort);
         // Models of the self-chosen server were saved as `openai/<name>` before the catalog gave that server its own prefix.
         if s.provider.as_deref() == Some("other")
             && let Some(name) = s.model.strip_prefix("openai/")

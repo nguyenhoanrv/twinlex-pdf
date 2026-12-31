@@ -1,15 +1,25 @@
 //! The column that leads to every screen but the reader: icons only in a window up to 1024 px wide, a bar at the bottom up to 760 px.
 
+use std::time::Instant;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, FontWeight, Role, SharedString, div, px};
+use gpui_kit::{App, Context, FontWeight, Role, SharedString, TestSupportExt as _, div, px};
 
-use super::{Screen, Shell, View};
+use super::{Screen, Shell, View, library_title};
 use crate::actions::{hint, platform_keys};
-use crate::theme::SERIF;
+use crate::library::Library;
+use crate::library::model::{DocView, Filter, file_name};
+use crate::queue::{Queue, progress};
+use crate::theme::{MONO, SERIF};
+
+/// Width of the column, in px.
+const FULL: f32 = 236.0;
+const ICONS: f32 = 64.0;
 
 /// How much room the window leaves for the column.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -27,6 +37,15 @@ impl Room {
             Room::Icons
         } else {
             Room::Full
+        }
+    }
+
+    /// The width left for a screen, without the column and the line around it.
+    pub fn beside_column(self, window: f32) -> f32 {
+        match self {
+            Room::Full => window - FULL - 10.0,
+            Room::Icons => window - ICONS - 10.0,
+            Room::Bar => window,
         }
     }
 }
@@ -54,8 +73,26 @@ impl Shell {
         let full = room == Room::Full;
         let open = Button::new("open-pdf").primary().icon(Icon::new(IconName::Plus)).accessibility_label("Mở PDF").tooltip(hint("Mở PDF", &["⌘", "O"]));
         let open = if full { open.w_full().label("Mở PDF") } else { open.size(px(40.0)) }.on_click(cx.listener(|this, _, window, cx| this.pick_pdf(window, cx)));
+        let library = Library::global(cx).read(cx);
+        let queue = Queue::global(cx).read(cx);
+        let jobs = queue.jobs();
+        let issues = library.entries().iter().filter(|view| DocView::new(view, jobs).status.is_issue()).count();
+        let working = jobs.active().map(|job| {
+            let title = library.get(&job.order.pdf).map_or_else(|| file_name(&job.order.pdf), |view| library_title(&view.entry));
+            (title, progress::percent(job, Instant::now()), progress::line(job))
+        });
+        let count = |view| match view {
+            View::Notebook => library.notes(),
+            View::Queue => jobs.all().len(),
+            View::Library | View::Stats => 0,
+        };
+        let counts = VIEWS.map(|(view, ..)| Some(count(view)).filter(|count| *count > 0));
+        let quiet = cx.theme().muted_foreground;
+        let mut counts = counts.into_iter();
         let views = VIEWS.map(|(view, label, icon)| {
+            let count = counts.next().flatten().filter(|_| full);
             item(label, label, label.into(), icon, room, cx)
+                .children(count.map(|count| div().font_family(MONO).text_xs().text_color(quiet).child(count.to_string())))
                 .ghost()
                 .selected(self.screen == Screen::View(view))
                 .on_click(cx.listener(move |this, _, window, cx| this.show(view, window, cx)))
@@ -82,12 +119,39 @@ impl Shell {
         } else {
             find.size(px(40.0))
         };
+        let issues = (issues > 0).then(|| {
+            let label = SharedString::from(format!("{issues} bài cần xử lý"));
+            let danger = cx.theme().danger;
+            let button = Button::new("issues").ghost().icon(Icon::new(IconName::TriangleAlert)).accessibility_label(label.clone()).text_color(danger);
+            if full { button.w_full().justify_start().px_2().child(div().flex_1().text_left().child(label)) } else { button.size(px(40.0)).tooltip(label) }
+                .on_click(cx.listener(|this, _, window, cx| this.show_documents(Filter::Issue, window, cx)))
+        });
+        let working = working.filter(|_| full).map(|(title, percent, line)| {
+            let bar = Progress::new("sidebar-progress").accessibility_label(format!("Tiến độ {title}"));
+            v_flex()
+                .id("sidebar-job")
+                .test_support()
+                .role(Role::Button)
+                .aria_label(format!("Xem tiến độ dịch {title}"))
+                .w_full()
+                .gap_2()
+                .p_3()
+                .rounded(cx.theme().radius)
+                .border_1()
+                .border_color(cx.theme().border)
+                .cursor_pointer()
+                .hover(|card| card.bg(cx.theme().sidebar_accent))
+                .child(div().line_clamp(2).font_family(SERIF).text_sm().font_weight(FontWeight::SEMIBOLD).child(title))
+                .child(percent.map_or_else(|| Progress::new("sidebar-progress").loading(true), |percent| bar.value(percent as f32)))
+                .child(div().line_clamp(2).text_xs().text_color(quiet).child(line))
+                .on_click(cx.listener(|this, _, window, cx| this.show(View::Queue, window, cx)))
+        });
         v_flex()
             .id("sidebar")
             .role(Role::Navigation)
             .aria_label("Điều hướng")
             .flex_none()
-            .w(px(if full { 236.0 } else { 64.0 }))
+            .w(px(if full { FULL } else { ICONS }))
             .h_full()
             .gap_3()
             .px(px(if full { 12.0 } else { 8.0 }))
@@ -105,7 +169,9 @@ impl Shell {
             .child(open)
             .child(find.on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))))
             .child(v_flex().w_full().gap_0p5().when(!full, |list| list.items_center()).children(views))
+            .children(issues)
             .child(div().flex_1())
+            .children(working)
             .child(settings)
             .child(item("keys", "Phím tắt", hint("Phím tắt", &["⌘", "/"]), IconName::Keyboard, room, cx).ghost().on_click(|_, window, cx| super::shortcuts::open(window, cx)))
     }

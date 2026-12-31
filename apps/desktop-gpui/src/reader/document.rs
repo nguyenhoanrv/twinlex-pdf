@@ -9,7 +9,7 @@ use desktop_core::library_search::{self, Query};
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use mupdf::pdf::PdfPage;
-use mupdf::{Colorspace, DestinationKind, Device, DisplayList, IRect, Matrix, Pixmap, Point, Quad, Rect, TextPage, TextPageFlags};
+use mupdf::{Colorspace, DestinationKind, Device, DisplayList, IRect, Matrix, MetadataName, Pixmap, Point, Quad, Rect, TextPage, TextPageFlags};
 
 use super::geometry::{PageBox, Rotation, contains, union};
 use super::layout::{PagePoint, PageSize};
@@ -181,6 +181,12 @@ impl Document {
         ensure!(left < w && top < h, "no such tile");
         let area = IRect::new(left as i32, top as i32, (left + TILE).min(w) as i32, (top + TILE).min(h) as i32);
         draw(&list, size, tile.scale(), area, cancelled)
+    }
+
+    /// Who wrote it, as the file says.
+    pub fn author(&self) -> Option<String> {
+        let author = self.handle().doc.metadata(MetadataName::Author).ok()?;
+        Some(author.trim().to_owned()).filter(|author| !author.is_empty())
     }
 
     /// Picture `width` pixels wide of a part of a page, and its width to height.

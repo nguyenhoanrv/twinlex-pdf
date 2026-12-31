@@ -13,7 +13,7 @@ use crate::translate::source_lang::Lang;
 
 const BOOK: &str = "/d/book.pdf";
 
-fn order(pdf: &str) -> Order {
+pub fn order(pdf: &str) -> Order {
     Order {
         pdf: pdf.into(),
         out_dir: pdf.replace(".pdf", "-vi"),

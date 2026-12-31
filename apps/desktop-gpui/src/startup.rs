@@ -12,6 +12,7 @@ use gpui_kit::{AnyWindowHandle, App, Bounds, Entity, WindowBounds, WindowOptions
 use tokio::sync::mpsc;
 
 use crate::actions::{self, Quit};
+use crate::library::Library;
 use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
@@ -61,11 +62,13 @@ fn prepare(cx: &mut App) -> Result<()> {
     AppState::init(AppDirs::of(APP_ID).map_err(anyhow::Error::msg)?, cx)?;
     Queue::init(cx);
     models::init(cx);
+    Library::init(cx);
     AppState::global(cx).update(cx, |state, cx| {
         state.check_core(cx);
         state.check_model(cx);
     });
     Queue::global(cx).update(cx, |queue, cx| queue.read_runs(cx));
+    Library::global(cx).update(cx, Library::read);
     actions::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_window_closed(|cx, _| {

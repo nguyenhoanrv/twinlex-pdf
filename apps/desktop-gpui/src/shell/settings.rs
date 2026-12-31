@@ -23,7 +23,7 @@ use crate::translate::options::switch_row;
 const THEMES: [(ThemeSetting, &str); 3] = [(ThemeSetting::System, "Hệ thống"), (ThemeSetting::Light, "Sáng"), (ThemeSetting::Dark, "Tối")];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab {
+pub enum Tab {
     Ai,
     App,
 }
@@ -40,7 +40,13 @@ pub struct SettingsView {
 }
 
 pub fn open(window: &mut Window, cx: &mut App) {
-    let view = cx.new(|cx| SettingsView::new(window, cx));
+    // Without the core nothing works, so it opens where the core can be found.
+    let missing = matches!(AppState::global(cx).read(cx).core(), CoreStatus::Missing(_));
+    open_at(if missing { Tab::App } else { Tab::Ai }, window, cx);
+}
+
+pub fn open_at(tab: Tab, window: &mut Window, cx: &mut App) {
+    let view = cx.new(|cx| SettingsView::new(tab, window, cx));
     window.open_dialog(cx, move |dialog, _, cx| {
         let enter = view.clone();
         dialog
@@ -75,12 +81,10 @@ fn row(title: &'static str, detail: Option<SharedString>, control: impl IntoElem
 }
 
 impl SettingsView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = AppState::global(cx);
         let form = cx.new(|cx| ModelForm::new(Offer::All, window, cx));
         let changes = [cx.observe(&state, |_, _, cx| cx.notify()), cx.observe(&form, |_, _, cx| cx.notify())];
-        // Without the core nothing works, so it opens where the core can be found.
-        let tab = if matches!(state.read(cx).core(), CoreStatus::Missing(_)) { Tab::App } else { Tab::Ai };
         let review = !state.read(cx).settings().no_review;
         Self { state, tab, form, review, _changes: changes }
     }

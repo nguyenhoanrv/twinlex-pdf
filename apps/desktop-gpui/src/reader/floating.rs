@@ -52,9 +52,10 @@ pub(super) enum Floating {
 }
 
 impl Reader {
-    /// The paragraph lit in both panes: the one of the card, else the one under the pointer.
+    /// The paragraph lit in both panes: the one of the card, else the one that was just gone to or is under the pointer.
     pub fn linked(&self) -> Option<&str> {
-        self.active().or(self.hovered.as_deref())
+        let flashed = self.flashed().filter(|id| self.map.get(id).is_some());
+        self.active().or(flashed).or(self.hovered.as_deref())
     }
 
     pub(super) fn active(&self) -> Option<&str> {

@@ -19,7 +19,7 @@ const MAX_CACHED_BYTES: usize = 64 * 1024 * 1024;
 const BEFORE: usize = 24;
 const AFTER: usize = 66;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct SearchHit {
     pub pdf: String,
     pub page: u32,

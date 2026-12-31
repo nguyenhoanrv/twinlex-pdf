@@ -4,9 +4,11 @@ mod core;
 mod documents;
 mod estimates;
 mod jobs;
+mod library;
 mod notes;
 mod opening;
 mod outlines;
+mod palette;
 mod pdf;
 #[cfg(unix)]
 mod models;
@@ -19,6 +21,7 @@ mod translate;
 mod welcome;
 mod scrolling;
 mod shell;
+mod stats;
 mod toasts;
 
 use std::cell::RefCell;
@@ -33,6 +36,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, TestAppContext, Window, WindowBounds, WindowOptions, px, size};
 use tempfile::TempDir;
 
+use crate::library::Library;
 use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
@@ -69,6 +73,8 @@ impl<'a> Ui<'a> {
             AppState::init(dirs(home.path()), cx).unwrap();
             Queue::init(cx);
             crate::models::init(cx);
+            Library::init(cx);
+            Library::global(cx).update(cx, Library::read);
             actions::init(cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),

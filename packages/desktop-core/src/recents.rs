@@ -261,7 +261,8 @@ pub fn upsert(list: &mut Vec<RecentEntry>, mut entry: RecentEntry) {
         entry.last_read_at = old.last_read_at.clone();
         entry.added_at = old.added_at.clone();
     } else {
-        entry.added_at = Some(now_iso());
+        // One that comes back after it was taken out keeps its date.
+        entry.added_at.get_or_insert_with(now_iso);
     }
     list.retain(|e| e.pdf != entry.pdf);
     list.insert(0, entry);

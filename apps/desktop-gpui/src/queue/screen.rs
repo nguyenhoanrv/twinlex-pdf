@@ -20,7 +20,7 @@ use super::progress::{self, STEPS, StepState};
 use crate::actions::OpenSettings;
 use crate::page_pictures::{PagePictures, Shot, page_frame};
 use crate::page_set::PageSet;
-use crate::shell::{library_title, log, page_header};
+use crate::shell::{library_title, log, page_header, page_margin};
 use crate::state::AppState;
 use crate::theme::SERIF;
 use crate::toasts::Message;
@@ -435,7 +435,7 @@ impl Render for QueueScreen {
         let stopped: Vec<_> = jobs.all().iter().filter(|job| matches!(job.phase, Phase::Failed(_) | Phase::Cancelled)).map(|job| self.stopped(job, cx)).collect();
         let waiting: Vec<Job> = jobs.waiting().cloned().collect();
         let empty = stopped.is_empty() && working.is_none() && waiting.is_empty();
-        let header = working.is_none().then(|| page_header("Hàng đợi"));
+        let header = working.is_none().then(|| page_header("Hàng đợi", window));
         let working = working.map(|job| self.working(&job, window, cx));
         let waiting = (!waiting.is_empty()).then(|| self.waiting(&waiting, window, cx));
         let nothing = empty.then(|| {
@@ -462,8 +462,7 @@ impl Render for QueueScreen {
                 .w_full()
                 .max_w(px(1200.0))
                 .mx_auto()
-                .px(px(40.0))
-                .when(window.viewport_size().width.as_f32() < 760.0, |column| column.px_4())
+                .px(page_margin(window))
                 .py_8()
                 .gap_10()
                 .children(stopped)

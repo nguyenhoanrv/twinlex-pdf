@@ -26,7 +26,7 @@ impl Ui<'_> {
         self.read(|reader, cx| reader.reading_page(cx))
     }
 
-    fn shows_text(&mut self, label: &str) -> bool {
+    pub fn shows_text(&mut self, label: &str) -> bool {
         self.window(|window, _| window.try_find_by_label(label).is_some())
     }
 

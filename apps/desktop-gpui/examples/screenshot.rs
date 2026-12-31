@@ -1,6 +1,7 @@
 //! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
-//! prints the memory it takes; `--notes` draws what its highlights look like, `--start` the Welcome screen and what stands before a translation.
+//! prints the memory it takes; `--notes` draws what its highlights look like, `--library` the shelves, the palette and the
+//! statistics of the PDFs beside it, `--start` the Welcome screen and what stands before a translation.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -28,6 +29,7 @@ mod offscreen {
     use gpui_kit::prelude::*;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AnyWindowHandle, App, Bounds, Context, Entity, HeadlessAppContext, Window, WindowBounds, WindowOptions, px, size};
+    use twinlex_pdf::library::Library;
     use twinlex_pdf::models::Load;
     use twinlex_pdf::models::catalog::Catalog;
     use twinlex_pdf::queue::Queue;
@@ -60,6 +62,8 @@ mod offscreen {
                 AppState::init(AppDirs { data: out.clone(), local_data: out.clone(), config: out.clone() }, cx)?;
                 Queue::init(cx);
                 models::init(cx);
+                Library::init(cx);
+                Library::global(cx).update(cx, Library::read);
                 actions::init(cx);
                 let options = WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds { origin: Default::default(), size: size(px(width), px(900.0)) })),
@@ -157,6 +161,11 @@ mod offscreen {
                 }
             }
             // Accounts and models come after the providers.
+            self.rest()
+        }
+
+        /// Lets what works in the background come to an end.
+        fn rest(&mut self) -> Result<()> {
             for _ in 0..15 {
                 std::thread::sleep(Duration::from_millis(100));
                 self.settle()?;
@@ -264,6 +273,38 @@ mod offscreen {
         Ok(())
     }
 
+    /// The library with every PDF of the directory `document` is in, the palette over it, and the statistics.
+    fn library(out: &Path, document: &Path) -> Result<()> {
+        let beside = document.parent().context("no directory")?;
+        let pdfs: Vec<PathBuf> = std::fs::read_dir(beside)?.filter_map(|entry| Some(entry.ok()?.path())).filter(|path| path.extension().is_some_and(|e| e == "pdf")).collect();
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            let shell = stage.shell.clone();
+            stage.open(document)?;
+            stage.window(|window, cx| shell.update(cx, |shell, cx| shell.open_paths(&pdfs, window, cx)))?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                stage.window(|window, cx| shell.update(cx, |shell, cx| shell.show(View::Library, window, cx)))?;
+                stage.rest()?;
+                stage.shot(&format!("library-{name}-{theme:?}"))?;
+                if stage.window(|window, cx| window.try_find(("book-slot", 0usize)).map(|_| window.hover(("book-slot", 0usize), cx)).is_some())? {
+                    stage.rest()?;
+                    stage.shot(&format!("library-hover-{name}-{theme:?}"))?;
+                }
+                stage.press("main-k")?;
+                stage.window(|window, cx| window.input("bert", cx))?;
+                stage.rest()?;
+                stage.shot(&format!("palette-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.press("escape")?;
+                stage.window(|window, cx| shell.update(cx, |shell, cx| shell.show(View::Stats, window, cx)))?;
+                stage.rest()?;
+                stage.shot(&format!("stats-{name}-{theme:?}"))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The Welcome screen, the Settings of the AI and the Translate dialog, with the core that is found on this machine.
     fn start(out: &Path, document: &Path) -> Result<()> {
         for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
@@ -298,6 +339,7 @@ mod offscreen {
                 Some("--memory") => scroll_through(&out, &document),
                 Some("--notes") => notes(&out, &document),
                 Some("--start") => start(&out, &document),
+                Some("--library") => library(&out, &document),
                 _ => read(&out, &document),
             };
         }

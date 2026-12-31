@@ -1,12 +1,13 @@
 //! Pictures of pages, or of parts of them, outside the reader: covers, pages of a job, highlights. Drawn one after another as they are asked
 //! for, and only while they are asked for: a list that scrolls by does not leave work behind.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Entity, RenderImage, Task, Window};
+use gpui_kit::{App, FutureExt as _, Context, Entity, RenderImage, Task, Window};
 
 use crate::reader::document::Document;
 use crate::reader::geometry::PageBox;
@@ -40,6 +41,9 @@ pub struct PagePicture {
     pub ratio: f32,
 }
 
+/// Files that take longer to draw than this are given up: the pictures after them wait.
+const MOST_TIME: Duration = Duration::from_secs(10);
+
 pub struct PagePictures {
     /// The oldest first. `None` when there is nothing to show.
     drawn: VecDeque<(Shot, Option<PagePicture>)>,
@@ -51,11 +55,22 @@ pub struct PagePictures {
     open: Option<(String, Document)>,
     /// Files that could not be opened.
     broken: HashSet<String>,
+    authors: HashMap<String, String>,
 }
 
 impl PagePictures {
     pub fn new(most: usize) -> Self {
-        Self { drawn: VecDeque::new(), most, dropped: Vec::new(), drawing: None, open: None, broken: HashSet::new() }
+        Self { drawn: VecDeque::new(), most, dropped: Vec::new(), drawing: None, open: None, broken: HashSet::new(), authors: HashMap::new() }
+    }
+
+    /// Who wrote the document, known once a page of it was drawn.
+    pub fn author(&self, file: &str) -> Option<&str> {
+        self.authors.get(file).map(String::as_str)
+    }
+
+    /// There will be no picture.
+    pub fn failed(&self, shot: &Shot) -> bool {
+        self.broken.contains(&shot.file) || self.drawn.iter().any(|(drawn, picture)| drawn == shot && picture.is_none())
     }
 
     /// The picture, once it is drawn: whoever shows it observes this entity.
@@ -75,14 +90,19 @@ impl PagePictures {
                 _ => Document::open(Path::new(&wanted.file)).map_err(|error| (true, error))?,
             };
             let picture = document.part(wanted.page, wanted.area, wanted.width * scale).map_err(|error| (false, error))?;
-            Ok(((wanted.file, document), picture))
+            let author = document.author();
+            Ok(((wanted.file, document), picture, author))
         });
+        let drawing = drawing.with_timeout(MOST_TIME, cx.background_executor());
         self.drawing = Some(cx.spawn(async move |this, cx| {
-            let drawn: Result<_, (bool, anyhow::Error)> = drawing.await;
+            let drawn: Result<_, (bool, anyhow::Error)> = drawing.await.unwrap_or_else(|_| Err((true, anyhow::anyhow!("took too long"))));
             let _ = this.update(cx, |this, cx| {
                 this.drawing = None;
                 let picture = match drawn {
-                    Ok((open, (image, ratio))) => {
+                    Ok((open, (image, ratio), author)) => {
+                        if let Some(author) = author {
+                            this.authors.insert(open.0.clone(), author);
+                        }
                         this.open = Some(open);
                         Some(PagePicture { image, ratio })
                     }

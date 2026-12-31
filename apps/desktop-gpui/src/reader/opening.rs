@@ -226,15 +226,30 @@ impl Reader {
         cx.notify();
     }
 
-    /// Goes to the highlight this document was opened for, once the pages and the notes are there.
+    /// Goes to the highlight or the paragraph this document was opened for, once the pages and the notes are there.
     pub(super) fn reach_goal(&mut self, cx: &mut Context<Self>) {
         let ready = self.document.ready && self.document.waiting == 0;
         if self.goal.is_none() || !ready || self.notes().is_some_and(|notes| *notes.read(cx).status() == Status::Loading) {
             return;
         }
-        if let Some(id) = self.goal.take().and_then(|goal| goal.highlight) {
-            cx.spawn(async move |this, cx| this.update(cx, |this, cx| this.go_to_highlight(&id, cx))).detach_and_log_err(cx);
-        }
+        let Some(goal) = self.goal.take() else { return };
+        cx.spawn(async move |this, cx| {
+            this.update(cx, |this, cx| {
+                if let Some(id) = goal.highlight {
+                    this.go_to_highlight(&id, cx);
+                } else if let Some(id) = goal.paragraph {
+                    this.go_to_paragraph(&id, cx);
+                }
+            })
+        })
+        .detach_and_log_err(cx);
+    }
+
+    /// Goes somewhere else in the document that is open.
+    pub fn go_to_goal(&mut self, goal: Goal, cx: &mut Context<Self>) {
+        self.go_to_page(goal.page, cx);
+        self.goal = Some(goal);
+        self.reach_goal(cx);
     }
 
     fn set_document(&mut self, side: Side, document: anyhow::Result<Document>, cx: &mut Context<Self>) {

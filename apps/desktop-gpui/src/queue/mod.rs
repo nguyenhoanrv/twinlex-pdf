@@ -46,6 +46,8 @@ pub struct Queue {
     jobs: Jobs,
     /// The run logs of the library: what estimates and statistics are made of.
     runs: Arc<Vec<DocRun>>,
+    /// Logs that could not be read; `None` until they were looked at.
+    unread_logs: Option<usize>,
     words: Inbox<Word>,
     reading_runs: Task<()>,
 }
@@ -70,7 +72,7 @@ impl Queue {
         let queue = cx.new(|cx| {
             let mut words = Inbox::default();
             words.deliver(cx, Self::told);
-            Self { state, jobs: Jobs::default(), runs: Arc::default(), words, reading_runs: Task::ready(()) }
+            Self { state, jobs: Jobs::default(), runs: Arc::default(), unread_logs: None, words, reading_runs: Task::ready(()) }
         });
         cx.set_global(GlobalQueue(queue));
     }
@@ -87,6 +89,14 @@ impl Queue {
         &self.runs
     }
 
+    pub fn has_read_runs(&self) -> bool {
+        self.unread_logs.is_some()
+    }
+
+    pub fn unread_logs(&self) -> usize {
+        self.unread_logs.unwrap_or(0)
+    }
+
     /// Reads the run logs again.
     pub fn read_runs(&mut self, cx: &mut Context<Self>) {
         let backend = self.state.read(cx).backend().clone();
@@ -95,6 +105,7 @@ impl Queue {
             Ok(stats) => {
                 let _ = this.update(cx, |this, cx| {
                     this.runs = Arc::new(stats.runs);
+                    this.unread_logs = Some(stats.skipped as usize);
                     cx.notify();
                 });
             }
