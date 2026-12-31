@@ -73,6 +73,9 @@ impl Document {
 
     fn open_inner(path: &Path) -> Result<Self> {
         ensure!(path.is_file(), "không có file này");
+        // MuPDF opens UTF-8 names on Windows and any bytes elsewhere.
+        #[cfg(windows)]
+        let path = path.to_str().context("tên file có ký tự hỏng")?;
         let doc = mupdf::Document::open(path)?;
         if doc.needs_password()? {
             bail!("file có mật khẩu");
