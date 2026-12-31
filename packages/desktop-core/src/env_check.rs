@@ -6,14 +6,14 @@
 //! `ensure_provider_key`, `Settings.from_env`) so the result matches what happens when the core actually runs. Which variables a provider
 //! needs, and which models use a sign-in instead, comes from the core's catalog (`provider_table`).
 
+use crate::backend::Backend;
 use crate::accounts::{self, AccountState};
 use crate::contracts::model_catalog::{ProviderInfo, ProviderInfoAuth};
-use crate::provider_table::{is_provider_var, provider_of, ProviderTable};
+use crate::provider_table::{is_provider_var, provider_of};
 use crate::translate::normalize_model;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
-use tauri::State;
 
 /// The core's default model when the env file does not set `TWINLEX_MODEL` (`config.DEFAULT_MODEL`).
 pub const DEFAULT_MODEL: &str = "openrouter/deepseek/deepseek-chat";
@@ -232,26 +232,22 @@ fn read(env_file: Option<&str>, model: Option<&str>) -> Result<(Option<String>, 
     Ok((model, text))
 }
 
-/// `core_path` is only used when the provider table has not been loaded yet. A core that gives no catalog does not fail the check: the
-/// models are then reported as unverified, and the screens that need the core say what is wrong with it.
-#[tauri::command]
-pub async fn check_env_file(
-    table: State<'_, ProviderTable>,
-    env_file: Option<String>,
-    model: Option<String>,
-    core_path: Option<String>,
-) -> Result<EnvCheck, String> {
-    let file = tauri::async_runtime::spawn_blocking(move || read(env_file.as_deref(), model.as_deref())).await.map_err(|e| e.to_string())?;
-    let (model, text) = match file {
-        Ok(found) => found,
-        Err(stopped) => return Ok(*stopped),
-    };
-    let providers = table.get(core_path).await.unwrap_or_default();
-    let check = check_text(&text, model.as_deref(), &providers);
-    if check.signed_out.is_empty() {
-        return Ok(check);
+impl Backend {
+    /// `core_path` is only used when the provider table has not been loaded yet. A core that gives no catalog does not fail the check: the
+    /// models are then reported as unverified, and the screens that need the core say what is wrong with it.
+    pub async fn check_env_file(&self, env_file: Option<String>, model: Option<String>, core_path: Option<String>) -> Result<EnvCheck, String> {
+        let file = tokio::task::spawn_blocking(move || read(env_file.as_deref(), model.as_deref())).await.map_err(|e| e.to_string())?;
+        let (model, text) = match file {
+            Ok(found) => found,
+            Err(stopped) => return Ok(*stopped),
+        };
+        let providers = self.providers.get(core_path).await.unwrap_or_default();
+        let check = check_text(&text, model.as_deref(), &providers);
+        if check.signed_out.is_empty() {
+            return Ok(check);
+        }
+        Ok(with_accounts(check, accounts::list_accounts().await))
     }
-    Ok(with_accounts(check, accounts::list_accounts().await))
 }
 
 #[cfg(test)]

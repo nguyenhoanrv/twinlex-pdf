@@ -12,6 +12,7 @@
 //! (some providers need a fixed local port). When the app quits, the gateway's stdin closes with it and the sign-in ends by itself; it is
 //! not killed, so it can finish writing the token file.
 
+use crate::backend::Backend;
 use crate::assist::AssistHost;
 use crate::core_locator;
 use crate::model_config::{ensure_private_dir, valid_provider_id};
@@ -22,8 +23,6 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Mutex as StdMutex, OnceLock};
 use std::time::Duration;
-use tauri::ipc::Channel;
-use tauri::State;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::{mpsc, watch, Mutex};
@@ -343,41 +342,33 @@ fn locate() -> Result<(PathBuf, &'static Path), String> {
     Ok((core_locator::locate_gateway()?, file))
 }
 
-#[tauri::command]
 pub async fn list_accounts() -> Result<Vec<AccountState>, String> {
     let (gateway, file) = locate()?;
     list(&gateway, file).await
 }
 
-/// Returns when the sign-in is over; meanwhile its steps go to `on_event`.
-#[tauri::command]
-pub async fn account_sign_in(host: State<'_, AssistHost>, sign_ins: State<'_, SignIns>, account: String, on_event: Channel<SignInEvent>) -> Result<(), SignInFailure> {
-    let (gateway, file) = locate().map_err(SignInFailure::failed)?;
-    let result = sign_ins
-        .run(&gateway, file, &account, LIMITS, |event| {
-            let _ = on_event.send(event); // fails only when the webview is gone
-        })
-        .await;
-    reload_when_changed(&host, result).await
-}
+impl Backend {
+    /// Returns when the sign-in is over; meanwhile its steps go to `on_event`.
+    pub async fn account_sign_in(&self, account: String, on_event: impl Fn(SignInEvent)) -> Result<(), SignInFailure> {
+        let (gateway, file) = locate().map_err(SignInFailure::failed)?;
+        let result = self.sign_ins.run(&gateway, file, &account, LIMITS, on_event).await;
+        reload_when_changed(&self.assist, result).await
+    }
 
-/// Passes on the address the user copied from the browser when the page could not come back to the app by itself.
-#[tauri::command]
-pub fn account_paste_address(sign_ins: State<'_, SignIns>, address: String) -> Result<(), String> {
-    sign_ins.paste(&address)
-}
+    /// Passes on the address the user copied from the browser when the page could not come back to the app by itself.
+    pub fn account_paste_address(&self, address: &str) -> Result<(), String> {
+        self.sign_ins.paste(address)
+    }
 
-#[tauri::command]
-pub async fn account_cancel_sign_in(sign_ins: State<'_, SignIns>) -> Result<(), String> {
-    sign_ins.cancel().await;
-    Ok(())
-}
+    pub async fn account_cancel_sign_in(&self) {
+        self.sign_ins.cancel().await;
+    }
 
-#[tauri::command]
-pub async fn account_sign_out(host: State<'_, AssistHost>, account: String) -> Result<(), String> {
-    let (gateway, file) = locate()?;
-    let result = sign_out(&gateway, file, &account).await;
-    reload_when_changed(&host, result).await
+    pub async fn account_sign_out(&self, account: String) -> Result<(), String> {
+        let (gateway, file) = locate()?;
+        let result = sign_out(&gateway, file, &account).await;
+        reload_when_changed(&self.assist, result).await
+    }
 }
 
 #[cfg(test)]

@@ -264,7 +264,9 @@ describe("runtime chat của một sách", () => {
   });
 
   it("mở chat.json phiên bản 1: hiện đúng, chỉ đọc thì không ghi lại; lần ghi đầu ra phiên bản 2", async () => {
-    const v1 = JSON.parse(readFileSync(path.resolve("src-tauri/tests/fixtures/sidecar-versions/chat.v1.json"), "utf8")) as unknown;
+    const v1 = JSON.parse(
+      readFileSync(path.resolve("../../packages/desktop-core/tests/fixtures/sidecar-versions/chat.v1.json"), "utf8"),
+    ) as unknown;
     const disk = memoryIO({ "/d": v1 });
     const { a, store, thread } = await mount("/d", disk);
     expect(shown(thread())).toEqual([

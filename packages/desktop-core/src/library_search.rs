@@ -3,14 +3,14 @@
 //! A query typed without any diacritic matches text with or without them; a query with diacritics matches them exactly. The same rules are in
 //! `src/palette/find-match.ts`, and both run the cases of `src/palette/fold-cases.json`.
 
-use crate::recents::{self, RecentEntry};
-use crate::sidecar_files::{self, KnownDirs};
+use crate::backend::{Backend, blocking};
+use crate::recents::RecentEntry;
+use crate::sidecar_files::{self};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
-use tauri::{AppHandle, Manager, State};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -181,27 +181,23 @@ pub fn search(entries: &[RecentEntry], cache: &SearchCache, query: &str, limit: 
     hits
 }
 
-#[tauri::command]
-pub async fn search_library(app: AppHandle, query: String, limit: usize) -> Result<Vec<SearchHit>, String> {
-    let path = recents::recents_path(&app)?;
-    let known = app.state::<KnownDirs>().snapshot();
-    tauri::async_runtime::spawn_blocking(move || {
-        let cache: State<'_, SearchCache> = app.state();
-        search(&recents::trusted(recents::read_recents(&path), &known), &cache, &query, limit.min(50))
-    })
-    .await
-    .map_err(|e| e.to_string())
+impl Backend {
+    pub async fn search_library(&self, query: String, limit: usize) -> Result<Vec<SearchHit>, String> {
+        let app = self.clone();
+        blocking(move || Ok(search(&app.trusted_recents(), &app.search, &query, limit.min(50)))).await
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recents;
     use crate::library_notes::tests::entry;
     use std::fs;
 
     #[test]
     fn matches_like_the_palette() {
-        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../src/palette/fold-cases.json")).unwrap();
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../apps/desktop/src/palette/fold-cases.json")).unwrap();
         for case in cases {
             let text = case["text"].as_str().unwrap();
             let query = case["query"].as_str().unwrap();

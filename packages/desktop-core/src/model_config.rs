@@ -13,11 +13,11 @@
 //!
 //! The same text format is read by `packages/core/tests/test_redact.py` (`MANAGED_ENV_FILE`).
 
-use crate::assist::AssistHost;
+use crate::backend::{Backend, blocking};
 use crate::contracts::model_catalog::ProviderInfo;
 use crate::core_locator::{self, CoreInfo};
 use crate::env_check::parse_env;
-use crate::provider_table::{is_provider_var, ProviderTable};
+use crate::provider_table::is_provider_var;
 use crate::sidecar_files::write_atomic;
 use crate::translate::{prepare_core_child, NO_ENV_FILE};
 use serde::{Deserialize, Serialize};
@@ -27,12 +27,10 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
 use tokio::process::Command;
 use url::Url;
 
 /// Directory inside the app's config (local data on Windows) directory that holds the managed file.
-pub const SECRETS_DIR: &str = "secrets";
 /// The managed file.
 pub const MODEL_FILE: &str = "model.env";
 /// Key variable of the self-chosen endpoint ("Khác"); `config.CUSTOM_KEY_VAR` in the core.
@@ -167,12 +165,6 @@ pub fn without_key(mut vars: Vars, var: &str) -> Result<Vars, String> {
     Ok(vars)
 }
 
-/// Where the managed file lives: the config directory on macOS and Linux, the local (not roaming) data directory on Windows.
-pub(crate) fn secrets_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let base = if cfg!(windows) { app.path().app_local_data_dir() } else { app.path().app_config_dir() };
-    base.map(|dir| dir.join(SECRETS_DIR)).map_err(|e| format!("Không tìm thấy thư mục cấu hình của app: {e}"))
-}
-
 /// Creates the directory if needed and sets it to `0700` explicitly: on macOS its parent already exists with the default permission, and
 /// creating with a mode only affects the directories it creates.
 pub(crate) fn ensure_private_dir(dir: &Path) -> Result<(), String> {
@@ -224,33 +216,44 @@ pub fn clear_in(dir: &Path, var: &str, providers: &[ProviderInfo]) -> Result<Sav
     Ok(SavedConfig { path: path.to_string_lossy().into_owned() })
 }
 
-// ---------- Commands ----------
+// ---------- Commands of the app ----------
 
-/// Path of the managed file and whether it exists yet. Never reads or returns its content.
-#[tauri::command]
-pub fn model_config_path(app: AppHandle) -> Result<ConfigPath, String> {
-    let path = secrets_dir(&app)?.join(MODEL_FILE);
-    Ok(ConfigPath { exists: path.is_file(), path: path.to_string_lossy().into_owned() })
-}
+impl Backend {
+    /// Path of the managed file and whether it exists yet. Never reads or returns its content.
+    pub fn model_config_path(&self) -> ConfigPath {
+        let path = self.dirs.secrets().join(MODEL_FILE);
+        ConfigPath { exists: path.is_file(), path: path.to_string_lossy().into_owned() }
+    }
 
-/// The save changes what the assistant must read, and the core loads its env file once at startup: stop it so the next question
-/// starts it again with the new file.
-#[tauri::command]
-pub async fn save_model_config(app: AppHandle, host: State<'_, AssistHost>, table: State<'_, ProviderTable>, request: SaveRequest) -> Result<SavedConfig, String> {
-    let dir = secrets_dir(&app)?;
-    let providers = table.get(None).await?; // the settings screen has fetched it by now, from the core the user chose
-    let saved = tauri::async_runtime::spawn_blocking(move || save_in(&dir, &request, &providers)).await.map_err(|e| e.to_string())??;
-    host.reload_keys().await;
-    Ok(saved)
-}
+    /// The save changes what the assistant must read, and the core loads its env file once at startup: stop it so the next question
+    /// starts it again with the new file.
+    pub async fn save_model_config(&self, request: SaveRequest) -> Result<SavedConfig, String> {
+        let dir = self.dirs.secrets();
+        let providers = self.providers.get(None).await?; // the settings screen has fetched it by now, from the core the user chose
+        let saved = blocking(move || save_in(&dir, &request, &providers)).await?;
+        self.assist.reload_keys().await;
+        Ok(saved)
+    }
 
-#[tauri::command]
-pub async fn clear_model_key(app: AppHandle, host: State<'_, AssistHost>, table: State<'_, ProviderTable>, key_var: String) -> Result<SavedConfig, String> {
-    let dir = secrets_dir(&app)?;
-    let providers = table.get(None).await?;
-    let saved = tauri::async_runtime::spawn_blocking(move || clear_in(&dir, &key_var, &providers)).await.map_err(|e| e.to_string())??;
-    host.reload_keys().await;
-    Ok(saved)
+    pub async fn clear_model_key(&self, key_var: String) -> Result<SavedConfig, String> {
+        let dir = self.dirs.secrets();
+        let providers = self.providers.get(None).await?;
+        let saved = blocking(move || clear_in(&dir, &key_var, &providers)).await?;
+        self.assist.reload_keys().await;
+        Ok(saved)
+    }
+
+    /// Providers, or one provider's models, from the core (`twinlex catalog`), JSON forwarded as is. `live` asks the provider itself
+    /// with the keys of the managed file or the account's sign-in; the core says which of them is missing.
+    pub async fn fetch_catalog(&self, request: CatalogRequest) -> Result<serde_json::Value, String> {
+        let env_file = self.dirs.secrets().join(MODEL_FILE);
+        let env_file = env_file.is_file().then_some(env_file);
+        let core_path = request.core_path.clone();
+        let core = blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await?;
+        let catalog = run_catalog(&core, &request, env_file.as_deref()).await?;
+        self.providers.remember(&catalog).await;
+        Ok(catalog)
+    }
 }
 
 // ---------- Catalog ----------
@@ -326,22 +329,10 @@ pub async fn run_catalog(core: &CoreInfo, request: &CatalogRequest, env_file: Op
     parse_catalog(&String::from_utf8_lossy(&output.stdout))
 }
 
-/// Providers, or one provider's models, from the core (`twinlex catalog`), JSON forwarded as is. `live` asks the provider itself
-/// with the keys of the managed file or the account's sign-in; the core says which of them is missing.
-#[tauri::command]
-pub async fn fetch_catalog(app: AppHandle, table: State<'_, ProviderTable>, request: CatalogRequest) -> Result<serde_json::Value, String> {
-    let env_file = secrets_dir(&app)?.join(MODEL_FILE);
-    let env_file = env_file.is_file().then_some(env_file);
-    let core_path = request.core_path.clone();
-    let core = tauri::async_runtime::spawn_blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await.map_err(|e| e.to_string())??;
-    let catalog = run_catalog(&core, &request, env_file.as_deref()).await?;
-    table.remember(&catalog).await;
-    Ok(catalog)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::backend::SECRETS_DIR;
     use crate::core_locator::{CoreCommand, CoreSource};
     use crate::provider_table::{sample_table, test_provider};
     #[cfg(unix)]
@@ -637,28 +628,6 @@ mod tests {
         assert!(parse_catalog("{\"ok\":true}").is_err());
         let v = parse_catalog("log dòng đầu\n{\"providers\":[],\"provider\":null,\"models\":null,\"source\":null}\n").unwrap();
         assert!(v["providers"].is_array());
-    }
-
-    #[test]
-    fn the_webview_is_denied_the_directory_that_holds_the_key() {
-        let capability: serde_json::Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
-        let scope = capability["permissions"].as_array().unwrap().iter().find(|p| p["identifier"] == "fs:scope").expect("fs:scope");
-        let denied: Vec<&str> = scope["deny"].as_array().expect("deny").iter().filter_map(|d| d["path"].as_str()).collect();
-        assert!(denied.contains(&"$APPCONFIG/secrets/**") && denied.contains(&"$APPLOCALDATA/secrets/**"), "{denied:?}");
-        // The account tokens of the command line, at the gateway's default places (`accountsPath` in packages/gateway/src/accounts-store.ts):
-        // `~/.config`, `$XDG_CONFIG_HOME` on Linux, `%LOCALAPPDATA%` on Windows. The `*` covers its temporary and lock files. The app's own
-        // token file is in `secrets` (lib.rs).
-        for base in ["$HOME/.config", "$CONFIG", "$LOCALDATA"] {
-            let path = format!("{base}/twinlex/{}*", crate::accounts::ACCOUNTS_FILE);
-            assert!(denied.contains(&path.as_str()), "thiếu {path}: {denied:?}");
-        }
-        let allowed: Vec<&str> = scope["allow"].as_array().unwrap().iter().filter_map(|d| d["path"].as_str()).collect();
-        assert!(allowed.contains(&"$HOME/**"), "deny phải thắng allow này");
-        // External disks: macOS /Volumes, Linux /media/<user>, /run/media/<user>, /mnt. Narrow patterns only, never a bare /media/** or /**.
-        for path in ["/Volumes/**", "/media/*/**", "/run/media/*/**", "/mnt/**"] {
-            assert!(allowed.contains(&path), "thiếu {path}");
-        }
-        assert!(allowed.iter().all(|p| !["/**", "/media/**", "/run/**", "/etc/**", "/usr/**", "/var/**", "/proc/**"].contains(p)), "{allowed:?}");
     }
 
     /// A file as the versions before the model gateway wrote it: the seven providers they offered, plus "Khác" with its base URL and key.

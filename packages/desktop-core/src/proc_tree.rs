@@ -82,8 +82,9 @@ pub fn request_stop(pid: i32, grace: Duration) {
     signal(pid, libc::SIGTERM);
     #[cfg(windows)]
     let generation = windows::generation(pid);
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(grace).await;
+    // A thread of its own: a stop is also asked from outside the async runtime.
+    std::thread::spawn(move || {
+        std::thread::sleep(grace);
         #[cfg(unix)]
         if alive(pid) {
             kill(pid);

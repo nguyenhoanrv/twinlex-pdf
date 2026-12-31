@@ -16,14 +16,14 @@ Each file is formatted like its writer formats it (see the script's docstring).
 
 Read from the current code; the stage that moves a reader onto the generated types must keep it.
 
-| File | Rust (`apps/desktop/src-tauri`) | Web UI (`apps/desktop/src`) | Core (`packages/core`) |
+| File | Rust (`packages/desktop-core`) | Web UI (`apps/desktop/src`) | Core (`packages/core`) |
 |---|---|---|---|
 | `notes/readable/v1.json` | refuses the file (`color` missing; `version` must be 2) | drops every highlight (no color; the version is not checked) | `annotate` refuses the file (version) |
 | `notes/readable/one-broken-item.json` (`text` is a number) | refuses the file | repairs `text` to `""`, keeps the others | draws it (does not read `text`) |
 | `corpus-invalid/notes/*` | refuses the file (serde; `offset < -1` only by `check_items`, the generated type is `i64`) | drops the item for a bad `id`, `side`, `page` or `color`; repairs the other fields; drops only a bad box; ignores unknown keys | skips the item for a bad color or page (with a reason), drops boxes that are not 4 numbers, ignores unknown keys; refuses the file unless `version` is the number 2 |
 | `chat/readable/one-broken-item.json` (role `system`) | refuses the file | drops that message | does not read chat |
 | `corpus-invalid/chat/*` | refuses the file | drops or repairs the message; drops a citation without a positive `n` or `page`, ignores its unknown keys (a stored excerpt is never kept), drops an unknown `scope` | — |
-| `chat.json` version 1 (no corpus file: it passes the schema; sample in `apps/desktop/src-tauri/tests/fixtures/sidecar-versions/chat.v1.json`) | upgrades it in memory to version 2 (no new field), never rewrites it on read | reads it like version 2 (the version is not checked) | — |
+| `chat.json` version 1 (no corpus file: it passes the schema; sample in `packages/desktop-core/tests/fixtures/sidecar-versions/chat.v1.json`) | upgrades it in memory to version 2 (no new field), never rewrites it on read | reads it like version 2 (the version is not checked) | — |
 | `overrides/readable/one-broken-item.json` (no `translation`) | refuses the file | drops that item | rejects that item (`override_rejected`), applies the others |
 | `corpus-invalid/overrides/*` | refuses the file | unknown key ignored, missing `src_text` read as `""`, `items` array read as no items, `version` not checked | unknown key and missing `src_text` ignored (applied), `items` array read as no overrides, `version` not checked |
 | `recents/readable/one-unknown-status.json` | keeps that item verbatim, shows the others | — (gets `RecentView` over IPC) | — |

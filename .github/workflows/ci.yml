@@ -185,7 +185,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: |
+            apps/desktop/src-tauri
+            packages/desktop-core
 
       - name: Install npm packages
         run: npm ci
@@ -206,7 +208,7 @@ jobs:
       # typecheck (tsc), UI build, then tests: vitest and cargo test (cargo test needs the built UI, see turbo.json);
       # plus typecheck and tests of packages/contracts (corpus through the schemas, the zod validators agree with ajv).
       - name: Typecheck, UI tests, Rust tests and contracts tests
-        run: npx turbo run typecheck test --filter=@twinlex/desktop --filter=@twinlex/contracts --log-order=stream
+        run: npx turbo run typecheck test --filter=@twinlex/desktop --filter=@twinlex/desktop-core --filter=@twinlex/contracts --log-order=stream
 
       # cargo-typify is installed by scripts/gen.mjs into packages/contracts/.tools (cargo install --locked, about 2 minutes without a cache).
       - uses: actions/cache@v6

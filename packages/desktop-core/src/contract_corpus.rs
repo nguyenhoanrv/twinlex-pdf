@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 /// `packages/contracts/<rel>`.
 pub fn contracts_path(rel: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../packages/contracts").join(rel)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../contracts").join(rel)
 }
 
 /// Regular files directly in `packages/contracts/<rel>`, by name. Panics when the directory is missing: a test that reads

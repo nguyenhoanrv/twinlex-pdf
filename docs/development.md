@@ -162,7 +162,7 @@ at the root, which builds it.
 Integration with the real core through the fake LLM server is ignored by default:
 
 ```bash
-cd apps/desktop/src-tauri
+cd packages/desktop-core
 cargo test translate_integration -- --ignored --nocapture --test-threads=1   # translate, rebuild, queue, cancel, export notes; ports 9931-9935 and 9941-9943
 cargo test assist_integration -- --ignored --nocapture --test-threads=1      # the assistant; ports 9921-9927
 ```

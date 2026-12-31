@@ -13,6 +13,7 @@ node_modules/
 .turbo/
 apps/desktop/dist/
 apps/desktop/src-tauri/target/
+packages/desktop-core/target/
 apps/desktop/src-tauri/gen/
 apps/desktop/src-tauri/resources/core/*
 !apps/desktop/src-tauri/resources/core/.gitkeep

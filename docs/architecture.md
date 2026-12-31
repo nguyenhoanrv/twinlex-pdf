@@ -8,6 +8,7 @@ the code there is the authority for behaviour, this page only says where things 
 | Core | `packages/core` | Python (uv) | The `twinlex` command: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant, annotation export |
 | Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
 | Desktop | `apps/desktop` | TypeScript (React, PDF.js) + Rust (Tauri 2) | The side-by-side reader. Runs the core as a child process; never translates by itself |
+| Desktop core | `packages/desktop-core` | Rust | Everything the app does without its interface: finds and runs the core, the assistant and the accounts, the library, the files next to a translation. Depends on no UI toolkit; the Tauri commands (`src-tauri/src/commands.rs`) only pass calls on to its `Backend` |
 | Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core, the Rust shell and the web UI; Python, Rust and TS types are generated from it |
 | Tools | `tools/` | Python | Maintainer tools: golden check, test shard runner, building and checking the bundled core, evaluation scripts, data and comment gates |
 | Sync (reserved) | `apps/sync` (not created) | | See [below](#reserved-appssync) |
@@ -15,7 +16,7 @@ the code there is the authority for behaviour, this page only says where things 
 ## Why the blocks are split this way
 
 - **The core is a command line, not a library or a server.** The app spawns it and reads JSONL, so the app and the
-  command line run the same code, and cancelling means stopping the child's process tree (`proc_tree.rs`). The app has
+  command line run the same code, and cancelling means stopping the child's process tree (`packages/desktop-core/src/proc_tree.rs`). The app has
   no backend and no Twinlex account. Its keys stay on the user's machine in one `0600` file that the web UI cannot read (it
   never receives a key back; see [reader-app.md](reader-app.md#where-the-key-is-kept)).
 - **Model calls are a separate executable.** The core starts `twinlex-gateway serve` at its first model call and talks to it over HTTP
@@ -160,9 +161,9 @@ pinned BabelDOC version, so check them, with the golden comparison, whenever tha
 
 ## Desktop layout
 
-The web UI (`apps/desktop/src/`) and the Rust shell (`apps/desktop/src-tauri/src/`) are mapped directory by directory in
+The web UI (`apps/desktop/src/`) and the Rust shell (`apps/desktop/src-tauri/src/`, a thin layer over `packages/desktop-core`) are mapped directory by directory in
 [apps/desktop/README.md](../apps/desktop/README.md#layout). The Rust shell finds the core in this order: a path set by
-hand, the core bundled in the app, the repository's `uv run`, then an install on PATH (`core_locator.rs`).
+hand, the core bundled in the app, the repository's `uv run`, then an install on PATH (`packages/desktop-core/src/core_locator.rs`).
 
 ## Reserved: `apps/sync`
 

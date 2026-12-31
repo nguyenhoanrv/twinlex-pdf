@@ -1,36 +1,14 @@
-mod accounts;
 #[cfg(target_os = "macos")]
 mod app_menu;
-mod assist;
-#[cfg(all(test, unix))] // the fake core is a shell script, stopped with Unix signals
-mod assist_integration_tests;
-#[cfg(test)]
-mod contract_corpus;
-/// Types generated from `packages/contracts/schema/` (do not edit; `npm run gen --workspace @twinlex/contracts`).
-/// The app uses only some of them, and the generated files cannot carry the allowances themselves: unused types, and
-/// the `done` event that holds a whole `result.json` next to small variants.
-#[allow(dead_code, clippy::large_enum_variant)]
-mod contracts;
-mod core_locator;
-mod env_check;
-mod export_notes;
-mod library_notes;
-mod library_search;
-mod save_copy;
-mod model_config;
-mod onboarding;
-mod proc_tree;
-mod provider_table;
-mod recents;
-mod sidecar_files;
-mod translate;
-#[cfg(all(test, unix))]
-mod translate_integration_tests;
+mod commands;
 mod update_package;
 #[cfg(all(test, unix))]
 mod update_package_tests;
 mod updates;
 
+use commands::TauriEvents;
+use desktop_core::{AppDirs, Backend, core_locator};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::{Emitter, Manager};
@@ -93,70 +71,59 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
-        .manage(translate::JobState::default())
-        .manage(sidecar_files::KnownDirs::default())
-        .manage(recents::SourcePdfs::default())
-        .manage(sidecar_files::RunStatsCache::default())
-        .manage(export_notes::ExportedFiles::default())
-        .manage(library_search::SearchCache::default())
         .manage(ExitGate::default())
-        .manage(accounts::SignIns::default())
-        .manage(provider_table::ProviderTable::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app_menu::install(app.handle())?;
             if let Ok(dir) = app.path().resource_dir() {
                 core_locator::set_resource_dir(dir);
             }
-            if let Ok(dir) = model_config::secrets_dir(app.handle()) {
-                accounts::set_accounts_file(dir.join(accounts::ACCOUNTS_FILE));
-            }
-            app.manage(assist::host_for(app.handle()));
+            app.manage(Backend::new(AppDirs::of(&app.config().identifier)?, Arc::new(TauriEvents(app.handle().clone()))));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            recents::probe_translation,
-            recents::list_recents,
-            recents::add_recent,
-            recents::remove_recent,
-            recents::relink_recent,
-            recents::set_last_page,
-            translate::core_info,
-            translate::start_translate,
-            translate::cancel_translate,
-            env_check::check_env_file,
-            model_config::model_config_path,
-            model_config::save_model_config,
-            model_config::clear_model_key,
-            model_config::fetch_catalog,
-            accounts::list_accounts,
-            accounts::account_sign_in,
-            accounts::account_paste_address,
-            accounts::account_cancel_sign_in,
-            accounts::account_sign_out,
-            assist::assist_configure,
-            assist::assist_ask,
-            assist::assist_cancel,
-            sidecar_files::load_notes,
-            sidecar_files::save_notes,
-            sidecar_files::load_chat,
-            sidecar_files::save_chat,
-            sidecar_files::load_overrides,
-            sidecar_files::save_overrides,
-            sidecar_files::load_user_glossary,
-            sidecar_files::save_user_glossary,
-            sidecar_files::load_paragraph_map,
-            sidecar_files::load_rebuild_baseline,
-            sidecar_files::load_review,
-            sidecar_files::list_run_stats,
-            onboarding::check_connection,
-            onboarding::sample_pdf,
-            export_notes::export_notes,
-            library_notes::list_all_notes,
-            library_search::search_library,
-            save_copy::save_translation_copy,
-            save_copy::save_glossary_csv,
-            export_notes::open_exported,
+            commands::probe_translation,
+            commands::list_recents,
+            commands::add_recent,
+            commands::remove_recent,
+            commands::relink_recent,
+            commands::set_last_page,
+            commands::core_info,
+            commands::start_translate,
+            commands::cancel_translate,
+            commands::check_env_file,
+            commands::model_config_path,
+            commands::save_model_config,
+            commands::clear_model_key,
+            commands::fetch_catalog,
+            commands::list_accounts,
+            commands::account_sign_in,
+            commands::account_paste_address,
+            commands::account_cancel_sign_in,
+            commands::account_sign_out,
+            commands::assist_configure,
+            commands::assist_ask,
+            commands::assist_cancel,
+            commands::load_notes,
+            commands::save_notes,
+            commands::load_chat,
+            commands::save_chat,
+            commands::load_overrides,
+            commands::save_overrides,
+            commands::load_user_glossary,
+            commands::save_user_glossary,
+            commands::load_paragraph_map,
+            commands::load_rebuild_baseline,
+            commands::load_review,
+            commands::list_run_stats,
+            commands::check_connection,
+            commands::sample_pdf,
+            commands::export_notes,
+            commands::list_all_notes,
+            commands::search_library,
+            commands::save_translation_copy,
+            commands::save_glossary_csv,
+            commands::open_exported,
             exit_after_flush,
             updates::update_support,
             update_package::cached_update,
@@ -182,8 +149,9 @@ pub fn run() {
                     }
                 }
                 tauri::RunEvent::Exit => {
-                    translate::shutdown(&app.state::<translate::JobState>());
-                    assist::shutdown(app);
+                    if let Some(backend) = app.try_state::<Backend>() {
+                        backend.shutdown();
+                    }
                 }
                 _ => {}
             }
@@ -213,5 +181,38 @@ mod tests {
         gate.confirm();
         assert!(!gate.hold());
         assert!(!gate.waiting());
+    }
+
+    /// The library and the keys of every installed version are in the directories Tauri gives the app: the backend must look there.
+    #[test]
+    fn the_backend_uses_the_directories_tauri_gives_the_app() {
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().identifier = "com.twinlex.pdf.test".into();
+        let app = tauri::test::mock_builder().build(context).unwrap();
+        let path = app.path();
+        let of_tauri = AppDirs { data: path.app_data_dir().unwrap(), local_data: path.app_local_data_dir().unwrap(), config: path.app_config_dir().unwrap() };
+        assert_eq!(AppDirs::of("com.twinlex.pdf.test").unwrap(), of_tauri);
+    }
+
+    #[test]
+    fn the_webview_is_denied_the_directory_that_holds_the_key() {
+        let capability: serde_json::Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let scope = capability["permissions"].as_array().unwrap().iter().find(|p| p["identifier"] == "fs:scope").expect("fs:scope");
+        let denied: Vec<&str> = scope["deny"].as_array().expect("deny").iter().filter_map(|d| d["path"].as_str()).collect();
+        assert!(denied.contains(&"$APPCONFIG/secrets/**") && denied.contains(&"$APPLOCALDATA/secrets/**"), "{denied:?}");
+        // The account tokens of the command line, at the gateway's default places (`accountsPath` in packages/gateway/src/accounts-store.ts):
+        // `~/.config`, `$XDG_CONFIG_HOME` on Linux, `%LOCALAPPDATA%` on Windows. The `*` covers its temporary and lock files. The app's own
+        // token file is in `secrets` (`AppDirs::secrets`).
+        for base in ["$HOME/.config", "$CONFIG", "$LOCALDATA"] {
+            let path = format!("{base}/twinlex/{}*", desktop_core::accounts::ACCOUNTS_FILE);
+            assert!(denied.contains(&path.as_str()), "thiếu {path}: {denied:?}");
+        }
+        let allowed: Vec<&str> = scope["allow"].as_array().unwrap().iter().filter_map(|d| d["path"].as_str()).collect();
+        assert!(allowed.contains(&"$HOME/**"), "deny phải thắng allow này");
+        // External disks: macOS /Volumes, Linux /media/<user>, /run/media/<user>, /mnt. Narrow patterns only, never a bare /media/** or /**.
+        for path in ["/Volumes/**", "/media/*/**", "/run/media/*/**", "/mnt/**"] {
+            assert!(allowed.contains(&path), "thiếu {path}");
+        }
+        assert!(allowed.iter().all(|p| !["/**", "/media/**", "/run/**", "/etc/**", "/usr/**", "/var/**", "/proc/**"].contains(p)), "{allowed:?}");
     }
 }

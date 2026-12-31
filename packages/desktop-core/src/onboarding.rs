@@ -3,6 +3,7 @@
 //! `check_connection` runs the core's `twinlex check` and returns the JSON line the core prints verbatim (the core already masks
 //! the key). Rust makes no network calls of its own.
 
+use crate::backend::{Backend, blocking};
 use crate::core_locator::{self, CoreInfo};
 use crate::translate::{normalize_model, prepare_core_child, validate_env_file, NO_ENV_FILE};
 use std::path::{Path, PathBuf};
@@ -27,13 +28,6 @@ pub fn write_sample(dir: &Path) -> Result<PathBuf, String> {
     }
     std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&file, SAMPLE)).map_err(|e| format!("Không chép được bài mẫu: {e}"))?;
     Ok(file)
-}
-
-#[tauri::command]
-pub fn sample_pdf(app: tauri::AppHandle) -> Result<String, String> {
-    use tauri::Manager;
-    let dir = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
-    Ok(write_sample(&dir)?.to_string_lossy().into_owned())
 }
 
 /// The `check` command as an argument array; the environment is cleaned as for every core spawn (the key only comes from `--env-file`).
@@ -81,12 +75,18 @@ pub async fn run_check(core: &CoreInfo, env_file: Option<&str>, model: Option<&s
     })
 }
 
+impl Backend {
+    /// The sample paper of the trial translation, put in the app's local data directory if it is not there yet.
+    pub fn sample_pdf(&self) -> Result<String, String> {
+        Ok(write_sample(&self.dirs.local_data)?.to_string_lossy().into_owned())
+    }
+}
+
 /// Checks the config file and the connection to the model with `twinlex check`. `core_path` is the core the user picked in Settings.
-#[tauri::command]
 pub async fn check_connection(env_file: Option<String>, model: Option<String>, core_path: Option<String>) -> Result<serde_json::Value, String> {
     validate_env_file(env_file.as_deref())?;
     normalize_model(model.as_deref())?;
-    let core = tauri::async_runtime::spawn_blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await.map_err(|e| e.to_string())??;
+    let core = blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await?;
     run_check(&core, env_file.as_deref(), model.as_deref()).await
 }
 

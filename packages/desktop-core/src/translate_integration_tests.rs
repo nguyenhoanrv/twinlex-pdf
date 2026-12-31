@@ -156,7 +156,7 @@ async fn streams_json_events_and_finishes() {
     assert_eq!(stages, ["glossary", "translate"]);
     let done = last.unwrap();
     assert_eq!(done["type"], "done");
-    assert!(done["result"]["outputs"].as_array().unwrap().len() >= 2);
+    assert_eq!(done["result"]["outputs"].as_array().unwrap().len(), 1, "chỉ còn bản dịch, không còn bản song ngữ");
     assert_eq!(done["result"]["model"], "openai/stub", "--model của app đè TWINLEX_MODEL trong file env");
 }
 

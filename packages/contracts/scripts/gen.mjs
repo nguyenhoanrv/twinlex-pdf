@@ -7,7 +7,7 @@
 //
 // Outputs (committed, each file starts with a "generated — do not edit" header, no timestamps):
 //   packages/core/src/twinlex/contracts/   pydantic v2 models (datamodel-code-generator, uv group `codegen`, ruff format)
-//   apps/desktop/src-tauri/src/contracts/        serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
+//   packages/desktop-core/src/contracts/   serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
 //   packages/contracts/gen/ts/                    TS types (json-schema-to-typescript) and zod validators (`z.fromJSONSchema`)
 //
 // Every tool is pinned: the npm ones in this package's devDependencies (package-lock.json), datamodel-code-generator and
@@ -35,7 +35,7 @@ export const RUSTFMT_TOOLCHAIN = "1.100.0";
 /** Output directory of each language, relative to the repository root. */
 export const OUTPUTS = {
   python: "packages/core/src/twinlex/contracts",
-  rust: "apps/desktop/src-tauri/src/contracts",
+  rust: "packages/desktop-core/src/contracts",
   ts: "packages/contracts/gen/ts",
 };
 

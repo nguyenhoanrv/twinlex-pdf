@@ -48,7 +48,7 @@ npm test --workspace @twinlex/contracts                # corpus against the sche
 
 `gen` needs node, uv (group `codegen` of the root `pyproject.toml`) and rustup/cargo: it installs the pinned
 cargo-typify into `.tools/` and the pinned rustfmt toolchain on first use. Outputs:
-`packages/core/src/twinlex/contracts/`, `apps/desktop/src-tauri/src/contracts/`, `gen/ts/`.
+`packages/core/src/twinlex/contracts/`, `packages/desktop-core/src/contracts/`, `gen/ts/`.
 
 `fixtures/` holds the cases shared by the app's vitest and the core's pytest (`pending-changes-cases.json`,
 `term-match-cases.json` for the rule that decides whether a text contains a glossary term, and

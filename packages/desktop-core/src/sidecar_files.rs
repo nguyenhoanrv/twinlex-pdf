@@ -16,6 +16,7 @@
 //! (answers with a scope and citations), `overrides.json` is 1. An older file is upgraded in memory on read (`SidecarJson::upgrade`) and written back, at the current version,
 //! only when the user saves. A newer file (written by a newer app) is refused and not overwritten until the user saves again.
 
+use crate::backend::{Backend, blocking};
 use crate::recents;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, State};
 
 /// Limit for every file the app writes (notes, chat, edits, glossary): anything larger is almost certainly corrupt data.
 pub const MAX_FILE_BYTES: u64 = 8 * 1024 * 1024;
@@ -114,29 +114,27 @@ pub(crate) fn result_ok(dir: &Path) -> bool {
     check_result_ok(dir).is_ok()
 }
 
-/// Known directories: this session's set plus the `out_dir` of the recents items.
-pub fn known_out_dir(app: &AppHandle, known: &KnownDirs, raw: &str) -> Result<PathBuf, String> {
-    check_out_dir(raw, known.snapshot().into_iter().chain(recent_dirs_for(app, raw)))
-}
+impl Backend {
+    /// `raw` if it is a known directory: this session's set plus the `out_dir` of the recents items.
+    pub(crate) fn known_out_dir(&self, raw: &str) -> Result<PathBuf, String> {
+        check_out_dir(raw, self.known.snapshot().into_iter().chain(self.recent_dirs_for(raw)))
+    }
 
-/// `out_dir` of the library items that pass the same check as when they were added (`recents::trusted`), as `list_recents` shows them.
-///
-/// The check canonicalizes every item's directory, so it is costly with a large library or a sleeping external drive; frequently run commands (saving
-/// notes, chat) use `recent_dirs_for`.
-pub(crate) fn recent_dirs(app: &AppHandle) -> Vec<PathBuf> {
-    let known = app.state::<KnownDirs>().snapshot();
-    let list = recents::recents_path(app).map(|p| recents::read_recents(&p)).unwrap_or_default();
-    recents::trusted(list, &known).into_iter().map(|e| PathBuf::from(e.out_dir)).collect()
-}
+    /// `out_dir` of the library items that pass the same check as when they were added (`recents::trusted`), as `list_recents` shows them.
+    ///
+    /// The check canonicalizes every item's directory, so it is costly with a large library or a sleeping external drive; frequently run
+    /// commands (saving notes, chat) use `recent_dirs_for`.
+    pub(crate) fn recent_dirs(&self) -> Vec<PathBuf> {
+        self.trusted_recents().into_iter().map(|e| PathBuf::from(e.out_dir)).collect()
+    }
 
-/// Like `recent_dirs`, but only considers the items pointing at `raw` (`recent_entries_for`): each command touches the disk only for the directory it needs,
-/// not for the whole library.
-fn recent_dirs_for(app: &AppHandle, raw: &str) -> Vec<PathBuf> {
-    let known = app.state::<KnownDirs>().snapshot();
-    let list = recents::recents_path(app).map(|p| recents::read_recents(&p)).unwrap_or_default();
-    let canonical = dunce::canonicalize(raw).ok();
-    let candidates = recent_entries_for(list, Path::new(raw), canonical.as_deref());
-    recents::trusted(candidates, &known).into_iter().map(|e| PathBuf::from(e.out_dir)).collect()
+    /// Like `recent_dirs`, but only considers the items pointing at `raw` (`recent_entries_for`): each command touches the disk only for the
+    /// directory it needs, not for the whole library.
+    fn recent_dirs_for(&self, raw: &str) -> Vec<PathBuf> {
+        let canonical = dunce::canonicalize(raw).ok();
+        let candidates = recent_entries_for(recents::read_recents(&self.dirs.recents_file()), Path::new(raw), canonical.as_deref());
+        recents::trusted(candidates, &self.known.snapshot()).into_iter().map(|e| PathBuf::from(e.out_dir)).collect()
+    }
 }
 
 /// Library items whose `out_dir` is written exactly like `raw` or like its canonicalized form. Compares path components (a trailing `/`
@@ -970,92 +968,65 @@ pub fn collect_run_stats(entries: &[recents::RecentEntry], cache: &RunStatsCache
     RunStats { runs, skipped }
 }
 
-// ---------- Tauri commands ----------
+// ---------- Commands of the app ----------
 
-/// Runs disk reads and writes off Tauri's async thread.
-async fn on_dir<T: Send + 'static>(
-    app: AppHandle,
-    known: State<'_, KnownDirs>,
-    out_dir: String,
-    work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    let snapshot = known.snapshot();
-    tauri::async_runtime::spawn_blocking(move || {
-        let dirs = recent_dirs_for(&app, &out_dir);
-        let dir = check_out_dir(&out_dir, snapshot.into_iter().chain(dirs))?;
-        work(&dir)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
+impl Backend {
+    /// Disk work on a known translation directory, on a background thread.
+    pub(crate) async fn on_dir<T: Send + 'static>(&self, out_dir: String, work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+        let app = self.clone();
+        blocking(move || work(&app.known_out_dir(&out_dir)?)).await
+    }
 
-#[tauri::command]
-pub async fn load_notes(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<InFileOrder<NotesFile>, String> {
-    on_dir(app, known, out_dir, |d| load_json::<NotesFile>(d).map(InFileOrder)).await
-}
+    pub async fn load_notes(&self, out_dir: String) -> Result<InFileOrder<NotesFile>, String> {
+        self.on_dir(out_dir, |d| load_json::<NotesFile>(d).map(InFileOrder)).await
+    }
 
-#[tauri::command]
-pub async fn save_notes(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, notes: NotesFile) -> Result<(), String> {
-    on_dir(app, known, out_dir, move |d| save_json(d, &notes)).await
-}
+    pub async fn save_notes(&self, out_dir: String, notes: NotesFile) -> Result<(), String> {
+        self.on_dir(out_dir, move |d| save_json(d, &notes)).await
+    }
 
-#[tauri::command]
-pub async fn load_chat(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<InFileOrder<ChatFile>, String> {
-    on_dir(app, known, out_dir, |d| load_json::<ChatFile>(d).map(InFileOrder)).await
-}
+    pub async fn load_chat(&self, out_dir: String) -> Result<InFileOrder<ChatFile>, String> {
+        self.on_dir(out_dir, |d| load_json::<ChatFile>(d).map(InFileOrder)).await
+    }
 
-#[tauri::command]
-pub async fn save_chat(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, chat: ChatFile) -> Result<(), String> {
-    on_dir(app, known, out_dir, move |d| save_json(d, &chat)).await
-}
+    pub async fn save_chat(&self, out_dir: String, chat: ChatFile) -> Result<(), String> {
+        self.on_dir(out_dir, move |d| save_json(d, &chat)).await
+    }
 
-#[tauri::command]
-pub async fn load_overrides(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<InFileOrder<OverridesFile>, String> {
-    on_dir(app, known, out_dir, |d| load_json::<OverridesFile>(d).map(InFileOrder)).await
-}
+    pub async fn load_overrides(&self, out_dir: String) -> Result<InFileOrder<OverridesFile>, String> {
+        self.on_dir(out_dir, |d| load_json::<OverridesFile>(d).map(InFileOrder)).await
+    }
 
-#[tauri::command]
-pub async fn save_overrides(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, overrides: OverridesFile) -> Result<(), String> {
-    on_dir(app, known, out_dir, move |d| save_json(d, &overrides)).await
-}
+    pub async fn save_overrides(&self, out_dir: String, overrides: OverridesFile) -> Result<(), String> {
+        self.on_dir(out_dir, move |d| save_json(d, &overrides)).await
+    }
 
-#[tauri::command]
-pub async fn load_user_glossary(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<Vec<UserTerm>, String> {
-    on_dir(app, known, out_dir, load_glossary_file).await
-}
+    pub async fn load_user_glossary(&self, out_dir: String) -> Result<Vec<UserTerm>, String> {
+        self.on_dir(out_dir, load_glossary_file).await
+    }
 
-#[tauri::command]
-pub async fn save_user_glossary(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, terms: Vec<UserTerm>) -> Result<(), String> {
-    on_dir(app, known, out_dir, move |d| save_glossary_file(d, &terms)).await
-}
+    pub async fn save_user_glossary(&self, out_dir: String, terms: Vec<UserTerm>) -> Result<(), String> {
+        self.on_dir(out_dir, move |d| save_glossary_file(d, &terms)).await
+    }
 
-#[tauri::command]
-pub async fn load_paragraph_map(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<Option<serde_json::Value>, String> {
-    on_dir(app, known, out_dir, load_map_file).await
-}
+    pub async fn load_paragraph_map(&self, out_dir: String) -> Result<Option<serde_json::Value>, String> {
+        self.on_dir(out_dir, load_map_file).await
+    }
 
-#[tauri::command]
-pub async fn load_rebuild_baseline(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<RebuildBaseline, String> {
-    on_dir(app, known, out_dir, load_baseline).await
-}
+    pub async fn load_rebuild_baseline(&self, out_dir: String) -> Result<RebuildBaseline, String> {
+        self.on_dir(out_dir, load_baseline).await
+    }
 
-/// Review-pass log of the open translation, filtered by `run_ids` (see `parse_review`).
-#[tauri::command]
-pub async fn load_review(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String) -> Result<Vec<ReviewEntry>, String> {
-    on_dir(app, known, out_dir, load_review_file).await
-}
+    /// Review-pass log of the open translation, filtered by `run_ids` (see `parse_review`).
+    pub async fn load_review(&self, out_dir: String) -> Result<Vec<ReviewEntry>, String> {
+        self.on_dir(out_dir, load_review_file).await
+    }
 
-/// Every run of the documents in the library (items passing `recents::trusted`, like `list_recents`), for Statistics and estimates.
-#[tauri::command]
-pub async fn list_run_stats(app: AppHandle) -> Result<RunStats, String> {
-    let path = recents::recents_path(&app)?;
-    let known = app.state::<KnownDirs>().snapshot();
-    tauri::async_runtime::spawn_blocking(move || {
-        let entries = recents::trusted(recents::read_recents(&path), &known);
-        Ok(collect_run_stats(&entries, &app.state::<RunStatsCache>()))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    /// Every run of the documents in the library (items passing `recents::trusted`, like `list_recents`), for Statistics and estimates.
+    pub async fn list_run_stats(&self) -> Result<RunStats, String> {
+        let app = self.clone();
+        blocking(move || Ok(collect_run_stats(&app.trusted_recents(), &app.run_stats))).await
+    }
 }
 
 #[cfg(test)]

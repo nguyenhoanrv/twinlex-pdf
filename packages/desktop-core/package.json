@@ -1,0 +1,10 @@
+{
+  "name": "@twinlex/desktop-core",
+  "private": true,
+  "version": "0.1.0",
+  "license": "AGPL-3.0-or-later",
+  "description": "Phần nền Rust của app, không có giao diện; script chỉ bọc lệnh cargo để turbo gọi được",
+  "scripts": {
+    "test": "cargo test"
+  }
+}

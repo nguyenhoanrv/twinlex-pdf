@@ -6,7 +6,7 @@
 //!
 //! Search order: the path the user set; then the core bundled in the app (`Resources/core`, self-contained Python, libraries and models, no
 //! uv or network needed; built by `tools/build-core/build-core.py`; run as `<core's python> -B -s core/launch.py`); then, debug builds only, `uv run --package twinlex twinlex` with the repo root as working directory (recognized by
-//! `packages/core/pyproject.toml` having `name = "twinlex"`, three levels above `apps/desktop/src-tauri`, a path baked in at compile time; release builds
+//! `packages/core/pyproject.toml` having `name = "twinlex"`, two levels above `packages/desktop-core`, a path baked in at compile time; release builds
 //! do not use it, see `repo_root`); finally an installed copy in `~/.local/bin`, `/opt/homebrew/bin`,
 //! `/usr/local/bin`, PATH. The bundled core comes before the repo because it is what this app ships with; developers who want to run the repo code
 //! set the core path in Settings. The repo comes before installed copies because those are usually older than the sources. Every candidate must pass the check
@@ -156,10 +156,10 @@ pub fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// Root of the repo containing the crate at `manifest_dir` (`apps/desktop/src-tauri` is three levels below the root; the Python core is `packages/core`), recognized by
+/// Root of the repo containing the crate at `manifest_dir` (`packages/desktop-core` is two levels below the root; the Python core is `packages/core`), recognized by
 /// `packages/core/pyproject.toml` having `name = "twinlex"`.
 fn repo_root_at(manifest_dir: &Path) -> Option<PathBuf> {
-    let root = manifest_dir.parent()?.parent()?.parent()?.to_path_buf();
+    let root = manifest_dir.parent()?.parent()?.to_path_buf();
     let pyproject = std::fs::read_to_string(root.join("packages/core/pyproject.toml")).ok()?;
     pyproject
         .lines()
@@ -460,7 +460,7 @@ mod tests {
     /// a nearly empty environment, as on a machine without uv.
     #[test]
     fn built_bundled_core_is_chosen_and_passes_the_core_check() {
-        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/resources");
         if bundled_core(Some(&resources)).is_none() {
             eprintln!("bỏ qua: chưa dựng lõi (tools/build-core/build-core.py)");
             return;
@@ -516,7 +516,7 @@ mod tests {
         let root = repo_root_at(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("crate nằm trong repo twinlex");
         assert!(root.join("packages/core/pyproject.toml").is_file());
         let dir = scratch("repo-root");
-        let manifest = dir.join("apps/desktop/src-tauri");
+        let manifest = dir.join("packages/desktop-core");
         std::fs::create_dir_all(dir.join("packages/core")).unwrap();
         std::fs::create_dir_all(&manifest).unwrap();
         assert!(repo_root_at(&manifest).is_none(), "không có pyproject.toml thì không phải repo");

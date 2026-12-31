@@ -1,0 +1,29 @@
+[package]
+name = "desktop-core"
+version = "0.1.0"
+description = "The part of the Twinlex PDF desktop app that has no user interface: it runs the translation core and reads and writes the app's files"
+license = "AGPL-3.0-or-later"
+authors = ["twinlex contributors"]
+edition = "2024"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The system's data and config directories; the crate Tauri uses, so the same version keeps the same places.
+dirs = "7"
+tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros", "time", "sync"] }
+same-file = "1"
+unicode-normalization = "0.1"
+# std::fs::canonicalize on Windows returns the `\\?\C:\...` form; dunce returns `C:\...` when possible (on macOS it is plain std).
+dunce = "1"
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects"] }
+
+# Cargo looks for a workspace in the directories above; this crate stands alone.
+[workspace]

@@ -1,11 +1,11 @@
 //! Saves a copy of the translation, or the glossary as CSV, where the user picked in the system's save dialog. The webview has no permission
 //! to write files, so the copy is made here, with the same protections as exporting highlights: never over the original or a translation.
 
+use crate::backend::Backend;
 use crate::export_notes::{clobbers_protected, original_of};
-use crate::sidecar_files::{self, KnownDirs};
+use crate::sidecar_files::{self};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, State};
 
 const MAX_CSV_BYTES: usize = 4 * 1024 * 1024;
 
@@ -67,20 +67,14 @@ pub fn write_csv(dir: &Path, dest: &str, csv: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-#[tauri::command]
-pub async fn save_translation_copy(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, dest: String) -> Result<String, String> {
-    let dir = sidecar_files::known_out_dir(&app, &known, &out_dir)?;
-    tauri::async_runtime::spawn_blocking(move || copy_translation(&dir, &dest).map(|p| p.to_string_lossy().into_owned()))
-        .await
-        .map_err(|e| e.to_string())?
-}
+impl Backend {
+    pub async fn save_translation_copy(&self, out_dir: String, dest: String) -> Result<String, String> {
+        self.on_dir(out_dir, move |dir| copy_translation(dir, &dest).map(|p| p.to_string_lossy().into_owned())).await
+    }
 
-#[tauri::command]
-pub async fn save_glossary_csv(app: AppHandle, known: State<'_, KnownDirs>, out_dir: String, dest: String, csv: String) -> Result<String, String> {
-    let dir = sidecar_files::known_out_dir(&app, &known, &out_dir)?;
-    tauri::async_runtime::spawn_blocking(move || write_csv(&dir, &dest, &csv).map(|p| p.to_string_lossy().into_owned()))
-        .await
-        .map_err(|e| e.to_string())?
+    pub async fn save_glossary_csv(&self, out_dir: String, dest: String, csv: String) -> Result<String, String> {
+        self.on_dir(out_dir, move |dir| write_csv(dir, &dest, &csv).map(|p| p.to_string_lossy().into_owned())).await
+    }
 }
 
 #[cfg(test)]

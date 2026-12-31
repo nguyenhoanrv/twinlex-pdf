@@ -1,5 +1,5 @@
 // Files next to a translation that the app writes (`<name>-vi/`). The webview has no write permission: every write goes through typed Rust commands
-// (apps/desktop/src-tauri/src/sidecar_files.rs) with fixed file names, a known `out_dir`, and atomic writes.
+// (packages/desktop-core/src/sidecar_files.rs) with fixed file names, a known `out_dir`, and atomic writes.
 // The format contracts live in packages/contracts/schema/ (notes, chat, overrides, paragraphs, review, runs). The types here are generated
 // from it (@twinlex/contracts) under their old names; handling of corrupt data is still hand-written in state/{notes,chat,edits}.ts and pdf/parmap.ts.
 import { invoke } from "@tauri-apps/api/core";

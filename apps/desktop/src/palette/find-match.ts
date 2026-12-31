@@ -1,4 +1,4 @@
-// The same matching rules as `src-tauri/src/library_search.rs`; both run the cases of `fold-cases.json`. A query typed without any
+// The same matching rules as `packages/desktop-core/src/library_search.rs`; both run the cases of `fold-cases.json`. A query typed without any
 // diacritic matches text with or without them; a query with diacritics matches them exactly.
 
 interface Folded {

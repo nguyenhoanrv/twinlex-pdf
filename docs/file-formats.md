@@ -181,7 +181,7 @@ rebuild), the scanned pages translated since are added without embedding the res
 An app update replaces the program but never touches the files next to a translation, so a new app must read what older apps wrote.
 
 - Each versioned file (`notes.json`, `chat.json`, `overrides.json`, `paragraphs.json`, `translations.json`, `result.json`) carries a `version`.
-- **Older file:** the app upgrades it in memory on read, one step at a time (`SidecarJson::upgrade` in `apps/desktop/src-tauri/src/sidecar_files.rs`). Reading never writes; the file is rewritten at the current version only when the user saves.
+- **Older file:** the app upgrades it in memory on read, one step at a time (`SidecarJson::upgrade` in `packages/desktop-core/src/sidecar_files.rs`). Reading never writes; the file is rewritten at the current version only when the user saves.
 - **Newer file** (written by a newer app): refused with "created by a newer Twinlex PDF, please update", and never overwritten.
 - Raise a version only for a change that breaks reading the old shape (rename, retype, new required field with no sensible default). A new field with a default needs no new version.
 - Released versions so far: `notes.json` 1 → 2 (adds `color`, upgraded as `yellow`); `chat.json` 1 → 2 (answers may carry `scope` and
@@ -190,13 +190,13 @@ An app update replaces the program but never touches the files next to a transla
   `box` was added without a new version since it is optional; a version 1 file is read unchanged);
   every other file is still at 1.
 
-Checklist when raising a version: add the `upgrade` step for the old version, add a sample file of the old version to `apps/desktop/src-tauri/tests/fixtures/sidecar-versions/` (`<name>.v<N>.json`), raise `VERSION`, update the schema and the corpus. The test `every_released_version_of_each_sidecar_file_loads` fails when a sample is missing.
+Checklist when raising a version: add the `upgrade` step for the old version, add a sample file of the old version to `packages/desktop-core/tests/fixtures/sidecar-versions/` (`<name>.v<N>.json`), raise `VERSION`, update the schema and the corpus. The test `every_released_version_of_each_sidecar_file_loads` fails when a sample is missing.
 
 ## Outside the output directory
 
 | File or stream | Schema | Meaning |
 |---|---|---|
-| `recents.json` (the app's data directory) | [`recents.schema.json`](../packages/contracts/schema/recents.schema.json) | The library. Written and read only by Rust (`apps/desktop/src-tauri/src/recents.rs`); no limit on the number of items |
+| `recents.json` (the app's data directory) | [`recents.schema.json`](../packages/contracts/schema/recents.schema.json) | The library. Written and read only by Rust (`packages/desktop-core/src/recents.rs`); no limit on the number of items |
 | `secrets/model.env`, `secrets/accounts.json` (the app's config directory; local data on Windows) | | The app's keys and account tokens; see [reader-app.md](reader-app.md#where-the-key-is-kept) |
 | `~/.config/twinlex/accounts.json` | | Account tokens of the command line, written only by `twinlex-gateway`; see [cli.md](cli.md#accounts) |
 | `translate --progress-json` stdout | [`progress-event.schema.json`](../packages/contracts/schema/progress-event.schema.json) (one line) | Progress events; see [cli.md](cli.md#--progress-json) |

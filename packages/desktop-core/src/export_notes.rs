@@ -13,9 +13,10 @@
 //! Files exported during the session are remembered (`ExportedFiles`); `open_exported` only opens (macOS: with Preview) exactly those files, so
 //! the webview needs no permission to open arbitrary paths.
 
+use crate::backend::{Backend, blocking};
 use crate::contracts::notes::{NotesFile, Side};
 use crate::core_locator::{self, CoreInfo};
-use crate::sidecar_files::{self, KnownDirs};
+use crate::sidecar_files::{self};
 use crate::translate::prepare_core_child;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -23,7 +24,6 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::{AppHandle, State};
 use tokio::process::Command;
 
 const ANNOTATE_TIMEOUT: Duration = Duration::from_secs(180);
@@ -225,31 +225,25 @@ impl ExportedFiles {
     }
 }
 
-/// Opens the file just exported: on macOS with Preview, on Windows with the default PDF viewer.
-#[tauri::command]
-pub fn open_exported(exported: State<'_, ExportedFiles>, path: String) -> Result<(), String> {
-    let real = exported.check(&path)?;
-    let viewer = cfg!(target_os = "macos").then_some("Preview");
-    tauri_plugin_opener::open_path(&real, viewer).map_err(|e| format!("Không mở được file PDF đã xuất: {e}"))?;
-    Ok(())
-}
+impl Backend {
+    /// The path of a file exported in this session, for the shell to open it: any other path is refused.
+    pub fn exported_file(&self, path: &str) -> Result<PathBuf, String> {
+        self.exported.check(path)
+    }
 
-// Arguments injected by Tauri per command; they cannot be folded into a struct without changing the contract with the UI.
-#[allow(clippy::too_many_arguments)]
-#[tauri::command]
-pub async fn export_notes(app: AppHandle, known: State<'_, KnownDirs>, exported: State<'_, ExportedFiles>, pdf: String, out_dir: String, side: Side, out_path: String, core_path: Option<String>) -> Result<ExportReport, String> {
-    let snapshot = known.snapshot();
-    let (checked, core) = tauri::async_runtime::spawn_blocking(move || -> Result<(CheckedExport, CoreInfo), String> {
-        let dir = sidecar_files::check_out_dir(&out_dir, snapshot.into_iter().chain(sidecar_files::recent_dirs(&app)))?;
-        let checked = check_export(&dir, &pdf, side, &out_path)?;
-        let core = core_locator::locate(core_path.as_deref().map(Path::new))?;
-        Ok((checked, core))
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    let report = run_export(&core, &checked).await?;
-    exported.remember(&checked.out);
-    Ok(report)
+    pub async fn export_notes(&self, pdf: String, out_dir: String, side: Side, out_path: String, core_path: Option<String>) -> Result<ExportReport, String> {
+        let app = self.clone();
+        let (checked, core) = blocking(move || {
+            let dir = sidecar_files::check_out_dir(&out_dir, app.known.snapshot().into_iter().chain(app.recent_dirs()))?;
+            let checked = check_export(&dir, &pdf, side, &out_path)?;
+            let core = core_locator::locate(core_path.as_deref().map(Path::new))?;
+            Ok((checked, core))
+        })
+        .await?;
+        let report = run_export(&core, &checked).await?;
+        self.exported.remember(&checked.out);
+        Ok(report)
+    }
 }
 
 #[cfg(test)]

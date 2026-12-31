@@ -25,7 +25,7 @@ impl ProviderTable {
             return Ok(providers.clone());
         }
         let locate = move || core_locator::locate(core_path.map(PathBuf::from).as_deref());
-        let core = tauri::async_runtime::spawn_blocking(locate).await.map_err(|e| e.to_string())??;
+        let core = tokio::task::spawn_blocking(locate).await.map_err(|e| e.to_string())??;
         let providers = parse(run_catalog(&core, &CatalogRequest::default(), None).await?)?;
         Ok(slot.insert(providers).clone())
     }
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn the_table_is_read_from_the_catalog_the_contract_describes() {
-        let catalog = include_str!("../../../../packages/contracts/corpus/model-catalog/providers.json");
+        let catalog = include_str!("../../contracts/corpus/model-catalog/providers.json");
         let providers = parse(serde_json::from_str(catalog).unwrap()).unwrap();
         assert!(is_provider_var(&providers, "ANTHROPIC_API_KEY") && is_provider_var(&providers, "GOOGLE_CLOUD_PROJECT"));
         assert!(is_provider_var(&providers, CUSTOM_KEY_VAR));

@@ -21,20 +21,15 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
+# Everything the app does without its interface; the commands here only pass calls on to it.
+desktop-core = { path = "../../../packages/desktop-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-store = "2"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros", "time", "sync"] }
-same-file = "1"
-unicode-normalization = "0.1"
 tauri-plugin-notification = "2"
-# std::fs::canonicalize on Windows returns the `\\?\C:\...` form; dunce returns `C:\...` when possible (on macOS it is plain std).
-dunce = "1"
 tauri-plugin-process = "2"
-url = "2"
 
 [dev-dependencies]
 # A mock app to run the update commands against a local server (src/update_package_tests.rs).
@@ -42,9 +37,6 @@ tauri = { version = "2", features = ["test"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2.14.1"

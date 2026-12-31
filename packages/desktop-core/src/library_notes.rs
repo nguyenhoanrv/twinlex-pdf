@@ -3,12 +3,12 @@
 //! Only library items that `recents::trusted` accepts are read, and each translation directory passes the same check as for any other sidecar
 //! read. A document whose notes cannot be read is reported with its reason instead of failing the whole list.
 
+use crate::backend::{Backend, blocking};
 use crate::contracts::notes::{Highlight, NotesFile};
-use crate::recents::{self, RecentEntry};
-use crate::sidecar_files::{self, KnownDirs};
+use crate::recents::RecentEntry;
+use crate::sidecar_files::{self};
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, Manager};
 
 #[derive(Debug, Serialize)]
 pub struct DocNotes {
@@ -39,13 +39,11 @@ pub fn collect(entries: &[RecentEntry]) -> Vec<DocNotes> {
         .collect()
 }
 
-#[tauri::command]
-pub async fn list_all_notes(app: AppHandle) -> Result<Vec<DocNotes>, String> {
-    let path = recents::recents_path(&app)?;
-    let known = app.state::<KnownDirs>().snapshot();
-    tauri::async_runtime::spawn_blocking(move || collect(&recents::trusted(recents::read_recents(&path), &known)))
-        .await
-        .map_err(|e| e.to_string())
+impl Backend {
+    pub async fn list_all_notes(&self) -> Result<Vec<DocNotes>, String> {
+        let app = self.clone();
+        blocking(move || Ok(collect(&app.trusted_recents()))).await
+    }
 }
 
 #[cfg(test)]

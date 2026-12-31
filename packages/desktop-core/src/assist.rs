@@ -20,13 +20,12 @@
 //!   - `assist_configure` changing the env file or the core stops the current process; the next question runs it again with the new config;
 //!   - app quit (`shutdown`): kills the whole process group. The core also exits by itself when stdin closes.
 
+use crate::backend::Backend;
 use crate::contracts::assist_request::AskRequestScope as Scope;
 use crate::contracts::chat::ChatRole as Role;
 use crate::contracts::notes::Side;
 use crate::core_locator::{self, CoreInfo};
-use crate::sidecar_files::{self, KnownDirs};
 use crate::proc_tree;
-use crate::recents;
 use crate::translate::{self, normalize_model, NO_ENV_FILE};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -38,7 +37,6 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 use tokio::sync::{oneshot, watch, Mutex};
@@ -275,21 +273,10 @@ pub struct StateMsg {
     pub message: Option<String>,
 }
 
-/// Event sink: the real app emits through Tauri, tests collect into a channel.
+/// Event sink: the real app hands them to its interface, tests collect into a channel.
 pub trait Sink: Send + Sync + 'static {
     fn event(&self, payload: Value);
     fn state(&self, state: StateMsg);
-}
-
-struct AppSink(AppHandle);
-
-impl Sink for AppSink {
-    fn event(&self, payload: Value) {
-        let _ = self.0.emit(EVENT_CHANNEL, payload);
-    }
-    fn state(&self, state: StateMsg) {
-        let _ = self.0.emit(STATE_CHANNEL, state);
-    }
 }
 
 /// Unexpected stops within the last minute.
@@ -826,38 +813,27 @@ impl AssistHost {
     }
 }
 
-// ---------- Tauri commands ----------
+// ---------- Commands of the app ----------
 
-pub fn host_for(app: &AppHandle) -> AssistHost {
-    AssistHost::new(Arc::new(AppSink(app.clone())))
-}
+impl Backend {
+    pub async fn assist_configure(&self, config: AssistConfig) -> Result<(), String> {
+        self.assist.configure(config).await
+    }
 
-#[tauri::command]
-pub async fn assist_configure(host: State<'_, AssistHost>, config: AssistConfig) -> Result<(), String> {
-    host.configure(config).await
-}
+    pub async fn assist_ask(&self, id: String, request: AskRequest) -> Result<(), String> {
+        let line = prepare_ask(&id, &request, |raw| self.known_out_dir(raw), |out_dir| self.source_pdf_for(out_dir))?;
+        self.assist.ask(&id, line).await
+    }
 
-#[tauri::command]
-pub async fn assist_ask(app: AppHandle, host: State<'_, AssistHost>, known: State<'_, KnownDirs>, id: String, request: AskRequest) -> Result<(), String> {
-    let line = prepare_ask(&id, &request, |raw| sidecar_files::known_out_dir(&app, &known, raw), |out_dir| recents::source_pdf_for(&app, out_dir))?;
-    host.ask(&id, line).await
-}
-
-#[tauri::command]
-pub async fn assist_cancel(host: State<'_, AssistHost>, id: String) -> Result<(), String> {
-    host.cancel(&id).await
-}
-
-/// Called when the app quits (RunEvent::Exit), like `translate::shutdown`.
-pub fn shutdown(app: &AppHandle) {
-    if let Some(host) = app.try_state::<AssistHost>() {
-        host.shutdown();
+    pub async fn assist_cancel(&self, id: &str) -> Result<(), String> {
+        self.assist.cancel(id).await
     }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::recents;
     use crate::core_locator::{CoreCommand, CoreSource};
     use std::ffi::OsString;
 

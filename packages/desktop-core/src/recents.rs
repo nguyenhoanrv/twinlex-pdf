@@ -1,12 +1,12 @@
 //! Recognizes an existing translation next to a PDF and manages the list of recent translations (`recents.json` in the app's data directory).
 
-use crate::sidecar_files::{self, KnownDirs};
+use crate::backend::{Backend, blocking};
+use crate::sidecar_files::{self};
 use crate::translate::expected_out_dir;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager};
 
 /// Result of `probe_translation`: the contents of `result.json` and the path of the translated PDF.
 #[derive(Debug, Serialize, PartialEq)]
@@ -303,10 +303,6 @@ fn now_iso() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
-pub(crate) fn recents_path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("recents.json"))
-}
-
 /// `out_dir` of a library item coming from the webview: only accepts the directory Rust derives from `pdf` itself (`<name>-vi/` next to the
 /// original, like the core) or a directory already known in this session (`known`, not counting `recents.json` itself). A library item makes
 /// a directory "known" in later sessions (`sidecar_files::recent_dirs`), so the webview must not get to choose it.
@@ -348,24 +344,6 @@ fn update_recents(path: &Path, change: impl FnOnce(&mut Vec<RecentEntry>)) -> Re
     write_stored(path, &entries, unreadable)
 }
 
-/// Disk-probing commands run on a background thread: a network drive or a sleeping external drive does not freeze the window.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
-}
-
-/// A probed translation becomes a "known" directory of this session, so the file commands next to the translation accept it; the PDF it was
-/// probed from is remembered as that directory's original (whole-book questions index it).
-#[tauri::command]
-pub async fn probe_translation(app: AppHandle, pdf_path: String) -> Result<Option<Probe>, String> {
-    let pdf = PathBuf::from(&pdf_path);
-    let found = blocking(move || Ok(probe(Path::new(&pdf_path)))).await?;
-    if let Some(found) = &found {
-        app.state::<KnownDirs>().remember(Path::new(&found.out_dir));
-        app.state::<SourcePdfs>().remember(&pdf, Path::new(&found.out_dir));
-    }
-    Ok(found)
-}
-
 /// Shown (as the question's error) when a whole-book question has no original PDF to index.
 pub const NO_SOURCE_PDF: &str = "Không mở được file PDF gốc của sách này. Hãy mở lại sách từ file PDF gốc (hoặc từ Thư viện) rồi hỏi lại.";
 const MAX_SOURCE_PDFS: usize = 256;
@@ -404,68 +382,80 @@ pub fn pick_source_pdf(candidates: impl IntoIterator<Item = (PathBuf, PathBuf)>,
     candidates.into_iter().filter(|(_, dir)| same_dir(dir, out_dir)).map(|(pdf, _)| pdf).find(|pdf| is_source_of(pdf, out_dir))
 }
 
-/// Original PDF of the translation directory `out_dir` (already checked by `sidecar_files::known_out_dir`): this session's probed pairs
-/// first, then the library items.
-pub fn source_pdf_for(app: &AppHandle, out_dir: &Path) -> Result<PathBuf, String> {
-    let session = app.state::<SourcePdfs>().snapshot();
-    let library = recents_path(app).map(|p| read_recents(&p)).unwrap_or_default().into_iter().map(|e| (PathBuf::from(e.pdf), PathBuf::from(e.out_dir)));
-    pick_source_pdf(session.into_iter().chain(library), out_dir).ok_or_else(|| NO_SOURCE_PDF.to_string())
-}
-
-#[tauri::command]
-pub async fn list_recents(app: AppHandle) -> Result<Vec<RecentView>, String> {
-    let path = recents_path(&app)?;
-    let known = app.state::<KnownDirs>().snapshot();
-    blocking(move || Ok(trusted(read_recents(&path), &known).into_iter().map(view_of).collect())).await
-}
-
 /// Keeps only items that pass the same check as when they were added (the translation directory must be derived from the PDF or already known).
 /// Old items in `recents.json`, hand-edited or written before this check existed, are hidden from the library but not removed from the file.
 pub fn trusted(list: Vec<RecentEntry>, known: &[PathBuf]) -> Vec<RecentEntry> {
     list.into_iter().filter(|e| check_recent_entry(e, known.iter().cloned()).is_ok()).collect()
 }
 
-#[tauri::command]
-pub async fn add_recent(app: AppHandle, mut entry: RecentEntry) -> Result<(), String> {
-    let path = recents_path(&app)?;
-    let known = app.state::<KnownDirs>().snapshot();
-    entry.title = entry.title.as_deref().and_then(clean_title);
-    entry.title_vi = entry.title_vi.as_deref().and_then(clean_title);
-    blocking(move || {
-        check_recent_entry(&entry, known)?;
-        update_recents(&path, |list| upsert(list, entry))
-    })
-    .await
-}
+impl Backend {
+    /// The library as `list_recents` shows it.
+    pub(crate) fn trusted_recents(&self) -> Vec<RecentEntry> {
+        trusted(read_recents(&self.dirs.recents_file()), &self.known.snapshot())
+    }
 
-/// Remembers the page being read for an item already in the library. Takes no `out_dir` and creates no new item, so it cannot widen the set of
-/// "known" directories (`sidecar_files::recent_dirs`).
-#[tauri::command]
-pub async fn relink_recent(app: AppHandle, old_pdf: String, new_pdf: String, untranslated: bool) -> Result<Relink, String> {
-    let path = recents_path(&app)?;
-    blocking(move || {
-        let mut outcome = Err("Bài này không còn trong thư viện.".to_string());
-        update_recents(&path, |list| outcome = relink(list, &old_pdf, &new_pdf, untranslated))?;
-        outcome
-    })
-    .await
-}
+    /// A probed translation becomes a "known" directory of this session, so the file commands next to the translation accept it; the PDF it
+    /// was probed from is remembered as that directory's original (whole-book questions index it).
+    pub async fn probe_translation(&self, pdf_path: String) -> Result<Option<Probe>, String> {
+        let pdf = PathBuf::from(&pdf_path);
+        let found = blocking(move || Ok(probe(Path::new(&pdf_path)))).await?;
+        if let Some(found) = &found {
+            self.known.remember(Path::new(&found.out_dir));
+            self.sources.remember(&pdf, Path::new(&found.out_dir));
+        }
+        Ok(found)
+    }
 
-#[tauri::command]
-pub async fn set_last_page(app: AppHandle, pdf: String, page: u32) -> Result<bool, String> {
-    let path = recents_path(&app)?;
-    blocking(move || {
-        let mut changed = false;
-        update_recents(&path, |list| changed = set_last_page_in(list, &pdf, page, now_iso()))?;
-        Ok(changed)
-    })
-    .await
-}
+    /// Original PDF of the translation directory `out_dir` (already checked by `known_out_dir`): this session's probed pairs first, then the
+    /// library items.
+    pub(crate) fn source_pdf_for(&self, out_dir: &Path) -> Result<PathBuf, String> {
+        let session = self.sources.snapshot();
+        let library = read_recents(&self.dirs.recents_file()).into_iter().map(|e| (PathBuf::from(e.pdf), PathBuf::from(e.out_dir)));
+        pick_source_pdf(session.into_iter().chain(library), out_dir).ok_or_else(|| NO_SOURCE_PDF.to_string())
+    }
 
-#[tauri::command]
-pub async fn remove_recent(app: AppHandle, pdf: String) -> Result<(), String> {
-    let path = recents_path(&app)?;
-    blocking(move || update_recents(&path, |list| list.retain(|e| e.pdf != pdf))).await
+    pub async fn list_recents(&self) -> Result<Vec<RecentView>, String> {
+        let app = self.clone();
+        blocking(move || Ok(app.trusted_recents().into_iter().map(view_of).collect())).await
+    }
+
+    pub async fn add_recent(&self, mut entry: RecentEntry) -> Result<(), String> {
+        entry.title = entry.title.as_deref().and_then(clean_title);
+        entry.title_vi = entry.title_vi.as_deref().and_then(clean_title);
+        let app = self.clone();
+        blocking(move || {
+            check_recent_entry(&entry, app.known.snapshot())?;
+            update_recents(&app.dirs.recents_file(), |list| upsert(list, entry))
+        })
+        .await
+    }
+
+    pub async fn relink_recent(&self, old_pdf: String, new_pdf: String, untranslated: bool) -> Result<Relink, String> {
+        let path = self.dirs.recents_file();
+        blocking(move || {
+            let mut outcome = Err("Bài này không còn trong thư viện.".to_string());
+            update_recents(&path, |list| outcome = relink(list, &old_pdf, &new_pdf, untranslated))?;
+            outcome
+        })
+        .await
+    }
+
+    /// Remembers the page being read for an item already in the library. Takes no `out_dir` and creates no new item, so it cannot widen the
+    /// set of "known" directories (`recent_dirs`).
+    pub async fn set_last_page(&self, pdf: String, page: u32) -> Result<bool, String> {
+        let path = self.dirs.recents_file();
+        blocking(move || {
+            let mut changed = false;
+            update_recents(&path, |list| changed = set_last_page_in(list, &pdf, page, now_iso()))?;
+            Ok(changed)
+        })
+        .await
+    }
+
+    pub async fn remove_recent(&self, pdf: String) -> Result<(), String> {
+        let path = self.dirs.recents_file();
+        blocking(move || update_recents(&path, |list| list.retain(|e| e.pdf != pdf))).await
+    }
 }
 
 #[cfg(test)]

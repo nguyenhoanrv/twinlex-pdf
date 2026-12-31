@@ -173,8 +173,9 @@ jobs:
       # ci does not cover run the Rust tests here: they hold code that differs per operating system (paths, processes, the updater).
       - name: Test Rust
         if: runner.os != 'Linux'
-        working-directory: apps/desktop
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: |
+          cargo test --manifest-path packages/desktop-core/Cargo.toml
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
 
       # Both packaging steps below (the manual one and the tag one, which runs tauri-action) need these on Linux: the AppImage tools
       # need FUSE, which the runner lacks, and linuxdeploy scans every ELF in the bundle but does not follow the $ORIGIN rpath of the

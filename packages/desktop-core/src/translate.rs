@@ -13,10 +13,11 @@
 //! is cleaned (`scrub_core_env`) and `--env-file` is always passed (`/dev/null` when none is picked), so a `.env` file in the working
 //! directory or next to the PDF, or a key/base URL variable in the app's environment, cannot change where the key goes or which model is used.
 
+use crate::backend::{Backend, blocking};
 use crate::accounts;
 use crate::core_locator::{self, CoreInfo};
 use crate::proc_tree;
-use crate::sidecar_files::{self, KnownDirs};
+use crate::sidecar_files::{self};
 use serde::Deserialize;
 use serde_json::json;
 use std::ffi::OsStr;
@@ -24,7 +25,6 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::{ChildStdin, Command};
 
@@ -118,15 +118,9 @@ impl JobState {
     }
 }
 
-/// Where a job's events go: the `AppHandle` in the app, a collector in integration tests.
+/// Where a job's events go: the shell's own sink in the app, a collector in integration tests.
 pub trait EventSink: Clone + Send + Sync + 'static {
     fn send(&self, channel: &'static str, payload: serde_json::Value);
-}
-
-impl EventSink for AppHandle {
-    fn send(&self, channel: &'static str, payload: serde_json::Value) {
-        let _ = self.emit(channel, payload);
-    }
 }
 
 const MAX_JOB_ID_LEN: usize = 100;
@@ -425,11 +419,8 @@ async fn forward_lines<R: AsyncRead + Unpin, S: EventSink>(sink: S, job_id: Stri
     }
 }
 
-#[tauri::command]
 pub async fn core_info(core_path: Option<String>) -> Result<CoreInfo, String> {
-    tauri::async_runtime::spawn_blocking(move || core_locator::locate(core_path.as_deref().map(std::path::Path::new)))
-        .await
-        .map_err(|e| e.to_string())?
+    blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await
 }
 
 /// A rebuild only accepts a known translation directory that has finished translating (`sidecar_files::check_out_dir`): the webview cannot
@@ -513,29 +504,37 @@ pub async fn run_job<S: EventSink>(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn start_translate(app: AppHandle, state: State<'_, JobState>, known: State<'_, KnownDirs>, job_id: String, input: String, options: TranslateOptions) -> Result<(), String> {
-    validate_job_id(&job_id)?;
-    validate_options(&options)?;
-    if options.rebuild || options.append {
-        let (app2, snapshot, input2, check) = (app.clone(), known.snapshot(), input.clone(), TranslateOptions { rebuild: options.rebuild, append: options.append, pages: options.pages.clone(), out: options.out.clone(), ..Default::default() });
-        tauri::async_runtime::spawn_blocking(move || {
-            let dirs: Vec<PathBuf> = snapshot.into_iter().chain(sidecar_files::recent_dirs(&app2)).collect();
-            validate_rebuild(&input2, &check, dirs.clone())?;
-            validate_append(&input2, &check, dirs)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-    }
-    let core_path = options.core_path.clone();
-    let locate = move || core_locator::locate(core_path.as_deref().map(Path::new));
-    match expected_out_dir(&input, options.out.as_deref()) {
-        Some(out_dir) => {
-            let handle = app.clone();
-            let remember: RememberFn = Arc::new(move |dir: &Path| handle.state::<KnownDirs>().remember(dir));
-            run_job(state.inner().clone(), RememberWhenOk { sink: app, out_dir, remember }, job_id, input, options, locate).await
+impl Backend {
+    /// Starts a translation whose events go to `sink`; see `run_job`.
+    pub async fn start_translate<S: EventSink>(&self, sink: S, job_id: String, input: String, options: TranslateOptions) -> Result<(), String> {
+        validate_job_id(&job_id)?;
+        validate_options(&options)?;
+        if options.rebuild || options.append {
+            let (app, input, check) = (self.clone(), input.clone(), TranslateOptions { rebuild: options.rebuild, append: options.append, pages: options.pages.clone(), out: options.out.clone(), ..Default::default() });
+            blocking(move || {
+                let dirs: Vec<PathBuf> = app.known.snapshot().into_iter().chain(app.recent_dirs()).collect();
+                validate_rebuild(&input, &check, dirs.clone())?;
+                validate_append(&input, &check, dirs)
+            })
+            .await?;
         }
-        None => run_job(state.inner().clone(), app, job_id, input, options, locate).await,
+        let core_path = options.core_path.clone();
+        let locate = move || core_locator::locate(core_path.as_deref().map(Path::new));
+        match expected_out_dir(&input, options.out.as_deref()) {
+            Some(out_dir) => {
+                let app = self.clone();
+                let remember: RememberFn = Arc::new(move |dir: &Path| app.known.remember(dir));
+                run_job(self.jobs.clone(), RememberWhenOk { sink, out_dir, remember }, job_id, input, options, locate).await
+            }
+            None => run_job(self.jobs.clone(), sink, job_id, input, options, locate).await,
+        }
+    }
+
+    /// Stops job `job_id`. Another job that is running (the queue has moved on to the next file) is left untouched.
+    pub fn cancel_translate(&self, job_id: &str) -> Result<(), String> {
+        validate_job_id(job_id)?;
+        self.jobs.cancel(job_id);
+        Ok(())
     }
 }
 
@@ -563,14 +562,6 @@ impl<S: EventSink> EventSink for RememberWhenOk<S> {
         }
         self.sink.send(channel, payload);
     }
-}
-
-/// Stops job `job_id`. Another job that is running (the queue has moved on to the next file) is left untouched.
-#[tauri::command]
-pub fn cancel_translate(state: State<'_, JobState>, job_id: String) -> Result<(), String> {
-    validate_job_id(&job_id)?;
-    state.cancel(&job_id);
-    Ok(())
 }
 
 /// Asks the core to stop gracefully (Unix: SIGTERM to the whole group; Windows: the stdin pipe has already been closed); if it has not exited within 5 seconds, force the stop.

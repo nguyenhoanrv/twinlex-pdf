@@ -12,7 +12,7 @@ pub mod sync;
 pub mod theme;
 
 /// Types generated from `packages/contracts`, shared with the desktop app.
-#[path = "../../../apps/desktop/src-tauri/src/contracts/paragraphs.rs"]
+#[path = "../../../packages/desktop-core/src/contracts/paragraphs.rs"]
 #[allow(dead_code)]
 mod paragraph_contract;
 
