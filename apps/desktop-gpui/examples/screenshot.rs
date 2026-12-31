@@ -1,7 +1,8 @@
 //! Pictures of the app without a window on the screen: `screenshot <directory> [document.pdf]`. The app starts empty, with its files in that
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
 //! prints the memory it takes; `--notes` draws what its highlights look like, `--library` the shelves, the palette and the
-//! statistics of the PDFs beside it, `--start` the Welcome screen and what stands before a translation.
+//! statistics of the PDFs beside it, `--edits` changes
+//! to its translation, which it keeps in the files of the document, `--start` the Welcome screen and what stands before a translation.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -305,6 +306,49 @@ mod offscreen {
         Ok(())
     }
 
+    /// The panels about the translation, the dialogs that change it, and a page with a change.
+    fn edits(out: &Path, document: &Path) -> Result<()> {
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            stage.open(document)?;
+            stage.rest()?;
+            let mut paragraph = None;
+            stage.update_reader(|reader, _, cx| {
+                let Some(edits) = reader.edits().cloned() else { return };
+                let found = reader.map().all().iter().find(|p| p.raw_translation.len() > 200 && !p.raw_source.contains('\n')).cloned();
+                edits.update(cx, |edits, cx| {
+                    let term = edits.glossary().first().map(|term| term.source.clone());
+                    term.map(|term| edits.set_term(&term, "bản dịch khác", cx));
+                    if let Some(p) = &found {
+                        let kept = edits.save(p, &format!("{} Câu này vừa được sửa.", p.raw_translation), cx);
+                        println!("the edit is kept: {kept:?}");
+                    }
+                });
+                paragraph = found.map(|p| p.id);
+            })?;
+            let paragraph = paragraph.context("no paragraph to edit")?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                stage.update_reader(|reader, _, cx| reader.go_to_paragraph(&paragraph, cx))?;
+                for tab in [Tab::Glossary, Tab::Report] {
+                    stage.update_reader(|reader, _, cx| reader.open_tab(tab, cx))?;
+                    stage.settle()?;
+                    stage.shot(&format!("edits-{tab:?}-{name}-{theme:?}"))?;
+                }
+                stage.window(|window, cx| window.click("open-review", cx))?;
+                stage.shot(&format!("edits-review-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.update_reader(|reader, window, cx| reader.edit_paragraph(&paragraph, window, cx))?;
+                stage.shot(&format!("edits-paragraph-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.update_reader(|reader, window, cx| reader.open_rebuild(window, cx))?;
+                stage.shot(&format!("edits-rebuild-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+            }
+        }
+        Ok(())
+    }
+
     /// The Welcome screen, the Settings of the AI and the Translate dialog, with the core that is found on this machine.
     fn start(out: &Path, document: &Path) -> Result<()> {
         for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
@@ -338,6 +382,7 @@ mod offscreen {
             return match std::env::args().nth(3).as_deref() {
                 Some("--memory") => scroll_through(&out, &document),
                 Some("--notes") => notes(&out, &document),
+                Some("--edits") => edits(&out, &document),
                 Some("--start") => start(&out, &document),
                 Some("--library") => library(&out, &document),
                 _ => read(&out, &document),

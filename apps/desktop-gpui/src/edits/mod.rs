@@ -241,6 +241,12 @@ impl Edits {
         refused
     }
 
+    /// Why the core refused edits whose paragraph is no longer in the document.
+    pub fn refused_elsewhere(&self) -> impl Iterator<Item = &String> {
+        let is_gone = |id: &String| self.paragraphs.get(id).is_none_or(|edit| self.last_run.map.with_key(&edit.source_key).next().is_none());
+        self.last_run.refused.iter().filter(move |(id, _)| self.last_run.map.get(id).is_none() && is_gone(id)).map(|(_, why)| why)
+    }
+
     /// The terms of the core, once they are read; an error when they cannot be.
     pub fn base(&self) -> Option<&Result<Vec<UserTerm>, String>> {
         self.last_run.base.as_ref()

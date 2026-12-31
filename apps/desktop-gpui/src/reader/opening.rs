@@ -232,14 +232,23 @@ impl Reader {
             let out_dir = out_dir.clone();
             async move { edits::read_last_run(&out_dir, &result) }
         });
+        let review = state.read(cx).run({
+            let (backend, out_dir) = (backend.clone(), out_dir.clone());
+            async move { backend.load_review(out_dir).await }
+        });
         let map = state.read(cx).run(async move { backend.load_paragraph_map(out_dir).await });
         let map = cx.background_spawn(async move { map.await.and_then(|file| file.map(|file| ParagraphMap::parse(&file).map_err(|e| format!("{e:#}"))).transpose()) });
         cx.spawn(async move |this, cx| {
             let document = opening.await;
             let _ = this.update(cx, |this, cx| this.set_document(Side::Translation, document, cx));
             let (map, baseline, last_run) = (map.await, baseline.await, last_run.await);
+            let review = review.await.unwrap_or_else(|why| {
+                eprintln!("cannot read review.jsonl: {why}");
+                Vec::new()
+            });
             let _ = this.update(cx, |this, cx| {
                 this.document.waiting -= 1;
+                this.report_tab.review = Arc::new(review);
                 let map = map.unwrap_or_else(|why| {
                     eprintln!("cannot read paragraphs.json: {why}");
                     if let Some(translation) = &mut this.document.translation {
@@ -416,29 +425,37 @@ impl Reader {
     fn pick_copy(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(translation) = &self.document.translation else { return };
         let out_dir = translation.out_dir.clone();
-        let path = Path::new(&self.document.pdf);
         let name = copy_name(&translation.pdf);
-        let picked = cx.prompt_for_new_path(path.parent().unwrap_or(Path::new("")), Some(&name));
-        cx.spawn_in(window, async move |_, cx| {
-            let path = match picked.await {
-                Ok(Ok(Some(path))) => path,
-                Ok(Err(error)) => {
-                    let _ = cx.update(|window, cx| Message::error(format!("Không mở được hộp thoại lưu: {error:#}")).show(window, cx));
-                    return;
-                }
-                _ => return,
-            };
-            let Ok(saving) = cx.update(|_, cx| {
-                let state = AppState::global(cx);
-                let backend = state.read(cx).backend().clone();
-                state.read(cx).run(async move { backend.save_translation_copy(out_dir, path.to_string_lossy().into_owned()).await })
-            }) else {
-                return;
-            };
-            let saved = saving.await;
-            let _ = cx.update(|window, cx| match saved {
-                Ok(path) => Message::new(path).title("Đã lưu bản dịch").show(window, cx),
-                Err(why) => Message::error(why).title("Không lưu được bản dịch").show(window, cx),
+        self.ask_where(&name, window, cx, move |_, path, window, cx| {
+            let state = AppState::global(cx).read(cx);
+            let backend = state.backend().clone();
+            let saving = state.run(async move { backend.save_translation_copy(out_dir, path.to_string_lossy().into_owned()).await });
+            cx.spawn_in(window, async move |_, cx| {
+                let saved = saving.await;
+                let _ = cx.update(|window, cx| match saved {
+                    Ok(path) => Message::new(path).title("Đã lưu bản dịch").show(window, cx),
+                    Err(why) => Message::error(why).title("Không lưu được bản dịch").show(window, cx),
+                });
+            })
+            .detach();
+        });
+    }
+
+    /// Asks where to save a file, starting beside the document.
+    pub(super) fn ask_where(
+        &self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        save: impl FnOnce(&mut Self, PathBuf, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        let picked = cx.prompt_for_new_path(Path::new(&self.document.pdf).parent().unwrap_or(Path::new("")), Some(name));
+        cx.spawn_in(window, async move |this, cx| {
+            let picked = picked.await;
+            let _ = this.update_in(cx, |this, window, cx| match picked {
+                Ok(Ok(Some(path))) => save(this, path, window, cx),
+                Ok(Err(error)) => Message::error(format!("Không mở được hộp thoại lưu: {error:#}")).show(window, cx),
+                _ => {}
             });
         })
         .detach();

@@ -6,6 +6,7 @@ mod find;
 mod first_hint;
 mod floating;
 pub mod geometry;
+mod glossary_tab;
 pub mod layout;
 mod marking;
 pub(crate) mod notes_tab;
@@ -16,6 +17,9 @@ pub mod page_cache;
 pub mod pane;
 pub mod paragraph_map;
 pub mod preview;
+pub mod report;
+mod report_tab;
+mod review_dialog;
 pub mod sidebar;
 pub mod sync;
 mod title_bar;
@@ -44,6 +48,7 @@ use crate::theme::ReaderColors;
 use editing::Editing;
 use find::Find;
 use floating::Floating;
+use glossary_tab::GlossaryTab;
 use geometry::{PageBox, Rotation, ScreenRect, pair_thread, union};
 use marking::Marking;
 use notes_tab::NotesTab;
@@ -53,6 +58,7 @@ use page_bar::PageBar;
 use page_cache::{LIMIT_BYTES, PageCache};
 use pane::{Mark, Pane, PaneEvent};
 use paragraph_map::{Paragraph, ParagraphMap};
+use report_tab::ReportTab;
 use sidebar::Panel;
 use sync::SyncScroll;
 
@@ -157,6 +163,8 @@ pub struct Reader {
     marking: Marking,
     editing: Editing,
     notes_tab: NotesTab,
+    glossary_tab: GlossaryTab,
+    report_tab: ReportTab,
     sync: SyncScroll,
     zoom: Zoom,
     split: f32,
@@ -218,6 +226,7 @@ impl Reader {
         subscriptions.push(cx.observe(&Queue::global(cx), |_, _, cx| cx.notify()));
         let page_bar = PageBar::new(&mut subscriptions, window, cx);
         let find = Find::new(&mut subscriptions, window, cx);
+        let glossary_tab = GlossaryTab::new(&mut subscriptions, window, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
@@ -228,6 +237,8 @@ impl Reader {
             marking: Marking::default(),
             editing: Editing::default(),
             notes_tab: NotesTab::new(),
+            glossary_tab,
+            report_tab: ReportTab::default(),
             sync: SyncScroll::default(),
             zoom: Zoom::FitWidth,
             split: 0.5,
@@ -501,7 +512,7 @@ impl Reader {
         if self.floating.is_some() {
             self.drop_selection(cx);
             self.close_floating(window, cx);
-        } else if !self.focus.is_focused(window) {
+        } else if self.glossary_tab.cancel() || !self.focus.is_focused(window) {
             window.focus(&self.focus, cx);
         } else if self.panel.is_over_pages() {
             self.panel.close(cx);

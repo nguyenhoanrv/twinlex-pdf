@@ -26,6 +26,19 @@ pub fn small_money(usd: f64) -> String {
     format!("{usd:.3}").replace('.', ",")
 }
 
+/// "12.345"
+pub fn count(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            text.push('.');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 /// "12,5%", "12%"
 pub fn percent(share: f64) -> String {
     let text = format!("{:.1}", share * 100.0);
@@ -121,8 +134,9 @@ pub struct Sum {
     /// Documents with new pages.
     pub documents: usize,
     paid_pages: u32,
-    reviewed: u64,
-    changed: u64,
+    /// Paragraphs the review looked at, and how many of them it changed.
+    pub reviewed: u64,
+    pub changed: u64,
 }
 
 impl Sum {
@@ -173,6 +187,16 @@ pub struct Pass {
     pub usd: f64,
     pub unpriced: usize,
     pub by_plan: usize,
+    /// Of what was asked, and of the answers.
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub calls: u64,
+}
+
+impl Pass {
+    pub fn tokens(&self) -> u64 {
+        self.prompt_tokens + self.completion_tokens
+    }
 }
 
 /// What each pass cost, in the order of `PASSES`.
@@ -180,11 +204,14 @@ pub fn passes<'a>(runs: impl IntoIterator<Item = &'a DocRun>) -> [Pass; 3] {
     let mut passes = [Pass::default(); 3];
     for DocRun { run, .. } in runs {
         for ((name, _), pass) in PASSES.iter().zip(&mut passes) {
-            match run.usage.get(*name).filter(|usage| usage.calls > 0).map(paid_pass) {
-                Some(Paid::Usd(usd)) => pass.usd += usd,
-                Some(Paid::Plan) => pass.by_plan += 1,
-                Some(Paid::Unknown) => pass.unpriced += 1,
-                None => {}
+            let Some(usage) = run.usage.get(*name).filter(|usage| usage.calls > 0) else { continue };
+            pass.prompt_tokens += usage.prompt_tokens;
+            pass.completion_tokens += usage.completion_tokens;
+            pass.calls += usage.calls;
+            match paid_pass(usage) {
+                Paid::Usd(usd) => pass.usd += usd,
+                Paid::Plan => pass.by_plan += 1,
+                Paid::Unknown => pass.unpriced += 1,
             }
         }
     }

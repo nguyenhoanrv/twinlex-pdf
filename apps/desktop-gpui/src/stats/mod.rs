@@ -46,7 +46,7 @@ pub struct StatsScreen {
 impl EventEmitter<StatsEvent> for StatsScreen {}
 
 /// One colour for each pass, the same wherever passes are drawn.
-fn pass_colors(cx: &App) -> [Hsla; 3] {
+pub fn pass_colors(cx: &App) -> [Hsla; 3] {
     [cx.theme().chart_4, cx.theme().chart_2, cx.theme().chart_1]
 }
 

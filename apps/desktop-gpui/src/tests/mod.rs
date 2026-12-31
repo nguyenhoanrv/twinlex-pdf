@@ -10,6 +10,7 @@ mod notes;
 mod opening;
 mod outlines;
 mod palette;
+mod panels;
 mod pdf;
 #[cfg(unix)]
 mod models;

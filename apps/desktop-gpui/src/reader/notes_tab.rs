@@ -277,19 +277,7 @@ impl Reader {
             Side::Translation => "ban-dich",
         };
         let name = format!("{}-ghi-chu-{side}.pdf", path.file_stem().unwrap_or_default().to_string_lossy());
-        let picked = cx.prompt_for_new_path(path.parent().unwrap_or(Path::new("")), Some(&name));
-        cx.spawn_in(window, async move |this, cx| {
-            let picked = picked.await;
-            let _ = this.update(cx, |this, cx| match picked {
-                Ok(Ok(Some(path))) => this.export_to(path, cx),
-                Ok(Err(error)) => {
-                    this.notes_tab.export = Some(Export::Failed(format!("Không mở được hộp thoại lưu: {error:#}").into()));
-                    cx.notify();
-                }
-                _ => {}
-            });
-        })
-        .detach();
+        self.ask_where(&name, window, cx, |this, path, _, cx| this.export_to(path, cx));
     }
 
     /// Writes a copy of one side with the highlights as annotations.

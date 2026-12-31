@@ -47,13 +47,17 @@ pub enum Tab {
     Find,
     Pages,
     Notes,
+    Glossary,
+    Report,
 }
 
-const TABS: [(Tab, &str, IconName); 4] = [
+const TABS: [(Tab, &str, IconName); 6] = [
     (Tab::Outline, "Mục lục", IconName::TextAlignStart),
     (Tab::Find, "Tìm trong tài liệu", IconName::TextSearch),
     (Tab::Pages, "Các trang", IconName::LayoutGrid),
     (Tab::Notes, "Ghi chú", IconName::StickyNote),
+    (Tab::Glossary, "Thuật ngữ", IconName::BookA),
+    (Tab::Report, "Bản dịch", IconName::ClipboardCheck),
 ];
 
 /// The panel stays as it was left when another document opens.
@@ -213,6 +217,8 @@ impl Reader {
                 Tab::Find => ("Tìm trong tài liệu", self.find_tab(cx)),
                 Tab::Pages => ("Các trang", self.pages_tab(cx)),
                 Tab::Notes => ("Ghi chú", self.notes_tab(cx)),
+                Tab::Glossary => ("Thuật ngữ", self.glossary_tab(cx)),
+                Tab::Report => ("Bản dịch", self.report_tab(cx)),
             };
             let theme = cx.theme();
             v_flex()

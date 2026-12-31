@@ -70,8 +70,10 @@ impl Reader {
         let edits = cx.new(|cx| Edits::open(out_dir, cx));
         let changed = cx.observe(&edits, |this, _, cx| {
             this.editing.show_again();
+            this.glossary_tab.show_again();
             cx.notify();
         });
+        self.glossary_tab.show_again();
         self.editing.edits = Some((edits, changed));
     }
 
@@ -86,12 +88,17 @@ impl Reader {
         (working, waiting)
     }
 
+    /// The core works on this document.
+    pub(super) fn is_worked_on(&self, cx: &App) -> bool {
+        Queue::global(cx).read(cx).jobs().active().is_some_and(|job| job.order.pdf == self.path())
+    }
+
     /// Why nothing can be edited now. The core reads the edits when it starts: a later one would not be in the PDF it makes.
     pub fn edits_locked(&self, cx: &App) -> Option<SharedString> {
         if self.translation().is_none() || self.map.is_empty() {
             return Some("Bản dịch này không có bản đồ đoạn nên không sửa từng đoạn được.".into());
         }
-        if Queue::global(cx).read(cx).jobs().active().is_some_and(|job| job.order.pdf == self.path()) {
+        if self.is_worked_on(cx) {
             return Some("Tài liệu này đang được dịch; chờ xong rồi sửa.".into());
         }
         self.edits()?.read(cx).cannot_edit()

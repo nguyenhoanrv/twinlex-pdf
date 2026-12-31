@@ -194,14 +194,14 @@ fn map() -> String {
     json!({"version": 1, "generator": "test", "source_pdf": "a.pdf", "run_started_at": "", "paragraphs": records}).to_string()
 }
 
-struct Book(PathBuf);
+pub struct Book(pub PathBuf);
 
 impl Book {
-    fn dir(&self) -> PathBuf {
+    pub fn dir(&self) -> PathBuf {
         self.0.with_file_name("paper-vi")
     }
 
-    fn put(&self, name: &str, text: &str) {
+    pub fn put(&self, name: &str, text: &str) {
         std::fs::write(self.dir().join(name), text).unwrap();
     }
 
@@ -215,7 +215,7 @@ impl Book {
         file["items"].as_object().unwrap().iter().map(|(id, edit)| (id.clone(), edit["translation"].as_str().unwrap().to_owned())).collect()
     }
 
-    fn change_result(&self, change: impl FnOnce(&mut Value)) {
+    pub fn change_result(&self, change: impl FnOnce(&mut Value)) {
         let mut result = self.json("result.json");
         change(&mut result);
         self.put("result.json", &result.to_string());
@@ -224,7 +224,7 @@ impl Book {
 
 impl<'a> Ui<'a> {
     /// A translated document of two pages with a glossary and a translation memory. `prepare` may change its files before it opens.
-    fn editing(cx: &'a mut TestAppContext, prepare: impl FnOnce(&Book)) -> (Self, Core, Book) {
+    pub fn editing(cx: &'a mut TestAppContext, prepare: impl FnOnce(&Book)) -> (Self, Core, Book) {
         let mut ui = Ui::new(cx);
         let core = ui.with_core();
         let page = Page { size: (600, 800), ..source_page() };
@@ -246,11 +246,11 @@ impl<'a> Ui<'a> {
         assert!(self.shows("edit-dialog"));
     }
 
-    fn standing(&mut self) -> Option<Standing> {
+    pub fn standing(&mut self) -> Option<Standing> {
         self.read(|reader, cx| reader.standing(cx))
     }
 
-    fn field(&mut self) -> String {
+    pub fn field(&mut self) -> String {
         self.window(|window, cx| window.focused_input(cx).map(|input| input.value(cx).to_string())).unwrap_or_default()
     }
 
