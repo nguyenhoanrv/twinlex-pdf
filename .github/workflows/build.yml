@@ -40,6 +40,7 @@ jobs:
           - name: Windows x64
             os: windows-latest
             bundle: nsis
+            max_core_mb: 229
             bundles: nsis
             artifact: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
           - name: Linux x64
