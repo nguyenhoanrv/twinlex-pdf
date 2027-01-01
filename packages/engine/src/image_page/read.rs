@@ -32,6 +32,8 @@ pub enum ReadError {
     Missing,
     #[error(transparent)]
     Onnx(#[from] OnnxError),
+    #[error(transparent)]
+    Pdf(#[from] mupdf::Error),
     #[cfg(target_os = "macos")]
     #[error(transparent)]
     Vision(#[from] crate::ocr::vision::VisionError),
@@ -126,7 +128,7 @@ fn padded(line: &Bounds, words: &[Word]) -> Vec<Word> {
 }
 
 /// Lines whose middles are less than half the lower one's height apart are in one row.
-fn in_rows(mut lines: Vec<Line>) -> Vec<Line> {
+pub(super) fn in_rows(mut lines: Vec<Line>) -> Vec<Line> {
     let middle = |line: &Line| (line.bounds[1] + line.bounds[3]) / 2.0;
     let height = |line: &Line| line.bounds[3] - line.bounds[1];
     lines.sort_by(|a, b| middle(a).total_cmp(&middle(b)));

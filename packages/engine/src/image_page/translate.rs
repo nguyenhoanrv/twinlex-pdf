@@ -1,0 +1,227 @@
+//! Translates the blocks of an image page or a figure, one request for each, in the form of BabelDOC's requests, so that the review and its
+//! guards work on them like on paragraphs.
+//!
+//! What was translated is kept in a file beside the translation: after a change that only concerns the drawing, no model is called again.
+
+use std::collections::HashMap;
+use std::io;
+use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+
+use regex::Regex;
+use serde_json::{Map, Value, json};
+use twinlex_contracts::term_match::{occurrence, searchable};
+
+use super::layout::{Block, Kind};
+use super::render::Outputs;
+use crate::files::write_atomic;
+use crate::glossary::sha256_hex;
+use crate::json::{indented, line, text};
+use crate::llm::{LlmError, TRUNCATED};
+use crate::review::requests::{BATCH_MARKER, GLOSSARY_HEADER, GlossaryRows, parse_json_array};
+use crate::source_lang::{ENGLISH, system_prompt};
+use crate::text::strip;
+use crate::translator::Translator;
+
+pub const CACHE_FILE: &str = "imagepage-cache.json";
+/// Part of the key of each kept translation: another version forgets them all.
+const VERSION: &str = "1";
+/// A longer page is asked for in parts.
+const MAX_BLOCKS: usize = 40;
+const MAX_CHARS: usize = 6000;
+
+const PAGE_RULES: &str = include_str!("../../../core/src/twinlex/prompts/image-page-vi.txt");
+/// BabelDOC's rules.
+const STRUCTURE_RULES: &str = include_str!("structure-rules.txt");
+
+/// The blocks of one page or figure after the translation.
+#[derive(Clone, Debug, Default)]
+pub struct Translated {
+    /// By the ids of the blocks, perhaps with `<b>` in them.
+    pub outputs: Outputs,
+    /// Blocks that stayed as they were: names, or something to look at.
+    pub unchanged: Vec<usize>,
+    /// Blocks the model left out; they keep their text.
+    pub missing: Vec<usize>,
+    pub is_cached: bool,
+}
+
+/// What the translations of a run have in common.
+pub struct Context<'a> {
+    pub translator: &'a Translator,
+    pub source_lang: &'a str,
+    /// The names of the models, for the keys of what is kept.
+    pub model: &'a str,
+    pub review_model: Option<&'a str>,
+}
+
+pub struct PageTranslator<'a> {
+    context: Context<'a>,
+    terms: GlossaryRows,
+    terms_key: String,
+    file: PathBuf,
+    kept: Mutex<Map<String, Value>>,
+}
+
+/// The same hash for the same terms, in any order.
+fn key_of_terms(terms: &GlossaryRows) -> String {
+    let mut sorted = terms.clone();
+    sorted.sort_unstable();
+    sha256_hex(line(&json!(sorted)).as_bytes())[..16].to_owned()
+}
+
+fn without_bold_tags(text: &str) -> String {
+    text.replace("<b>", "").replace("</b>", "")
+}
+
+/// One request for `blocks`.
+pub fn request(blocks: &[&Block], terms: &[&(String, String)], hints: &[String], source_lang: &str) -> String {
+    let mut parts = vec![strip(system_prompt(source_lang)).to_owned(), strip(PAGE_RULES).to_owned(), STRUCTURE_RULES.to_owned()];
+    if !hints.is_empty() {
+        let hints: Vec<String> = hints.iter().enumerate().map(|(n, hint)| format!("{}. {hint}", n + 1)).collect();
+        parts.push(format!("## Contextual Hints for Better Translation\n{}", hints.join("\n")));
+    }
+    if !terms.is_empty() {
+        let rows: Vec<String> = terms.iter().map(|(source, target)| format!("| {source} | {target} |")).collect();
+        parts.push(format!("## Glossary Tables\n\n### Glossary: ai-vi\n\n{GLOSSARY_HEADER}{}", rows.join("\n")));
+    }
+    let name = |kind: Kind| if kind == Kind::Text { "plain text" } else { kind.name() };
+    let items: Value = blocks.iter().map(|block| json!({"id": block.id, "input": block.marked, "layout_label": name(block.kind)})).collect();
+    parts.push(format!("{BATCH_MARKER}\n\n{}", indented(&items, 2)));
+    parts.join("\n\n")
+}
+
+/// The blocks in groups small enough for one request.
+fn in_parts<'a>(blocks: &[&'a Block]) -> Vec<Vec<&'a Block>> {
+    let (mut parts, mut chars): (Vec<Vec<&Block>>, usize) = (Vec::new(), 0);
+    for block in blocks {
+        let more = block.marked.chars().count();
+        match parts.last_mut() {
+            Some(part) if part.len() < MAX_BLOCKS && chars + more <= MAX_CHARS => {
+                part.push(block);
+                chars += more;
+            }
+            _ => {
+                parts.push(vec![block]);
+                chars = more;
+            }
+        }
+    }
+    parts
+}
+
+fn finished(blocks: &[&Block], answers: &HashMap<usize, String>, is_cached: bool) -> Translated {
+    let mut out = Translated { is_cached, ..Translated::default() };
+    for block in blocks {
+        let answer = answers.get(&block.id).map_or("", String::as_str);
+        let plain = without_bold_tags(answer);
+        if strip(&plain).is_empty() {
+            out.missing.push(block.id);
+            out.outputs.insert(block.id, block.marked.clone()); // better its own text than none
+            continue;
+        }
+        if strip(&plain).to_lowercase() == strip(&block.text).to_lowercase() {
+            out.unchanged.push(block.id);
+        }
+        out.outputs.insert(block.id, answer.to_owned());
+    }
+    out
+}
+
+impl<'a> PageTranslator<'a> {
+    /// `forget` starts without the translations kept in `file`.
+    pub fn new(context: Context<'a>, terms: GlossaryRows, file: PathBuf, forget: bool) -> Self {
+        let read = || {
+            let found: Value = serde_json::from_str(&std::fs::read_to_string(&file).ok()?).ok()?;
+            (found["version"] == VERSION).then(|| found["entries"].as_object().cloned())?
+        };
+        let kept = if forget { None } else { read() };
+        Self { terms_key: key_of_terms(&terms), context, terms, kept: Mutex::new(kept.unwrap_or_default()), file }
+    }
+
+    fn kept(&self) -> MutexGuard<'_, Map<String, Value>> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn key(&self, blocks: &[&Block], hint: Option<&str>) -> String {
+        let context = &self.context;
+        let blocks: Value = blocks.iter().map(|block| json!([block.id, block.kind.name(), block.marked])).collect();
+        let mut key = vec![json!(VERSION), json!(context.model), json!(context.review_model), json!(self.terms_key), blocks];
+        if context.source_lang != ENGLISH {
+            key.push(json!(context.source_lang));
+        }
+        key.extend(hint.map(|hint| json!(hint)));
+        sha256_hex(line(&key.into()).as_bytes())
+    }
+
+    fn keep(&self, key: String, outputs: &Outputs) -> io::Result<()> {
+        let outputs: Map<String, Value> = outputs.iter().map(|(id, output)| (id.to_string(), output.as_str().into())).collect();
+        let mut kept = self.kept();
+        kept.insert(key, json!({"outputs": outputs}));
+        write_atomic(&self.file, &line(&json!({"version": VERSION, "entries": *kept})))
+    }
+
+    /// The answers that came, by the ids of their blocks.
+    fn ask(&self, blocks: &[&Block], hints: &[String]) -> Result<HashMap<usize, String>, LlmError> {
+        static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+$").expect("a valid pattern"));
+        let page = searchable(&blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>().join(" "));
+        let terms: Vec<_> = self.terms.iter().filter(|(source, _)| occurrence(source, &page).is_some()).collect();
+        let answer = match self.context.translator.answer(&request(blocks, &terms, hints, self.context.source_lang)) {
+            Err(error) if error.code.as_deref() == Some(TRUNCATED) => return Ok(HashMap::new()), // as if the model had left them out
+            answer => answer?,
+        };
+        let items = parse_json_array(&answer).unwrap_or_default();
+        let output = |item: &Value| {
+            let id = item.get("id").map(text).filter(|id| ID.is_match(id))?.parse().ok()?;
+            Some((id, strip(&item.get("output").map(text).unwrap_or_default()).to_owned()))
+        };
+        Ok(items.iter().filter_map(output).collect())
+    }
+
+    /// Translates those of `blocks` that are to be translated, on page `index` (from 0) of `total`. An error ends the run or this page; its
+    /// message names the page. `hint` tells the model what the texts are when they are not those of a whole page.
+    pub fn translate(&self, index: usize, total: usize, blocks: &[&Block], hint: Option<&str>) -> Result<Translated, LlmError> {
+        let blocks: Vec<&Block> = blocks.iter().copied().filter(|block| block.translate).collect();
+        if blocks.is_empty() {
+            return Ok(Translated::default());
+        }
+        let key = self.key(&blocks, hint);
+        let known = self.kept().get(&key).and_then(|kept| kept["outputs"].as_object().cloned());
+        if let Some(known) = known {
+            let answers = known.iter().filter_map(|(id, output)| Some((id.parse().ok()?, output.as_str()?.to_owned()))).collect();
+            return Ok(finished(&blocks, &answers, true));
+        }
+        let mut hints = vec![hint.map_or_else(
+            || {
+                format!(
+                    "This is page {} of {total} of a document made of images (a slide or a scanned page); each item is one text block of \
+                     that page, in reading order.",
+                    index + 1
+                )
+            },
+            str::to_owned,
+        )];
+        if let Some(title) = blocks.iter().find(|block| block.kind == Kind::Title) {
+            hints.push(format!("Title of this page: {}", title.text));
+        }
+        let mut answers = HashMap::new();
+        let on_page = |error: LlmError| match error.stops_run() {
+            true => error,
+            false => LlmError { message: format!("không dịch được trang {}: {error}", index + 1), ..error },
+        };
+        for part in in_parts(&blocks) {
+            answers.extend(self.ask(&part, &hints).map_err(on_page)?);
+            let missing: Vec<&Block> = part.into_iter().filter(|block| answers.get(&block.id).is_none_or(String::is_empty)).collect();
+            if !missing.is_empty() {
+                // once more, for these alone
+                answers.extend(self.ask(&missing, &hints).map_err(on_page)?.into_iter().filter(|(_, answer)| !answer.is_empty()));
+            }
+        }
+        let out = finished(&blocks, &answers, false);
+        if out.missing.is_empty() {
+            self.keep(key, &out.outputs)
+                .map_err(|e| LlmError { message: format!("không ghi được {}: {e}", self.file.display()), code: None, retry_after: None })?;
+        }
+        Ok(out)
+    }
+}

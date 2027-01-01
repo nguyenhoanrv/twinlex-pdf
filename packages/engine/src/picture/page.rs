@@ -74,6 +74,21 @@ pub fn draw_at(page: &Page, dpi: f64) -> Result<Picture, Error> {
     draw(page, (width * scale).ceil() as usize, (height * scale).ceil() as usize)
 }
 
+/// Draws the part `area` of the page with `dpi` pixels an inch.
+pub fn part_at(page: &Page, area: &Rect, dpi: f32) -> Result<PagePicture, Error> {
+    let (bounds, scale) = (page.bounds()?, dpi / 72.0);
+    // whole pixels, but for an error of the arithmetic
+    let (x0, y0) = ((area.x0 * scale + 0.001).floor(), (area.y0 * scale + 0.001).floor());
+    let (x1, y1) = ((area.x1 * scale - 0.001).ceil(), (area.y1 * scale - 0.001).ceil());
+    let mut pixmap = Pixmap::new_with_w_h(&Colorspace::device_rgb(), (x1 - x0) as i32, (y1 - y0) as i32, false)?;
+    pixmap.clear_with(0xff)?;
+    page.run(&Device::from_pixmap(&pixmap)?, &Matrix::new(scale, 0.0, 0.0, scale, -x0, -y0))?;
+    let image = from_pixmap(&pixmap);
+    let pixel = (f64::from(area.width()) / image.width as f64, f64::from(area.height()) / image.height as f64);
+    let page = (f64::from(bounds.width()), f64::from(bounds.height()));
+    Ok(PagePicture { image, page, origin: (f64::from(area.x0), f64::from(area.y0)), pixel })
+}
+
 /// A picture as a page shows it: `place` leads from the unit square to the page.
 #[derive(Clone)]
 struct Shown {
