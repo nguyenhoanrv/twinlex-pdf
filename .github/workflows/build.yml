@@ -103,6 +103,16 @@ jobs:
             packages/desktop-core
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
+      # A test of packages/desktop-core runs the repository's core.
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          save-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          cache-dependency-glob: uv.lock
+
+      - name: Set up the Python environment
+        run: uv sync --frozen
+
       - name: Test
         run: |
           cargo test --locked --manifest-path packages/desktop-core/Cargo.toml

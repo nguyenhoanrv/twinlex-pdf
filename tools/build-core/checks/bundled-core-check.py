@@ -114,7 +114,7 @@ def main() -> None:
     ap.add_argument("--samples", help="thư mục có text.pdf, scan.pdf, slides.pdf; nếu thư mục chưa có thì dựng PDF tổng hợp vào đó")
     ap.add_argument("--port", type=int, default=9971)
     ap.add_argument("--trace", action="store_true", help="ghi module mọi tiến trình đã nạp và liệt kê gói không được nạp")
-    ap.add_argument("--models", type=Path, default=ROOT / "apps" / "desktop" / ".build-cache" / "home" / ".cache",
+    ap.add_argument("--models", type=Path, default=ROOT / "packages" / "core" / ".build-cache" / "home" / ".cache",
                     help="thư mục .cache có sẵn model (build-core.py tải vào đây)")
     ap.add_argument("--max-packed-mb", type=int, help="báo lỗi khi lõi nén lớn hơn ngần này MB")
     args = ap.parse_args()
