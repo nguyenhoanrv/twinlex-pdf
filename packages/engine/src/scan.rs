@@ -1,0 +1,192 @@
+//! Scans: each page is a picture without text. A page is turned level, read, and gets what was read as hidden text over its picture, so that
+//! the steps after it find text where they look for it.
+
+pub mod hidden_text;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+
+use mupdf::Matrix;
+use mupdf::pdf::{PdfDocument, PdfPage};
+
+use crate::blocking::Blocking;
+use crate::drawing::save::save_over;
+use crate::file_errors::open_pdf;
+use crate::ocr::order::reading_order;
+use crate::ocr::rapid::{PAGES, Rapid};
+use crate::ocr::{Line, Reading};
+use crate::onnx::OnnxError;
+use crate::parallel;
+use crate::picture::page::{PagePicture, draw_at, own_resolution};
+use hidden_text::HiddenText;
+
+/// How many pages are read at once. Each reader has its own models, about 150 MB.
+const READERS: usize = 4;
+
+/// Lends readers of pictures to threads; loads one when all are in use.
+pub struct Readers<'a> {
+    home: &'a Path,
+    threads: usize,
+    free: Mutex<Vec<Rapid>>,
+}
+
+impl<'a> Readers<'a> {
+    /// For `count` threads that share the processor.
+    pub fn new(home: &'a Path, count: usize) -> Self {
+        let all = std::thread::available_parallelism().map_or(1, usize::from);
+        Self { home, threads: (all / count.max(1)).max(1), free: Mutex::default() }
+    }
+
+    pub fn with<T>(&self, work: impl FnOnce(&mut Rapid) -> Result<T, OnnxError>) -> Result<T, OnnxError> {
+        let free = self.free.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        let mut reader = free.map_or_else(|| Rapid::load(self.home, Some(self.threads)), Ok)?;
+        let done = work(&mut reader);
+        self.free.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
+        done
+    }
+}
+
+/// Turns what the page shows to the left around its middle. The picture itself stays as it is.
+fn turn(document: &mut PdfDocument, page: &mut PdfPage, degrees: f64) -> Result<(), mupdf::Error> {
+    let Some(to_contents) = page.ctm()?.invert() else { return Ok(()) };
+    let whole = page.bounds()?.transform(&to_contents);
+    let (x, y) = (f64::from(whole.x0 + whole.x1) / 2.0, f64::from(whole.y0 + whole.y1) / 2.0);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (e, f) = (x - cos * x + sin * y, y - sin * x - cos * y);
+    page.insert_contents(document, format!("q {cos:.7} {sin:.7} {:.7} {cos:.7} {e:.4} {f:.4} cm\n", -sin).as_bytes(), false)?;
+    page.insert_contents(document, b"\nQ\n", true)?;
+    Ok(())
+}
+
+/// Stores a page that is stored on its side as it is shown: BabelDOC leaves text out that does not run to the right in the file.
+fn stand_up(document: &mut PdfDocument, page: &mut PdfPage) -> Result<(), mupdf::Error> {
+    if page.rotation()? == 0 {
+        return Ok(());
+    }
+    let whole = page.bounds()?;
+    let (width, height) = (whole.width(), whole.height());
+    // from the old contents to the page as it is shown, and from there to new contents, whose places count up
+    let Matrix { a, b, c, d, e, f } = page.ctm()? * &Matrix::new(1.0, 0.0, 0.0, -1.0, 0.0, height);
+    page.insert_contents(document, format!("q {a:.6} {b:.6} {c:.6} {d:.6} {e:.4} {f:.4} cm\n").as_bytes(), false)?;
+    page.insert_contents(document, b"\nQ\n", true)?;
+    let mut object = page.object();
+    for name in ["MediaBox", "CropBox"] {
+        let mut area = document.new_array()?;
+        for side in [0.0, 0.0, width, height] {
+            area.array_push(document.new_real(side)?)?;
+        }
+        object.dict_put(name, area)?;
+    }
+    object.dict_put("Rotate", document.new_int(0)?)
+}
+
+/// Makes a page ready to be read: upright, and level after a turn of `degrees` to the left.
+fn straighten(document: &mut PdfDocument, index: usize, degrees: f64) -> Result<PdfPage, mupdf::Error> {
+    let mut page = document.load_pdf_page(index as i32)?;
+    stand_up(document, &mut page)?;
+    if degrees != 0.0 {
+        page = document.load_pdf_page(index as i32)?;
+        turn(document, &mut page, degrees)?;
+    }
+    document.load_pdf_page(index as i32)
+}
+
+/// Where a place of a page that was turned by `degrees` was before, both as the paragraph map has them: parts of the page from its top left
+/// corner. `size` is that of the page.
+pub fn before_turn(place: &[f64; 4], degrees: f64, (width, height): (f64, f64)) -> [f64; 4] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let corners = [(place[0], place[1]), (place[2], place[1]), (place[0], place[3]), (place[2], place[3])].map(|(x, y)| {
+        let (x, y) = (x * width - width / 2.0, y * height - height / 2.0);
+        ((x * cos - y * sin + width / 2.0) / width, (x * sin + y * cos + height / 2.0) / height)
+    });
+    crate::ocr::around(&corners).map(|v| crate::json::round(v.clamp(0.0, 1.0), 5))
+}
+
+/// A page that was read.
+struct Read {
+    page: usize,
+    /// By how many degrees it has to be turned to the left.
+    angle: f64,
+    picture: PagePicture,
+    lines: Vec<Line>,
+}
+
+/// The page's picture as it is shown, without its pixels.
+fn picture_of(page: &PdfPage, image: crate::picture::Picture) -> Result<PagePicture, mupdf::Error> {
+    let bounds = page.bounds()?;
+    let size = (f64::from(bounds.width()), f64::from(bounds.height()));
+    let pixel = (size.0 / image.width as f64, size.1 / image.height as f64);
+    Ok(PagePicture { image, page: size, origin: (0.0, 0.0), pixel })
+}
+
+fn read_page(source: &Path, index: usize, reading: Reading, readers: &Readers<'_>) -> anyhow::Result<Read> {
+    let mut document = open_pdf(source)?;
+    let mut page = straighten(&mut document, index, 0.0)?;
+    let dpi = own_resolution(&page)?;
+    let mut image = draw_at(&page, dpi)?;
+    let angle = readers.with(|reader| reader.skew(&image))?;
+    if angle != 0.0 {
+        page = straighten(&mut document, index, angle)?;
+        image = draw_at(&page, dpi)?;
+    }
+    let lines = readers.with(|reader| reader.read(&image, PAGES, reading))?;
+    let order = reading_order(&lines.iter().map(|line| line.bounds).collect::<Vec<_>>());
+    let mut lines: Vec<Option<Line>> = lines.into_iter().map(Some).collect();
+    let lines = order.into_iter().filter_map(|n| lines[n].take()).collect();
+    let mut picture = picture_of(&page, image)?;
+    picture.image = crate::picture::Raster::new(0, 0, 3); // no longer needed, and large
+    Ok(Read { page: index, angle, picture, lines })
+}
+
+/// Writes a copy of `source` to `target` in which `pages` (from 0) are level and have hidden text. Returns the degrees each of them was turned
+/// by to the left. `progress` gets the number of finished pages.
+pub fn add_text(
+    source: &Path,
+    target: &Path,
+    pages: &[usize],
+    reading: Reading,
+    home: &Path,
+    blocking: &Blocking,
+    progress: impl Fn(u64, u64) + Sync,
+) -> anyhow::Result<BTreeMap<usize, f64>> {
+    let (readers, done) = (Readers::new(home, READERS.min(pages.len())), AtomicU64::new(0));
+    let read = parallel::map(pages, READERS, |page| {
+        blocking.check()?;
+        let read = read_page(source, *page, reading, &readers)?;
+        progress(done.fetch_add(1, Ordering::Relaxed) + 1, pages.len() as u64);
+        anyhow::Ok(read)
+    })?;
+    drop(readers);
+    blocking.check()?;
+    let mut document = open_pdf(source)?;
+    let mut text = HiddenText::load(home)?;
+    for Read { page, angle, picture, lines } in &read {
+        let mut page = straighten(&mut document, *page, *angle)?;
+        text.write_words(&mut document, &mut page, picture, lines)?;
+    }
+    save_over(document, target)?;
+    Ok(read.into_iter().map(|read| (read.page, read.angle)).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::before_turn;
+
+    #[test]
+    fn a_place_goes_back_to_the_page_before_it_was_turned() {
+        let (width, height) = (600.0, 800.0);
+        for degrees in [-2.0f64, 0.8, 2.0] {
+            for (x, y) in [(80.0, 90.0), (520.0, 100.0), (300.0, 400.0), (500.0, 720.0)] {
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let (px, py) = (x - width / 2.0, y - height / 2.0);
+                let (tx, ty) = ((px * cos + py * sin + width / 2.0) / width, (-px * sin + py * cos + height / 2.0) / height);
+                let back = before_turn(&[tx, ty, tx, ty], degrees, (width, height));
+                assert!((back[0] * width - x).hypot(back[1] * height - y) < 0.02, "{degrees}: {back:?}");
+            }
+        }
+        assert_eq!(before_turn(&[0.1, 0.2, 0.9, 0.3], 0.0, (width, height)), [0.1, 0.2, 0.9, 0.3]);
+        assert_ne!(before_turn(&[0.1, 0.2, 0.9, 0.3], 1.0, (width, height)), [0.1, 0.2, 0.9, 0.3]);
+    }
+}

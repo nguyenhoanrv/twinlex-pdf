@@ -51,6 +51,7 @@ pub mod resume;
 pub mod retouch;
 pub mod review;
 pub mod runs;
+pub mod scan;
 pub mod settings;
 pub mod source;
 pub mod source_lang;

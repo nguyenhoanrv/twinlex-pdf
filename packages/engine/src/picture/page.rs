@@ -139,6 +139,16 @@ fn pictures(page: &Page) -> Result<Vec<Shown>, Error> {
     Ok(std::mem::take(&mut *found))
 }
 
+/// The pixels an inch of the sharpest picture on the page; 400 for a page without one, and at least 72.
+pub fn own_resolution(page: &Page) -> Result<f64, Error> {
+    let sharpness = |shown: &Shown| {
+        let m = &shown.place;
+        let side = |pixels: u32, a: f32, b: f32| if a.hypot(b) > 0.0 { f64::from(pixels) / f64::from(a.hypot(b)) * 72.0 } else { 0.0 };
+        side(shown.size.0, m.a, m.b).max(side(shown.size.1, m.c, m.d))
+    };
+    Ok(pictures(page)?.iter().map(sharpness).reduce(f64::max).map_or(400.0, |dpi| dpi.max(72.0)))
+}
+
 /// The place of the picture that is the whole page: the only one, upright, without a mask.
 fn whole_page(page: &Page) -> Result<Option<Rect>, Error> {
     let bounds = page.bounds()?;
