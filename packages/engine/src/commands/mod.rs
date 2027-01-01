@@ -1,6 +1,7 @@
 //! The commands that run in this engine, and their arguments.
 
 pub mod annotate;
+pub mod assist;
 pub mod catalog;
 pub mod check;
 pub mod translate;
@@ -27,6 +28,8 @@ struct Cli {
 enum Command {
     /// xuất highlight và ghi chú (notes.json của app) ra PDF dạng annotation để mở bằng Preview
     Annotate(annotate::Args),
+    /// trợ lý đọc chạy thường trực: nhận câu hỏi JSONL ở stdin, stream câu trả lời tiếng Việt ở stdout
+    Assist(assist::Args),
     /// danh sách provider (không tham số) hoặc model gợi ý của một provider; in một dòng JSON khớp model-catalog.schema.json
     Catalog(catalog::Args),
     /// kiểm file cấu hình và kết nối tới model bằng một yêu cầu rẻ nhất; in một dòng JSON {ok, model, latency_s, price_known, error}
@@ -48,6 +51,23 @@ pub fn can_translate(args: &[OsString]) -> bool {
     matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if translate::is_ours(&args))
 }
 
+/// The assistant writes its lines itself.
+fn assistant(args: &assist::Args, variables: Env) -> i32 {
+    let run = || {
+        let runtime = runtime().map_err(|e| e.to_string())?;
+        let ended = runtime.block_on(assist::run(args, variables));
+        runtime.shutdown_background(); // reading a large file must not hold up the end
+        ended
+    };
+    match run() {
+        Ok(()) => 0,
+        Err(message) => {
+            log(format!("lỗi: {message}"));
+            1
+        }
+    }
+}
+
 /// Runs the command and returns the exit code. Wrong arguments, `--help` and `--version` end the process here (2, 0 and 0).
 pub fn run(args: &[OsString]) -> i32 {
     let cli = Cli::parse_from(with_name(args));
@@ -55,6 +75,7 @@ pub fn run(args: &[OsString]) -> i32 {
     let variables = Env::of_this_process();
     let (answer, ok) = match &cli.command {
         Command::Annotate(args) => (annotate::run(args).map_err(|e| e.to_string()), true),
+        Command::Assist(args) => return assistant(args, variables),
         Command::Catalog(args) => match runtime() {
             Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
             Err(e) => (Err(e.to_string()), false),

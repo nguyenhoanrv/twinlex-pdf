@@ -7,6 +7,7 @@ k = TOP_K, at most PER_PAGE per page, only LOW_MATCH_K below the threshold) and 
 questions whose gold page is among those excerpts, plus how the "uncertain" threshold splits answerable and unanswerable ones.
 
     uv run python tools/eval/book-retrieval.py BOOK.pdf QUESTIONS.jsonl --queries QUERIES.jsonl --split test
+    uv run python tools/eval/book-retrieval.py ... --engine rust      # the same through the Rust engine (packages/engine/examples/book_search.rs)
 
 `--queries` (`{"id", "query", "keywords"}`, the question rewritten by an LLM in the book's language, `id` = line number
 in QUESTIONS) stands for the assistant's rewrite call; without it the query is what the assistant uses when that call fails: the raw
@@ -20,7 +21,9 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import shutil
 import statistics
+import subprocess
 import sys
 import tempfile
 import time
@@ -42,6 +45,46 @@ def load_queries(path: Path | None) -> dict[int, dict]:
     return {r["id"]: r for r in map(json.loads, path.read_text(encoding="utf-8").splitlines()) if r}
 
 
+@dataclasses.dataclass
+class Found:
+    """What one question found: the pages of its excerpts, the best cosine, whether that is below the threshold, and the time it took."""
+
+    pages: list[int]
+    top_cosine: float
+    below_threshold: bool
+    ms: float
+
+
+def search_python(args: argparse.Namespace, out_dir: Path, queries: list[tuple[str, list[str]]]) -> tuple[int, float, list[Found]]:
+    """(chunks of the index, seconds to get it, what each query found) through the Python core."""
+    folder = args.model_dir or embed_model.ensure_files()
+    if args.model_dir and (broken := downloads.missing(dataclasses.replace(embed_model.package(), folder=lambda: folder))):
+        sys.exit(f"{folder}: {', '.join(f.name for f in broken)} not as recorded in embed_model.py")
+    embedder = embed_model.E5Embedder(folder, args.threads)
+    t0 = time.perf_counter()
+    index = book_index.ensure(args.pdf, out_dir, embedder)
+    index_s = time.perf_counter() - t0
+    found = []
+    for query, keywords in queries:
+        t0 = time.perf_counter()
+        s = assist.search_passages(index, out_dir, query, keywords)
+        ms = (time.perf_counter() - t0) * 1000
+        found.append(Found([a.hit.chunk.page for a in s.passages], s.top_cosine, s.below_threshold, ms))
+    return len(index.chunks), index_s, found
+
+
+def search_rust(args: argparse.Namespace, out_dir: Path, queries: list[tuple[str, list[str]]]) -> tuple[int, float, list[Found]]:
+    """The same through the Rust engine, with the model of the download cache."""
+    if args.model_dir or args.threads:
+        sys.exit("--model-dir and --threads are for --engine python")
+    engine = Path(__file__).resolve().parents[2] / "packages" / "engine"
+    command = [shutil.which("cargo") or "cargo", "run", "--release", "--quiet", "--example", "book_search", "--", args.pdf.resolve(), out_dir.resolve()]
+    asked = "".join(json.dumps({"query": query, "keywords": keywords}) + "\n" for query, keywords in queries)
+    done = subprocess.run(command, cwd=engine, input=asked, stdout=subprocess.PIPE, encoding="utf-8", check=True)
+    about, *rows = map(json.loads, done.stdout.splitlines())
+    return about["chunks"], about["index_s"], [Found(**row) for row in rows]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pdf", type=Path)
@@ -49,23 +92,14 @@ def main() -> int:
     ap.add_argument("--queries", type=Path, help="JSONL {id, query, keywords}: questions rewritten in the book's language")
     ap.add_argument("--model-dir", type=Path, help="folder with model-int8.onnx and tokenizer.json")
     ap.add_argument("--index-dir", type=Path, help="translation folder to keep the index in (reused when present); default: temporary")
+    ap.add_argument("--engine", choices=["python", "rust"], default="python")
     ap.add_argument("--split", default="test", help="tune | test | all")
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--json", type=Path, help="write the full result here")
     args = ap.parse_args()
 
-    folder = args.model_dir or embed_model.ensure_files()
-    if args.model_dir:
-        if broken := downloads.missing(dataclasses.replace(embed_model.package(), folder=lambda: folder)):
-            sys.exit(f"{folder}: {', '.join(f.name for f in broken)} not as recorded in embed_model.py")
-    embedder = embed_model.E5Embedder(folder, args.threads)
     out_dir = args.index_dir or Path(tempfile.mkdtemp(prefix="book-retrieval."))
     out_dir.mkdir(parents=True, exist_ok=True)
-    t0 = time.perf_counter()
-    index = book_index.ensure(args.pdf, out_dir, embedder)
-    index_s = time.perf_counter() - t0
-    pages = len({c.page for c in index.chunks})
-    print(f"chunks={len(index.chunks)} pages={pages} index_s={index_s:.1f} index_dir={out_dir}")
 
     rows = load_questions(args.questions, args.split)
     rewritten = load_queries(args.queries)
@@ -76,15 +110,17 @@ def main() -> int:
             return q["query"], list(q.get("keywords") or [])
         return assist.fallback_query(r["q"], r.get("prev")), []
 
-    t0 = time.perf_counter()
-    found = {r["idx"]: assist.search_passages(index, out_dir, *query_of(r)) for r in rows}
-    query_ms = (time.perf_counter() - t0) / max(len(rows), 1) * 1000
+    search = search_rust if args.engine == "rust" else search_python
+    chunks, index_s, answers = search(args, out_dir, [query_of(r) for r in rows])
+    query_ms = statistics.mean(answer.ms for answer in answers) if answers else 0.0
+    print(f"engine={args.engine} chunks={chunks} index_s={index_s:.1f} index_dir={out_dir}")
+    found = {r["idx"]: answer for r, answer in zip(rows, answers, strict=True)}
     asked = [r for r in rows if r["pages"]]
     unanswerable = [r for r in rows if not r["pages"]]
 
     hit, misses = 0, []
     for r in asked:
-        got = [a.hit.chunk.page for a in found[r["idx"]].passages]
+        got = found[r["idx"]].pages
         if any(p in r["pages"] for p in got):
             hit += 1
         else:
@@ -93,7 +129,7 @@ def main() -> int:
     print(f"split={args.split} k={book_index.TOP_K} per_page={book_index.PER_PAGE} recall={hit}/{len(asked)}={rate:.1%}")
     for q, gold, got in misses:
         print(f"   MISS {q!r} gold={gold} got={got}")
-    result: dict = {"chunks": len(index.chunks), "index_s": index_s, "query_ms": query_ms, "hit": hit, "asked": len(asked), "misses": misses}
+    result: dict = {"engine": args.engine, "chunks": chunks, "index_s": index_s, "query_ms": query_ms, "hit": hit, "asked": len(asked), "misses": misses}
 
     if asked:
         pos = [found[r["idx"]].top_cosine for r in asked]

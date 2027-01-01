@@ -1,7 +1,8 @@
-//! Files the engine downloads the first time they are needed: the layout model, the OCR models, the Japanese fonts.
+//! Files the engine downloads the first time they are needed: the layout model, the OCR models, the Japanese fonts, and the model of the
+//! search in a book.
 //!
-//! None of them is hosted by this project, so every file is pinned: its size and hash are written here, the addresses name a fixed
-//! revision, and a file that does not match is thrown away. A second address is tried when the first one fails. Each package can also be put
+//! Every file is pinned, most of them because this project does not host them: its size and hash are written here, the addresses name a
+//! fixed revision, and a file that does not match is thrown away. A second address is tried when the first one fails. Each package can also be put
 //! into its folder by hand; the error message says which files, from where and where to. A broken transfer starts that file again.
 //!
 //! The Python core (`downloads.py`) has the same table, folders and locks: what one of the two downloaded, the other finds, and both never
@@ -139,6 +140,29 @@ pub const JAPANESE_FONTS: Package = Package {
             "https://huggingface.co/datasets/awwaawwa/BabelDOC-Assets/resolve/5f1a97ad776b502f1d967bfd9cc88860761e34fd/fonts/GoNotoKurrent-Bold.ttf",
         ]),
     ],
+};
+
+/// multilingual-e5-small (MIT), quantised to int8 by tools/eval/quantize-embedding-model.py and hosted by this project, so there is one
+/// address. A change of the files changes the vectors: then `embed_model::MODEL_ID` has to change too.
+pub const EMBEDDING_MODEL: Package = Package {
+    what: "model tìm kiếm",
+    folder: ".cache/twinlex/embed/models-e5-small-v1",
+    files: &[
+        File {
+            name: "model-int8.onnx",
+            size: 118_101_091,
+            hash: Hash::Sha256("8da4c9ba0ad59f58e8566839425d7fd6339d31414d0ce5cba2d7d0afb75dd8b6"),
+        },
+        File {
+            name: "tokenizer.json",
+            size: 17_082_730,
+            hash: Hash::Sha256("0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"),
+        },
+    ],
+    sources: &[Source::Mirror(&[
+        "https://github.com/nguyenhoanrv/twinlex-pdf/releases/download/models-e5-small-v1/model-int8.onnx",
+        "https://github.com/nguyenhoanrv/twinlex-pdf/releases/download/models-e5-small-v1/tokenizer.json",
+    ])],
 };
 
 /// The files cannot be had from any address; the message is meant for the user.

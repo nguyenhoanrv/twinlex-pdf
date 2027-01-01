@@ -1,4 +1,5 @@
-//! What Python calls whitespace. Keys of the translation memory and prompts were made with its rules, so they stay.
+//! Text measured and cut as Python does it: by characters, and with what it calls whitespace. Keys of the translation memory and prompts were
+//! made with its rules, so they stay.
 
 /// `str.isspace` of Python: what Unicode calls whitespace, and four control characters.
 pub fn is_space(c: char) -> bool {
@@ -18,6 +19,18 @@ pub fn one_line(text: &str) -> String {
 /// `text` without any whitespace.
 pub fn squeeze(text: &str) -> String {
     text.chars().filter(|c| !is_space(*c)).collect()
+}
+
+/// The first `limit` characters.
+pub fn first(text: &str, limit: usize) -> &str {
+    text.char_indices().nth(limit).map_or(text, |(end, _)| &text[..end])
+}
+
+/// At most `limit` characters, marked when something was cut off.
+pub fn clip(text: &str, limit: usize) -> String {
+    let text = strip(text);
+    let start = first(text, limit);
+    if start.len() == text.len() { text.to_owned() } else { format!("{} […]", start.trim_end_matches(is_space)) }
 }
 
 /// Puts `values` in place of their `{name}` in `template`. What a value contains is never filled in again.
@@ -52,6 +65,14 @@ mod tests {
         assert_eq!(strip("\u{200b}a"), "\u{200b}a", "a zero-width space is no whitespace");
         assert_eq!(one_line(" a \n\u{a0} b\t"), "a b");
         assert_eq!(squeeze("参 考\u{3000}文献 1"), "参考文献1");
+    }
+
+    #[test]
+    fn characters_are_counted() {
+        assert_eq!(first("đường", 2), "đư");
+        assert_eq!(first("đường", 9), "đường");
+        assert_eq!(clip("  đường dài ", 20), "đường dài");
+        assert_eq!(clip("đường dài", 6), "đường […]");
     }
 
     #[test]

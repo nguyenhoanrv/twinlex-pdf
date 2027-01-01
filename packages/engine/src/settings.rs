@@ -15,6 +15,22 @@ pub const DEFAULT_MODEL: &str = "openrouter/deepseek/deepseek-chat";
 /// `openrouter/deepseek/deepseek-chat` is another service and stays as it is.
 const SUCCESSORS: [(&str, &str); 1] = [("deepseek/deepseek-chat", "deepseek/deepseek-flash")];
 
+fn successor(model: &str) -> Option<&'static str> {
+    SUCCESSORS.iter().find(|(old, _)| *old == model).map(|(_, successor)| *successor)
+}
+
+fn log_successor(old: &str, successor: &str) {
+    log(format!("model {old} đã bị nhà cung cấp ngừng, dùng bản thay thế {successor}"));
+}
+
+/// The model to call for `model`, so that a saved setting keeps working after the provider switched its model off. A self-chosen server gives
+/// its own meaning to a name.
+pub fn current_model(model: &str, api_base: Option<&str>) -> String {
+    let Some(successor) = successor(model).filter(|_| api_base.is_none()) else { return model.to_owned() };
+    log_successor(model, successor);
+    successor.to_owned()
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub model: String,
@@ -33,13 +49,19 @@ pub struct NotANumber {
     value: String,
 }
 
+fn number<T: std::str::FromStr>(env: &Env, name: &'static str, default: T) -> Result<T, NotANumber> {
+    let Some(value) = env.get(name) else { return Ok(default) };
+    value.trim().parse().map_err(|_| NotANumber { name, value: value.to_owned() })
+}
+
+/// Requests per second to the provider.
+pub fn qps(env: &Env) -> Result<f64, NotANumber> {
+    number(env, "TWINLEX_QPS", 8.0)
+}
+
 impl Settings {
     /// `model` is the one chosen on the command line.
     pub fn from_variables(env: &mut Env, model: Option<&str>) -> Result<Self, NotANumber> {
-        fn number<T: std::str::FromStr>(env: &Env, name: &'static str, default: T) -> Result<T, NotANumber> {
-            let Some(value) = env.get(name) else { return Ok(default) };
-            value.trim().parse().map_err(|_| NotANumber { name, value: value.to_owned() })
-        }
         let chosen = |name| env.get(name).filter(|value| !value.is_empty()).map(str::to_owned);
         let model = model.or(env.get("TWINLEX_MODEL")).unwrap_or(DEFAULT_MODEL).to_owned();
         let mut settings = Self {
@@ -47,7 +69,7 @@ impl Settings {
             glossary_model: chosen("TWINLEX_GLOSSARY_MODEL").unwrap_or_else(|| model.clone()),
             model,
             api_base: chosen("TWINLEX_API_BASE"),
-            qps: number(env, "TWINLEX_QPS", 8.0)?,
+            qps: qps(env)?,
             workers: number(env, "TWINLEX_WORKERS", 16)?,
             merge_batches: number(env, "TWINLEX_MERGE_BATCHES", 3)?,
         };
@@ -57,7 +79,7 @@ impl Settings {
                 let models = [&mut settings.model, &mut settings.review_model, &mut settings.glossary_model];
                 let gone: Vec<_> = models.into_iter().filter(|model| *model == old).collect();
                 if !gone.is_empty() {
-                    log(format!("model {old} đã bị nhà cung cấp ngừng, dùng bản thay thế {successor}"));
+                    log_successor(old, successor);
                 }
                 gone.into_iter().for_each(|model| *model = successor.to_owned());
             }
