@@ -1,0 +1,57 @@
+[package]
+name = "twinlex-engine"
+version = "0.1.0"  # also what `twinlex --version` prints: the same number as the Python core's, which it will replace
+description = "The command `twinlex`: what the desktop app runs to translate and to work with PDF files"
+license = "AGPL-3.0-or-later"
+authors = ["twinlex contributors"]
+edition = "2024"
+publish = false
+
+[lib]
+name = "twinlex_engine"
+
+[[bin]]
+name = "twinlex"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+dunce = "1"
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts"] }
+rand = "0.9"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: files and events keep the order their keys were written in, as the Python core's do
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha2 = "0.10"
+sha3 = "0.10"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", default-features = false }
+twinlex-contracts = { path = "../contracts/rust" }
+zip = { version = "6", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+tokio = { version = "1", features = ["signal"] }
+
+[target.'cfg(windows)'.dependencies]
+win32job = "2"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Cargo looks for a workspace in the directories above; this crate stands alone.
+[workspace]
+
+[dev-dependencies]
+rcgen = "0.14.12"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }

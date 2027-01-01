@@ -1,0 +1,66 @@
+//! The commands that run in this engine, and their arguments.
+
+pub mod annotate;
+pub mod catalog;
+pub mod check;
+
+use std::ffi::OsString;
+use std::io::{self, Write};
+
+use clap::{Parser, Subcommand};
+
+use crate::env::Env;
+use crate::json::line;
+use crate::redact::log;
+
+// What argparse, which reads the arguments of the other commands, allows too: a shortened option, and one given twice.
+#[derive(Parser)]
+#[command(name = "twinlex", version, infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+#[command(infer_long_args = true, args_override_self = true)]
+enum Command {
+    /// xuất highlight và ghi chú (notes.json của app) ra PDF dạng annotation để mở bằng Preview
+    Annotate(annotate::Args),
+    /// danh sách provider (không tham số) hoặc model gợi ý của một provider; in một dòng JSON khớp model-catalog.schema.json
+    Catalog(catalog::Args),
+    /// kiểm file cấu hình và kết nối tới model bằng một yêu cầu rẻ nhất; in một dòng JSON {ok, model, latency_s, price_known, error}
+    Check(check::Args),
+}
+
+fn runtime() -> io::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_current_thread().enable_all().build()
+}
+
+/// Runs the command and returns the exit code. Wrong arguments, `--help` and `--version` end the process here (2, 0 and 0).
+pub fn run(args: &[OsString]) -> i32 {
+    let cli = Cli::parse_from(std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned()));
+    log(format!("lõi Rust chạy lệnh {}", args[0].to_string_lossy()));
+    let variables = Env::of_this_process();
+    let (answer, ok) = match &cli.command {
+        Command::Annotate(args) => (annotate::run(args).map_err(|e| e.to_string()), true),
+        Command::Catalog(args) => match runtime() {
+            Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
+            Err(e) => (Err(e.to_string()), false),
+        },
+        Command::Check(args) => match runtime() {
+            Ok(runtime) => {
+                let report = runtime.block_on(check::run(args, variables));
+                (Ok(line(&report)), report["ok"] == true)
+            }
+            Err(e) => (Err(e.to_string()), false),
+        },
+    };
+    match answer.and_then(|text| writeln!(io::stdout(), "{text}").map_err(|e| e.to_string())) {
+        Ok(()) if ok => 0,
+        Ok(()) => 1,
+        Err(message) => {
+            log(format!("lỗi: {message}"));
+            1
+        }
+    }
+}

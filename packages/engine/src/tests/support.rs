@@ -1,0 +1,215 @@
+//! A fake HTTP server, and the environment the tests work with.
+
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
+use serde_json::{Value, json};
+
+use crate::env::Env;
+
+pub const TEXT_PDF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/golden/fixtures/text.pdf");
+
+pub fn contracts(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../contracts").join(path)
+}
+
+/// The environment of this process without the keys and settings a developer may have, with `variables` added.
+pub fn variables(variables: &[(&str, &str)]) -> Env {
+    let mut clean = Env::default();
+    for (name, value) in Env::of_this_process().without_secrets().iter().filter(|(name, _)| !name.starts_with("TWINLEX_")) {
+        clean.set(name, value);
+    }
+    variables.iter().for_each(|(name, value)| clean.set(name, value));
+    clean
+}
+
+#[derive(Clone, Debug)]
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    /// The `Authorization` header; empty when there is none.
+    pub auth: String,
+    pub body: Value,
+}
+
+pub struct Reply {
+    pub status: u16,
+    pub body: Vec<u8>,
+    /// What the header says, when it is not the truth.
+    pub length: Option<usize>,
+    pub delay: Duration,
+}
+
+impl Reply {
+    pub fn new(status: u16, body: impl Into<Vec<u8>>) -> Self {
+        Self { status, body: body.into(), length: None, delay: Duration::ZERO }
+    }
+
+    pub fn json(status: u16, body: &Value) -> Self {
+        Self::new(status, body.to_string())
+    }
+}
+
+type Handler = dyn Fn(&Request) -> Reply + Send + Sync;
+
+/// Answers every request with what `handler` returns, until the test process ends. It is also a proxy that stands in for every HTTPS
+/// server: `trusting` makes the gateway send its calls here.
+pub struct FakeServer {
+    pub port: u16,
+    requests: Arc<Mutex<Vec<Request>>>,
+    /// The hosts the gateway wanted to reach.
+    hosts: Arc<Mutex<Vec<String>>>,
+    authority: tempfile::NamedTempFile,
+}
+
+impl FakeServer {
+    pub fn start(handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
+        Self::with_hosts(&["localhost"], handler)
+    }
+
+    pub fn with_hosts(hosts: &[&str], handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
+        let (tls, authority) = certificates(hosts);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (requests, hosts) = (Arc::<Mutex<Vec<_>>>::default(), Arc::<Mutex<Vec<_>>>::default());
+        let server = Self { port, requests: requests.clone(), hosts: hosts.clone(), authority };
+        let handler: Arc<Handler> = Arc::new(handler);
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let (handler, requests, hosts, tls) = (handler.clone(), requests.clone(), hosts.clone(), tls.clone());
+                std::thread::spawn(move || {
+                    let mut stream = BufReader::new(stream);
+                    let request = read_request(&mut stream)?;
+                    if request.method != "CONNECT" {
+                        return answer(stream.get_mut(), request, &handler, &requests);
+                    }
+                    hosts.lock().unwrap().push(request.path.rsplit_once(':')?.0.to_owned());
+                    let mut stream: TcpStream = stream.into_inner();
+                    stream.write_all(b"HTTP/1.1 200 OK\r\n\r\n").ok()?;
+                    let mut stream = BufReader::new(StreamOwned::new(ServerConnection::new(tls).ok()?, stream));
+                    let request = read_request(&mut stream)?;
+                    answer(stream.get_mut(), request, &handler, &requests)?;
+                    stream.get_mut().conn.send_close_notify();
+                    stream.get_mut().flush().ok()
+                });
+            }
+        });
+        server
+    }
+
+    pub fn url(&self, path: &str) -> String {
+        format!("http://127.0.0.1:{}{path}", self.port)
+    }
+
+    pub fn requests(&self) -> Vec<Request> {
+        self.requests.lock().unwrap().clone()
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.requests().into_iter().map(|request| request.path).collect()
+    }
+
+    pub fn auths(&self) -> Vec<String> {
+        self.requests().into_iter().map(|request| request.auth).collect()
+    }
+
+    pub fn hosts(&self) -> Vec<String> {
+        self.hosts.lock().unwrap().clone()
+    }
+
+    /// Variables that send a gateway's calls here, whatever host they are for.
+    pub fn trusting(&self) -> [(&'static str, String); 2] {
+        [("HTTPS_PROXY", self.url("")), ("NODE_EXTRA_CA_CERTS", self.authority.path().to_str().unwrap().to_owned())]
+    }
+}
+
+fn read_request(stream: &mut impl BufRead) -> Option<Request> {
+    let mut line = || {
+        let mut line = String::new();
+        (stream.read_line(&mut line).ok()? > 0).then(|| line.trim_end().to_owned())
+    };
+    let first = line()?;
+    let mut words = first.split(' ');
+    let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
+    let (mut auth, mut length) = (String::new(), 0);
+    loop {
+        let header = line()?;
+        let Some((name, value)) = header.split_once(':') else { break };
+        match name.to_lowercase().as_str() {
+            "authorization" => auth = value.trim().to_owned(),
+            "content-length" => length = value.trim().parse().ok()?,
+            _ => {}
+        }
+    }
+    let mut body = vec![0; length];
+    stream.read_exact(&mut body).ok()?;
+    Some(Request { method, path, auth, body: serde_json::from_slice(&body).unwrap_or_default() })
+}
+
+fn answer(stream: &mut impl Write, request: Request, handler: &Arc<Handler>, requests: &Mutex<Vec<Request>>) -> Option<()> {
+    requests.lock().unwrap().push(request.clone());
+    let reply = handler(&request);
+    std::thread::sleep(reply.delay);
+    let kind = if reply.body.starts_with(b"data:") { "text/event-stream" } else { "application/json" };
+    let length = reply.length.unwrap_or(reply.body.len());
+    let status = reply.status;
+    write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n").ok()?;
+    stream.write_all(&reply.body).ok()?;
+    stream.flush().ok()
+}
+
+fn certificates(hosts: &[&str]) -> (Arc<ServerConfig>, tempfile::NamedTempFile) {
+    let (ca_key, key) = (rcgen::KeyPair::generate().unwrap(), rcgen::KeyPair::generate().unwrap());
+    let mut ca = rcgen::CertificateParams::default();
+    ca.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+    ca.distinguished_name.push(rcgen::DnType::CommonName, "Twinlex test CA");
+    let mut authority = tempfile::NamedTempFile::new().unwrap();
+    authority.write_all(ca.self_signed(&ca_key).unwrap().pem().as_bytes()).unwrap();
+    let issuer = rcgen::Issuer::new(ca, ca_key);
+    let names: Vec<String> = hosts.iter().map(|host| (*host).to_owned()).collect();
+    let leaf = rcgen::CertificateParams::new(names).unwrap().signed_by(&key, &issuer).unwrap();
+    let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
+    #[expect(deprecated, reason = "the provider the HTTP client uses too; a second one only for tests would take long to compile")]
+    let tls = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![leaf.der().clone()], key)
+        .unwrap();
+    (Arc::new(tls), authority)
+}
+
+/// An OpenAI-compatible provider that answers every question with "xin chào", in one piece or streamed, and lists two models.
+pub fn provider(cost: Option<f64>) -> impl Fn(&Request) -> Reply + Send + Sync {
+    move |request| {
+        if request.method == "GET" {
+            let models = json!({"object": "list", "data": [{"id": "llama3.2"}, {"id": "openai/qwen2.5"}, {"id": "nomic-embed-text"}]});
+            return if request.path == "/v1/models" { Reply::json(200, &models) } else { Reply::json(404, &json!({})) };
+        }
+        let mut usage = json!({"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15});
+        if let Some(cost) = cost {
+            usage["cost"] = cost.into();
+        }
+        let base = |choice: Value| json!({"id": "x", "object": "chat.completion", "created": 1, "model": "stub", "choices": [choice]});
+        if request.body["stream"] != true {
+            let mut whole = base(json!({"index": 0, "message": {"role": "assistant", "content": "xin chào"}, "finish_reason": "stop"}));
+            whole["usage"] = usage;
+            return Reply::json(200, &whole);
+        }
+        let mut last = base(json!({"index": 0, "delta": {}, "finish_reason": "stop"}));
+        last["usage"] = usage;
+        let text = base(json!({"index": 0, "delta": {"role": "assistant", "content": "xin chào"}, "finish_reason": null}));
+        Reply::new(200, format!("data: {text}\n\ndata: {last}\n\ndata: [DONE]\n\n"))
+    }
+}
+
+/// A provider that refuses every key, and repeats it as real ones do.
+pub fn refusing(request: &Request) -> Reply {
+    let key = request.auth.trim_start_matches("Bearer ");
+    Reply::json(401, &json!({"error": {"message": format!("Incorrect API key provided: {key}."), "code": "invalid_api_key"}}))
+}

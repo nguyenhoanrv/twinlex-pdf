@@ -1,0 +1,11 @@
+mod annotate;
+mod bundled_assets;
+mod catalog;
+mod check;
+mod downloads;
+mod file_errors;
+mod gateway;
+mod llm;
+mod progress;
+mod redact;
+mod support;
