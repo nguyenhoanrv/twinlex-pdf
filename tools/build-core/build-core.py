@@ -44,17 +44,17 @@ WINDOWS = sys.platform == "win32"
 # Unused packages: no core path loads them (`tools/build-core/checks/bundled-core-check.py --trace` records the modules of every
 # process across every command; rerun that check after every upgrade of pdf2zh_next or BabelDOC). By group:
 # - pdf2zh_next's gradio web UI and the dependencies it and pandas, sklearn pull in: gradio gradio_client gradio_pdf
-#   gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn rapidfuzz Levenshtein rtree typer pydub
+#   gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn typer pydub
 #   fastapi starlette sse_starlette uvicorn python_multipart multipart opentelemetry
 # - websockets: comes with gradio_client; the openai package only loads it for its realtime connections
 # - pdf2zh_next's other translators (the core always calls OpenAI-compatible through the review proxy): azure deepl ollama
 #   xinference_client tencentcloud
-# - Hugging Face Hub: BabelDOC and tokenizers declare the dependency, but BabelDOC never imports it and whole-book search only calls
-#   Tokenizer.from_file, which runs without it (bundled-core-paths.py checks)
+# - Hugging Face Hub: tokenizers declares the dependency, but whole-book search only calls Tokenizer.from_file, which runs without it
+#   (bundled-core-paths.py checks)
 # - joblib: pdf2zh_next only loads it on Windows, inside try/except, to stop a PowerShell window popping up under pythonw.exe (the core runs
 #   python.exe); PyObjCTest: PyObjC's test data; bin: the packages' commands, which the core never calls
 PRUNE_PACKAGES = """gradio gradio_client gradio_pdf gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn
-rapidfuzz Levenshtein rtree typer pydub fastapi starlette sse_starlette uvicorn python_multipart multipart opentelemetry websockets
+typer pydub fastapi starlette sse_starlette uvicorn python_multipart multipart opentelemetry websockets
 azure deepl ollama xinference_client tencentcloud huggingface_hub hf_xet fsspec joblib PyObjCTest bin""".split()
 # BabelDOC only uses skimage.metrics.structural_similarity (rust_scan_service.py); scikit-image pulls in scipy, networkx, imageio,
 # tifffile. Replaced by a trimmed copy in core-shims (tools/build-core/checks/test_ssim_shim.py compares it with the real one).

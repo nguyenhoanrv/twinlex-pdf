@@ -214,22 +214,14 @@ def reference_region(pdf: Path) -> str:
     return re.sub(r"\s+", "", split_references(raw_page_texts(pdf), "ja")[1])
 
 
-TERM_MAX_CHARS = 60
-
-
 def glossary_terms(path: Path | None) -> dict[str, str]:
-    """Terms containing CJK characters from the glossary `path`, in a form safe to insert into a Markdown table in a request: entries
-    with `|`, `#` or a line break in the source are dropped; those characters are also removed from the translation, which is cut
-    at 60 characters."""
-    from .cjk import has_cjk
-
+    """Terms of the glossary `path`, in a form safe to put into a Markdown table in a request: entries with `|`, `#` or a line break in the
+    source are dropped; those characters are also removed from the translation."""
     out: dict[str, str] = {}
     for src, tgt in _read_rows(path):
         src = strip_cjk_spaces(src)
-        if not src or not tgt or not has_cjk(src) or len(src) > TERM_MAX_CHARS or re.search(r"[|#\r\n]", src):
-            continue
-        tgt = re.sub(r"[|#\r\n]+", " ", tgt).strip()[:TERM_MAX_CHARS]
-        if tgt:
+        tgt = re.sub(r"[|#\r\n]+", " ", tgt).strip()
+        if src and tgt and not re.search(r"[|#\r\n]", src):
             out.setdefault(src, tgt)
     return out
 

@@ -30,6 +30,8 @@ dependencies = [
     "tokenizers>=0.23,<0.24",
     "rank-bm25>=0.2.2,<0.3",
     "httpx>=0.28,<1",
+    # babeldoc_tap.py: the stage capture of BabelDOC is a zstd file (the standard library reads those from Python 3.14)
+    "backports-zstd>=1.9,<2",
     # downloads.py: files fetched on first use. Its own dependencies (requests, packaging) come with rapidocr already
     "pooch>=1.9,<2",
 ]

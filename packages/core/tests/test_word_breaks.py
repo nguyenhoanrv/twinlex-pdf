@@ -4,7 +4,6 @@ uv run pytest -q packages/core/tests/test_word_breaks.py
 """
 
 import json
-import re
 from pathlib import Path
 
 import pymupdf
@@ -12,7 +11,7 @@ import pytest
 
 from twinlex import resource_path, word_breaks
 from twinlex.babeldoc_tap import TRACKING_FILE
-from twinlex.text_runs import join_characters
+from twinlex.text_runs import Glyph, join_characters
 from twinlex.word_breaks import rejoin_words, translations
 
 NOTO = str(resource_path("data", "fonts", "NotoSerif-Regular.ttf"))
@@ -21,12 +20,15 @@ SIZE = 10.0
 
 
 def drawn(text: str, x: float, y: float, between: str = "") -> str:
-    """`text` as BabelDOC writes it: a block for each character."""
-    out = ""
+    """`text` as BabelDOC writes it: one string, or a text object for each character when something is drawn `between` them."""
+    if not between:
+        codes = "".join(f"{FONT.has_glyph(ord(c)):04X}" for c in text)
+        return f"q 0 g\nBT /noto {SIZE} Tf 1 0 0 1 {x:.4f} {y} Tm <{codes}> Tj ET\nQ\n"
+    out = "q 0 g\n"
     for c in text:
-        out += f"q 1 i 0 g BT/noto {SIZE} Tf {x:.4f} {y} TD <{FONT.has_glyph(ord(c)):04x}>Tj ET Q {between}"
+        out += f"BT /noto {SIZE} Tf 1 0 0 1 {x:.4f} {y} Tm <{FONT.has_glyph(ord(c)):04X}> Tj ET\n{between}"
         x += FONT.glyph_advance(ord(c)) * SIZE
-    return out
+    return out + "Q\n"
 
 
 @pytest.fixture
@@ -42,7 +44,7 @@ def lines(tmp_path):
         path = tmp_path / "book.pdf"
         doc.save(str(path))
         with pymupdf.open(stream=path.read_bytes(), filetype="pdf") as made:
-            join_characters(path, lambda index, data: rejoin_words(data, made[index], text))
+            join_characters(path, lambda index, glyphs: rejoin_words(glyphs, made[index], text))
         found: dict[int, list[tuple]] = {}
         with pymupdf.open(str(path)) as made:
             for w in made[0].get_textpage().extractWORDS():
@@ -67,6 +69,12 @@ def test_the_end_of_a_word_alone_on_the_last_line_moves_up(lines):
 def test_one_line_after_another(lines):
     stream = drawn("kinh nghiệ", 20, 150) + drawn("m liên qua", 20, 138) + drawn("n để tham gia", 20, 126)
     assert lines(stream, TEXT) == [(20, "kinh nghiệm"), (20, "liên quan"), (20, "để tham gia")]
+
+
+def test_a_word_cut_after_its_first_letter_and_again(lines):
+    """A narrow label: the first letter is alone on its line, and the next line is cut too."""
+    stream = drawn("I", 20, 150) + drawn("nfor", 20, 138) + drawn("mation", 20, 126) + drawn("khác", 20, 114)
+    assert lines(stream, "Information khác") == [(20, "Information"), (20, "khác")]
 
 
 @pytest.mark.parametrize("text", ["kinh nghiệm liên quan", "kinh nghiệm khác"])
@@ -95,8 +103,8 @@ def test_the_translations_are_plain_text(tmp_path: Path):
 
 def test_japanese_lines_end_anywhere():
     """Text that stays Japanese has no spaces: "the rest of the word" would be the whole line."""
-    [block] = re.finditer(b"$", b"")
     glyphs = [
-        word_breaks.Glyph(block, x, y, 10, c, 10, True) for x, y, c in [(20, 150, "混"), (30, 150, "在"), (20, 138, "し"), (30, 138, "て")]
+        Glyph(x, y, 10, b"jp", b"", 10, True, char=c, width=10)
+        for x, y, c in [(20, 150, "混"), (30, 150, "在"), (20, 138, "し"), (30, 138, "て")]
     ]
     assert word_breaks._rejoin(glyphs, "混在して", 300) == 0

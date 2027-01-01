@@ -24,7 +24,7 @@ from ...llm import LLMError
 from ...math_rules import fill_rules
 from ...pages import parse_pages
 from ...review import Proxy, ProxyState
-from ...text_runs import join_characters
+from ...text_runs import join_characters, restore_order
 from ..context import REVIEW_FILE, TRANSLATED, RunContext, TranslateOptions
 from ..run_log import _LineHandler
 from . import figures, toc
@@ -282,12 +282,13 @@ def _polish(output: Path, source: Path, tap: Path, log) -> None:
     from ...turned_text import restore_turned_text
 
     try:
+        restore_order(output)
         if (tap / TRACKING_FILE).is_file():
             text = word_breaks.translations(tap)
             with pymupdf.open(
                 stream=output.read_bytes(), filetype="pdf"
             ) as doc:  # not the file itself: Windows would not let it be replaced
-                join_characters(output, lambda index, data: word_breaks.rejoin_words(data, doc[index], text))
+                join_characters(output, lambda index, glyphs: word_breaks.rejoin_words(glyphs, doc[index], text))
         else:
             join_characters(output)
     except Exception as e:  # noqa: BLE001
@@ -418,7 +419,7 @@ def run(ctx: RunContext, overrides: dict[str, str]) -> None:
         resume=run_.resume,
         run_id=run_.run_id,
         source_lang=opts.source_lang,
-        glossary_terms=glossary_terms(ctx.glossary) if ja else None,
+        glossary_terms=glossary_terms(ctx.glossary),
         reference_region=reference_region(ctx.source) if ja else None,
     )
     state.model_works = ctx.settings.glossary_model == ctx.settings.model and run_.llms["glossary"].usage["calls"] > 0

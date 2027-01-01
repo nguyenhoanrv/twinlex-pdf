@@ -160,13 +160,15 @@ def test_recorded_layout_answers_for_the_pages_asked():
 
 def test_page_line_keeps_only_paragraphs_babeldoc_may_translate():
     box = {"x": 1, "y": 2, "x2": 3, "y2": 4}
+    title = {"DocumentText": {"debug_id": "a", "raw_layout_label": "title"}}
     page = {
         "page_number": 4,
-        "cropbox": {"box": box},
-        "pdf_paragraph": [
-            {"debug_id": "a", "unicode": "chữ", "box": box, "layout_label": "title"},
-            {"debug_id": None, "unicode": "số trang", "box": box, "layout_label": None},
-            {"debug_id": "b", "unicode": None, "box": box, "layout_label": None},
+        "cropbox": box,
+        "paragraphs": [
+            {"origin": title, "unicode": "chữ", "bounding_box": box},
+            {"origin": {"DocumentText": {"debug_id": "", "raw_layout_label": None}}, "unicode": "số trang", "bounding_box": box},
+            {"origin": {"ContentFilterHint": {}}, "unicode": "chữ ẩn", "bounding_box": box},
+            {"origin": title, "unicode": None, "bounding_box": box},
         ],
     }
     assert json.loads(tap._page_line(page)) == {

@@ -27,6 +27,7 @@ from .llm import LLM, REFUSED_CONTENT_CODES, TRUNCATED, LLMError, stops_run
 from .memory import TranslationMemory, source_key
 from .number_check import missing_numbers
 from .polish import repair_ja_output
+from .term_match import occurrence, searchable
 
 if TYPE_CHECKING:
     from .merge import BatchMerger
@@ -310,50 +311,72 @@ def _with_batch_items(messages: list[dict], items: list[dict]) -> list[dict]:
 
 
 GLOSSARY_HEADER = "| Source Term | Target Term |\n|-------------|-------------|\n"
-GLOSSARY_ROW_RE = re.compile(r"^\|\s*(.+?)\s*\|\s*.+?\s*\|\s*$", re.M)
+GLOSSARY_ROW_RE = re.compile(r"^\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$", re.M)
+GLOSSARY_END_RE = re.compile(r"^(?!\|)", re.M)  # the first line after the rows of a table
+# The rules BabelDOC puts in a request that has glossary rows, a batch and a single paragraph
+BATCH_GLOSSARY_RULE = (
+    "## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken "
+    "by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n"
+)
 GLOSSARY_RULE = (
     "## Glossary\n\nAlways use the glossary's **Target Term** for any occurrence of its **Source Term** (including variants, inside tags, "
     "or broken across lines).\n\nUnlisted terms are translated naturally.\n\n"
 )
+OUTPUT_FORMAT = "\n## Output Format\n"
 
 
-def _inject_terms(content: str, terms: dict[str, str], source_text: str) -> str:
-    """Add to the request's glossary section the terms that match the source (with stray spaces removed) but that BabelDOC missed because
-    the term spans a line break.
+def with_glossary_terms(content: str, terms: dict[str, str]) -> str:
+    """The message `content` with a glossary row for every term of `terms` that occurs in its source paragraphs by the rule of
+    `term_match`, like everywhere else in the core.
 
-    BabelDOC builds this section as a Markdown table (`| Source Term | Target Term |`): batches under `## Glossary Tables`, single
-    requests under `## Glossary`; when no term matches there is no section. Only terms with CJK characters are inserted (BabelDOC
-    matches Latin terms fine)."""
-    present = {m.group(1) for m in GLOSSARY_ROW_RE.finditer(content)}
-    missing = {s: t for s, t in terms.items() if s in source_text and s not in present}
+    BabelDOC only finds a term that stands on its own: no plural ("translation models" for "translation model"), no term that a Japanese
+    line break cuts in two. It writes its rows as a Markdown table (`| Source Term | Target Term |`): batches under `## Glossary Tables`,
+    single requests under `## Glossary`; when it finds no term there is no section."""
+    parts = split_batch(content)
+    if parts is not None:
+        source = "\n".join(str(it.get("input", "")) for it in parts[1])
+    else:
+        source = source_of_single(content)
+    if not source:
+        return content
+    text = searchable(source)
+    marker = BATCH_MARKER if parts is not None else SINGLE_MARKER
+    head, rest = content.split(marker, 1)
+    present = {s.lower() for s, _ in GLOSSARY_ROW_RE.findall(head)}
+    missing = {s: t for s, t in terms.items() if s.lower() not in present and occurrence(s, text)}
     if not missing:
         return content
-    rows = "".join(f"| {s} | {t} |\n" for s, t in missing.items())
-    if GLOSSARY_HEADER in content:
-        return content.replace(GLOSSARY_HEADER, GLOSSARY_HEADER + rows, 1)
-    if BATCH_MARKER in content:
-        return content.replace(BATCH_MARKER, f"## Glossary Tables\n\n### Glossary: run\n\n{GLOSSARY_HEADER}{rows}\n\n{BATCH_MARKER}", 1)
-    block = f"{GLOSSARY_RULE}### Glossary: run\n\n{GLOSSARY_HEADER}{rows}\n\n"
-    for anchor in ("## Context / Hints", "## Output"):
-        if anchor in content:
-            return content.replace(anchor, block + anchor, 1)
-    return content
+    if GLOSSARY_HEADER in head:
+        before, table = head.split(GLOSSARY_HEADER, 1)
+        end = GLOSSARY_END_RE.search(table)
+        old = GLOSSARY_ROW_RE.findall(table[: end.start()] if end else table)
+        head = before + GLOSSARY_HEADER + _rows([*old, *missing.items()]) + (table[end.start() :] if end else "")
+    elif parts is not None:
+        head = head.replace(OUTPUT_FORMAT, BATCH_GLOSSARY_RULE + OUTPUT_FORMAT, 1)
+        head = head.removesuffix("\n\n") + f"## Glossary Tables\n\n### Glossary: run\n\n{GLOSSARY_HEADER}{_rows(missing.items())}\n\n"
+    else:
+        block = f"{GLOSSARY_RULE}### Glossary: run\n\n{GLOSSARY_HEADER}{_rows(missing.items())}\n\n"
+        anchor = next((a for a in ("## Context / Hints", "## Output") if a in head), None)
+        head = head.replace(anchor, block + anchor, 1) if anchor else head + block
+    return head + marker + rest
 
 
-def cjk_message(content: str, terms: dict[str, str] | None = None) -> str:
+def _rows(terms: Iterable[tuple[str, str]]) -> str:
+    return "".join(f"| {s} | {t} |\n" for s, t in sorted(terms))  # BabelDOC's order
+
+
+def cjk_message(content: str) -> str:
     """The text sent to the LLM for one message with a Japanese source: removes stray spaces between two CJK characters in the source
-    paragraphs (the `input` values of a batch's JSON array, or the text after SINGLE_MARKER in a single request) and adds glossary terms.
+    paragraphs (the `input` values of a batch's JSON array, or the text after SINGLE_MARKER in a single request).
     Only what is sent is changed: memory keys, `review.jsonl` and the paragraph map still follow the text BabelDOC sent."""
     parts = split_batch(content)
     if parts is not None:
         head, items, tail = parts
         items = [{**it, "input": strip_cjk_spaces(str(it["input"]))} if "input" in it else it for it in items]
-        source_text = "\n".join(str(it.get("input", "")) for it in items)
-        return (_inject_terms(head, terms, source_text) if terms else head) + json.dumps(items, ensure_ascii=False, indent=2) + tail
+        return head + json.dumps(items, ensure_ascii=False, indent=2) + tail
     if SINGLE_MARKER in content:
         head, source = content.split(SINGLE_MARKER, 1)
-        source = strip_cjk_spaces(source)
-        return (_inject_terms(head, terms, source) if terms else head) + SINGLE_MARKER + source
+        return head + SINGLE_MARKER + strip_cjk_spaces(source)
     return content
 
 
@@ -414,7 +437,7 @@ class ProxyState:
     ):
         self.llm = llm
         self.source_lang = source_lang
-        self.glossary_terms = glossary_terms or {}  # Japanese source: CJK glossary terms to insert into requests when BabelDOC misses them
+        self.glossary_terms = glossary_terms or {}  # put into the requests where BabelDOC misses them (`with_glossary_terms`)
         self.reference_region = reference_region  # Japanese source: unspaced text after the 参考文献 heading, to detect references
         self.review_llm = review_llm or llm
         self.review = review
@@ -685,7 +708,7 @@ class ProxyState:
         """Call the LLM for a draft, then review it. Returns (final text, status, usage). Raises LLMError if the provider fails."""
         llm_messages, llm_request = messages, None
         if self.source_lang == "ja" and kind:  # only the text sent to the LLM is normalized; keys and guards below still use `request_text`
-            llm_messages = [{**m, "content": cjk_message(str(m.get("content", "")), self.glossary_terms)} for m in messages]
+            llm_messages = [{**m, "content": cjk_message(str(m.get("content", "")))} for m in messages]
             llm_request = "\n\n".join(str(m.get("content", "")) for m in llm_messages)
         draft, usage = self.complete(
             self.llm, llm_messages, temperature=req.get("temperature") or 0.0, max_tokens=req.get("max_tokens"), top_p=req.get("top_p")
@@ -935,6 +958,8 @@ class ProxyState:
         """Handle one chat/completions request. Returns (HTTP status, JSON payload)."""
         self.bump("requests")
         messages = req.get("messages", [])
+        if self.glossary_terms:
+            messages = [{**m, "content": with_glossary_terms(str(m.get("content", "")), self.glossary_terms)} for m in messages]
         request_text = "\n\n".join(str(m.get("content", "")) for m in messages)
         kind = request_kind(request_text)
         try:
