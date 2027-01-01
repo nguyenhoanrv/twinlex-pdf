@@ -32,6 +32,7 @@ pub mod llm;
 pub mod memory;
 pub mod merge;
 pub mod number_check;
+pub mod ocr;
 pub mod onnx;
 pub mod onnx_temp;
 pub mod out_dir;

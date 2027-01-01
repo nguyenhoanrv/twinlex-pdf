@@ -6,6 +6,7 @@
 pub mod draw;
 pub mod filter;
 pub mod inpaint;
+pub mod page;
 pub mod resize;
 pub mod shape;
 pub mod warp;
@@ -81,14 +82,25 @@ impl Raster<u8> {
     }
 
     pub fn from_rgb(width: usize, height: usize, mut data: Vec<u8>) -> Self {
-        data.chunks_exact_mut(3).for_each(|p| p.swap(0, 2));
+        data.as_chunks_mut::<3>().0.iter_mut().for_each(|p| p.swap(0, 2));
         Self::from_data(width, height, 3, data)
     }
 
     pub fn to_rgb(&self) -> Vec<u8> {
         let mut data = self.data.clone();
-        data.chunks_exact_mut(3).for_each(|p| p.swap(0, 2));
+        data.as_chunks_mut::<3>().0.iter_mut().for_each(|p| p.swap(0, 2));
         data
+    }
+
+    /// A PNG file, without a colour profile.
+    pub fn to_png(&self) -> Result<Vec<u8>, png::EncodingError> {
+        let mut file = Vec::new();
+        let mut encoder = png::Encoder::new(&mut file, self.width as u32, self.height as u32);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        encoder.write_header()?.write_image_data(&self.to_rgb())?;
+        Ok(file)
     }
 
     pub fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
@@ -98,7 +110,7 @@ impl Raster<u8> {
 
     /// `cvtColor(COLOR_BGR2GRAY)`.
     pub fn gray(&self) -> Plane<u8> {
-        let data = self.data.chunks_exact(3).map(|p| ((u32::from(p[0]) * 3735 + u32::from(p[1]) * 19235 + u32::from(p[2]) * 9798 + 16384) >> 15) as u8);
+        let data = self.data.as_chunks::<3>().0.iter().map(|p| ((u32::from(p[0]) * 3735 + u32::from(p[1]) * 19235 + u32::from(p[2]) * 9798 + 16384) >> 15) as u8);
         Self { width: self.width, height: self.height, channels: 1, data: data.collect() }
     }
 

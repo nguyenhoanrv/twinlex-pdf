@@ -108,7 +108,7 @@ fn the_smallest_box_is_that_of_opencv() {
     let points: Vec<_> = OPENCV.values("box_points").chunks(2).map(|p| (p[0] as i64, p[1] as i64)).collect();
     let (corners, _) = shape::smallest_box(&points).expect("an area");
     for corner in OPENCV.values("box").chunks(2) {
-        let near = corners.iter().map(|c| (c.0 - corner[0]).hypot(c.1 - corner[1])).fold(f64::MAX, f64::min);
+        let near = corners.iter().map(|c| (f64::from(c.0) - corner[0]).hypot(f64::from(c.1) - corner[1])).fold(f64::MAX, f64::min);
         assert!(near < 1e-3, "{corner:?} is not in {corners:?}");
     }
     assert!(shape::smallest_box(&[(0, 0), (4, 4), (9, 9)]).is_none());
