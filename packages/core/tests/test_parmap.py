@@ -16,7 +16,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -25,7 +24,7 @@ from pathlib import Path
 import pytest
 
 from support import toc
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex import memory, parmap
 from twinlex.memory import TranslationMemory, source_key
 from twinlex.review import BATCH_MARKER, SINGLE_MARKER, Proxy, ProxyState, _with_batch_items, sources_of_batch, split_batch
@@ -644,9 +643,7 @@ def translate_cli(api_base: str, pdf: Path, out: Path, *extra: str) -> subproces
     env = {**os.environ, "OPENAI_API_KEY": "stub"}
     return subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "twinlex.cli",
+            *CLI,
             "translate",
             str(pdf),
             "--out",

@@ -19,7 +19,6 @@ import hashlib
 import json
 import os
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -31,7 +30,7 @@ import pytest
 
 from support.books import synthetic_book
 from support.fake_embedder import FakeEmbedder
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex import book_index as bi, parmap
 from twinlex.pages import covered
 
@@ -470,7 +469,7 @@ def test_cache_reports_errors(tmp_path):
 
 
 def translate(stub_url: str, pdf: Path, out: Path, *extra: str) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--out", str(out), "--no-review", "--model", "openai/stub"]
+    cmd = [*CLI, "translate", str(pdf), "--out", str(out), "--no-review", "--model", "openai/stub"]
     cmd += ["--api-base", stub_url, "--env-file", os.devnull, "--no-toc", *extra]
     return subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENAI_API_KEY": "stub"}, cwd=CORE)
 

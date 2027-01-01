@@ -7,13 +7,12 @@ import errno
 import json
 import os
 import subprocess
-import sys
 
 import pikepdf
 import pymupdf
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.file_errors import InputError, check_input, code_of
 from twinlex.imagepage.render import OverlayWriter
 from twinlex.llm import LLMError
@@ -89,7 +88,7 @@ def test_codes_of_errors(check):
 
 def test_the_command_reports_the_code_and_leaves_nothing_behind(check, tmp_path):
     source = encrypted(tmp_path / "locked.pdf", "secret")
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(source), "--progress-json", "--model", "openai/stub"]
+    cmd = [*CLI, "translate", str(source), "--progress-json", "--model", "openai/stub"]
     cmd += ["--api-base", "http://127.0.0.1:9/v1", "--env-file", os.devnull]
     proc = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENAI_API_KEY": "stub"}, cwd=CORE, timeout=120)
     events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]

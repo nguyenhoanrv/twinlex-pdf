@@ -11,7 +11,7 @@ use std::path::Path;
 use mupdf::MetadataName;
 use mupdf::pdf::PdfDocument;
 
-use crate::downloads::DownloadError;
+use crate::downloads::{DownloadError, EnsureError};
 use crate::llm::LlmError;
 
 /// Ends the `producer` of every translated PDF.
@@ -81,8 +81,10 @@ pub fn code_of(error: &(dyn Error + 'static)) -> Option<String> {
     if let Some(error) = error.downcast_ref::<InputError>() {
         return Some(error.code.to_owned());
     }
-    if error.is::<DownloadError>() {
-        return Some(DownloadError::CODE.to_owned());
+    match error.downcast_ref::<EnsureError>() {
+        Some(EnsureError::Download(_)) => return Some(DownloadError::CODE.to_owned()),
+        Some(EnsureError::Disk(error)) => return file_code_of(error).map(str::to_owned),
+        _ => {}
     }
     file_code_of(error).map(str::to_owned)
 }

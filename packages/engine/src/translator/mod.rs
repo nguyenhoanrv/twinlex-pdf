@@ -11,7 +11,7 @@ mod draft;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -97,6 +97,7 @@ impl Setup {
 struct State {
     counts: IndexMap<&'static str, u64>,
     stop_error: Option<LlmError>,
+    file_error: Option<io::Error>,
     /// Of the newest call.
     last_error: Option<LlmError>,
     /// Some call succeeded.
@@ -196,6 +197,7 @@ impl Translator {
             if self.state().replayed.insert(key.clone()) {
                 resume.reviews(&key).into_iter().for_each(|review| self.write_review(review));
             }
+            self.setup.memory.put(&key, source, &found); // the memory holds the whole document when the run ends
             return Some((found, "resume"));
         }
         self.is_reference(source).then(|| {
@@ -293,10 +295,17 @@ impl Translator {
             return answer;
         }
         let saved = self.setup.memory.save(false).and_then(|()| self.setup.resume.as_ref().map_or(Ok(()), |resume| resume.save(false)));
-        if let Err(e) = saved {
-            return Err(LlmError { message: format!("không ghi được phần đã dịch: {e}"), code: None, retry_after: None });
-        }
+        saved.map_err(|e| {
+            let error = LlmError { message: format!("không ghi được phần đã dịch: {e}"), code: None, retry_after: None };
+            self.state().file_error = Some(e);
+            error
+        })?;
         answer
+    }
+
+    /// The problem with a file that made [`Self::answer`] fail: paying for more answers that cannot be kept makes no sense.
+    pub fn take_file_error(&self) -> Option<io::Error> {
+        self.state().file_error.take()
     }
 
     fn single(&self, request: &str) -> Result<String, LlmError> {

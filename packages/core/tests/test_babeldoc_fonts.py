@@ -15,7 +15,6 @@ The translation part needs BabelDOC's fonts and models already in ~/.cache/babel
 import json
 import os
 import subprocess
-import sys
 import unicodedata
 from pathlib import Path
 
@@ -28,7 +27,7 @@ import twinlex  # noqa: F401  installs the finder that trims the font table befo
 from babeldoc.assets import assets
 from babeldoc.assets.embedding_assets_metadata import ALL_FONT_FAMILY, EMBEDDING_FONT_METADATA, get_font_family
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex import downloads
 from twinlex.babeldoc_fonts import BASE_FONTS, JA_FONTS, KEEP_FONTS, ONLY_IN_JA_FONTS, SYMBOL_FONT, trim_font_tables
 
@@ -227,9 +226,7 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
     tag.write_text(INJECTED, encoding="utf-8")
     proc = subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "twinlex.cli",
+            *CLI,
             "translate",
             str(pdf),
             "--out",

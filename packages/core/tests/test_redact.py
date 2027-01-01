@@ -14,12 +14,11 @@ import io
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex import config, gateway
 from twinlex.events import Progress
 
@@ -125,9 +124,7 @@ def run_translate(tmp: Path, cwd: Path, extra_env: dict, *args: str) -> subproce
     env.update(extra_env)
     return subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "twinlex.cli",
+            *CLI,
             "translate",
             str(PDF),
             "--pages",

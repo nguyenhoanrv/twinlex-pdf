@@ -10,13 +10,12 @@ uv run pytest -q packages/core/tests/test_custom_endpoint_key.py
 
 import os
 import subprocess
-import sys
 from pathlib import Path
 from unittest import mock
 
 import pytest
 
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex.cli import check_connection
 
 CANARY = "sk-openai-CANARY-0123456789abcdef"
@@ -66,7 +65,7 @@ def test_failing_endpoint_does_not_leak_either_key(check, stub_llm, tmp_path):
     stub = stub_llm(fail401=True)
     config = config_file(tmp_path, "failing.txt", *endpoint_lines(stub.url, f"TWINLEX_CUSTOM_API_KEY={CUSTOM}"))
     proc = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "check", "--env-file", str(config)],
+        [*CLI, "check", "--env-file", str(config)],
         capture_output=True,
         text=True,
         env=clean_env(),
@@ -106,9 +105,7 @@ def test_translation_sends_only_the_custom_key(check, stub_llm, tmp_path):
     out = tmp_path / "out"
     proc = subprocess.run(
         [
-            sys.executable,
-            "-m",
-            "twinlex.cli",
+            *CLI,
             "translate",
             str(PDF),
             "--pages",

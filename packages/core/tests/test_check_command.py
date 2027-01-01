@@ -13,12 +13,11 @@ The first and the third case start the real command; the others call `check_conn
 import json
 import os
 import subprocess
-import sys
 import time
 from pathlib import Path
 from unittest import mock
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.cli import check_connection
 
 KEY = "sk-checkcmd-SECRET-0123456789abcdef"
@@ -34,7 +33,7 @@ def env_file(tmp: Path, name: str, lines: list[str]) -> Path:
 def run_check(env: Path, *extra: str) -> tuple[int, list[str], str]:
     clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith("TWINLEX_")}
     proc = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "check", "--env-file", str(env), *extra],
+        [*CLI, "check", "--env-file", str(env), *extra],
         capture_output=True,
         text=True,
         env=clean,

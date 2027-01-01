@@ -18,7 +18,6 @@ import difflib
 import math
 import re
 import subprocess
-import sys
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -30,7 +29,7 @@ import pytest
 from PIL import Image
 
 from support.image_ocr import BERT, hide_tesseract, require_rapid_model, tilt_scan
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex import ocr_rapid, rapid_engine
 from twinlex.ocr import ocr_pdf
 
@@ -159,9 +158,7 @@ def test_language(check):
         check(False, "ocr_pdf từ chối mã ngôn ngữ ngoài eng, jpn")
     except ValueError as exc:
         check("eng, jpn" in str(exc), "ocr_pdf từ chối mã ngôn ngữ ngoài eng, jpn")
-    run = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--ocr-lang", "vie"], capture_output=True, text=True, cwd=CORE
-    )
+    run = subprocess.run([*CLI, "translate", str(pdf), "--ocr-lang", "vie"], capture_output=True, text=True, cwd=CORE)
     check(run.returncode == 2 and "chỉ hỗ trợ eng hoặc jpn" in run.stderr, "CLI báo lỗi rõ ràng với --ocr-lang ngoài eng, jpn")
 
 

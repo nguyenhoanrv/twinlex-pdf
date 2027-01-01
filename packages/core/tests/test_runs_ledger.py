@@ -23,13 +23,12 @@ import os
 import shutil
 import signal
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from test_append import leftovers, snapshot
 from twinlex import edits, parmap
 
@@ -38,9 +37,7 @@ EXTRACT_MARKER = "Output ONLY a valid JSON array of objects"
 
 def command(pdf: Path, api_base: str, out: Path, *extra: str) -> list[str]:
     return [
-        sys.executable,
-        "-m",
-        "twinlex.cli",
+        *CLI,
         "translate",
         str(pdf),
         "--out",

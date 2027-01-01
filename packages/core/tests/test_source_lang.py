@@ -11,13 +11,12 @@ remains only in the detection case with the `samples` marker.
 import json
 import os
 import subprocess
-import sys
 import types
 from pathlib import Path
 
 import pytest
 
-from support.paths import CORE, FIXTURES, REPO
+from support.paths import CLI, CORE, FIXTURES, REPO
 from twinlex import cjk, pipeline, source_lang
 from twinlex.glossary import fingerprint
 from twinlex.memory import TranslationMemory
@@ -210,13 +209,9 @@ def test_cli(check):
         check(False, "hai cờ khác nhau bị từ chối")
     except SystemExit as e:
         check("khác" in str(e), "hai cờ khác nhau bị từ chối")
-    run = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "translate", str(EN_PDF), "--source-lang", "fr"], capture_output=True, text=True
-    )
+    run = subprocess.run([*CLI, "translate", str(EN_PDF), "--source-lang", "fr"], capture_output=True, text=True)
     check(run.returncode == 2 and "auto" in run.stderr, "--source-lang ngoài danh sách bị từ chối")
-    run = subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "translate", str(EN_PDF), "--ocr-lang", "vie"], capture_output=True, text=True
-    )
+    run = subprocess.run([*CLI, "translate", str(EN_PDF), "--ocr-lang", "vie"], capture_output=True, text=True)
     check(run.returncode == 2 and "chỉ hỗ trợ eng hoặc jpn" in run.stderr, "--ocr-lang ngoài eng/jpn bị từ chối")
 
 
@@ -238,9 +233,7 @@ def test_end_to_end(check, stub_llm, tmp_path, ja_pdf):
     def run(*extra: str) -> subprocess.CompletedProcess:
         return subprocess.run(
             [
-                sys.executable,
-                "-m",
-                "twinlex.cli",
+                *CLI,
                 "translate",
                 str(pdf),
                 "--out",

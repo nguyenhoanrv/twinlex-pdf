@@ -9,7 +9,6 @@ unfinished run, and a paragraph that always comes back cut must not keep the doc
 import json
 import os
 import subprocess
-import sys
 import threading
 import uuid
 from types import SimpleNamespace
@@ -17,7 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 from support.books import synthetic_book
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.cli import check_connection
 from twinlex.imagepage.translate import PageTranslator
 from twinlex.llm import LLM, LLMError
@@ -143,7 +142,7 @@ def test_cut_paragraphs_stay_in_the_source_in_a_real_run(check, stub_llm, tmp_pa
     mark = "belong apart"  # in some of the paragraphs of pages 3-4
     stub = stub_llm(log=True, truncate=mark)
     out = tmp_path / "out"
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(book.pdf), "--out", str(out), "--no-review", "--ignore-cache"]
+    cmd = [*CLI, "translate", str(book.pdf), "--out", str(out), "--no-review", "--ignore-cache"]
     cmd += ["--pages", "3-4", "--model", f"openai/stub-{uuid.uuid4().hex[:8]}", "--api-base", stub.url, "--env-file", os.devnull]
     proc = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENAI_API_KEY": "stub"}, cwd=CORE, timeout=900)
     check.require(proc.returncode == 0, f"dịch xong (mã {proc.returncode}) {proc.stderr[-500:]}")

@@ -9,7 +9,6 @@ that nothing was paid for.
 import json
 import os
 import subprocess
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +16,7 @@ from types import SimpleNamespace
 import pymupdf
 import pytest
 
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex import downloads, events
 from twinlex.pipeline.steps import assets
 
@@ -163,7 +162,7 @@ def offline_run(stub, home: Path, pdf: Path, out: Path, *extra: str) -> tuple[in
     env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
     env.update({"HOME": str(home), "USERPROFILE": str(home), "OPENAI_API_KEY": "stub", "NO_PROXY": "127.0.0.1,localhost"})
     env.update({name: closed for name in ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY")})
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--out", str(out), "--model", "openai/stub", "--api-base", stub.url]
+    cmd = [*CLI, "translate", str(pdf), "--out", str(out), "--model", "openai/stub", "--api-base", stub.url]
     proc = subprocess.run([*cmd, "--progress-json", *extra], env=env, cwd=CORE, capture_output=True, text=True, timeout=300)
     return proc.returncode, [json.loads(line) for line in proc.stdout.splitlines()]
 

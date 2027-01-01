@@ -15,7 +15,6 @@ that, the others look at the error itself.
 import json
 import os
 import subprocess
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,7 +22,7 @@ from unittest import mock
 
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex import catalog
 from twinlex.contracts.model_catalog import ModelCatalog
 
@@ -39,7 +38,7 @@ def config_file(tmp: Path, *lines: str) -> Path:
 
 def run_live(provider: str, config: Path | None, *args: str) -> subprocess.CompletedProcess:
     clean = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY") and not k.startswith("TWINLEX_")}
-    cmd = [sys.executable, "-m", "twinlex.cli", "catalog", "--provider", provider, "--live", *args]
+    cmd = [*CLI, "catalog", "--provider", provider, "--live", *args]
     if config is not None:
         cmd += ["--env-file", str(config)]
     return subprocess.run(cmd, capture_output=True, text=True, env=clean, cwd=CORE, timeout=180)

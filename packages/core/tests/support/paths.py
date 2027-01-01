@@ -6,6 +6,10 @@ tools move to another directory (the monorepo move only has to update this file)
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 
@@ -31,3 +35,17 @@ STUB = SUPPORT / "stub_llm.py"
 FIXTURES = REPO / "tools" / "golden" / "fixtures"
 # Data files of the old scripts (slide transcripts, Japanese TOC).
 TEST_FIXTURES = TESTS / "fixtures"
+
+
+def _rust_engine() -> str:
+    """Builds the executable of packages/engine and returns its path."""
+    manifest = REPO / "packages" / "engine" / "Cargo.toml"
+    command = ["cargo", "build", "--release", "--locked", "--message-format=json-render-diagnostics", "--manifest-path", str(manifest)]
+    messages = map(json.loads, subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout.splitlines())
+    return next(m["executable"] for m in messages if m.get("executable") and m["target"]["name"] == "twinlex")
+
+
+# The command `twinlex` of the tests that run it as a program: the Python core, or with TWINLEX_TEST_ENGINE=rust the Rust engine, so that
+# both pass the same tests. Read here, before the environment of the tests is cleaned of TWINLEX_*.
+WITH_RUST = os.environ.get("TWINLEX_TEST_ENGINE") == "rust"
+CLI = [_rust_engine()] if WITH_RUST else [sys.executable, "-m", "twinlex.cli"]

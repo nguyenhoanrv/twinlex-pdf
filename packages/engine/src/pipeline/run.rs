@@ -71,6 +71,7 @@ struct Job<'a> {
     run: &'a mut Run,
     models: Models,
     resume: Arc<Resume>,
+    generator: Generator,
     run_log: RunLog,
     /// The PDF's name without its ending.
     name: String,
@@ -146,10 +147,11 @@ pub fn run(
     (run.pages, run.page_count) = (to_spec(pages), pages.len() as u64);
     run.chars = pages.iter().map(|page| counts[*page] as u64).sum();
 
+    let generator = Generator::of_translation(&out_dir);
     let made = (|| {
         let models = Models::new(settings, gateways, blocking)?;
         let core = options.core.as_ref().map_or_else(|| Ok(core_table(input.lang).to_owned()), std::fs::read_to_string)?;
-        let resume = Resume::new(&out_dir, resume_fingerprint(&input, options, settings, &core)?);
+        let resume = Resume::new(&out_dir, resume_fingerprint(&input, options, settings, &core, generator)?);
         anyhow::Ok((models, core, resume))
     })();
     let (finished, resume, models) = match made {
@@ -161,8 +163,10 @@ pub fn run(
             let (kept, used, started_at) = (resume.clone(), models.clone(), Local::now());
             let home = downloads::home();
             let finished = home.map_err(Into::into).and_then(|home| {
-                let job =
-                    Job { input, options, settings, progress, blocking, run, models, resume, run_log, name, core, home, clock, started_at };
+                #[rustfmt::skip]
+                let job = Job {
+                    input, options, settings, progress, blocking, run, models, resume, generator, run_log, name, core, home, clock, started_at,
+                };
                 job.steps()
             });
             (finished, Some(kept), Some(used))
@@ -210,7 +214,7 @@ pub fn run(
 
 /// Everything that changes the translation of a paragraph, or the terms of a part of the text: only partial work with the same fingerprint is
 /// used again.
-fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, core: &str) -> io::Result<Value> {
+fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, core: &str, generator: Generator) -> io::Result<Value> {
     let hash = |path: Option<&Path>| path.filter(|path| path.is_file()).map(sha256_of).transpose();
     let mut fingerprint = json!({
         "pdf_sha256": sha256_of(&input.pdf)?,
@@ -223,7 +227,7 @@ fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, cor
         "review_model": options.review.then_some(&settings.review_model),
         "glossary_model": settings.glossary_model,
         "review": options.review,
-        "version": glossary::VERSION,
+        "version": if generator == Generator::Engine { generator.text() } else { glossary::VERSION.to_owned() },
     });
     if input.lang != ENGLISH {
         fingerprint["source_lang"] = input.lang.into(); // partial work without it is of English documents
@@ -280,8 +284,7 @@ impl Job<'_> {
         let prepared = self.load_memory(glossary)?;
 
         let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
-        let generator = Generator::of_translation(&self.input.out_dir);
-        let translated = self.translate(&prepared, &work.0, generator, with_japanese)?;
+        let translated = self.translate(&prepared, &work.0, with_japanese)?;
         for (is_on, what) in [
             (self.options.toc, "dựng lại trang mục lục"),
             (self.options.figure_labels, "dịch chữ trong hình"),
@@ -292,7 +295,7 @@ impl Job<'_> {
             }
         }
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
-        self.put_in_place(&prepared, &translated, generator)
+        self.put_in_place(&prepared, &translated)
     }
 
     fn open_partial_work(&self) -> anyhow::Result<()> {
@@ -433,7 +436,6 @@ impl Job<'_> {
         &mut self,
         prepared: &Prepared,
         work: &Path,
-        generator: Generator,
         with_japanese: bool,
     ) -> anyhow::Result<Translated> {
         let since = Instant::now();
@@ -470,7 +472,7 @@ impl Job<'_> {
             layout_model: &self.home.join(LAYOUT_MODEL.folder).join(LAYOUT_MODEL.files[0].name),
             layout_cache: &self.home.join(".cache/twinlex/coreml"),
             workers: at_once * merge_batches, // enough requests waiting to be merged; the merger limits the calls
-            generator,
+            generator: self.generator,
             translator: &translator,
             blocking: self.blocking,
             stages: &stages,
@@ -516,7 +518,7 @@ impl Job<'_> {
         self.run.result["override_rejected"] = all.into();
     }
 
-    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated, generator: Generator) -> anyhow::Result<()> {
+    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated) -> anyhow::Result<()> {
         let (since, out_dir) = (Instant::now(), self.input.out_dir.clone());
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
@@ -526,7 +528,7 @@ impl Job<'_> {
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));
         std::fs::rename(&translated.pdf, &output)?;
         let pdf_name = self.input.pdf.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let map = paragraphs::write(&out_dir, &pdf_name, &records, self.started_at, generator);
+        let map = paragraphs::write(&out_dir, &pdf_name, &records, self.started_at, self.generator);
         let result = &mut self.run.result;
         result["outputs"] = json!([output.to_string_lossy()]);
         result["paragraph_map_llm_items"] = 0.into();

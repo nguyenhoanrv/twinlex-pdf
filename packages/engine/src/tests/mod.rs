@@ -13,6 +13,7 @@ mod memory;
 mod merge;
 mod models;
 mod number_check;
+mod paragraphs;
 mod progress;
 mod redact;
 mod request_glossary;

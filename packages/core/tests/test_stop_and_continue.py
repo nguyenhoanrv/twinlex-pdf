@@ -12,14 +12,13 @@ end as `ok` with half of the document untranslated, and the partial work was del
 import json
 import os
 import subprocess
-import sys
 import uuid
 from pathlib import Path
 
 import pytest
 
 from support.books import synthetic_book
-from support.paths import CORE
+from support.paths import CLI, CORE
 
 EXTRACT_MARKER = "Output ONLY a valid JSON array of objects"
 PAGES = "1-3"
@@ -29,7 +28,7 @@ QPS = 4
 def translate(pdf: Path, out: Path, base: str, model: str, *extra: str) -> tuple[int, list[dict], str]:
     # one BabelDOC batch per call: more calls, so the limit falls in the middle of the translation
     env = {**os.environ, "OPENAI_API_KEY": "stub", "TWINLEX_MERGE_BATCHES": "1"}
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--out", str(out), "--progress-json", "--no-review"]
+    cmd = [*CLI, "translate", str(pdf), "--out", str(out), "--progress-json", "--no-review"]
     cmd += ["--pages", PAGES, "--qps", str(QPS), "--model", model, "--api-base", base, "--env-file", os.devnull, *extra]
     proc = subprocess.run(cmd, capture_output=True, text=True, env=env, cwd=CORE, timeout=900)
     return proc.returncode, [json.loads(line) for line in proc.stdout.splitlines() if line.strip()], proc.stderr

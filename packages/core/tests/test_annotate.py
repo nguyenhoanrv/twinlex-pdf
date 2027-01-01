@@ -10,12 +10,11 @@ document, and paragraphs absent from the map are skipped with a reason; a broken
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 import pymupdf
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.annotate import AnnotateError, annotate
 
 
@@ -53,7 +52,7 @@ def annots(path: Path, page_no: int) -> list:
 
 
 def cli(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "twinlex.cli", "annotate", *args], capture_output=True, text=True, cwd=CORE)
+    return subprocess.run([*CLI, "annotate", *args], capture_output=True, text=True, cwd=CORE)
 
 
 def test_annotate(check, tmp_path):

@@ -12,14 +12,13 @@ directory (run.log, result.json, runs.jsonl, .resume.json...). No call may fall 
 import json
 import os
 import subprocess
-import sys
 import time
 
 import psutil
 import pytest
 
 from support.https_front import HttpsFront
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 
 ACCESS = "canary0access0token0of0the0account"
 REFRESH = "canary0refresh0token0of0the0account"
@@ -51,7 +50,7 @@ def test_account_token_and_keys_appear_nowhere(check, stub_llm, tmp_path):
     accounts.write_text(json.dumps(saved), encoding="utf-8")
     settings.write_text(f"KIMI_API_KEY={API_KEY}\nAWS_ACCESS_KEY_ID={AWS_ID}\n", encoding="utf-8")
     stub = stub_llm(log=True, fail401_after=4)
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(FIXTURES / "text.pdf"), "--pages", "1-2", "--out", str(out)]
+    cmd = [*CLI, "translate", str(FIXTURES / "text.pdf"), "--pages", "1-2", "--out", str(out)]
     cmd += ["--progress-json", "--ignore-cache", "--model", "kimi-code/k3", "--env-file", str(settings)]
     stdout_file, stderr_file = tmp_path / "stdout.txt", tmp_path / "stderr.txt"
     commands: set[str] = set()

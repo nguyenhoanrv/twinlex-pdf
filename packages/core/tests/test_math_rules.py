@@ -7,14 +7,13 @@ The unit tests need nothing; the pipeline one needs samples/ and runs BabelDOC.
 
 import os
 import subprocess
-import sys
 import uuid
 
 import pikepdf
 import pymupdf
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.math_rules import fill_rules
 
 SHORT = b"q 1 0 0 1 100 100 cm [] 0 d 0 J 0.398 w 0 0 m 20 0 l S Q"
@@ -70,7 +69,7 @@ def rules_near(path, page: int, x: float, y: float) -> list:
 
 
 def translate(pdf, pages: str, out, url: str):
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--out", str(out), "--no-review", "--ignore-cache"]
+    cmd = [*CLI, "translate", str(pdf), "--out", str(out), "--no-review", "--ignore-cache"]
     cmd += ["--no-figure-labels", "--pages", pages, "--model", f"openai/stub-{uuid.uuid4().hex[:8]}", "--api-base", url]
     cmd += ["--env-file", os.devnull]
     proc = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENAI_API_KEY": "stub"}, cwd=CORE, timeout=900)

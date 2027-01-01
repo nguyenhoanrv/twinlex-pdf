@@ -32,9 +32,9 @@ from pathlib import Path
 
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 
-CLI = [sys.executable, "-m", "twinlex.cli", "translate"]
+TRANSLATE = [*CLI, "translate"]
 
 # The CLI, with SIGTERM arriving inside a weakref callback right before the first call of a function: Python discards an exception raised
 # there. Importing a module runs such callbacks (importlib's module locks), and native modules discard exceptions the same way.
@@ -90,7 +90,7 @@ def alive(pid: int) -> bool:
 
 
 def spawn(
-    api_base: str, pdf: Path, out: Path, extra: list[str], pages: str | None = "1-2", cli: list[str] = CLI, stderr=subprocess.DEVNULL
+    api_base: str, pdf: Path, out: Path, extra: list[str], pages: str | None = "1-2", cli: list[str] = TRANSLATE, stderr=subprocess.DEVNULL
 ) -> subprocess.Popen:
     cmd = [
         *cli,
@@ -214,6 +214,7 @@ def test_text_runs(check, stub_llm, book, tmp_path):
         "image_pages" not in json.loads((tmp_dir / "full" / "result.json").read_text(encoding="utf-8")),
         f"result.json của {book.name} không có image_pages",
     )
+    api_base = stub_llm(delay=2).url  # so that the work is not over before the signal
     cancel_run(check, api_base, pdf, tmp_dir / "cancel-glossary", "glossary", ["--ignore-cache"])
     cancel_run(
         check,

@@ -14,11 +14,10 @@ Two tests start the real command; the others call `catalog.build` directly.
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex import catalog
 from twinlex.config import CUSTOM_KEY_VAR, DEFAULT_MODEL
 from twinlex.contracts.model_catalog import ModelCatalog
@@ -35,9 +34,7 @@ def run_catalog(*args: str, offline: bool = True) -> subprocess.CompletedProcess
             http_proxy="http://127.0.0.1:1",
             https_proxy="http://127.0.0.1:1",
         )
-    return subprocess.run(
-        [sys.executable, "-m", "twinlex.cli", "catalog", *args], capture_output=True, text=True, env=env, cwd=CORE, timeout=180
-    )
+    return subprocess.run([*CLI, "catalog", *args], capture_output=True, text=True, env=env, cwd=CORE, timeout=180)
 
 
 def one_line(proc: subprocess.CompletedProcess) -> dict:

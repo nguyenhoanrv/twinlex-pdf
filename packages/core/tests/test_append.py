@@ -19,14 +19,13 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import time
 from pathlib import Path
 
 import pytest
 
 from support.books import bert_book, on_the_real_book_too
-from support.paths import CORE, FIXTURES
+from support.paths import CLI, CORE, FIXTURES
 from twinlex import edits, parmap
 from twinlex.memory import TranslationMemory
 
@@ -35,9 +34,7 @@ def make_cli(api_base: str):
     def cli(pdf: Path, out: Path, *extra: str):
         env = {**os.environ, "OPENAI_API_KEY": "stub"}
         cmd = [
-            sys.executable,
-            "-m",
-            "twinlex.cli",
+            *CLI,
             "translate",
             str(pdf),
             "--out",

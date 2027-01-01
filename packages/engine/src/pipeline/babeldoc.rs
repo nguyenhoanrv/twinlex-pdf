@@ -113,8 +113,11 @@ impl Pass<'_> {
 
         let ask = |request: &Request<'_>| match self.translator.answer(request.prompt) {
             Ok(answer) => Ok(Answer::Text(without_thoughts(&answer).to_owned())),
-            Err(error) if error.stops_run() => Err(AskError::Stop(error.into())),
-            Err(error) => Err(AskError::Failed(error.to_string())),
+            Err(error) => Err(match self.translator.take_file_error() {
+                Some(cause) => AskError::Stop(anyhow::Error::from(cause).context("không ghi được phần đã dịch")),
+                None if error.stops_run() => AskError::Stop(error.into()),
+                None => AskError::Failed(error.to_string()),
+            }),
         };
         let translated = engine.translate(document, &ask, hooks)?;
         if let Some(error) = self.translator.failure() {

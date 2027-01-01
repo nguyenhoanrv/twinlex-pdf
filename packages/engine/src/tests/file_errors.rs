@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use mupdf::Size;
 use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
 
-use crate::downloads::DownloadError;
+use crate::downloads::{DownloadError, EnsureError};
 use crate::file_errors::{check_input, code_of};
 use crate::llm::LlmError;
 
@@ -58,6 +58,8 @@ fn codes_of_errors() {
     assert_eq!(code(Box::new(io::Error::from_raw_os_error(32))).as_deref(), Some("file_access"), "held by another program");
     let of_model = LlmError { message: "x (billing)".into(), code: Some("billing".into()), retry_after: None };
     assert_eq!(code(Box::new(of_model)).as_deref(), Some("billing"));
-    assert_eq!(code(Box::new(DownloadError("x".into()))).as_deref(), Some("asset_download"));
+    assert_eq!(code(Box::new(EnsureError::Download(DownloadError("x".into())))).as_deref(), Some("asset_download"));
+    let full = EnsureError::Disk(io::ErrorKind::StorageFull.into());
+    assert_eq!(code(Box::new(full)).as_deref(), Some("disk_full"));
     assert_eq!(code("khác".into()), None);
 }

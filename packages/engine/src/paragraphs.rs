@@ -24,6 +24,7 @@ use crate::files::write_atomic;
 use crate::glossary::VERSION as ENGINE_VERSION;
 use crate::json::{indented, round};
 use crate::memory::{sha1_hex, source_key};
+use crate::resume;
 use crate::text::{one_line, strip};
 
 pub const FILE_NAME: &str = "paragraphs.json";
@@ -36,7 +37,8 @@ static FORMULA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{v(\d+)\}").exp
 static BLANKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]+").expect("a valid pattern"));
 
 /// Which rules found the paragraphs of a translation: BabelDOC's own, or those of the engine, which measures characters better. A paragraph
-/// that is found differently has another source key, so a document keeps the rules of its first translation. Kept in `generator`.
+/// that is found differently has another source key, so a document keeps the rules of its first translation. Kept in
+/// `generator`, and while a translation is unfinished in the version of the partial work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Generator {
     PythonCore,
@@ -46,20 +48,24 @@ pub enum Generator {
 impl Generator {
     const ENGINE: &str = "twinlex-engine";
 
-    fn text(self) -> String {
+    pub fn text(self) -> String {
         format!("{} {ENGINE_VERSION}", if self == Self::Engine { Self::ENGINE } else { "twinlex" })
     }
 
-    /// The rules of the translation in `out_dir`; those of the engine when there is none.
+    /// The rules of the translation in `out_dir`, or of the partial work there; those of the engine when there is neither.
     pub fn of_translation(out_dir: &Path) -> Self {
-        let text = match std::fs::read_to_string(out_dir.join(FILE_NAME)) {
-            Ok(text) => text,
-            Err(_) if out_dir.join("result.json").exists() => return Self::PythonCore, // a translation without a map
-            Err(_) => return Self::Engine,
-        };
-        let map: Value = serde_json::from_str(&text).unwrap_or_default();
-        let is_engine = map["generator"].as_str().is_some_and(|generator| generator.split(' ').next() == Some(Self::ENGINE));
-        if is_engine { Self::Engine } else { Self::PythonCore }
+        let file = |name| serde_json::from_str::<Value>(&std::fs::read_to_string(out_dir.join(name)).ok()?).ok();
+        let map = file(FILE_NAME).map(|map| map["generator"].clone());
+        let partial = || file(resume::FILE_NAME).map(|partial| partial["fingerprint"]["version"].clone());
+        match map.or_else(partial) {
+            Some(name) if name.as_str().is_some_and(|name| name.split(' ').next() == Some(Self::ENGINE)) => Self::Engine,
+            Some(_) => Self::PythonCore,
+            // a good translation without a map is an old one; a run that failed without partial work left nothing to match
+            None if file("result.json").is_some_and(|result| !matches!(result["status"].as_str(), Some("error" | "cancelled"))) => {
+                Self::PythonCore
+            }
+            None => Self::Engine,
+        }
     }
 }
 

@@ -38,6 +38,7 @@ Model calls go through the real gateway (packages/gateway), which has to be buil
 It keeps its accounts in a file of the test session, never in the user's own.
 On macOS the session also puts support/cpu-provider on PYTHONPATH, so spawned CLI processes run the layout model on
 onnxruntime's CPU provider like Linux (set TWINLEX_TEST_COREML=1 to keep CoreML).
+TWINLEX_TEST_CLI=<executable of packages/engine> runs the tests that start `twinlex` as a program with the Rust engine (see support/paths.py).
 """
 
 from __future__ import annotations
@@ -57,7 +58,7 @@ from types import ModuleType
 import pytest
 
 from support.books import Book, bert_book, synthetic_book
-from support.paths import SAMPLES, STUB, SUPPORT
+from support.paths import SAMPLES, STUB, SUPPORT, WITH_RUST
 
 _ENV_PREFIXES = ("TWINLEX_", "ANTHROPIC_", "OPENAI_", "OPENROUTER_")
 _STUB_START_TIMEOUT_S = 90  # a cold machine (CI) imports twinlex slowly
@@ -73,6 +74,8 @@ def _clean_env(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
             if name.endswith("_API_KEY") or name.startswith(_ENV_PREFIXES):
                 mp.delenv(name)
         mp.setenv("TWINLEX_ACCOUNTS_FILE", str(tmp_path_factory.mktemp("accounts") / "accounts.json"))
+        if WITH_RUST:
+            mp.setenv("TWINLEX_ENGINE", "rust")
         if sys.platform == "darwin" and not keep_coreml:
             # CLI processes spawned by the tests run the layout model on the CPU provider; see support/cpu-provider/sitecustomize.py.
             mp.setenv("PYTHONPATH", os.pathsep.join(filter(None, [str(SUPPORT / "cpu-provider"), os.environ.get("PYTHONPATH")])))

@@ -6,14 +6,13 @@ uv run pytest -q packages/core/tests/test_layout_split.py
 import json
 import os
 import subprocess
-import sys
 import uuid
 
 import numpy as np
 import pymupdf
 import pytest
 
-from support.paths import CORE
+from support.paths import CLI, CORE
 from twinlex.layout_split import split_box, split_result
 
 BOX = (50.0, 90.0, 400.0, 300.0)
@@ -109,7 +108,7 @@ def test_a_list_reaches_the_model_item_by_item(check, stub_llm, tmp_path):
         page.insert_text((90, 160 + i * 16), item, fontsize=10)
     doc.save(tmp_path / "list.pdf")
     out = tmp_path / "out"
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(tmp_path / "list.pdf"), "--out", str(out), "--no-review"]
+    cmd = [*CLI, "translate", str(tmp_path / "list.pdf"), "--out", str(out), "--no-review"]
     cmd += ["--ignore-cache", "--model", f"openai/stub-{uuid.uuid4().hex[:8]}", "--api-base", stub_llm().url, "--env-file", os.devnull]
     proc = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "OPENAI_API_KEY": "stub"}, cwd=CORE, timeout=900)
     check.require(proc.returncode == 0, f"dịch xong (mã {proc.returncode}) {proc.stderr[-500:]}")
