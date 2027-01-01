@@ -594,7 +594,7 @@ fn a_title_may_be_a_little_wider_than_the_source() {
     let page = parsed(&source).unwrap();
     let faces = Faces::load().unwrap();
     for entry in &page.entries {
-        let plan = plan_entry(entry, "Mục đích và phạm vi của tài liệu", &page, &faces).expect("there is room");
+        let plan = plan_entry(entry, "Mục đích và phạm vi của tài liệu", &page, &faces, false).expect("there is room");
         assert!(plan.page.is_none() && plan.texts.iter().all(|text| text.size <= entry.lines[0].size));
     }
 }

@@ -20,6 +20,42 @@ pub fn median3(source: &Plane<u8>) -> Plane<u8> {
     out
 }
 
+/// `medianBlur(source, size)` for a large window: the counts of its values move along with it.
+pub fn median(source: &Plane<u8>, size: usize) -> Plane<u8> {
+    let (w, h, half) = (source.width, source.height, size / 2);
+    let mut out = Raster::new(w, h, 1);
+    let middle = (size * size / 2) as u32;
+    for y in 0..h {
+        let rows: Vec<&[u8]> = (0..size).map(|k| source.row((y + k).saturating_sub(half).min(h - 1))).collect();
+        let (mut counts, mut value, mut below) = ([0u32; 256], 0usize, 0u32); // `below`: how many are less than `value`
+        for k in 0..size {
+            let x = k.saturating_sub(half).min(w - 1);
+            rows.iter().for_each(|row| counts[usize::from(row[x])] += 1);
+        }
+        for (x, to) in out.row_mut(y).iter_mut().enumerate() {
+            if x > 0 {
+                let (gone, new) = ((x - 1).saturating_sub(half), (x + half).min(w - 1));
+                for row in &rows {
+                    let (gone, new) = (usize::from(row[gone]), usize::from(row[new]));
+                    counts[gone] -= 1;
+                    counts[new] += 1;
+                    below = below + u32::from(new < value) - u32::from(gone < value);
+                }
+            }
+            while below > middle {
+                value -= 1;
+                below -= counts[value];
+            }
+            while below + counts[value] <= middle {
+                below += counts[value];
+                value += 1;
+            }
+            *to = value as u8;
+        }
+    }
+    out
+}
+
 fn median_of_nine(mut v: [u8; 9]) -> u8 {
     // the 19 exchanges of the well-known sorting network
     const EXCHANGES: [(usize, usize); 19] = [

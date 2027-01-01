@@ -2,7 +2,8 @@
 //!
 //! On a copy of the source page the titles are erased and drawn anew; section numbers and everything else stay. Where the page number follows
 //! its title, it moves along with a longer one; where page numbers are aligned to the right, the title becomes smaller or takes the lines it
-//! had. Leader dots are drawn again with the same distance, so that they still stand in columns.
+//! had. Leader dots are drawn again with the same distance, so that they still stand in columns. On a scan all of this happens in its picture
+//! ([`scan`]).
 
 use mupdf::pdf::PdfDocument;
 use mupdf::{Point, Rect};
@@ -10,7 +11,7 @@ use mupdf::{Point, Rect};
 use super::cells::{Cell, Leader, dot_count};
 use super::entries::{Entry, Heading};
 use super::translate::Translations;
-use super::{ContentsPage, Part};
+use super::{ContentsPage, Part, scan};
 use crate::drawing::erase::{What, erase};
 use crate::drawing::{Canvas, Faces, Run, grown, wrap};
 
@@ -74,7 +75,7 @@ fn plan_dots(old: &Cell, start: f32, stop: f32, base: f32) -> Dots {
 }
 
 /// `None` when the title does not fit even at its smallest, or has a character the fonts lack.
-pub fn plan_entry(entry: &Entry, text: &str, page: &ContentsPage, faces: &Faces) -> Option<Plan> {
+pub fn plan_entry(entry: &Entry, text: &str, page: &ContentsPage, faces: &Faces, is_scan: bool) -> Option<Plan> {
     let (first, number) = (&entry.lines[0], &entry.page);
     let face = first.style.face;
     if !faces.can_show(face, text) {
@@ -95,6 +96,9 @@ pub fn plan_entry(entry: &Entry, text: &str, page: &ContentsPage, faces: &Faces)
         }
         let moves = (number_x - number.bounds.x0).abs() > 0.3 || (last.base - number.base).abs() > 0.3;
         let mut erase = entry.lines.clone();
+        if let Some(line) = erase.last_mut().filter(|_| is_scan) {
+            line.bounds.x1 = line.bounds.x1.max(number.bounds.x0 - 0.5 * first.size); // the boxes of an OCR often end before the ink
+        }
         erase.extend(moves.then(|| number.clone()));
         let (mut erase_drawn, mut dots) = (None, None);
         if let Some(leader) = &entry.leader {
@@ -133,12 +137,12 @@ pub fn plan_heading(heading: &Heading, text: &str, page: &ContentsPage, faces: &
 }
 
 /// The changes of a page, and the parts that do not fit and stay as they are.
-pub fn plan_page(page: &ContentsPage, translations: &Translations, faces: &Faces) -> (Vec<Plan>, Vec<Part>) {
+pub fn plan_page(page: &ContentsPage, translations: &Translations, faces: &Faces, is_scan: bool) -> (Vec<Plan>, Vec<Part>) {
     let (mut plans, mut left) = (Vec::new(), Vec::new());
     for (part, _) in page.parts() {
         let plan = translations.get(&part).and_then(|text| match part {
             Part::Heading(i) => plan_heading(&page.headings[i], text, page, faces),
-            Part::Entry(i) => plan_entry(&page.entries[i], text, page, faces),
+            Part::Entry(i) => plan_entry(&page.entries[i], text, page, faces, is_scan),
         });
         match plan {
             Some(plan) => plans.push(plan),
@@ -148,13 +152,13 @@ pub fn plan_page(page: &ContentsPage, translations: &Translations, faces: &Faces
     (plans, left)
 }
 
-/// Draws texts and dots on page `index` of `document`.
-pub fn draw(document: &mut PdfDocument, index: i32, page: &ContentsPage, plans: &[Plan], faces: &Faces) -> anyhow::Result<()> {
+/// Draws texts and dots on page `index` of `document`. The page numbers of a scan that move are ink, and not text.
+pub fn draw(document: &mut PdfDocument, index: i32, page: &ContentsPage, plans: &[Plan], faces: &Faces, is_scan: bool) -> anyhow::Result<()> {
     let mut target = document.load_pdf_page(index)?;
     let mut canvas = Canvas::new(document, &mut target, faces)?;
     let frame = &page.frame;
     for plan in plans {
-        for text in plan.texts.iter().chain(&plan.page) {
+        for text in plan.texts.iter().chain(plan.page.as_ref().filter(|_| !is_scan)) {
             let at = frame.to_page(Point::new(text.x, text.base));
             let style = &text.like.style;
             let run = Run::new(text.text.clone(), at, text.size, style.face, style.color);
@@ -177,12 +181,32 @@ pub fn redraw(
     translations: &Translations,
     faces: &Faces,
 ) -> anyhow::Result<Vec<Part>> {
-    let (plans, left) = plan_page(page, translations, faces);
+    let (plans, left) = plan_page(page, translations, faces, false);
     // a little narrower than the line: the letters of its neighbours may reach into it
     let text = plans.iter().flat_map(|plan| &plan.erase).map(|cell| grown(cell.bounds, 0.3, -0.5));
     erase(&mut document.load_pdf_page(index)?, text, What::Text)?;
     let drawn = plans.iter().filter_map(|plan| plan.erase_drawn).map(|area| grown(area, 0.8, 0.8));
     erase(&mut document.load_pdf_page(index)?, drawn, What::TextAndLineArt)?;
-    draw(document, index, page, &plans, faces)?;
+    draw(document, index, page, &plans, faces, false)?;
+    Ok(left)
+}
+
+/// As [`redraw`], for a page whose text is a picture under the layer of an OCR.
+pub fn redraw_scan(
+    document: &mut PdfDocument,
+    index: i32,
+    page: &mut ContentsPage,
+    translations: &Translations,
+    faces: &Faces,
+) -> anyhow::Result<Vec<Part>> {
+    let picture = scan::Scan::read(&document.load_pdf_page(index)?)?;
+    picture.measure(page, faces);
+    let (plans, left) = plan_page(page, translations, faces, true);
+    let whole = document.load_pdf_page(index)?.bounds()?;
+    erase(&mut document.load_pdf_page(index)?, [whole], What::Text)?; // the source language must not be found by a search
+    let erased: Vec<&Cell> = plans.iter().flat_map(|plan| &plan.erase).collect();
+    let moved: Vec<(&Cell, Point)> = plans.iter().filter_map(|plan| plan.page.as_ref()).map(|to| (&to.like, Point::new(to.x, to.base))).collect();
+    picture.paint(document, index, &page.frame, &erased, &moved, faces)?;
+    draw(document, index, page, &plans, faces, true)?;
     Ok(left)
 }

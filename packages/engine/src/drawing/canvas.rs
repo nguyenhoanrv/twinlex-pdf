@@ -122,7 +122,15 @@ impl<'a> Canvas<'a> {
 
     /// Draws `image` over the whole of `area`.
     pub fn image(&mut self, image: &Image, area: &Rect) -> Result<(), Error> {
-        let object = self.document.add_image(image)?;
+        self.image_with_mask(image, None, area)
+    }
+
+    /// As [`Canvas::image`]; `mask`, a gray picture of any size, is black where the page stays as it is.
+    pub fn image_with_mask(&mut self, image: &Image, mask: Option<&Image>, area: &Rect) -> Result<(), Error> {
+        let mut object = self.document.add_image(image)?;
+        if let Some(mask) = mask {
+            object.dict_put("SMask", self.document.add_image(mask)?)?;
+        }
         let name = format!("TwinlexImage{}", object.as_indirect()?);
         // an image is one unit wide and high, and stands on its lower left corner
         let place = Matrix::new(area.x1 - area.x0, 0.0, 0.0, area.y0 - area.y1, area.x0, area.y1);

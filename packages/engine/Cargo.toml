@@ -32,6 +32,8 @@ fancy-regex = "0.19"
 freetype-rs = "0.38"
 half = "2"
 indexmap = "2"
+# the pictures that cover old text on a scan stored as JPEG would be many times as large without it
+jpeg-encoder = "0.7"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
 mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
