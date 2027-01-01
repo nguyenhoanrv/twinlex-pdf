@@ -738,6 +738,7 @@ dependencies = [
  "image",
  "libc",
  "log",
+ "lopdf",
  "mupdf",
  "mupdf-sys",
  "oar-ocr",

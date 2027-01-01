@@ -7,7 +7,7 @@
 static char message[256];
 
 /* Keeps only the used glyphs of every font, like PyMuPDF's `subset_fonts(fallback=False)`, and saves. */
-const char *probe_subset_fonts(const char *from, const char *to, int garbage, int subset)
+const char *probe_subset_fonts(const char *from, const char *to, int garbage, int subset, int object_streams)
 {
 	fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
 	pdf_document *doc = NULL;
@@ -26,6 +26,7 @@ const char *probe_subset_fonts(const char *from, const char *to, int garbage, in
 		options.do_compress = 1;
 		options.do_compress_fonts = 1;
 		options.do_compress_images = 1;
+		options.do_use_objstms = object_streams;
 		pdf_save_document(ctx, doc, to, &options);
 	}
 	fz_always(ctx)

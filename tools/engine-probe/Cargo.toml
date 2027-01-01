@@ -18,6 +18,7 @@ cv-imgproc = { version = "0.1.0", package = "opencv-no-c-imgproc" }
 cv-photo = { version = "0.1.0", package = "opencv-no-c-photo" }
 regex = "1"
 log = "0.4"
+lopdf = { version = "0.45", default-features = false }
 babeldoc-ir = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
 babeldoc-parser-core = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
 babeldoc-pipeline-stages = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }

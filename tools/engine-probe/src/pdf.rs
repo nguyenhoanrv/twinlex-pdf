@@ -12,7 +12,7 @@ use std::path::Path;
 pub type Boxes = BTreeMap<i32, Vec<(&'static str, String)>>;
 
 unsafe extern "C" {
-    fn probe_subset_fonts(from: *const c_char, to: *const c_char, garbage: c_int, subset: c_int) -> *const c_char;
+    fn probe_subset_fonts(from: *const c_char, to: *const c_char, garbage: c_int, subset: c_int, object_streams: c_int) -> *const c_char;
 }
 
 fn text(path: &Path) -> Result<&str> {
@@ -137,13 +137,17 @@ pub fn finish(from: &Path, work: &Path, out: &Path, boxes: &Boxes) -> Result<()>
 }
 
 pub fn subset_fonts(from: &Path, to: &Path, garbage: i32, subset: bool) -> Result<()> {
-    let (from, to) = (CString::new(text(from)?)?, CString::new(text(to)?)?);
-    // SAFETY: both strings live through the call; the message is a static buffer, copied before the next call
-    let failure = unsafe { probe_subset_fonts(from.as_ptr(), to.as_ptr(), garbage, subset.into()) };
-    if !failure.is_null() {
-        bail!("MuPDF: {}", unsafe { CStr::from_ptr(failure) }.to_string_lossy());
+    shim_save(&CString::new(text(from)?)?, &CString::new(text(to)?)?, garbage, subset, false)
+}
+
+pub fn shim_save(from: &CStr, to: &CStr, garbage: i32, subset: bool, object_streams: bool) -> Result<()> {
+    // SAFETY: both strings live until the call returns, and the function keeps MuPDF's errors inside
+    let failure = unsafe { probe_subset_fonts(from.as_ptr(), to.as_ptr(), garbage, subset.into(), object_streams.into()) };
+    if failure.is_null() {
+        return Ok(());
     }
-    Ok(())
+    // SAFETY: a static buffer of the function, closed by a zero
+    bail!("MuPDF: {}", unsafe { CStr::from_ptr(failure) }.to_string_lossy())
 }
 
 pub struct Raster {
