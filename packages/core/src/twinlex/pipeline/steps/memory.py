@@ -29,6 +29,7 @@ def run(ctx: RunContext) -> dict[str, str]:
         memory.load(expect_model=settings.model)
     if not opts.replay_memory or opts.appending:
         memory.model = settings.model  # appending: the file's model is the latest append's model (`segments` records each part's)
+        memory.glossary_sha256 = None  # made with the table of this run from here on
     memory.path = (
         out_dir / MEMORY_TMP
     )  # written to a temp file as it goes; renamed to translations.json only on success (cancel or failure leaves the old memory intact)
