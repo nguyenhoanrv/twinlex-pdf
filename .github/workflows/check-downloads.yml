@@ -1,4 +1,4 @@
-# The files the core downloads on first use (packages/core/src/twinlex/downloads.py) are hosted by others. Every week this asks each address,
+# The files the engine downloads on first use (packages/engine/src/downloads.rs) are hosted by others. Every week this asks each address,
 # the fallback ones too, for the file it should serve, so that a lost one is known before users meet it.
 name: check-downloads
 
@@ -10,9 +10,8 @@ on:
     branches: [main]
     paths:
       - .github/workflows/check-downloads.yml
-      - packages/core/src/twinlex/downloads.py
-      - packages/core/src/twinlex/embed_model.py
-      - tools/check-downloads.py
+      - packages/engine/src/downloads.rs
+      - packages/engine/examples/check_downloads.rs
 
 permissions:
   contents: read
@@ -23,9 +22,12 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # same version as build.yml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --frozen
-      - run: uv run python tools/check-downloads.py
+          workspaces: packages/engine
+      - name: Install what MuPDF needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-dev make pkg-config libfontconfig-dev libfreetype-dev
+      - run: cargo run --locked --manifest-path packages/engine/Cargo.toml --example check_downloads

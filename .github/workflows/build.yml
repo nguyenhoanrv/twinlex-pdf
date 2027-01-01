@@ -22,10 +22,8 @@ on:
       - packages/desktop-core/**
       - packages/engine/**
       - packages/gateway/**
-      - packages/core/pyproject.toml
       - packages/core/src/twinlex/prompts/**
       - packages/core/src/twinlex/data/*.csv
-      - uv.lock
       - tools/build-core/**
       - tools/make-update-list.py
       - .cargo/config.toml
@@ -42,7 +40,7 @@ env:
   SOURCE: tools/golden/fixtures/text.pdf
   MANIFEST: apps/desktop/Cargo.toml
   MACOSX_DEPLOYMENT_TARGET: "15.0"  # minimum-system-version of the app; the same in warm-rust-cache.yml, or its cache is not used
-  PYTHONUTF8: "1"  # Python on Windows prints to the console in cp1252 by default, which cannot print Vietnamese
+  PYTHONUTF8: "1"  # until packages/core is deleted: a test on Windows reads what its Python prints
 
 defaults:
   run:
@@ -111,15 +109,13 @@ jobs:
             packages/engine
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      # A test of packages/desktop-core runs the repository's core.
+      # Until packages/core is deleted: a few tests run its Python (`uv run`).
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           enable-cache: true
           save-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
           cache-dependency-glob: uv.lock
-
-      - name: Set up the Python environment
-        run: uv sync --frozen
+      - run: uv sync --frozen
 
       # The engine's tests run the model gateway, which Bun compiles.
       - uses: actions/setup-node@v7
@@ -140,22 +136,26 @@ jobs:
           npm ci --workspace @twinlex/gateway
           npm run build --workspace @twinlex/gateway
 
-      # What a translation needs (105 MB) and the engine's tests do not get from the app: its fonts, and the layout model, which the first
-      # test that translates downloads when it is not here.
+      # As in ci.yml.
       - uses: actions/cache@v6
         with:
           path: |
             ~/.cache/babeldoc/fonts
             ~/.cache/babeldoc/models
+            ~/.cache/twinlex/rapidocr
+            ~/.cache/twinlex/embed
           key: engine-files-${{ runner.os }}-${{ hashFiles('packages/engine/src/pipeline/fonts.json', 'packages/engine/src/downloads.rs') }}
 
-      - name: Get the fonts of the translations
-        run: bun tools/build-core/fonts.ts
+      - name: Get the fonts and the models
+        run: |
+          bun tools/build-core/fonts.ts
+          cargo run --locked --manifest-path packages/engine/Cargo.toml --example get_downloads
 
       - name: Test
         run: |
           cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml
           cargo test --locked --manifest-path packages/engine/Cargo.toml
+          cargo test --locked --manifest-path packages/engine/Cargo.toml --lib -- --ignored  # with the real models
           cargo test --locked --manifest-path packages/desktop-core/Cargo.toml
           cargo test --locked --manifest-path "$MANIFEST" --lib
 
@@ -207,11 +207,11 @@ jobs:
       matrix:
         include:
           # max_core_mb: the compressed core, measured plus 5%; raise it on purpose only
-          - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 215, release: true }
-          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 254, release: true }
+          - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 72, release: true }
+          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 92, release: true }
           # the oldest system the release supports: glibc 2.35
-          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 291, release: true }
-          - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 255, release: false }
+          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 92, release: true }
+          - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 92, release: false }
     env:
       OLD: 0.4.10
       VERSION: ${{ needs.version.outputs.version }}
@@ -226,14 +226,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang libclang-dev make pkg-config libxcb1-dev libxkbcommon-dev \
             libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan1 mesa-vulkan-drivers xvfb xauth \
             file patchelf desktop-file-utils
-
-      # A tag saves no cache in this job: no later tag could read it, and each release would push the caches of main out of the
-      # repository's 10 GB.
-      - uses: astral-sh/setup-uv@v10.4.0  # this project has no major-version tags
-        with:
-          enable-cache: true
-          save-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
-          cache-dependency-glob: uv.lock
 
       - uses: actions/setup-node@v7
         with:
@@ -253,7 +245,8 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      # Filled on main by warm-rust-cache.yml, with the same shared-key.
+      # Filled on main by warm-rust-cache.yml, with the same shared-key. A tag saves no cache in this job: no later tag could read it, and
+      # each release would push the caches of main out of the repository's 10 GB.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
@@ -262,42 +255,42 @@ jobs:
           shared-key: build
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      # The models and fonts that build-core.py downloads (they change when libraries are upgraded).
+      # What build.ts downloads, and the models its check takes from the user's cache.
       - uses: actions/cache@v6
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
-          path: packages/core/.build-cache/home
-          key: core-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
-          restore-keys: core-models-${{ runner.os }}-${{ runner.arch }}-
+          path: |
+            packages/engine/.build-cache
+            ~/.cache/babeldoc/models
+            ~/.cache/twinlex
+          key: core-files-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/engine/src/pipeline/fonts.json', 'packages/engine/src/downloads.rs', 'tools/build-core/build.ts') }}
 
       # The gateway's packages, and the program that signs the packages for the update inside the app.
       - name: Install npm packages
         run: npm ci --workspace @twinlex/desktop --workspace @twinlex/gateway
 
-      - name: Build the self-contained core (the engine, and Python beside it)
-        run: uv run python tools/build-core/build-core.py
+      # On Linux it also checks that the core needs no glibc newer than Ubuntu 22.04's.
+      - name: Build the core (the engine and what it needs beside it)
+        run: bun tools/build-core/build.ts --max-packed-mb ${{ matrix.max_core_mb }}
 
+      # CHECK_CORE is run again on the core inside each package. Its tests find nothing missing and nothing else there, no Python either,
+      # and run every command as on a machine without a network that has only the app. With the build options of the core, to compile less.
       - name: Check the core runs every command in a clean environment
-        run: uv run python tools/build-core/checks/bundled-core-check.py --trace --max-packed-mb ${{ matrix.max_core_mb }}
-
-      - name: Check the core needs no glibc newer than Ubuntu 22.04's and list the system libraries it lacks
-        if: runner.os == 'Linux'
         run: |
-          python3 tools/build-core/checks/glibc-baseline.py packages/core/dist/core --max 2.35
-          python3 tools/build-core/checks/shared-libs-check.py packages/core/dist/core || echo "::warning::the core needs system libraries this runner lacks (see the list above)"
+          features=${{ runner.os == 'Linux' && '--features=onnxruntime-beside' || '' }}
+          echo "CHECK_CORE=cargo test --release --locked $features --manifest-path packages/engine/Cargo.toml --test runs -- --ignored packaged" >> "$GITHUB_ENV"
+          TWINLEX_PACKAGE="$PWD/packages/engine/dist/core" cargo test --release --locked $features --manifest-path packages/engine/Cargo.toml --test runs -- --ignored packaged
 
       - name: Install the packager
         run: cargo install cargo-packager --version 0.11.8 --locked
 
-      # The AppImage tools need FUSE, which the runner lacks. linuxdeploy scans every ELF file in the package but does not follow the $ORIGIN
-      # rpath of the libraries wheels vendor (pi_heif.libs, opencv_python_headless.libs...), so it is told where they are. PATCHELF: it
-      # rewrites the rpath of every ELF file, which breaks the gateway; the wrapper leaves that one alone.
+      # The AppImage tools need FUSE, which the runner lacks. PATCHELF: linuxdeploy rewrites the rpath of every ELF file, which breaks the
+      # gateway; the wrapper leaves that one alone.
       - name: Prepare linuxdeploy
         if: runner.os == 'Linux'
         run: |
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
           echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
-          echo "CORE_LIBRARIES=$(find "$GITHUB_WORKSPACE/packages/core/dist/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
           # The packager downloads AppRun for its owner only to run, which appimagetool now refuses. It leaves one that is there as it is.
           apprun="AppRun-$(uname -m)"
           curl -fsSL --retry 5 -o "$RUNNER_TEMP/$apprun" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$apprun"
@@ -335,7 +328,6 @@ jobs:
       - name: Package
         working-directory: apps/desktop
         run: |
-          if [[ -n "${CORE_LIBRARIES:-}" ]]; then export LD_LIBRARY_PATH="$CORE_LIBRARIES"; fi
           cargo packager --release --formats ${{ matrix.formats }}
           ls -l installers
 
@@ -347,7 +339,7 @@ jobs:
           hdiutil convert ./*.dmg -format ULMO -o "$RUNNER_TEMP/small.dmg"
           mv "$RUNNER_TEMP/small.dmg" ./*.dmg
           ls -l ./*.dmg
-          [[ $(stat -f%z ./*.dmg) -lt 195000000 ]] || { echo "::error::the disk image grew past 195 MB"; exit 1; }
+          [[ $(stat -f%z ./*.dmg) -lt 85000000 ]] || { echo "::error::the disk image grew past 85 MB"; exit 1; }
 
       # The core must also run from inside the signed app: the hardened runtime decides what it may load.
       - name: Check the macOS app
@@ -359,7 +351,9 @@ jobs:
           if [[ "${SIGNED:-}" == yes ]]; then
             codesign --verify -R='identifier "com.twinlex.pdf" and certificate leaf = H"7e8dc6d92ad89a61c9fe735bf7a8e5a31820b62f"' "$app"
           fi
-          uv run python tools/build-core/checks/bundled-core-check.py --core "$PWD/$app/Contents/Resources/core"
+          TWINLEX_PACKAGE="$PWD/$app/Contents/Resources/core" $CHECK_CORE
+          python=$(find "$app" -iname 'python*' -o -name '*.py' -o -name '*.pyc')
+          [[ -z "$python" ]] || { echo "::error::Python in the app: $python"; exit 1; }
           "$app/Contents/MacOS/app" 2> log.txt & pid=$!
           sleep 30; cat log.txt
           kill $pid
@@ -380,13 +374,11 @@ jobs:
           opens "$(ls "$installers"/*.AppImage)" core  # unpacked by itself, as on a system without FUSE
           sudo apt-get install -y libfuse2
           (unset APPIMAGE_EXTRACT_AND_RUN; opens "$(ls "$installers"/*.AppImage)" '/.mount_')
-          # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
+          # Packaging rewrites ELF files (see Prepare linuxdeploy), so the core is checked once more inside the finished AppImage.
           (cd "$RUNNER_TEMP" && "$(ls "$installers"/*.AppImage)" --appimage-extract > /dev/null)
-          "$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/gateway/twinlex-gateway' -type f)" catalog | jq -e '.providers | length > 0'
-          # The same for the engine: one command of its own, which starts that gateway, and one it hands to the Python core.
-          engine="$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/bin/twinlex' -type f)"
-          "$engine" catalog | jq -e '.providers | length > 0'
-          "$engine" translate --help | grep -e --progress-json > /dev/null
+          TWINLEX_PACKAGE="$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/bin/twinlex' -type f -printf '%h/..')" $CHECK_CORE
+          python=$(find "$RUNNER_TEMP/squashfs-root" -iname 'python*' -o -name '*.py' -o -name '*.pyc')
+          [[ -z "$python" ]] || { echo "::error::Python in the AppImage: $python"; exit 1; }
           if [[ "${{ matrix.release }}" == true ]]; then
             gh release download "v$OLD" --pattern '*_amd64.deb' --dir old
             sudo apt-get install -y ./old/*.deb
@@ -398,6 +390,9 @@ jobs:
           fi
           dpkg-query -W 'twinlex*'
           [[ $(dpkg-query -W -f '${Package} ${Version}\n' 'twinlex*') == "twinlex-pdf $VERSION" ]]
+          python=$(dpkg -L twinlex-pdf | grep -iE '/python[^/]*$|\.pyc?$' || true)
+          [[ -z "$python" ]] || { echo "::error::Python in the .deb: $python"; exit 1; }
+          TWINLEX_PACKAGE=/usr/lib/app/core $CHECK_CORE
           desktop-file-validate /usr/share/applications/app.desktop
           ldd /usr/bin/app
           # This runner already has the libraries of the build. On a system without them, `dpkg -i` stops half way, and what the release notes advise must finish it.
@@ -424,7 +419,14 @@ jobs:
           $after | Format-List DisplayName, DisplayVersion, InstallLocation
           if (@($after).Count -ne 1 -or $after.DisplayVersion -ne $env:VERSION) { throw 'the old app is still there' }
           if ($after.InstallLocation -ne $before.InstallLocation) { throw 'installed somewhere else' }
-          $exe = Join-Path $after.InstallLocation.Trim('"') 'app.exe'
+          # The old version had Python, and a setup program only writes over what is there.
+          $folder = $after.InstallLocation.Trim('"')
+          $python = Get-ChildItem -Recurse $folder | Where-Object { $_.Name -like 'python*' -or $_.Extension -in '.py', '.pyc' }
+          if ($python) { throw "Python is still there: $($python.FullName | Select-Object -First 5)" }
+          $env:TWINLEX_PACKAGE = Join-Path $folder 'core'
+          Invoke-Expression $env:CHECK_CORE
+          if ($LASTEXITCODE -ne 0) { throw 'the installed core does not work' }
+          $exe = Join-Path $folder 'app.exe'
           $app = Start-Process -PassThru $exe -RedirectStandardError log.txt
           Start-Sleep -Seconds 40
           Get-Content log.txt
