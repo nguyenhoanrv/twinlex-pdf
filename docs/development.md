@@ -160,7 +160,11 @@ uv run python tools/golden/golden.py record    # overwrite the baseline (only fo
 
 ```bash
 npm run build --workspace @twinlex/gateway         # once: some tests call the real gateway
+bun tools/build-core/fonts.ts                      # once: the fonts translations are written with
 cd packages/engine && cargo test
+cargo test --lib                                   # single parts, a few seconds
+cargo test --test runs                             # whole translations, about 3 minutes
+cargo test --test runs -- rebuild::                # one subject
 ```
 
 They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
@@ -172,7 +176,17 @@ ONNX Runtime is linked into the executable: the crate `ort` downloads it when it
 older Linux compile with `--features onnxruntime-beside` and put Microsoft's `libonnxruntime.so` next to the executable, as `build-core.py`
 does (`src/onnx.rs`).
 
-Whole translations are tested by the Python core's tests, which then start the engine instead of the Python core:
+`tests/runs/` starts the command as the app does, on synthetic documents, with a stand-in for the model provider (`tests/runs/stub.rs`), so
+nothing is paid for. The layout model is downloaded when it is missing. Two translations run at a time.
+
+`golden.rs` compares every file, event and request of a run with the ones recorded in `tests/runs/golden/`, and every file with its schema.
+After an intended change, look at the difference, then record it with `INSTA_UPDATE=always cargo test --test runs -- golden::`.
+
+With `TWINLEX_PACKAGE=FOLDER` the same tests run the command of a built core, and `-- --ignored packaged` checks that the folder is complete
+and runs on a machine that has nothing else. `bun tools/build-core/build.ts` builds such a core without Python; the app does not use it yet.
+
+The Python core's tests of whole translations can start the engine instead of the Python core too; those for images, scans and Japanese have
+no successor in `tests/runs/` yet:
 
 ```bash
 TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py \
@@ -189,7 +203,8 @@ cd packages/desktop-core && cargo test         # everything of the app that need
 cd apps/desktop && cargo run --example screenshot -- DIR [PDF]   # pictures of the screens, to look at after a change
 ```
 
-Integration with the real core through the fake LLM server is ignored by default:
+Integration with the engine through the fake LLM server, both compiled from `packages/engine` (run `cargo build` there first), is ignored
+by default:
 
 ```bash
 cd packages/desktop-core

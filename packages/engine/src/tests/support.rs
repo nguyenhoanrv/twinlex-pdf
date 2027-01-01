@@ -82,8 +82,11 @@ impl FakeServer {
     }
 
     pub fn with_hosts(hosts: &[&str], handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
+        Self::listen(TcpListener::bind("127.0.0.1:0").unwrap(), hosts, handler)
+    }
+
+    pub fn listen(listener: TcpListener, hosts: &[&str], handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
         let (tls, authority) = certificates(hosts);
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (requests, hosts) = (Arc::<Mutex<Vec<_>>>::default(), Arc::<Mutex<Vec<_>>>::default());
         let hung_up = Arc::<AtomicUsize>::default();

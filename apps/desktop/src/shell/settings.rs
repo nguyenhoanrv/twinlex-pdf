@@ -174,7 +174,7 @@ impl SettingsView {
                 let source = match info.command.source {
                     CoreSource::Custom => "đường dẫn bạn đặt",
                     CoreSource::Bundled => "có sẵn trong app",
-                    CoreSource::Repo => "mã nguồn trong repo (uv run)",
+                    CoreSource::Repo => "mã nguồn trong repo",
                     CoreSource::Installed => "bản cài trên máy",
                 };
                 let mut lines = vec![info.command.display.clone(), format!("{source} · {}", info.version)];

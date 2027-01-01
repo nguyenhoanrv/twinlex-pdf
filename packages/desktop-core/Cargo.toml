@@ -26,5 +26,8 @@ libc = "0.2"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
+[dev-dependencies]
+lopdf = { version = "0.45", default-features = false }
+
 # Cargo looks for a workspace in the directories above; this crate stands alone.
 [workspace]

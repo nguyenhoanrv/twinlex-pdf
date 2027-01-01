@@ -19,6 +19,9 @@ With `--engine rust` the engine translates what it can (`TWINLEX_ENGINE=rust`). 
 and its time are missing, `glossary_sha256` is new, `requests` does not count pdf2zh_next's two "Hello" probes, `chars` counts a line break once, and the
 places of the translated text differ a little. `requests.json`, `translations.json` and every `source_key` must be the same.
 
+The engine has a check of its own, which needs no Python: `packages/engine/tests/runs/golden.rs`, on the same `text` and `toc` documents.
+It takes the place of this one when the Python core goes.
+
 ## Layout
 
 - `fixtures/*.pdf`: committed bytes, built once by `make-fixtures.py`. Do not rebuild them casually: another PyMuPDF

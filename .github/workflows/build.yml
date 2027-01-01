@@ -140,6 +140,18 @@ jobs:
           npm ci --workspace @twinlex/gateway
           npm run build --workspace @twinlex/gateway
 
+      # What a translation needs (105 MB) and the engine's tests do not get from the app: its fonts, and the layout model, which the first
+      # test that translates downloads when it is not here.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/babeldoc/fonts
+            ~/.cache/babeldoc/models
+          key: engine-files-${{ runner.os }}-${{ hashFiles('packages/engine/src/pipeline/fonts.json', 'packages/engine/src/downloads.rs') }}
+
+      - name: Get the fonts of the translations
+        run: bun tools/build-core/fonts.ts
+
       - name: Test
         run: |
           cargo test --locked --manifest-path packages/contracts/rust/Cargo.toml

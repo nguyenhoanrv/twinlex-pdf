@@ -4,10 +4,10 @@
 //! extended PATH itself and passes it to child processes so `uv` and `ocrmypdf` are found too. (The `fix-path-env` crate
 //! is only on GitHub, not on crates.io, so no git dependency is pulled in for this.)
 //!
-//! Search order: the path the user set; then the core bundled in the app (`Resources/core`: the engine `bin/twinlex` of `packages/engine`, and the
-//! self-contained Python core it hands over to, no uv or network needed; built by `tools/build-core/build-core.py`); then, debug builds only, the repo's:
+//! Search order: the path the user set; then the core bundled in the app (`Resources/core`: the engine `bin/twinlex` of `packages/engine` with
+//! the model gateway, and the self-contained Python core it hands over to in packages that still have one; built by `tools/build-core`); then, debug builds only, the repo's:
 //! the engine when `packages/engine` is built, else `uv run --package twinlex twinlex`, with the repo root as working directory (recognized by
-//! `packages/core/pyproject.toml` having `name = "twinlex"`, two levels above `packages/desktop-core`, a path baked in at compile time; release builds
+//! `packages/engine/Cargo.toml` having `name = "twinlex-engine"`, two levels above `packages/desktop-core`, a path baked in at compile time; release builds
 //! do not use it, see `repo_root`); finally an installed copy in `~/.local/bin`, `/opt/homebrew/bin`,
 //! `/usr/local/bin`, PATH. The bundled core comes before the repo because it is what this app ships with; developers who want to run the repo code
 //! set the core path in Settings. The repo comes before installed copies because those are usually older than the sources. Every candidate must pass the check
@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 pub enum CoreSource {
     /// Path the user set in Settings.
     Custom,
-    /// The engine and the self-contained Python core inside the app bundle (`Resources/core`).
+    /// The engine and all it needs, inside the app bundle (`Resources/core`).
     Bundled,
     /// The engine built in the source repo, or its Python core through `uv run`.
     Repo,
@@ -71,7 +71,7 @@ pub fn resource_dir() -> Option<PathBuf> {
 /// File name of the engine (`packages/engine`): `bin/` of the bundled core has it, and the repo's build output.
 const ENGINE_FILE: &str = if cfg!(windows) { "twinlex.exe" } else { "twinlex" };
 
-/// Bundled core: `<core>/bin/twinlex`, which finds the Python core (`launch.py`) and the model gateway beside it.
+/// Bundled core: `<core>/bin/twinlex`, which finds the model gateway, and the Python core if there is one, beside it.
 fn bundled_core(resource_dir: Option<&Path>) -> Option<CoreCommand> {
     let core = resource_dir?.join("core");
     let engine = core.join("bin").join(ENGINE_FILE);
@@ -160,7 +160,7 @@ fn path_dirs() -> Vec<PathBuf> {
 
 /// The repo root if the app is a debug build running from this repo's own sources. Release builds always return `None`: `CARGO_MANIFEST_DIR` is
 /// a compile-time path, so a release built on a CI machine carries that machine's path (for example `D:\a\twinlex\...` on
-/// Windows), and a user who creates that exact directory with a fake `pyproject.toml` and `.env.example` would make the app use a fake config template
+/// Windows), and a user who creates that exact directory with a fake `Cargo.toml` and `.env.example` would make the app use a fake config template
 /// and run `uv run` in the fake directory. Release builds already ship `.env.example` in the bundled core, so they need no repo.
 pub fn repo_root() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
@@ -170,15 +170,12 @@ pub fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// Root of the repo containing the crate at `manifest_dir` (`packages/desktop-core` is two levels below the root; the Python core is `packages/core`), recognized by
-/// `packages/core/pyproject.toml` having `name = "twinlex"`.
+/// Root of the repo containing the crate at `manifest_dir` (`packages/desktop-core` is two levels below the root), recognized by
+/// `packages/engine/Cargo.toml` having `name = "twinlex-engine"`.
 fn repo_root_at(manifest_dir: &Path) -> Option<PathBuf> {
     let root = manifest_dir.parent()?.parent()?.to_path_buf();
-    let pyproject = std::fs::read_to_string(root.join("packages/core/pyproject.toml")).ok()?;
-    pyproject
-        .lines()
-        .any(|l| l.replace(' ', "") == "name=\"twinlex\"")
-        .then_some(root)
+    let manifest = std::fs::read_to_string(root.join("packages/engine/Cargo.toml")).ok()?;
+    manifest.lines().any(|l| l.replace(' ', "") == "name=\"twinlex-engine\"").then_some(root)
 }
 
 fn command_of(c: &CoreCommand) -> Command {
@@ -457,16 +454,22 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The real core built by `tools/build-core/build-core.py` (skipped when not built): chosen as `Bundled`, passes `check_core`, and runs with
-    /// a nearly empty environment, as on a machine without uv.
+    /// The real cores built by `tools/build-core`, with and without Python (each skipped when not built): chosen as `Bundled`, they pass `check_core`
+    /// and run with a nearly empty environment, as on a machine without uv.
     #[test]
     fn built_bundled_core_is_chosen_and_passes_the_core_check() {
-        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/dist");
-        if bundled_core(Some(&resources)).is_none() {
-            eprintln!("bỏ qua: chưa dựng lõi (tools/build-core/build-core.py)");
-            return;
+        for package in ["../core/dist", "../engine/dist"] {
+            let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join(package);
+            if bundled_core(Some(&resources)).is_some() {
+                assert_bundled_core_is_used(&resources);
+            } else {
+                eprintln!("bỏ qua: chưa dựng lõi {package} (tools/build-core)");
+            }
         }
-        let list = candidates_from(None, &[], None, Some(&resources));
+    }
+
+    fn assert_bundled_core_is_used(resources: &Path) {
+        let list = candidates_from(None, &[], None, Some(resources));
         let info = pick(list).expect("lõi đóng gói phải qua check_core");
         assert_eq!(info.command.source, CoreSource::Bundled);
         assert!(info.version.contains("twinlex"), "{}", info.version);
@@ -515,15 +518,15 @@ mod tests {
     #[test]
     fn repo_root_at_recognizes_only_the_twinlex_repo() {
         let root = repo_root_at(Path::new(env!("CARGO_MANIFEST_DIR"))).expect("crate nằm trong repo twinlex");
-        assert!(root.join("packages/core/pyproject.toml").is_file());
+        assert!(root.join("packages/engine/Cargo.toml").is_file());
         let dir = scratch("repo-root");
         let manifest = dir.join("packages/desktop-core");
-        std::fs::create_dir_all(dir.join("packages/core")).unwrap();
+        std::fs::create_dir_all(dir.join("packages/engine")).unwrap();
         std::fs::create_dir_all(&manifest).unwrap();
-        assert!(repo_root_at(&manifest).is_none(), "không có pyproject.toml thì không phải repo");
-        std::fs::write(dir.join("packages/core/pyproject.toml"), "[project]\nname = \"khac\"\n").unwrap();
-        assert!(repo_root_at(&manifest).is_none(), "pyproject.toml của dự án khác thì không phải repo");
-        std::fs::write(dir.join("packages/core/pyproject.toml"), "[project]\nname = \"twinlex\"\n").unwrap();
+        assert!(repo_root_at(&manifest).is_none(), "không có Cargo.toml của lõi thì không phải repo");
+        std::fs::write(dir.join("packages/engine/Cargo.toml"), "[package]\nname = \"khac\"\n").unwrap();
+        assert!(repo_root_at(&manifest).is_none(), "Cargo.toml của dự án khác thì không phải repo");
+        std::fs::write(dir.join("packages/engine/Cargo.toml"), "[package]\nname = \"twinlex-engine\"\n").unwrap();
         assert_eq!(repo_root_at(&manifest).as_deref(), Some(dir.as_path()));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -540,8 +543,7 @@ mod tests {
     #[test]
     fn repo_root_found_when_built_from_this_repo() {
         let root = repo_root().expect("app nằm trong repo twinlex");
-        assert!(root.join("packages/core/pyproject.toml").is_file());
-        assert!(root.join("uv.lock").is_file(), "gốc repo là gốc workspace uv");
+        assert!(root.join("package.json").is_file(), "gốc repo là gốc workspace npm");
     }
 
     #[cfg(debug_assertions)] // release builds do not use the repo's core

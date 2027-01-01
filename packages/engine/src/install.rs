@@ -1,5 +1,5 @@
-//! What lies around the executable: the folder the app ships (`<core>/bin/twinlex` with the Python core and the model gateway beside it),
-//! or this repository, when the executable was built in it.
+//! What lies around the executable: the folder the app ships (`<core>/bin/twinlex` with the model gateway beside it, and the Python core in the
+//! packages that still have one), or this repository, when the executable was built in it.
 
 use std::path::{Path, PathBuf};
 
@@ -13,8 +13,9 @@ impl Bundle {
         self.0.join(if cfg!(windows) { "python/python.exe" } else { "python/bin/python3" })
     }
 
-    pub fn launcher(&self) -> PathBuf {
-        self.0.join("launch.py")
+    /// What starts the Python core, in a package that has one.
+    pub fn launcher(&self) -> Option<PathBuf> {
+        Some(self.0.join("launch.py")).filter(|launcher| launcher.is_file())
     }
 
     pub fn gateway(&self) -> PathBuf {
@@ -34,7 +35,7 @@ pub fn executable() -> Option<PathBuf> {
 
 fn bundle_of(executable: &Path) -> Option<Bundle> {
     let bundle = Bundle(executable.parent().filter(|folder| folder.ends_with("bin"))?.parent()?.to_owned());
-    bundle.launcher().is_file().then_some(bundle)
+    bundle.gateway().is_file().then_some(bundle)
 }
 
 pub fn bundle() -> Option<Bundle> {
@@ -43,7 +44,7 @@ pub fn bundle() -> Option<Bundle> {
 
 /// The root of this repository.
 pub fn repository() -> Option<PathBuf> {
-    executable()?.ancestors().find(|folder| folder.join("packages/core/pyproject.toml").is_file()).map(Path::to_owned)
+    executable()?.ancestors().find(|folder| folder.join("packages/engine/Cargo.toml").is_file()).map(Path::to_owned)
 }
 
 #[cfg(test)]
@@ -51,13 +52,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_bundle_is_the_folder_with_the_launcher() {
+    fn the_bundle_is_the_folder_with_the_gateway_beside_the_command() {
         let root = tempfile::tempdir().unwrap();
         let core = root.path().join("core");
-        std::fs::create_dir_all(core.join("bin")).unwrap();
-        assert!(bundle_of(&core.join("bin/twinlex")).is_none(), "no launcher");
+        std::fs::create_dir_all(core.join("gateway")).unwrap();
+        assert!(bundle_of(&core.join("bin/twinlex")).is_none(), "no gateway");
+        std::fs::write(core.join("gateway").join(GATEWAY), "").unwrap();
+        let bundle = bundle_of(&core.join("bin/twinlex")).unwrap();
+        assert_eq!((bundle.gateway(), bundle.launcher()), (core.join("gateway").join(GATEWAY), None));
         std::fs::write(core.join("launch.py"), "").unwrap();
-        assert_eq!(bundle_of(&core.join("bin/twinlex")).unwrap().launcher(), core.join("launch.py"));
+        assert_eq!(bundle.launcher(), Some(core.join("launch.py")), "the Python core is there too");
         assert!(bundle_of(&core.join("other/twinlex")).is_none());
     }
 

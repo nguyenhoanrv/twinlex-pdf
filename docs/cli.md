@@ -1,8 +1,8 @@
 # Command line
 
 The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`), which does `annotate`,
-`assist`, `catalog` and `check` itself and hands the other commands to the Python core (`packages/core`) beside it; `uv run twinlex` is the Python core alone.
-The options, output and exit codes are the same, and the first line on stderr says which of the two ran. Its `--help` text, messages and errors are in
+`assist`, `catalog`, `check` and the translations it can do itself, and hands the rest to the Python core (`packages/core`) beside it; `uv run twinlex` is
+the Python core alone. The options, output and exit codes are the same, and the first line on stderr says which of the two ran. Its `--help` text, messages and errors are in
 Vietnamese; this page describes them in English. The authority for the exact flags is
 `uv run twinlex <command> --help`, built in `packages/core/src/twinlex/cli.py`.
 
@@ -302,7 +302,7 @@ notes as PDF annotations to open in Preview.
 Start the fake LLM server, then point the translation at it:
 
 ```bash
-uv run python packages/core/tests/support/stub_llm.py --port 9911
+cargo run --manifest-path packages/engine/Cargo.toml --example stub_llm -- --port 9911
 ```
 
 ```bash
