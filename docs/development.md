@@ -393,7 +393,8 @@ owner may bypass it only when merging a pull request.
 ## Evaluation
 
 The blind evaluation and the seeded-error test of the review pass are in `tools/eval/` (for example
-`uv run python tools/eval/review-seeded.py`). These call a real model and cost money. Their results are
+`uv run --project tools/eval python tools/eval/review-seeded.py`; the folder has an environment of its own). These call a real model and
+cost money. Their results are
 working notes kept outside git.
 
 ## Documentation links

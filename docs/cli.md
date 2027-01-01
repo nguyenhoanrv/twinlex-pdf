@@ -1,7 +1,7 @@
 # Command line
 
-The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`). What it does not do yet, `ocr` and the translation
-of scans, pages that are pictures and figures with text, it hands to the Python core (`packages/core`) beside it; the first line on stderr says which of the
+The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`). What it does not do yet, the
+translation of Japanese documents, scans, pages that are pictures and figures with text, it hands to the Python core (`packages/core`) beside it; the first line on stderr says which of the
 two ran. Its `--help` text, messages and errors are in Vietnamese; this page describes them in English. The authority for the exact flags is
 `twinlex <command> --help`.
 
