@@ -11,9 +11,9 @@ pub struct ChatCitation {
     #[doc = "May be absent: box of the cited excerpt on the original page, `[x0, y0, x1, y1]` normalized 0..1 in the frame of `paragraphs.json` `src_box` (unrotated CropBox, top-left origin). Once the page gets translated, the app joins it to the paragraph it overlaps most."]
     #[serde(rename = "box", skip_serializing_if = "::std::option::Option::is_none")]
     pub box_: ::std::option::Option<[f64; 4usize]>,
-    #[doc = "Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the web UI, not by the shape."]
+    #[doc = "Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the interface, not by the shape."]
     pub n: u32,
-    #[doc = "1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the web UI, not by the shape."]
+    #[doc = "1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the interface, not by the shape."]
     pub page: u32,
     #[doc = "May be absent (page not translated, or no paragraph matched): paragraph of the translation the excerpt belongs to."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -44,12 +44,12 @@ pub struct ChatEntry {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub scope: ::std::option::Option<ChatScope>,
 }
-#[doc = "`<out>/chat.json`: the \"Ask AI\" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the web UI (`sanitizeChat`, field by field). The core never reads it."]
+#[doc = "`<out>/chat.json`: the \"Ask AI\" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the interface (`sanitizeChat`, field by field). The core never reads it."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ChatFile {
     pub messages: ::std::vec::Vec<ChatEntry>,
-    #[doc = "Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the web UI does not check the version."]
+    #[doc = "Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the interface does not check the version."]
     pub version: u32,
 }
 #[doc = "`ChatRole`"]

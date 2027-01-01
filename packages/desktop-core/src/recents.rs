@@ -349,9 +349,9 @@ pub fn now_iso() -> String {
     chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
 }
 
-/// `out_dir` of a library item coming from the webview: only accepts the directory Rust derives from `pdf` itself (`<name>-vi/` next to the
+/// `out_dir` of a library item coming from the interface: only accepts the directory Rust derives from `pdf` itself (`<name>-vi/` next to the
 /// original, like the core) or a directory already known in this session (`known`, not counting `recents.json` itself). A library item makes
-/// a directory "known" in later sessions (`sidecar_files::recent_dirs`), so the webview must not get to choose it.
+/// a directory "known" in later sessions (`sidecar_files::recent_dirs`), so the interface must not get to choose it.
 pub fn check_recent_entry(entry: &RecentEntry, known: impl IntoIterator<Item = PathBuf>) -> Result<(), String> {
     let out = Path::new(&entry.out_dir);
     if !Path::new(&entry.pdf).is_absolute() || !out.is_absolute() {
@@ -394,7 +394,7 @@ fn update_recents(path: &Path, change: impl FnOnce(&mut Vec<RecentEntry>)) -> Re
 pub const NO_SOURCE_PDF: &str = "Không mở được file PDF gốc của sách này. Hãy mở lại sách từ file PDF gốc (hoặc từ Thư viện) rồi hỏi lại.";
 const MAX_SOURCE_PDFS: usize = 256;
 
-/// (original PDF, translation directory) pairs opened in this session through `probe_translation`. The web UI never names the PDF of a
+/// (original PDF, translation directory) pairs opened in this session through `probe_translation`. The interface never names the PDF of a
 /// whole-book question: Rust takes it from here or from the library, and only when the directory is that PDF's derived `<name>-vi/`.
 #[derive(Default)]
 pub struct SourcePdfs(Mutex<Vec<(PathBuf, PathBuf)>>);
@@ -793,7 +793,7 @@ mod tests {
     }
 
     #[test]
-    fn stale_last_page_from_the_webview_does_not_overwrite_the_saved_one_on_disk() {
+    fn stale_last_page_from_the_interface_does_not_overwrite_the_saved_one_on_disk() {
         let dir = scratch("stalepage");
         let path = dir.join("recents.json");
         update_recents(&path, |list| upsert(list, entry("/a.pdf"))).unwrap();
@@ -951,7 +951,7 @@ mod tests {
         // Same directory, written differently (trailing `/`; `/tmp` is a symlink to `/private/tmp` on macOS).
         e.out_dir = format!("{}/", dir.join("bài báo-vi").display());
         assert!(check_recent_entry(&e, vec![]).is_ok());
-        // An arbitrary directory from the webview (for example the user's home directory): rejected, even with an ok result.json.
+        // An arbitrary directory from the interface (for example the user's home directory): rejected, even with an ok result.json.
         let other = dir.join("thư mục lạ");
         fs::create_dir_all(&other).unwrap();
         fs::write(other.join("result.json"), r#"{"status":"ok"}"#).unwrap();
@@ -1043,7 +1043,7 @@ mod tests {
         write_stored(&path, &[e.clone()], vec![]).unwrap();
         let expected = "[\n  {\n    \"date\": \"2026-11-20T00:00:00+07:00\",\n    \"last_page\": null,\n    \"last_read_at\": null,\n    \"model\": null,\n    \"opened_at\": \"2026-11-20T00:00:00+07:00\",\n    \"out_dir\": \"/a.pdf-vi\",\n    \"pages\": null,\n    \"pdf\": \"/a.pdf\",\n    \"status\": \"ok\",\n    \"title\": null,\n    \"title_vi\": null,\n    \"total_pages\": null\n  }\n]";
         assert_eq!(fs::read_to_string(&path).unwrap(), expected);
-        // What the web UI receives: struct order, null for every unknown value, then the two flags.
+        // What the interface receives: struct order, null for every unknown value, then the two flags.
         let view = RecentView { entry: e, pdf_exists: true, outputs_exist: false };
         let expected = r#"{"pdf":"/a.pdf","out_dir":"/a.pdf-vi","date":"2026-11-20T00:00:00+07:00","total_pages":null,"model":null,"pages":null,"status":"ok","opened_at":"2026-11-20T00:00:00+07:00","last_page":null,"last_read_at":null,"title":null,"title_vi":null,"pdf_exists":true,"outputs_exist":false}"#;
         assert_eq!(serde_json::to_string(&view).unwrap(), expected);

@@ -209,7 +209,7 @@ impl ::std::convert::TryFrom<::std::string::String> for AskRequestSide {
         value.parse()
     }
 }
-#[doc = "One stdin line of `twinlex assist --stdio`. Written only by Rust (`assist.rs` `prepare_ask`, `cancel_line`) after its own checks, never by the web UI; read by the core (`assist.Assistant.handle_line`, key by key: unknown keys are ignored, a bad request gets an `error` event and the session goes on). Lines are under 4 MB."]
+#[doc = "One stdin line of `twinlex assist --stdio`. Written only by Rust (`assist.rs` `prepare_ask`, `cancel_line`) after its own checks, never by the interface; read by the core (`assist.Assistant.handle_line`, key by key: unknown keys are ignored, a bad request gets an `error` event and the session goes on). Lines are under 4 MB."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type")]
 pub enum AssistRequest {
@@ -229,7 +229,7 @@ pub enum AssistRequest {
         #[doc = "May be absent."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         paragraph_id: ::std::option::Option<::std::string::String>,
-        #[doc = "Present with `scope` `book` only: absolute path of the original PDF of the book being read. Rust fills it from the PDF it opened next to `out_dir` (never from the web UI) and checks that `out_dir` is that PDF's `<name>-vi/` folder; the core reads it only to build the book index."]
+        #[doc = "Present with `scope` `book` only: absolute path of the original PDF of the book being read. Rust fills it from the PDF it opened next to `out_dir` (never from the interface) and checks that `out_dir` is that PDF's `<name>-vi/` folder; the core reads it only to build the book index."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         pdf: ::std::option::Option<::std::string::String>,
         #[doc = "May be absent (`passage`). `passage`: the open passage, its summary and the glossary; `book` (chat only): the core searches the whole book and sends only the excerpts it found."]

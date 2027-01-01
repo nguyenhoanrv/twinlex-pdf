@@ -1,0 +1,1278 @@
+{
+ "numPages": 634,
+ "outline": [
+  {
+   "title": "Preface",
+   "page": 15,
+   "children": []
+  },
+  {
+   "title": "Acknowledgments",
+   "page": 19,
+   "children": []
+  },
+  {
+   "title": "Introduction",
+   "page": 21,
+   "children": [
+    {
+     "title": "A History",
+     "page": 22,
+     "children": []
+    },
+    {
+     "title": "Optimization Process",
+     "page": 24,
+     "children": []
+    },
+    {
+     "title": "Mathematical Formulation",
+     "page": 25,
+     "children": []
+    },
+    {
+     "title": "Applications",
+     "page": 27,
+     "children": []
+    },
+    {
+     "title": "Minima",
+     "page": 30,
+     "children": []
+    },
+    {
+     "title": "Optimality Conditions",
+     "page": 30,
+     "children": []
+    },
+    {
+     "title": "Overview",
+     "page": 34,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 40,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 40,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Derivatives and Gradients",
+   "page": 43,
+   "children": [
+    {
+     "title": "Derivatives",
+     "page": 43,
+     "children": []
+    },
+    {
+     "title": "Derivatives in Multiple Dimensions",
+     "page": 45,
+     "children": []
+    },
+    {
+     "title": "Numerical Differentiation",
+     "page": 46,
+     "children": []
+    },
+    {
+     "title": "Automatic Differentiation",
+     "page": 49,
+     "children": []
+    },
+    {
+     "title": "Regression Gradient",
+     "page": 55,
+     "children": []
+    },
+    {
+     "title": "Simultaneous Perturbation Stochastic Gradient Approximation",
+     "page": 57,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 58,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 59,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Bracketing",
+   "page": 63,
+   "children": [
+    {
+     "title": "Unimodality",
+     "page": 63,
+     "children": []
+    },
+    {
+     "title": "Finding an Initial Bracket",
+     "page": 63,
+     "children": []
+    },
+    {
+     "title": "Fibonacci Search",
+     "page": 65,
+     "children": []
+    },
+    {
+     "title": "Golden Section Search",
+     "page": 67,
+     "children": []
+    },
+    {
+     "title": "Quadratic Fit Search",
+     "page": 71,
+     "children": []
+    },
+    {
+     "title": "Shubert-Piyavskii Method",
+     "page": 73,
+     "children": []
+    },
+    {
+     "title": "Bisection Method",
+     "page": 77,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 79,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 79,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Local Descent",
+   "page": 81,
+   "children": [
+    {
+     "title": "Descent Direction Iteration",
+     "page": 81,
+     "children": []
+    },
+    {
+     "title": "Step Factors",
+     "page": 82,
+     "children": []
+    },
+    {
+     "title": "Line Search",
+     "page": 84,
+     "children": []
+    },
+    {
+     "title": "Approximate Line Search",
+     "page": 85,
+     "children": []
+    },
+    {
+     "title": "Trust Region Methods",
+     "page": 91,
+     "children": []
+    },
+    {
+     "title": "Termination Conditions",
+     "page": 93,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 94,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 94,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "First-Order Methods",
+   "page": 97,
+   "children": [
+    {
+     "title": "Gradient Descent",
+     "page": 97,
+     "children": []
+    },
+    {
+     "title": "Conjugate Gradient",
+     "page": 99,
+     "children": []
+    },
+    {
+     "title": "Momentum",
+     "page": 101,
+     "children": []
+    },
+    {
+     "title": "Nesterov Momentum",
+     "page": 102,
+     "children": []
+    },
+    {
+     "title": "AdaGrad",
+     "page": 102,
+     "children": []
+    },
+    {
+     "title": "RMSProp",
+     "page": 104,
+     "children": []
+    },
+    {
+     "title": "Adadelta",
+     "page": 104,
+     "children": []
+    },
+    {
+     "title": "Adam",
+     "page": 106,
+     "children": []
+    },
+    {
+     "title": "Hypergradient Descent",
+     "page": 106,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 109,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 109,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Second-Order Methods",
+   "page": 115,
+   "children": [
+    {
+     "title": "Newton's Method",
+     "page": 115,
+     "children": []
+    },
+    {
+     "title": "Secant Method",
+     "page": 117,
+     "children": []
+    },
+    {
+     "title": "Levenberg-Marquardt Algorithm",
+     "page": 120,
+     "children": []
+    },
+    {
+     "title": "Levenberg-Marquardt for Sum of Squares",
+     "page": 122,
+     "children": []
+    },
+    {
+     "title": "Quasi-Newton Methods",
+     "page": 123,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 126,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 126,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Direct Methods",
+   "page": 133,
+   "children": [
+    {
+     "title": "Cyclic Coordinate Search",
+     "page": 133,
+     "children": []
+    },
+    {
+     "title": "Powell's Method",
+     "page": 135,
+     "children": []
+    },
+    {
+     "title": "Hooke-Jeeves",
+     "page": 136,
+     "children": []
+    },
+    {
+     "title": "Generalized Pattern Search",
+     "page": 137,
+     "children": []
+    },
+    {
+     "title": "Nelder-Mead Simplex Method",
+     "page": 139,
+     "children": []
+    },
+    {
+     "title": "Divided Rectangles",
+     "page": 144,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 151,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 151,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Stochastic Methods",
+   "page": 155,
+   "children": [
+    {
+     "title": "Noisy Descent",
+     "page": 155,
+     "children": []
+    },
+    {
+     "title": "Mesh Adaptive Direct Search",
+     "page": 156,
+     "children": []
+    },
+    {
+     "title": "Memory-Efficient Zeroth-Order Optimization",
+     "page": 158,
+     "children": []
+    },
+    {
+     "title": "Simulated Annealing",
+     "page": 160,
+     "children": []
+    },
+    {
+     "title": "Cross-Entropy Method",
+     "page": 164,
+     "children": []
+    },
+    {
+     "title": "Proposal Distribution Descent",
+     "page": 168,
+     "children": []
+    },
+    {
+     "title": "Information-Geometric Optimization",
+     "page": 169,
+     "children": []
+    },
+    {
+     "title": "Covariance Matrix Adaptation",
+     "page": 172,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 176,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 176,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Population Methods",
+   "page": 183,
+   "children": [
+    {
+     "title": "Population Iteration",
+     "page": 183,
+     "children": []
+    },
+    {
+     "title": "Genetic Algorithms",
+     "page": 184,
+     "children": []
+    },
+    {
+     "title": "Differential Evolution",
+     "page": 192,
+     "children": []
+    },
+    {
+     "title": "Particle Swarm Optimization",
+     "page": 192,
+     "children": []
+    },
+    {
+     "title": "Firefly Algorithm",
+     "page": 194,
+     "children": []
+    },
+    {
+     "title": "Cuckoo Search",
+     "page": 197,
+     "children": []
+    },
+    {
+     "title": "Hybrid Methods",
+     "page": 199,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 199,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 201,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Constraints",
+   "page": 203,
+   "children": [
+    {
+     "title": "Constrained Optimization",
+     "page": 203,
+     "children": []
+    },
+    {
+     "title": "Constraint Types",
+     "page": 204,
+     "children": []
+    },
+    {
+     "title": "Transformations to Remove Constraints",
+     "page": 205,
+     "children": []
+    },
+    {
+     "title": "Removing Affine Equality Constraints",
+     "page": 207,
+     "children": []
+    },
+    {
+     "title": "Projected Iterative Methods",
+     "page": 208,
+     "children": []
+    },
+    {
+     "title": "Lagrange Multipliers",
+     "page": 209,
+     "children": []
+    },
+    {
+     "title": "Inequality Constraints",
+     "page": 212,
+     "children": []
+    },
+    {
+     "title": "Slack Variables",
+     "page": 215,
+     "children": []
+    },
+    {
+     "title": "Penalty Methods",
+     "page": 215,
+     "children": []
+    },
+    {
+     "title": "Method of Multipliers",
+     "page": 217,
+     "children": []
+    },
+    {
+     "title": "Interior Point Methods",
+     "page": 219,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 221,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 221,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Duality",
+   "page": 229,
+   "children": [
+    {
+     "title": "Dual Problem",
+     "page": 229,
+     "children": []
+    },
+    {
+     "title": "Primal-Dual Methods",
+     "page": 233,
+     "children": []
+    },
+    {
+     "title": "Dual Ascent",
+     "page": 236,
+     "children": []
+    },
+    {
+     "title": "Alternating Direction Method of Multipliers",
+     "page": 239,
+     "children": []
+    },
+    {
+     "title": "ADMM Applications",
+     "page": 243,
+     "children": []
+    },
+    {
+     "title": "Distributed Methods",
+     "page": 254,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 259,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 259,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Linear Programming",
+   "page": 269,
+   "children": [
+    {
+     "title": "Problem Formulation",
+     "page": 269,
+     "children": []
+    },
+    {
+     "title": "Simplex Algorithm",
+     "page": 275,
+     "children": []
+    },
+    {
+     "title": "Dual Certificates",
+     "page": 286,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 289,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 289,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Quadratic Programming",
+   "page": 293,
+   "children": [
+    {
+     "title": "Problem Formulation",
+     "page": 293,
+     "children": []
+    },
+    {
+     "title": "Unconstrained Least-Squares Problems",
+     "page": 294,
+     "children": []
+    },
+    {
+     "title": "Least Squares with Linear Inequalities",
+     "page": 298,
+     "children": []
+    },
+    {
+     "title": "Least Distance Programming",
+     "page": 301,
+     "children": []
+    },
+    {
+     "title": "Solving Nonnegative Least-Squares Problems",
+     "page": 305,
+     "children": []
+    },
+    {
+     "title": "Dual Certificates",
+     "page": 307,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 310,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 311,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Disciplined Convex Programming",
+   "page": 317,
+   "children": [
+    {
+     "title": "Canonical Form",
+     "page": 317,
+     "children": []
+    },
+    {
+     "title": "Verification",
+     "page": 318,
+     "children": []
+    },
+    {
+     "title": "Canonicalization",
+     "page": 327,
+     "children": []
+    },
+    {
+     "title": "Solving",
+     "page": 334,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 337,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 337,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Multiobjective Optimization",
+   "page": 345,
+   "children": [
+    {
+     "title": "Pareto Optimality",
+     "page": 345,
+     "children": []
+    },
+    {
+     "title": "Constraint Methods",
+     "page": 349,
+     "children": []
+    },
+    {
+     "title": "Weight Methods",
+     "page": 351,
+     "children": []
+    },
+    {
+     "title": "Multiobjective Population Methods",
+     "page": 354,
+     "children": []
+    },
+    {
+     "title": "Preference Elicitation",
+     "page": 360,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 364,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 364,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Sampling Plans",
+   "page": 369,
+   "children": [
+    {
+     "title": "Full Factorial",
+     "page": 369,
+     "children": []
+    },
+    {
+     "title": "Random Sampling",
+     "page": 370,
+     "children": []
+    },
+    {
+     "title": "Uniform Projection Plans",
+     "page": 371,
+     "children": []
+    },
+    {
+     "title": "Stratified Sampling",
+     "page": 372,
+     "children": []
+    },
+    {
+     "title": "Space-Filling Metrics",
+     "page": 372,
+     "children": []
+    },
+    {
+     "title": "Space-Filling Subsets",
+     "page": 376,
+     "children": []
+    },
+    {
+     "title": "Quasi-Random Sequences",
+     "page": 379,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 381,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 383,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Surrogate Models",
+   "page": 385,
+   "children": [
+    {
+     "title": "Fitting Surrogate Models",
+     "page": 385,
+     "children": []
+    },
+    {
+     "title": "Linear Models",
+     "page": 386,
+     "children": []
+    },
+    {
+     "title": "Basis Functions",
+     "page": 387,
+     "children": []
+    },
+    {
+     "title": "Fitting Noisy Objective Functions",
+     "page": 392,
+     "children": []
+    },
+    {
+     "title": "Model Selection",
+     "page": 395,
+     "children": []
+    },
+    {
+     "title": "Multifidelity Surrogate Models",
+     "page": 403,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 404,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 405,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Probabilistic Surrogate Models",
+   "page": 409,
+   "children": [
+    {
+     "title": "Gaussian Distribution",
+     "page": 409,
+     "children": []
+    },
+    {
+     "title": "Gaussian Processes",
+     "page": 411,
+     "children": []
+    },
+    {
+     "title": "Prediction",
+     "page": 414,
+     "children": []
+    },
+    {
+     "title": "Gradient Measurements",
+     "page": 416,
+     "children": []
+    },
+    {
+     "title": "Noisy Measurements",
+     "page": 419,
+     "children": []
+    },
+    {
+     "title": "Fitting Gaussian Processes",
+     "page": 421,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 421,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 422,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Surrogate Optimization",
+   "page": 431,
+   "children": [
+    {
+     "title": "Prediction-Based Exploration",
+     "page": 431,
+     "children": []
+    },
+    {
+     "title": "Error-Based Exploration",
+     "page": 432,
+     "children": []
+    },
+    {
+     "title": "Lower Confidence Bound Exploration",
+     "page": 433,
+     "children": []
+    },
+    {
+     "title": "Probability of Improvement Exploration",
+     "page": 433,
+     "children": []
+    },
+    {
+     "title": "Expected Improvement Exploration",
+     "page": 434,
+     "children": []
+    },
+    {
+     "title": "Safe Optimization",
+     "page": 436,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 444,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 444,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Optimization Under Uncertainty",
+   "page": 447,
+   "children": [
+    {
+     "title": "Uncertainty",
+     "page": 447,
+     "children": []
+    },
+    {
+     "title": "Set-Based Uncertainty",
+     "page": 449,
+     "children": []
+    },
+    {
+     "title": "Probabilistic Uncertainty",
+     "page": 452,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 459,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 459,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Uncertainty Propagation",
+   "page": 463,
+   "children": [
+    {
+     "title": "Sampling Methods",
+     "page": 463,
+     "children": []
+    },
+    {
+     "title": "Taylor Approximation",
+     "page": 464,
+     "children": []
+    },
+    {
+     "title": "Polynomial Chaos",
+     "page": 465,
+     "children": []
+    },
+    {
+     "title": "Bayesian Monte Carlo",
+     "page": 475,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 477,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 477,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Discrete Optimization",
+   "page": 483,
+   "children": [
+    {
+     "title": "Integer Programs",
+     "page": 484,
+     "children": []
+    },
+    {
+     "title": "Rounding",
+     "page": 485,
+     "children": []
+    },
+    {
+     "title": "Cutting Planes",
+     "page": 486,
+     "children": []
+    },
+    {
+     "title": "Branch and Bound",
+     "page": 491,
+     "children": []
+    },
+    {
+     "title": "Dynamic Programming",
+     "page": 494,
+     "children": []
+    },
+    {
+     "title": "Ant Colony Optimization",
+     "page": 497,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 501,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 501,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Expression Optimization",
+   "page": 509,
+   "children": [
+    {
+     "title": "Grammars",
+     "page": 509,
+     "children": []
+    },
+    {
+     "title": "Genetic Programming",
+     "page": 513,
+     "children": []
+    },
+    {
+     "title": "Grammatical Evolution",
+     "page": 517,
+     "children": []
+    },
+    {
+     "title": "Probabilistic Grammars",
+     "page": 521,
+     "children": []
+    },
+    {
+     "title": "Probabilistic Prototype Trees",
+     "page": 522,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 529,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 530,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Multidisciplinary Optimization",
+   "page": 535,
+   "children": [
+    {
+     "title": "Disciplinary Analyses",
+     "page": 535,
+     "children": []
+    },
+    {
+     "title": "Interdisciplinary Compatibility",
+     "page": 537,
+     "children": []
+    },
+    {
+     "title": "Architectures",
+     "page": 541,
+     "children": []
+    },
+    {
+     "title": "Multidisciplinary Design Feasible",
+     "page": 541,
+     "children": []
+    },
+    {
+     "title": "Sequential Optimization",
+     "page": 544,
+     "children": []
+    },
+    {
+     "title": "Individual Discipline Feasible",
+     "page": 546,
+     "children": []
+    },
+    {
+     "title": "Collaborative Optimization",
+     "page": 551,
+     "children": []
+    },
+    {
+     "title": "Simultaneous Analysis and Design",
+     "page": 554,
+     "children": []
+    },
+    {
+     "title": "Summary",
+     "page": 555,
+     "children": []
+    },
+    {
+     "title": "Exercises",
+     "page": 556,
+     "children": []
+    }
+   ]
+  },
+  {
+   "title": "Appendices",
+   "page": 559,
+   "children": [
+    {
+     "title": "Julia",
+     "page": 561,
+     "children": [
+      {
+       "title": "Types",
+       "page": 561,
+       "children": []
+      },
+      {
+       "title": "Functions",
+       "page": 575,
+       "children": []
+      },
+      {
+       "title": "Control Flow",
+       "page": 578,
+       "children": []
+      },
+      {
+       "title": "Packages",
+       "page": 580,
+       "children": []
+      }
+     ]
+    },
+    {
+     "title": "Test Functions",
+     "page": 581,
+     "children": [
+      {
+       "title": "Ackley's Function",
+       "page": 581,
+       "children": []
+      },
+      {
+       "title": "Booth's Function",
+       "page": 581,
+       "children": []
+      },
+      {
+       "title": "Branin Function",
+       "page": 584,
+       "children": []
+      },
+      {
+       "title": "Flower Function",
+       "page": 585,
+       "children": []
+      },
+      {
+       "title": "Michalewicz Function",
+       "page": 586,
+       "children": []
+      },
+      {
+       "title": "Rosenbrock's Banana Function",
+       "page": 587,
+       "children": []
+      },
+      {
+       "title": "Wheeler's Ridge",
+       "page": 588,
+       "children": []
+      },
+      {
+       "title": "Circle Function",
+       "page": 589,
+       "children": []
+      }
+     ]
+    },
+    {
+     "title": "Mathematical Concepts",
+     "page": 591,
+     "children": [
+      {
+       "title": "Asymptotic Notation",
+       "page": 591,
+       "children": []
+      },
+      {
+       "title": "Taylor Expansion",
+       "page": 593,
+       "children": []
+      },
+      {
+       "title": "Convexity",
+       "page": 594,
+       "children": []
+      },
+      {
+       "title": "Norms",
+       "page": 597,
+       "children": []
+      },
+      {
+       "title": "Generalized Gradient",
+       "page": 597,
+       "children": []
+      },
+      {
+       "title": "Matrix Calculus",
+       "page": 599,
+       "children": []
+      },
+      {
+       "title": "Positive Definiteness",
+       "page": 602,
+       "children": []
+      },
+      {
+       "title": "Matrix Decompositions",
+       "page": 602,
+       "children": []
+      },
+      {
+       "title": "Gaussian Distribution",
+       "page": 606,
+       "children": []
+      },
+      {
+       "title": "Gaussian Quadrature",
+       "page": 606,
+       "children": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "References",
+   "page": 611,
+   "children": []
+  },
+  {
+   "title": "Index",
+   "page": 627,
+   "children": []
+  }
+ ]
+}

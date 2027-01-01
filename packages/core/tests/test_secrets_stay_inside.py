@@ -5,7 +5,7 @@
 A real `translate --progress-json` with a model of an account: the compiled gateway calls the account's own host, which is played by the
 fake LLM server behind support/https_front.py. The first calls succeed, then the server refuses with a 401 that repeats the token, as
 providers do. The tokens have no shape a pattern could recognise. They, and the keys in the configuration file, must not appear in the
-command line of any process of the run, on stdout (the events the app forwards to its web UI) or stderr, or in any file of the output
+command line of any process of the run, on stdout (the events the app forwards to its interface) or stderr, or in any file of the output
 directory (run.log, result.json, runs.jsonl, .resume.json...). No call may fall back to a key.
 """
 

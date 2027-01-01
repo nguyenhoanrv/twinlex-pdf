@@ -1,0 +1,13 @@
+{
+  "name": "@twinlex/desktop",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Twinlex PDF, the app (Rust, GPUI Kit, MuPDF); the scripts only wrap cargo for turbo. The version of the app is in Cargo.toml",
+  "scripts": {
+    "lint": "cargo clippy --locked --all-targets -- -D warnings",
+    "test": "cargo test --locked --lib"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6"
+  }
+}

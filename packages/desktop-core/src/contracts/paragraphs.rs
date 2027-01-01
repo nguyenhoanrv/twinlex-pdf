@@ -24,7 +24,7 @@ impl ::std::convert::From<[f64; 4usize]> for Box4 {
         Self(value)
     }
 }
-#[doc = "`<out>/paragraphs.json`, the paragraph map (`parmap.write_map`): for each paragraph, its boxes on the original and on the translation and both texts. Written by the core (indent 1); read by Rust (`load_paragraph_map`: only checks `version` 1 and a `paragraphs` array, then passes the JSON through), the web UI (`parseParagraphMap`, record by record) and the core. Up to 64 MB."]
+#[doc = "`<out>/paragraphs.json`, the paragraph map (`parmap.write_map`): for each paragraph, its boxes on the original and on the translation and both texts. Written by the core (indent 1); read by Rust (`load_paragraph_map`: only checks `version` 1 and a `paragraphs` array, then passes the JSON through), the interface (`parseParagraphMap`, record by record) and the core. Up to 64 MB."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct ParagraphMapFile {
     #[doc = "May be absent (then 0): commit count of a book translated in parts, equal to `result.json` `book_rev` when both files belong to the same commit."]

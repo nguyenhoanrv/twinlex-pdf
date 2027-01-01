@@ -11,13 +11,9 @@ __pycache__/
 dist/
 node_modules/
 .turbo/
-apps/desktop/dist/
-apps/desktop/src-tauri/target/
 packages/desktop-core/target/
-apps/desktop/src-tauri/gen/
-apps/desktop/src-tauri/resources/core/*
-!apps/desktop/src-tauri/resources/core/.gitkeep
-apps/desktop/.build-cache/
+# downloads that tools/build-core keeps between builds
+packages/core/.build-cache/
 # cargo-typify installed by packages/contracts/scripts/gen.mjs
 packages/contracts/.tools/
 

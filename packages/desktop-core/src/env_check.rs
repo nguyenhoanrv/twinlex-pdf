@@ -1,6 +1,6 @@
 //! Checks whether the env file the user picked has a key for the model that will be used, so Settings can warn before translating.
 //!
-//! Returns only yes/no and variable names: key values never leave this function and never pass through the webview. The model names
+//! Returns only yes/no and variable names: key values never leave this function and never pass through the interface. The model names
 //! (`TWINLEX_MODEL`, `TWINLEX_REVIEW_MODEL`, `TWINLEX_GLOSSARY_MODEL`) are returned so Settings can show them
 //! read-only. The file-reading and key-checking rules follow the core (`packages/core/src/twinlex/config.py`: `load_env_file`,
 //! `ensure_provider_key`, `Settings.from_env`) so the result matches what happens when the core actually runs. Which variables a provider
@@ -212,7 +212,7 @@ fn empty(status: EnvStatus, message: String, model: Option<&str>) -> EnvCheck {
     }
 }
 
-/// Reads the env file at `env_file` for `model` (both come from the webview, so they are checked again here): the model and the file's text,
+/// Reads the env file at `env_file` for `model` (both come from the interface, so they are checked again here): the model and the file's text,
 /// or the finished check when there is nothing to look into.
 fn read(env_file: Option<&str>, model: Option<&str>) -> Result<(Option<String>, String), Box<EnvCheck>> {
     let model = normalize_model(model).map_err(|e| Box::new(empty(EnvStatus::InvalidModel, e, None)))?;

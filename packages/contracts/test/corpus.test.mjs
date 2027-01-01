@@ -1,4 +1,4 @@
-// Every corpus file against its schema (ajv, draft-07), and the generated zod validators against ajv on the same files.
+// Every corpus file against its schema (ajv, draft-07).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
@@ -49,31 +49,6 @@ describe("corpus", () => {
         for (const [i, v] of valuesOf(file).entries()) assert.ok(v.broken || !validate(v.value), `value ${i + 1} passes`);
       });
     }
-  }
-});
-
-describe("generated zod validators agree with ajv", () => {
-  assert.ok(process.features.typescript, "this test imports the generated .ts files: Node with type stripping (22.18+) is needed");
-  for (const { stem, schema } of schemas) {
-    it(stem, async () => {
-      const mod = await import(path.join(PKG, "gen/ts", `${stem}.ts`));
-      const zodSchema = mod[`${schema.title}Schema`];
-      assert.ok(zodSchema, `gen/ts/${stem}.ts exports ${schema.title}Schema`);
-      const validate = validatorOf(schema);
-      const { valid, readable, invalid } = corpusOf(stem);
-      for (const file of [...valid, ...readable, ...invalid]) {
-        for (const [i, v] of valuesOf(file).entries()) {
-          if (v.broken) continue;
-          const expected = validate(v.value);
-          const parsed = zodSchema.safeParse(v.value);
-          assert.equal(
-            parsed.success,
-            expected,
-            `${rel(file)} value ${i + 1}: ajv ${expected}, zod ${parsed.success} ${parsed.error?.message ?? ""}`,
-          );
-        }
-      }
-    });
   }
 });
 

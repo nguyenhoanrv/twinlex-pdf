@@ -36,19 +36,19 @@ pub struct Highlight {
     #[doc = "May be absent; written only as `true` (text no longer found after a rebuild, the highlight now covers the whole paragraph)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub needs_review: ::std::option::Option<bool>,
-    #[doc = "May be absent (no note). Never empty when written by the web UI."]
+    #[doc = "May be absent (no note). Never empty when written by the interface."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub note: ::std::option::Option<::std::string::String>,
     #[doc = "Position of `text` in the paragraph's text; -1 when unknown."]
     pub offset: i64,
-    #[doc = "1-based page number. Page 0 is rejected by Rust `check_items`, the web UI and the core, not by the shape."]
+    #[doc = "1-based page number. Page 0 is rejected by Rust `check_items`, the interface and the core, not by the shape."]
     pub page: u32,
     #[doc = "Paragraph of `paragraphs.json`; empty when the highlight was made without a paragraph map or outside every paragraph."]
     pub paragraph_id: ::std::string::String,
-    #[doc = "Rectangles in the page's rotated view; the web UI keeps at most 500."]
+    #[doc = "Rectangles in the page's rotated view; the interface keeps at most 500."]
     pub rects: ::std::vec::Vec<Box4>,
     pub side: Side,
-    #[doc = "Selected text (the web UI keeps at most 4000 characters)."]
+    #[doc = "Selected text (the interface keeps at most 4000 characters)."]
     pub text: ::std::string::String,
 }
 #[doc = "yellow: key point, blue: to review, red: mistranslated, green: to remember."]
@@ -110,12 +110,12 @@ impl ::std::convert::TryFrom<::std::string::String> for HighlightColor {
         value.parse()
     }
 }
-#[doc = "`<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the web UI (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item)."]
+#[doc = "`<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the interface (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct NotesFile {
     pub highlights: ::std::vec::Vec<Highlight>,
-    #[doc = "Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the web UI drops its items."]
+    #[doc = "Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the interface drops its items."]
     pub version: u32,
 }
 #[doc = "Which PDF: `src` the original, `dst` the translation."]

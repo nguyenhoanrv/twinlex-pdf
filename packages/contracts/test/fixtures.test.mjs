@@ -1,4 +1,4 @@
-// The shared test cases in fixtures/ (read by the app's vitest and the core's pytest) use parts of two contracts: the
+// The shared test cases in fixtures/ (read by the tests of the app and of the core) use parts of two contracts: the
 // paragraph records of `paragraphs.json` and the items of `overrides.json`. The cases only carry the keys they need, so
 // they are checked against those definitions with `required` dropped: every key they use must exist with its type.
 // override-guard-cases.json holds guard inputs and outputs (strings), no contract shape.

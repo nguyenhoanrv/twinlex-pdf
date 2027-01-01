@@ -24,7 +24,7 @@ Useful repository-wide checks:
 ```bash
 npx turbo run lint typecheck test
 npx turbo run lint typecheck --filter=@twinlex/core
-npx turbo run typecheck test --filter=@twinlex/desktop
+npx turbo run lint test --filter=@twinlex/desktop
 npm run gen --workspace @twinlex/contracts -- --check
 ```
 
@@ -42,7 +42,7 @@ See [docs/development.md](docs/development.md) for package-specific commands, te
 
 ## Schema changes
 
-Schemas under `packages/contracts/schema/` are shared by Python, Rust and TypeScript.
+Schemas under `packages/contracts/schema/` are shared by Python and Rust.
 
 ```bash
 npm run gen --workspace @twinlex/contracts
@@ -50,7 +50,7 @@ npm run gen --workspace @twinlex/contracts -- --check
 npm test --workspace @twinlex/contracts
 ```
 
-Review both the JSON schemas and their generated Python, Rust and TypeScript types.
+Review both the JSON schemas and their generated Python and Rust types.
 
 ## Documentation
 

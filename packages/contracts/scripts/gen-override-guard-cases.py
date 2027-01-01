@@ -1,4 +1,4 @@
-"""Generates the cross-check cases for the app's manual-edit guard (`problem` of `apps/desktop-gpui/src/edits/guard.rs`).
+"""Generates the cross-check cases for the app's manual-edit guard (`problem` of `apps/desktop/src/edits/guard.rs`).
 
 Runs the core's own `override_problem` (packages/core/src/twinlex/review.py) on each case and writes the results to
 `packages/contracts/fixtures/override-guard-cases.json`; the app's test reads this file and requires its own version to return exactly that.

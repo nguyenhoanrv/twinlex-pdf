@@ -1,6 +1,6 @@
 //! The app's settings (`settings.json` in the app's data directory) and what they still lack before a translation can start.
 //!
-//! The file is a flat JSON object, the shape Tauri's store plugin writes: both apps read and write the same file, so a key this app does
+//! The file is a flat JSON object, the shape the versions up to 0.4 wrote: a key this app does
 //! not know is kept as it is.
 
 use crate::contracts::model_catalog::{ProviderInfo, ProviderInfoAuth};

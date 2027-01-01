@@ -1,12 +1,12 @@
 //! Keeps the `twinlex assist --stdio` assistant process alive and relays questions and answers between the UI and the core.
 //!
-//! Contract with the UI: `apps/desktop/src/translate/assist.ts`. Contract with the core (JSONL over stdin/stdout): the schemas
+//! Contract with the core (JSONL over stdin/stdout): the schemas
 //! `packages/contracts/schema/assist-request.schema.json` and `assist-event.schema.json`, read in
 //! `packages/core/src/twinlex/assist.py`. Stdout lines (`ready`, session errors, AG-UI events in the `{id, event}` envelope) are
 //! forwarded to the UI verbatim; a question ends only at its `RUN_FINISHED` or `RUN_ERROR`.
-//! The webview never sends a raw string to stdin: `assist_ask` takes a typed `AskRequest`, checks every limit, checks that `out_dir` is a known translation directory (`sidecar_files::known_out_dir`), then Rust serializes it itself into
+//! The interface never sends a raw string to stdin: `assist_ask` takes a typed `AskRequest`, checks every limit, checks that `out_dir` is a known translation directory (`sidecar_files::known_out_dir`), then Rust serializes it itself into
 //! exactly one JSON line. A whole-book question (`scope: "book"`) also carries the book's original PDF, which Rust fills in itself
-//! (`recents::source_pdf_for`: the PDF this directory was opened from, checked to be its `<name>-vi/` origin); the webview has no path field.
+//! (`recents::source_pdf_for`: the PDF this directory was opened from, checked to be its `<name>-vi/` origin); the interface has no path field.
 //!
 //! Process lifecycle:
 //!   - spawned the first time it is needed, through `core_locator`, with the cleaned environment and `--env-file` as for translation
@@ -98,7 +98,7 @@ fn checked_final(line: Value, asked: bool) -> Value {
     }
 }
 
-// ---------- Requests from the webview ----------
+// ---------- Requests from the interface ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -188,7 +188,7 @@ fn too_long(text: &str, limit: usize) -> bool {
 }
 
 /// Checks the request, then builds exactly one JSON line (without the trailing `\n`). `resolve_out_dir` checks that the translation directory is known and
-/// returns the canonicalized path; that path (not the webview's string) is what is sent to the core. For a whole-book question,
+/// returns the canonicalized path; that path (not the interface's string) is what is sent to the core. For a whole-book question,
 /// `resolve_pdf` returns the original PDF of that directory (never called otherwise).
 pub fn prepare_ask(
     id: &str,
@@ -870,7 +870,7 @@ pub(crate) mod tests {
             Ok(PathBuf::from("/tmp/bài báo.pdf"))
         })
         .unwrap();
-        assert_eq!(asked_for, Some(out()), "the PDF is looked up for the checked directory, not the webview's string");
+        assert_eq!(asked_for, Some(out()), "the PDF is looked up for the checked directory, not the interface's string");
         let expected = r#"{"id":"b1","type":"ask","mode":"chat","out_dir":"/tmp/bài báo-vi","selection":"","messages":[{"role":"user","content":"Chương nào?"}],"scope":"book","pdf":"/tmp/bài báo.pdf"}"#;
         assert_eq!(line, expected);
         use crate::contracts::assist_request::{AskRequestScope, AssistRequest};
@@ -890,7 +890,7 @@ pub(crate) mod tests {
         // Explain never searches the whole book
         let r = req(r#"{"mode":"explain","model":"","outDir":"/x","selection":"x","scope":"book"}"#);
         assert!(prepare_ask("b2", &r, |_| Ok(out()), no_pdf).unwrap_err().contains("Hỏi cả sách"));
-        // the webview cannot name the PDF itself
+        // the interface cannot name the PDF itself
         for bad in [
             r#"{"mode":"chat","model":"","outDir":"/x","scope":"book","pdf":"/etc/passwd"}"#,
             r#"{"mode":"chat","model":"","outDir":"/x","scope":"book","sourcePdf":"/etc/passwd"}"#,
@@ -901,7 +901,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn webview_payload_matches_the_ts_contract() {
+    fn interface_payload_matches_the_ts_contract() {
         let r = req(r#"{"mode":"chat","model":"","outDir":"/x","messages":[{"role":"user","content":"Hỏi?"}]}"#);
         assert_eq!(r.mode, AssistMode::Chat);
         assert!(r.selection.is_none() && r.side.is_none() && r.scope.is_none());
@@ -927,7 +927,7 @@ pub(crate) mod tests {
         assert_eq!(v["type"], "ask");
         assert_eq!(v["mode"], "explain");
         assert_eq!(v["model"], "openai/stub");
-        assert_eq!(v["out_dir"], "/tmp/bài báo-vi", "out_dir là đường dẫn đã kiểm, không phải chuỗi của webview");
+        assert_eq!(v["out_dir"], "/tmp/bài báo-vi", "out_dir là đường dẫn đã kiểm, không phải chuỗi của giao diện");
         assert_eq!(v["selection"], "connects all positions");
         assert_eq!(v["paragraph_id"], "p1-01-aaaaaa");
         assert_eq!(v["side"], "src");

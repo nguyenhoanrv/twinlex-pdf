@@ -35,7 +35,7 @@ cannot say: who writes each file, when, and what it means.
 
 `paragraphs.json`, `translations.json`, `overrides.json`, `glossary-user.csv`, `notes.json` and `chat.json` serve
 interactive reading: the reader app uses them, the command line does not need them. Notes and chat are not inside the
-PDF, so rebuilding does not lose them. The app writes its files only through typed Rust commands; see
+PDF, so rebuilding does not lose them. The app writes its files only through `packages/desktop-core/src/sidecar_files.rs`; see
 [apps/desktop/README.md](../apps/desktop/README.md#security).
 
 ### `result.json`

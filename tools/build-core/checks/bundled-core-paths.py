@@ -39,7 +39,7 @@ def core_python(core: Path) -> Path:
 def core_command(core: Path, trace: bool) -> list[str]:
     r"""Command that runs the core exactly as the app does: `python -B -s core/launch.py`; module log mode adds bundled-trace-launch.py.
 
-    On Windows the app's path to the core starts with `\\?\` (Tauri canonicalizes it), which some Windows calls do not accept."""
+    On Windows the app's path to the core starts with `\\?\` (in its canonical form), which some Windows calls do not accept."""
     if WINDOWS:
         core = Path("\\\\?\\" + str(core))
     head = [str(core_python(core)), "-B", "-s"]

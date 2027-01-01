@@ -4,18 +4,17 @@
   // RUSTUP_HOME, PYTHONUTF8, TZ, CI, ...) and their results are never cached, so filtering them buys nothing.
   "envMode": "loose",
   "tasks": {
-    "build": { "outputs": ["dist/**"] },
-    // Not cached: the 68 MB executable builds in a second.
-    "@twinlex/gateway#build": { "cache": false },
+    // packages/gateway only. Not cached: the 68 MB executable builds in a second.
+    "build": { "cache": false },
     "typecheck": {},
     "lint": {},
+    // Not cached: clippy also reads packages/desktop-core, which turbo does not know about.
+    "@twinlex/desktop#lint": { "cache": false },
     // Biome over the TS packages and tools/ (biome.jsonc). Never cached: hashing the whole root takes longer than the 4 s it runs.
     "//#lint": { "inputs": ["biome.jsonc"], "cache": false },
     "test": { "cache": false },
-    // cargo test compiles the app, which embeds the built frontend (frontendDist).
-    "@twinlex/desktop#test": { "dependsOn": ["build"], "cache": false },
     "test:ci": { "cache": false },
-    // packages/contracts: writes the generated types into other packages (core, desktop), so never cached. No task
+    // packages/contracts: writes the generated types into other packages (core, desktop-core), so never cached. No task
     // depends on it: the generated code is committed, and CI runs `gen -- --check` in the desktop job.
     "gen": { "cache": false },
     "test:release": { "cache": false }

@@ -30,7 +30,7 @@ impl ProviderTable {
         Ok(slot.insert(providers).clone())
     }
 
-    /// Keeps the table of a catalog that was just fetched. One in a shape this app does not know is left for the web UI to report.
+    /// Keeps the table of a catalog that was just fetched. One in a shape this app does not know is left for the interface to report.
     pub async fn remember(&self, catalog: &serde_json::Value) {
         if let Ok(providers) = parse(catalog.clone()) {
             *self.0.lock().await = Some(providers);

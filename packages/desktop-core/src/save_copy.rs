@@ -1,5 +1,5 @@
-//! Saves a copy of the translation, or the glossary as CSV, where the user picked in the system's save dialog. The webview has no permission
-//! to write files, so the copy is made here, with the same protections as exporting highlights: never over the original or a translation.
+//! Saves a copy of the translation, or the glossary as CSV, where the user picked in the system's save dialog. The interface writes no
+//! file next to a translation itself: the copy is made here, with the same protections as exporting highlights: never over the original or a translation.
 
 use crate::backend::Backend;
 use crate::export_notes::{clobbers_protected, original_of};
@@ -16,7 +16,7 @@ fn mono_of(dir: &Path) -> Option<PathBuf> {
     })
 }
 
-/// Checks a destination coming from the webview. Returns it with its parent directory canonicalized.
+/// Checks a destination coming from the interface. Returns it with its parent directory canonicalized.
 fn check_dest(dir: &Path, source: &Path, dest: &str, extension: &str) -> Result<PathBuf, String> {
     let out = Path::new(dest);
     let name = out.file_name().and_then(|n| n.to_str()).unwrap_or("");

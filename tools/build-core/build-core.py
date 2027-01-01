@@ -4,10 +4,10 @@ first time they are needed (packages/core/src/twinlex/downloads.py). Runs on App
 macOS, Windows x64 and Linux x86_64/arm64 (gnu; build it on the oldest system the release supports, Ubuntu 22.04); the built core only runs on the same platform as the build machine (the binary libraries are that
 platform's builds).
 
-  uv run python tools/build-core/build-core.py [output dir]      (default apps/desktop/src-tauri/resources/core)
+  uv run python tools/build-core/build-core.py [output dir]      (default packages/core/dist/core)
 
 Needs uv, Bun and the packages of `npm ci` (for the model gateway) and network access at build time (downloading libraries and models); rerunning rebuilds from scratch, downloads are kept
-in apps/desktop/.build-cache.
+in packages/core/.build-cache.
 Check the freshly built core: `uv run python tools/build-core/checks/bundled-core-check.py` (every command path in a clean
 environment, prints sizes).
 
@@ -37,7 +37,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = next(p for p in HERE.parents if (p / "uv.lock").is_file())  # repository root
 CORE = ROOT / "packages" / "core"
-CACHE = ROOT / "apps" / "desktop" / ".build-cache"
+CACHE = CORE / ".build-cache"
 PYVER = "3.12"
 WINDOWS = sys.platform == "win32"
 
@@ -124,7 +124,7 @@ class Layout:
 
 
 def single_python(layout: Layout) -> None:
-    """One interpreter file instead of `python3.12` plus the symlinks `python` and `python3`: Tauri copies a symlink of its resources as a
+    """One interpreter file instead of `python3.12` plus the symlinks `python` and `python3`: the packager copies a symlink as a
     full file, so the app would carry the same 10 MB executable three times."""
     if WINDOWS:
         return
@@ -308,7 +308,7 @@ def main() -> None:
         die("không thấy uv. Cài từ https://docs.astral.sh/uv/.")
     if not shutil.which("bun"):
         die("không thấy Bun (phiên bản trong packages/gateway/.bun-version). Cài từ https://bun.com/.")
-    out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / "apps" / "desktop" / "src-tauri" / "resources" / "core"
+    out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else CORE / "dist" / "core"
     if out == Path(out.anchor) or out in (ROOT, CORE, HERE):
         die(f"thư mục ra không hợp lệ: {out}")
     py_home = portable_python()
@@ -318,7 +318,6 @@ def main() -> None:
     rm(out)
     out.mkdir(parents=True)
     CACHE.mkdir(parents=True, exist_ok=True)
-    (out / ".gitkeep").touch()  # Tauri requires the resources directory even before the core is built; this file is committed
     shutil.copytree(py_home, out / "python", symlinks=True)
     layout = Layout(out / "python")
     sp = out / "site-packages"

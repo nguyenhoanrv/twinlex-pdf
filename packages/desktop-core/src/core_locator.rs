@@ -460,7 +460,7 @@ mod tests {
     /// a nearly empty environment, as on a machine without uv.
     #[test]
     fn built_bundled_core_is_chosen_and_passes_the_core_check() {
-        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps/desktop/src-tauri/resources");
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/dist");
         if bundled_core(Some(&resources)).is_none() {
             eprintln!("bỏ qua: chưa dựng lõi (tools/build-core/build-core.py)");
             return;

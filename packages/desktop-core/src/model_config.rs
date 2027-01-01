@@ -1,15 +1,15 @@
 //! The model configuration the app manages itself, instead of a `.env` file the user writes by hand.
 //!
 //! Two places, two roles:
-//!   - `settings.json` (the web UI's plugin store) holds what is not secret: `model`, `provider`, `apiBase`.
+//!   - `settings.json` (the app's settings) holds what is not secret: `model`, `provider`, `apiBase`.
 //!   - the managed file `secrets/model.env` holds only keys, plus the variables the core needs to treat a self-chosen endpoint
 //!     strictly: `TWINLEX_API_BASE` and `TWINLEX_CUSTOM_API_KEY` (present, even empty, whenever the base URL is).
 //!
 //! The managed file is an ordinary env file that every core spawn gets through `--env-file` (the key reaches the core only that way;
 //! argv carries just the path). It is derived state: each save rebuilds the whole file from the keys it already holds plus the
-//! request, sorted by name. The web UI never receives a key or a base URL back: commands return only the path, and `check_env_file`
+//! request, sorted by name. The interface never receives a key or a base URL back: commands return only the path, and `check_env_file`
 //! reports variable names. The file is `0600` in a `0700` directory (Unix; Windows relies on the inherited ACL of the local data
-//! directory), and the capability file denies the webview any read of that directory.
+//! directory), and the interface never reads that directory.
 //!
 //! The same text format is read by `packages/core/tests/test_redact.py` (`MANAGED_ENV_FILE`).
 

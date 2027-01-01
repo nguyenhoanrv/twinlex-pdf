@@ -55,16 +55,16 @@ class Highlight(BaseModel):
     side: Side
     page: Annotated[StrictInt, Field(ge=0, le=4294967295)]
     """
-    1-based page number. Page 0 is rejected by Rust `check_items`, the web UI and the core, not by the shape.
+    1-based page number. Page 0 is rejected by Rust `check_items`, the interface and the core, not by the shape.
     """
     color: HighlightColor
     rects: list[Box4]
     """
-    Rectangles in the page's rotated view; the web UI keeps at most 500.
+    Rectangles in the page's rotated view; the interface keeps at most 500.
     """
     text: StrictStr
     """
-    Selected text (the web UI keeps at most 4000 characters).
+    Selected text (the interface keeps at most 4000 characters).
     """
     offset: Annotated[StrictInt, Field(ge=-1)]
     """
@@ -72,7 +72,7 @@ class Highlight(BaseModel):
     """
     note: StrictStr | None = None
     """
-    May be absent (no note). Never empty when written by the web UI.
+    May be absent (no note). Never empty when written by the interface.
     """
     created_at: StrictStr
     """
@@ -86,7 +86,7 @@ class Highlight(BaseModel):
 
 class NotesFile(BaseModel):
     """
-    `<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the web UI (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item).
+    `<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the interface (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item).
     """
 
     model_config = ConfigDict(
@@ -94,6 +94,6 @@ class NotesFile(BaseModel):
     )
     version: Annotated[StrictInt, Field(ge=0, le=4294967295)]
     """
-    Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the web UI drops its items.
+    Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the interface drops its items.
     """
     highlights: list[Highlight]

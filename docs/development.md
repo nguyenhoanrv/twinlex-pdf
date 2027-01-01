@@ -1,7 +1,7 @@
 # Development
 
 How to build, test and check the repository. The task graph is `turbo.json`; each package's commands are the `scripts`
-of its `package.json`, which wrap `uv`, `vitest`, `cargo` or `node`. CI is `.github/workflows/ci.yml` (every pull request and every push to
+of its `package.json`, which wrap `uv`, `cargo`, `bun` or `node`. CI is `.github/workflows/ci.yml` (every pull request and every push to
 `main`; a branch without a pull request is not checked) and `.github/workflows/build.yml` (installers). Where these files and this page disagree, the files win.
 
 ## Setup
@@ -12,10 +12,11 @@ plus a uv virtual workspace (root `pyproject.toml`, member `packages/core`, one 
 Needs:
 
 - [uv](https://docs.astral.sh/uv/) (Python 3.12 or 3.13 comes from it);
-- Node 22.13 or later (PDF.js 6 requires it; the tests of `packages/contracts` need 22.18 or later for type stripping);
+- Node 22.13 or later;
 - [Bun](https://bun.com/), the version in `packages/gateway/.bun-version`: it compiles the model gateway;
 - the latest Rust through [rustup](https://rustup.rs);
-- on macOS, the Xcode Command Line Tools (`xcode-select --install`).
+- on macOS, the Xcode Command Line Tools (`xcode-select --install`);
+- on Linux, the packages that the `desktop` job of `.github/workflows/ci.yml` installs.
 
 ```bash
 npm install      # once, at the root
@@ -34,9 +35,9 @@ shell (CI sets it), or run `npx turbo telemetry disable` once for the machine. R
 ## Turbo commands
 
 ```bash
-npx turbo run lint typecheck test                            # every package: Biome, tsc, ruff, pyright, vitest, cargo test, the core's quick tests
+npx turbo run lint typecheck test                            # every package: Biome, tsc, ruff, pyright, clippy, cargo test, the core's quick tests
 npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
-npx turbo run typecheck test --filter=@twinlex/desktop       # app only (builds the UI before cargo test)
+npx turbo run lint test --filter=@twinlex/desktop            # app only: clippy, cargo test
 npx turbo run test --filter=@twinlex/core                    # the core's quick tests only
 npx turbo run typecheck test --filter=@twinlex/gateway       # the model gateway: builds it, then tests the executable (needs openssl)
 ```
@@ -153,11 +154,10 @@ uv run python tools/golden/golden.py record    # overwrite the baseline (only fo
 ## Desktop tests
 
 ```bash
-cd apps/desktop && npm test       # vitest for the UI logic, then cargo test for the Rust side
+cd apps/desktop && cargo test --lib            # the app in a window without a screen, with a core and a gateway made of shell scripts
+cd packages/desktop-core && cargo test         # everything of the app that needs no window
+cd apps/desktop && cargo run --example screenshot -- DIR [PDF]   # pictures of the screens, to look at after a change
 ```
-
-`cargo test` needs the UI built first (`npm run build`), or use `npx turbo run test --filter=@twinlex/desktop`
-at the root, which builds it.
 
 Integration with the real core through the fake LLM server is ignored by default:
 
@@ -170,46 +170,8 @@ cargo test assist_integration -- --ignored --nocapture --test-threads=1      # t
 One thread is mandatory because one test sets an environment variable; the ports must be free. These tests run the
 repository's core through `uv run`.
 
-### Linux GUI checks
-
-`tools/gui-e2e/` drives the packaged Linux AppImage (the release file, with its real core and the fake LLM server) through
-`tauri-driver` and WebdriverIO under Xvfb. It is not an npm workspace on purpose, so the desktop job's `npm ci` never installs
-WebdriverIO. CI does not run it: run it by hand on an Ubuntu machine against the AppImage of a build (the `twinlex-appimage`
-artifact of the `Linux x64` job).
-
-On an Ubuntu machine (a VM works) with `xvfb webkit2gtk-driver imagemagick dbus-x11 python3-xlib` and `cargo install tauri-driver --locked`:
-
-```bash
-cd tools/gui-e2e && npm ci
-TWINLEX_APPIMAGE_FILE=/path/to/Twinlex.AppImage \
-TWINLEX_E2E_SAMPLES=/path/to/samples \            # make-ci-samples.py output (text.pdf ...)
-TWINLEX_E2E_STUB="env PYTHONPATH=<core>/site-packages <core>/python/bin/python3 -s packages/core/tests/support/stub_llm.py" \
-E2E_OUT=./out \                                    # a screenshot of the display at the end of every test
-xvfb-run -a --server-args="-screen 0 1600x1000x24" dbus-run-session -- npx wdio run wdio.conf.mjs
-```
-
-Each spec file gets its own `HOME` and XDG directories. The native file dialog and a real drag-and-drop cannot be driven by
-WebDriver: a drop is simulated by emitting Tauri's `tauri://drag-drop` event, and those two paths are checked by hand on a real machine.
-
-### Linux updater checks
-
-`tools/gui-e2e/updater/` checks that the AppImage updates itself, on two test builds and a fake update server (`serve.py`); the
-release key, the release endpoint and the release `tauri.conf.json` are never involved (a Rust test of `updates.rs` keeps
-the test overrides out of that file). Like the GUI checks it is run by hand on an Ubuntu machine, not by CI.
-
-```bash
-# 1. With the Linux core in apps/desktop/src-tauri/resources/core and the UI built: two signed builds, 0.0.1-t1 (AppImage + .deb)
-#    and 0.0.2-t2, with a test key generated on the spot, plain-HTTP endpoint 127.0.0.1:8765 and pubkey set through --config.
-tools/gui-e2e/updater/make-test-builds.sh /var/tmp/updater-builds
-# 2. Install the t1 .deb (the last check opens /usr/bin/app), then run the checks like the GUI ones, with the config of the updater:
-cd tools/gui-e2e && TWINLEX_UPDATER_BUILDS=/var/tmp/updater-builds ... npx wdio run wdio.updater.conf.mjs
-```
-
-One spec file per scenario: the update itself (new version found, downloaded, file replaced, restart as t2, data kept), a signature
-that belongs to another file, a key the app does not trust, a download cut halfway, a folder that cannot be written, an older
-version offered, the unpacked `squashfs-root/AppRun` tree (it may not update itself nor overwrite its executable) and the `.deb`
-install (it is offered the update; typing the administrator password is checked by hand). A refused update must leave the installed file byte for byte unchanged. Not covered here: an update while a
-translation runs (unit tests of `use-app-update`) and a manifest with one broken platform entry.
+`build.yml` opens the packaged app on macOS, Windows and Linux and installs it over version 0.4.10. What needs a hand on a real machine: the
+file dialogs, dropping a file on the window, typing Vietnamese with an input method, and an update started with its button.
 
 ## Lint and typecheck
 
@@ -221,12 +183,13 @@ generated `twinlex/contracts/` is excluded). Fix formatting with:
 cd packages/core && uv run ruff format . && uv run ruff check --fix .
 ```
 
-CI runs the core's lint and typecheck once, in the desktop job, which already has uv and node. The TypeScript packages
-typecheck with `tsc` (`npm run typecheck`).
+CI runs the core's lint and typecheck once, in the desktop job, which already has uv and node. The model gateway
+typechecks with `tsc`.
 
-[Biome](https://biomejs.dev) lints, formats and sorts the imports of TypeScript, JavaScript and CSS (`apps/desktop`, `packages/contracts`, `tools/gui-e2e`), configured in the root
-`biome.jsonc` (line length 140, like ruff); warnings fail too. Generated types and the shadcn components in `components/ui` are
-left out. To silence one finding, write `// biome-ignore lint/<group>/<rule>: <reason>` on the line above it.
+[Biome](https://biomejs.dev) lints, formats and sorts the imports of the TypeScript and JavaScript (`packages/gateway`, `packages/contracts`),
+configured in the root `biome.jsonc` (line length 140, like ruff); warnings fail too. To silence one finding, write
+`// biome-ignore lint/<group>/<rule>: <reason>` on the line above it. The app is linted with clippy
+(`npx turbo run lint --filter=@twinlex/desktop`), and warnings fail there as well.
 
 ```bash
 npm run lint       # also part of npx turbo run lint; CI runs biome ci in the desktop job
@@ -235,7 +198,7 @@ npm run lint:fix   # formats, sorts imports and applies the safe fixes
 
 ## Code generation
 
-`packages/contracts` owns the JSON Schemas and generates Python, Rust and TS types from them. The generated code is
+`packages/contracts` owns the JSON Schemas and generates Python and Rust types from them. The generated code is
 committed; CI checks it is current.
 
 ```bash
@@ -248,34 +211,27 @@ Prerequisites, outputs and schema conventions are in [packages/contracts/README.
 
 ## Desktop app
 
-Run from source:
-
 ```bash
-npm install && cd apps/desktop && npm run tauri:dev   # install at the repository root (npm workspaces)
+cd apps/desktop && cargo run -- [PDF]
 ```
 
-`tauri:dev` merges `src-tauri/tauri.dev.conf.json`: the dev app is "Twinlex PDF Dev" with its own identifier
-(`com.twinlex.pdf.dev`) and an orange DEV icon (`src-tauri/icons-dev/`). Tauri keeps the app's data under the
-identifier, so the library, settings and model config of a dev run are separate from the installed release, and a dev run
-never checks for updates. Both can be open at the same time. The icons are generated from `src-tauri/icon-src/icon.png` and `icon-dev.png` with
-`npm run tauri icon <png> [-- -o <dir>]`; delete the generated `android/`, `ios/` and `64x64.png`. `icon.png` is the
-AI-generated mark (`logo-b-original.png`) with transparent corners and a margin; `icon-dev.png` adds the orange DEV band.
-
-From source, the app runs the repository's core with `uv run --package twinlex twinlex`, or a core
-installed with `uv tool install --from /path/to/twinlex/packages/core twinlex`. It refuses a core too old to
-have `--progress-json`. Other app commands (shadcn components, the override-guard cases, Rust tests) are in
+A debug build keeps its library, settings and model configuration under its own identifier (`com.twinlex.pdf.dev`), apart from the installed
+app, so both can be open at the same time. It runs the repository's core with `uv run --package twinlex twinlex`, or a core installed with
+`uv tool install --from /path/to/twinlex/packages/core twinlex`. It refuses a core too old to have `--progress-json`. Other commands are in
 [apps/desktop/README.md](../apps/desktop/README.md#commands).
+
+The icons in `apps/desktop/icons/` are made from `icons/source/icon.png`, which is the AI-generated mark (`logo-b-original.png`) with
+transparent corners and a margin. To make them again: `npx tauri icon icons/source/icon.png -o DIR`.
 
 ### Installing a local build
 
 ```bash
-apps/desktop/scripts/install-local.sh              # build the core, build the release, install to /Applications/Twinlex PDF.app
-apps/desktop/scripts/install-local.sh --no-build   # only copy the bundle already built
+uv run python tools/build-core/build-core.py            # at the root
+cd apps/desktop && cargo packager --release --formats app
+ditto "installers/Twinlex PDF.app" "/Applications/Twinlex PDF.app"   # macOS, with the app closed
 ```
 
-`install-local.sh` builds the self-contained core (`tools/build-core/build-core.py`), builds with `npm run tauri
-build`, deletes the old version in /Applications, then copies the new one. After installing, the `.app` in the build
-directory is deleted so Launchpad does not show several icons; to reinstall, build again.
+Delete `installers/Twinlex PDF.app` afterwards, or Launchpad shows two icons.
 
 The app carries that core in `Contents/Resources/core` (about 460 MB, about 180 MB compressed: portable Python,
 libraries, the model gateway and BabelDOC fonts; models are downloaded on first use) and uses it before the repository's `uv run twinlex` and an
@@ -286,7 +242,7 @@ ones are skipped.
 ## Bundled core
 
 ```bash
-uv run python tools/build-core/build-core.py [OUT_DIR]               # default OUT_DIR: apps/desktop/src-tauri/resources/core (not committed)
+uv run python tools/build-core/build-core.py [OUT_DIR]               # default OUT_DIR: packages/core/dist/core (not committed)
 uv run python tools/build-core/checks/bundled-core-check.py --trace  # every command of the bundled core in a clean, offline environment
 ```
 
@@ -297,12 +253,12 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
 - The bundled core carries no Python bytecode: the first translation is about 3 seconds slower while it compiles into
   `~/Library/Caches/twinlex/pycache` (Windows: `%LOCALAPPDATA%\twinlex\pycache`; about 60 MB); later runs
   are normal.
-- The layout and OCR models are downloaded into `apps/desktop/.build-cache/home` for the check only, not put into the core.
+- The layout and OCR models are downloaded into `packages/core/.build-cache/home` for the check only, not put into the core.
   `bundled-core-check.py` first runs without them and without network, on a user folder as version 0.4.10 left it.
 - libpython and libonnxruntime are removed only when no binary links to them: some builds of uv's portable Python need libpython,
   others do not.
-- The check fails when two files over 1 MB are identical, when a symlink leads nowhere (Tauri stops there)
-  and, on macOS, when any symlink is left (Tauri copies its target). `--max-packed-mb`
+- The check fails when two files over 1 MB are identical, when a symlink leads nowhere
+  and, on macOS, when any symlink is left (an installer holds a copy of its target). `--max-packed-mb`
   fails it when the core grows past a limit.
 - The fonts are trimmed (see [architecture.md](architecture.md#pipeline)).
 - The gateway goes to `gateway/`, with `THIRD-PARTY-LICENSES.txt`: Bun's own notice, the full LGPL texts for the libraries Bun links
@@ -310,47 +266,43 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
   fails when a package has no text; the copies in `packages/gateway/THIRD-PARTY-LICENSES/` have to be checked whenever `.bun-version`
   or pi-ai changes.
 - Never run `strip` or `patchelf` on the gateway: an executable compiled by Bun no longer starts after it. `linuxdeploy` does that when
-  Tauri packages an AppImage, so set `PATCHELF` to `tools/build-core/linuxdeploy-patchelf.sh` when you build one outside CI.
+  an AppImage is made, so set `PATCHELF` to `tools/build-core/linuxdeploy-patchelf.sh` when you build one outside CI.
 - After every upgrade of pdf2zh_next or BabelDOC, run `bundled-core-check.py --trace`: it runs every
   command of the bundled core in a clean environment with the network blocked, and lists the packages no path loads, so
   the trim list in `build-core.py` does not cut something needed.
 
 ## Installers
 
-`.github/workflows/build.yml` builds the `.dmg` on `macos-15`, the NSIS installer on `windows-latest`, and on Linux an
-`AppImage` and a `.deb` on `ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (arm64), when a `v*` tag is pushed or Run
-workflow is clicked in the Actions tab. Linux is built on the oldest system the release supports (glibc 2.35, WebKitGTK
-4.1), because a Tauri app only runs on systems at least that new; `glibc-baseline.py` fails the job if the core needs a
-newer glibc. On each platform it builds the core with `tools/build-core/build-core.py`, runs `bundled-core-check.py --trace`,
-installs only the packages of the app and the gateway (`npm ci --workspace @twinlex/desktop --workspace @twinlex/gateway`, without turbo),
-runs `npm run build` and
-`npm test` (vitest and `cargo test`). Each installer must be built on its own platform, because the core runs only where it
-was built. `fail-fast` is off: a red Linux job does not stop the macOS and Windows builds.
+`.github/workflows/build.yml` makes the `.dmg` on `macos-15`, the NSIS installer on `windows-latest`, and an `AppImage` and a `.deb` on
+`ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (arm64), with [cargo-packager](https://github.com/crabnebula-dev/cargo-packager) configured in
+`apps/desktop/Cargo.toml`. It runs on a pull request that touches what goes into the installers, by hand (Run workflow in the Actions tab) and
+on a `v*` tag. Linux is built on the oldest system the release supports (glibc 2.35); `glibc-baseline.py` fails the job if the core needs a
+newer one. Each installer is built on its own platform, because the core runs only where it was built.
+
+On each platform the job builds the core, runs `bundled-core-check.py --trace`, packages the app, opens it, and on Windows and Linux installs
+it over 0.4.10 as the updater of that version does. Another job tests and lints the app on macOS and Windows; Linux is in `ci.yml`.
 
 `.github/workflows/warm-rust-cache.yml` compiles the app's Rust dependencies on `main` when `Cargo.lock` changes and every three days, because
 a tag's run can only read caches made on `main` or by the same tag. `build.yml` finds them only while both files use the same runners, the same
 `shared-key` and the same Rust version.
 
-A manual run then packages the installer as an artifact (kept 7 days). A tag run uses `tauri-action` to create a draft
-GitHub Release with the installers, the signed update packages (`.app.tar.gz`, the Linux `.AppImage` and `.deb`, each with its `.sig`)
-and `latest.json`, which the app's updater reads. Publishing the draft is what makes the version reach users. Linux arm64
-is built and uploaded as an artifact but is not in the Release yet (`release: "no"` in its matrix entry) until it has been
-checked on a real arm64 system.
+The installers are kept for 7 days as artifacts of the run. On a tag and by hand, the packages that an installed app puts in its own place
+(`.app.tar.gz`, `-setup.exe`, `.AppImage`, `.deb`) are signed, and when every platform has succeeded the `Release` job collects them, and
+`tools/make-update-list.py` checks each signature against the key in the app and writes `latest.json`, which installed apps read. Only a tag
+then makes a draft GitHub Release, so a run by hand is a full rehearsal. When one platform fails, rerun it (`gh run rerun ID --failed`): the
+`Release` job follows by itself. Publishing the draft is what makes the version reach users. Linux arm64 is built and kept as an artifact but
+is not in the Release (`release: false` in its matrix entry) until it has been checked on a real arm64 system.
 
-On Linux the app asks `update_support`: an AppImage updates itself when it runs from a writable AppImage file named by
-`APPIMAGE`; a `.deb` installed under `/usr` updates itself with `dpkg -i`, after the system asks for an administrator
-password (`pkexec`, else a `zenity`/`kdialog` box, else `sudo` in the terminal the app was started from). `dpkg -i` does not
-fetch new dependencies: a release that adds one needs a manual `apt install` on `.deb` installs, and its notes must say so.
-So `latest.json` holds `linux-x86_64-appimage` and `linux-x86_64-deb` (plus the `aarch64` pair once arm64 is released) and
-never the generic `linux-x86_64`. After all platform jobs, the `Release check` job (`tools/release-check.py`, tests in
-`tools/test_release_check.py`) fails
-if a platform's build failed or a file or key is missing, removes other Linux keys, and rebuilds a lost Linux key
-from its `.sig`. It also writes each file's `size` into `latest.json`, which the app shows before a download.
+`latest.json` is read by every version since 0.1, so the names of its entries must stay. On Linux it has `linux-x86_64-appimage` and
+`linux-x86_64-deb` and never the generic `linux-x86_64`, which an install of the other kind would fall back to. An AppImage updates itself when
+it runs from a writable file named by `APPIMAGE`. A `.deb` under `/usr` is updated with `dpkg -i`, after the system asks for an administrator
+password (`pkexec`). `dpkg -i` does not fetch new dependencies: a release that adds one needs a manual `apt install` on `.deb` installs, and
+its notes must say so.
 
 In the app (`apps/desktop/src/update/`) an update takes two presses: one starts the download, which runs in the background, one
-restarts the app to install it; neither ever happens by itself. The app checks 5 seconds after it opens and every 6 hours. What must survive
-the restart (the release notes for "Có gì mới", the open document) is in `update.json` of the app's data folder. A macOS app opened from the
-`.dmg` is told to move to Applications before anything is downloaded.
+restarts the app to install it; neither ever happens by itself. What must survive the restart (the release notes for "Có gì mới", the open
+document) is in `update.json` of the app's data folder. A macOS app opened from the `.dmg` is told to move to Applications before anything is
+downloaded.
 
 ## Git workflow and releases
 
@@ -362,34 +314,36 @@ owner may bypass it only when merging a pull request.
   the commit message: a conventional-commit prefix and Vietnamese text (see Conventions). Squash merge.
 - Keep a branch to one change and merge it soon; do not keep long-lived branches.
 - To release: run `npm run test:release --workspace @twinlex/core` on the Mac (see Three tiers), then in a pull request set
-  the same version in `apps/desktop/package.json` and `apps/desktop/src-tauri/Cargo.toml` and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users: 3 to 5 highlights, then the rest under `### Chi tiết`
+  the version in `apps/desktop/Cargo.toml` (and run `cargo check` there, so that `Cargo.lock` follows) and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users: 3 to 5 highlights, then the rest under `### Chi tiết`
   (the update dialog shows the highlights and keeps the rest behind "Xem đầy đủ"). After it is merged, tag the merge commit
   `vX.Y.Z` and push the tag. The build refuses a commit that has no green `ci` run (the push of the merge commit to `main`
-  provides it; if it is missing, start `ci` by hand on that commit and push the tag again). It checks that the tag, both
-  versions and the changelog agree, builds the draft Release,
-  and takes its notes from the changelog section. Read the `Release check` job (it must be green: every platform built,
-  the files and `latest.json` keys are right), review the draft, then publish it. After publishing, download the public
+  provides it; if it is missing, start `ci` by hand on that commit and push the tag again). It checks that the tag, the
+  version and the changelog agree, builds the draft Release,
+  and takes its notes from the changelog section. The draft exists only when every platform has built and
+  every signature is good. Review it, then publish it. After publishing, download the public
   `latest.json` and check it has the macOS, Windows and Linux keys, and update an older install on each platform.
 - If a platform has a serious problem after publishing: there is no going back to the old version for people who already
-  updated (the updater only offers newer versions and `requireSignedVersion` stops an old file being relabelled), so fix it
+  updated (the updater only offers newer versions and the signature names the version, so an old file cannot be relabelled), so fix it
   by releasing a newer patch version. All three platforms share one version number: macOS and Windows get the same app
   with a new number. To stop only Linux users from receiving a bad update meanwhile, remove the Linux key from the
   `latest.json` of the Release that is "latest": upload the corrected file under a temporary name, then rename it over
   `latest.json` with `PATCH /repos/OWNER/REPO/releases/assets/ID`. Do not use `gh release upload --clobber`: it deletes the file
   first, and for those seconds the update address answers 404 for every platform. Then say in the Release notes that the Linux
   files are known bad. A Linux user who checks for updates after the key is removed sees "this install cannot update itself",
-  not a raw error. If Linux is red in CI and you do not want it to hold a release, remove its entry from the build matrix in a
-  small pull request; the other platforms are not affected, and `Release check` then reports Linux as missing.
-- The `Release check` job and a rollback have not been run on a real tag yet. Rehearse a release on a private test repository
-  with its own signing key, not on this one: a tag here signs with the real key, and a draft cannot exercise the `latest`
-  address.
+  not a raw error. If Linux is red in CI and you do not want it to hold a release, remove its entry from the build matrix of
+  `build.yml` and from `PACKAGES` in `tools/make-update-list.py` in a small pull request.
+- To rehearse a release, start `build.yml` by hand on the branch. It signs with the real key and makes no Release.
 - The update signing key is in the repository secrets (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`);
-  its public half is in `tauri.conf.json`. Losing the key means installed apps can never update again.
+  its public half is `KEY` in `apps/desktop/src/update/package.rs`. Losing the key means installed apps can never update again.
 - macOS builds are signed with a self-signed certificate (`Twinlex PDF Self-Signed`, repository secrets `MACOS_CERTIFICATE`,
   `MACOS_CERTIFICATE_PASSWORD`; the maintainer keeps a copy in `~/.config/twinlex-signing/`). macOS ties the privacy
   permissions a user has granted to this signature, so keep the same certificate. A new one makes every user grant them again,
-  and needs its hash updated in the `Check the macOS app carries the release certificate` step of `build.yml`. The app is
+  and needs its hash updated in the `Check the macOS app` step of `build.yml`. The app is
   not notarized, so the first install still needs **Open Anyway**. Local builds and forks without the secrets are signed ad-hoc.
+- Versions 0.1 to 0.4 were built with Tauri and React; the last commit with that app is at the tag `last-tauri`. For an urgent fix of 0.4.x
+  before 0.5 is released: branch from the tag `v0.4.10`, fix it there, set the version (`apps/desktop/package.json` and
+  `apps/desktop/src-tauri/Cargo.toml`) and the changelog, start `ci` by hand on that branch, and tag its commit. The tag runs the
+  workflows of its own commit, so the old installers are built the old way.
 - The repository was renamed from `pdf-translate` to `twinlex-pdf`. GitHub redirects the old address, which installed
   versions still use for updates, so never create another repository named `pdf-translate` under the same account.
 
@@ -408,12 +362,12 @@ python3 tools/check-doc-links.py   # every relative link and anchor in README.md
 ## Conventions
 
 - Code comments, docstrings, READMEs and `docs/` are in English.
-- In Vietnamese, on purpose: app UI strings (JSX, toasts, labels), CLI messages, logs and errors users see, the
+- In Vietnamese, on purpose: app UI strings (toasts, labels), CLI messages, logs and errors users see, the
   argparse help and the docstring of `packages/core/src/twinlex/cli.py` (it is the head of
   `twinlex --help`), LLM prompts in `packages/core/src/twinlex/prompts/` (their hashes are locked by a
   test), and the data tables `data/*.csv`.
 - Working notes kept outside git (plans, reports, journals) may be in any language.
-- Directives in comments (`# noqa`, `# type: ignore`, `// biome-ignore…`, `// @ts-…`, `#[allow]`) keep their
+- Directives in comments (`# noqa`, `# type: ignore`, `// biome-ignore…`, `#[allow]`) keep their
   directive; only the reason is translated.
 - Commit messages use conventional-commit prefixes; their text is in Vietnamese.
 - Anything that prints an error or a log line that could carry a key (a provider's 401 text, a request URL) goes through

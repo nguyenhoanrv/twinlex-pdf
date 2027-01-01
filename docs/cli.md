@@ -234,7 +234,7 @@ Errors go to stderr with exit code 1; keys are redacted.
 - Requests arrive as JSONL on stdin: `{"id", "type": "ask", "mode": "explain|chat", "model", "out_dir", "selection",
   "paragraph_id", "side", "messages", "scope", "pdf"}` or `{"id", "type": "cancel"}`. Shape:
   `packages/contracts/schema/assist-request.schema.json`. `scope` is `passage` (default) or `book`; a `book` question
-  must be `chat` and carry `pdf`, the absolute path of the book's original PDF. The app's web UI never sends `pdf`:
+  must be `chat` and carry `pdf`, the absolute path of the book's original PDF. The app's interface never sends `pdf`:
   Rust fills it from a PDF it has opened (or the library) whose derived output folder is `out_dir`, and refuses the
   question otherwise.
 - Events stream as JSONL on stdout. `{"type": "ready", "version"}` comes once, and `{"type": "error", "message"}`

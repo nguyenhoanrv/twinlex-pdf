@@ -100,7 +100,7 @@ impl ::std::convert::TryFrom<::std::string::String> for RecentStatus {
         value.parse()
     }
 }
-#[doc = "`recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the web UI gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys."]
+#[doc = "`recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the interface gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 #[serde(transparent)]
 pub struct RecentsFile(pub ::std::vec::Vec<RecentEntry>);

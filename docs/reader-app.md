@@ -1,6 +1,6 @@
 # Reader app
 
-The macOS, Windows and Linux app in `apps/desktop/` (Tauri 2 + PDF.js + React) opens an English or Japanese PDF, translates
+The macOS, Windows and Linux app in `apps/desktop/` opens an English or Japanese PDF, translates
 it with the `twinlex` core with a progress bar, then shows the original and translated pages side by side with
 synchronised scrolling, contents, search, the glossary, and reopening of earlier translations. The app has no backend
 and no Twinlex account: the model is chosen in Settings and paid with your own API key or
@@ -55,9 +55,8 @@ its own key variable. It is created `0600` inside a `0700` directory on macOS an
 file and renames it over the old one. Windows has no such permission bits; the file relies on the access rules the
 local data directory inherits from the user profile.
 
-The key never travels back to the interface: Rust reads the file only to keep the other keys when it rewrites it, and
-tells the interface just which variables hold a key ("Key saved", plus a Remove key button). The webview is denied any
-read of that directory (`fs:scope` in `src-tauri/capabilities/default.json`), the core receives the path (never the key)
+The key never travels back to the interface: the app reads the file only to keep the other keys when it rewrites it, and
+shows just which variables hold a key ("Key saved", plus a Remove key button). The core receives the path (never the key)
 on its command line, and its output is redacted as before. Saving or removing a key restarts the reading assistant so it
 picks up the new key at once.
 
@@ -276,18 +275,18 @@ and shows it in the running card; each part is downloaded once.
 On Windows use Ctrl instead of Cmd; the reference sheet opens with Cmd+/ or ?.
 
 Cmd+O open, Cmd+, Settings, Cmd+K quick search, Cmd+S save the translation, Cmd+F search, Cmd+G and Cmd+Shift+G next and previous result, Cmd+= and Cmd+- zoom, Cmd+0
-fit width, Cmd+\\ sidebar, ← → Space turn pages, F Focus mode (Esc leaves). Viewing one side only and how single-key
-shortcuts behave while typing are in [apps/desktop/README.md](../apps/desktop/README.md#shortcuts).
+fit width, Cmd+\\ sidebar, ← → Space turn pages, F Focus mode (Esc leaves). Cmd+Shift+L scrolls both
+sides together or apart. H, N and E highlight, note and explain the selected text.
+
+Cmd+Shift+1 shows only the original and Cmd+Shift+2 only the translation; press it again, or Cmd+Shift+0 or Esc, for both.
+Keys without Cmd do nothing while you type in a field or a dialog is open.
 
 ## Current limitations
 
-- The installers are not signed (see [README](../README.md#install) for the first-launch steps);
-  `apps/desktop/scripts/install-local.sh` installs only on the machine that built it.
+- The installers are not signed (see [README](../README.md#install) for the first-launch steps).
 - Keys and account tokens sit in plain-text files, as with the command line; the Keychain is not used yet.
 - Only Claude and ChatGPT have been tried with a real account ([Use your own plan](#use-your-own-plan)).
 - A translation written with `--out` to a directory that is not next to the source PDF can be reopened only through the
   library.
-- Searching Vietnamese text can be off by a few results compared with counting by hand, because BabelDOC breaks lines
-  inside words (a known limitation, see the [README status](../README.md#status)).
-- Scrolling very fast through a long document (300 pages) pushes WebKit's memory to about 0.7 GB (measured on
-  2026-11-20).
+- In documents translated by 0.4 or earlier, searching Vietnamese text can miss a few results, because words were cut in two at
+  line ends.

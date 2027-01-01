@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://twinlex.invalid/contracts/progress-event.schema.json",
   "title": "TranslateEvent",
-  "description": "One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the web UI casts it. New keys may be added, existing ones never change meaning.",
+  "description": "One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the interface casts it. New keys may be added, existing ones never change meaning.",
   "type": "object",
   "discriminator": { "propertyName": "type" },
   "oneOf": [

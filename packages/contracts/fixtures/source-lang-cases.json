@@ -1,5 +1,5 @@
 {
- "comment": "Ca kiểm nhận ngôn ngữ nguồn dùng chung cho Python (packages/core/tests/test_source_lang.py) và TypeScript. expect: ja | en | null (chưa đủ 200 chữ, hoặc nhiều chữ Hán mà không có kana).",
+ "comment": "Ca kiểm nhận ngôn ngữ nguồn dùng chung cho Python (packages/core/tests/test_source_lang.py) và app (apps/desktop/src/tests/estimates.rs). expect: ja | en | null (chưa đủ 200 chữ, hoặc nhiều chữ Hán mà không có kana).",
  "cases": [
   {
    "name": "ja technical, kanji and kana",

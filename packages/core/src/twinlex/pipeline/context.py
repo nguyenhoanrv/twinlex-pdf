@@ -18,7 +18,7 @@ REVIEW_FILE = "review.jsonl"
 REBUILD_KEEP = {edits.OVERRIDES_FILE, edits.USER_GLOSSARY_FILE, "notes.json", "chat.json"}  # the app's files: a rebuild does not touch them
 REBUILD_SEED = ["translations.json", edits.OVERRIDES_FILE, edits.USER_GLOSSARY_FILE, edits.APPLIED_FILE]
 # The translate stage reaches this percent when the text is translated and laid out; the rest is the work `RunContext.finishing` reports.
-# The app knows the number too: `FINISHING_FROM` in apps/desktop/src/library/job-view.ts.
+# The app knows the number too: `FINISHING_FROM` in apps/desktop/src/queue/progress.rs.
 TRANSLATED = 95.0
 
 

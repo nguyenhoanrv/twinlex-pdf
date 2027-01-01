@@ -1,11 +1,10 @@
 //! Signing in to and out of model accounts (Claude, ChatGPT...) through the model gateway's `login`, `logout` and `accounts` commands.
 //!
-//! Contract with the gateway: `packages/gateway/README.md` (one JSON object per stdout line; closing stdin cancels a sign-in). Contract with
-//! the UI: `apps/desktop/src/translate/accounts.ts`.
+//! Contract with the gateway: `packages/gateway/README.md` (one JSON object per stdout line; closing stdin cancels a sign-in).
 //!
 //! The tokens live in one file, `secrets/accounts.json`, next to the managed key file: only the gateway reads and writes it, and the
-//! capability file denies the webview any read of that directory. Every core spawn gets its path in `TWINLEX_ACCOUNTS_FILE`
-//! (`translate::prepare_core_child`). The webview only gets what the types below list: a gateway line is parsed into them and any other
+//! interface never reads that directory. Every core spawn gets its path in `TWINLEX_ACCOUNTS_FILE`
+//! (`translate::prepare_core_child`). The interface only gets what the types below list: a gateway line is parsed into them and any other
 //! field is dropped, so a token could not pass even if a line carried one.
 //!
 //! One sign-in runs at a time: starting another one, or `account_cancel_sign_in`, ends the running one and waits until its process is gone
@@ -47,7 +46,7 @@ pub fn accounts_file() -> Option<&'static Path> {
     ACCOUNTS_PATH.get().map(PathBuf::as_path)
 }
 
-// ---------- What the webview gets ----------
+// ---------- What the interface gets ----------
 
 /// One account of the gateway's `accounts` command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -378,7 +377,7 @@ mod tests {
     const CANARY: &str = "sk-ant-oat01-canary-token";
 
     #[test]
-    fn only_known_fields_reach_the_webview() {
+    fn only_known_fields_reach_the_interface() {
         let line = format!(r#"{{"event":"auth_url","url":"https://claude.ai/oauth?x=1","access":"{CANARY}"}}"#);
         let Some(Line::Step(step)) = parse_line(&line) else { panic!("phải là một bước") };
         assert_eq!(serde_json::to_string(&step).unwrap(), r#"{"event":"auth_url","url":"https://claude.ai/oauth?x=1"}"#);
@@ -442,7 +441,7 @@ mod tests {
         let failure = SignIns::default().run(&gateway, &file, "khong-co", LIMITS, |_| {}).await.unwrap_err();
         assert_eq!(failure.code, FailureCode::UnknownAccount);
 
-        // A signed-in account: its state reaches the webview, its tokens do not.
+        // A signed-in account: its state reaches the interface, its tokens do not.
         let credential = serde_json::json!({ "type": "oauth", "access": CANARY, "refresh": CANARY, "expires": 4_102_444_800_000_u64 });
         let tokens = serde_json::json!({ "version": 1, "device_id": "device-1", "accounts": { "anthropic": { "credential": credential } } });
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

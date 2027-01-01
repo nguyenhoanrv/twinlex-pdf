@@ -1,7 +1,7 @@
-//! Reads and writes the files next to a translation (`<name>-vi/`): the only way for the webview to save data to disk.
+//! Reads and writes the files next to a translation (`<name>-vi/`): the only way for the interface to save data to disk.
 //!
-//! The webview has no permission to write files. Every command here has a fixed file name (never taken from the webview), receives data
-//! as a typed struct (Tauri has already rejected malformed JSON before the function is entered), serializes it itself and writes atomically.
+//! The interface writes none of them itself. Every command here has a fixed file name (never taken from the interface), receives data
+//! as a typed struct, serializes it itself and writes atomically.
 //! Format contract: the schemas in `packages/contracts/schema/` (`notes`, `chat`, `overrides`, `paragraphs`, `result`,
 //! `review`, `runs`, `translations`, `glossary-user-applied`); the Rust types generated from them live in `crate::contracts`.
 //! `glossary-user.csv` is CSV with no schema: its format follows `packages/core/src/twinlex/edits.py`.
@@ -284,7 +284,7 @@ pub trait SidecarJson: DeserializeOwned {
     }
 }
 
-/// A sidecar file serialized in its on-disk key order. The load commands reply with it, so the web UI receives the same
+/// A sidecar file serialized in its on-disk key order. The load commands reply with it, so the interface receives the same
 /// bytes as before the types were generated.
 pub struct InFileOrder<T>(pub T);
 
@@ -568,7 +568,7 @@ pub fn load_json<T: SidecarJson>(dir: &Path) -> Result<T, String> {
 pub fn save_json<T: SidecarJson>(dir: &Path, value: &T) -> Result<(), String> {
     value.validate()?;
     // Compact JSON, no pretty-printing: pretty output puts each number of a rectangle on its own indented line, so the notes file balloons
-    // several times over and hits `MAX_FILE_BYTES` early. The UI-side limit (`MAX_SAVE_BYTES` in `sidecar-list.ts`) measures exactly
+    // several times over and hits `MAX_FILE_BYTES` early. The limit of the interface measures exactly
     // this compact form.
     let mut text = serde_json::to_string(&value.in_file_order()).map_err(|e| e.to_string())?;
     text.push('\n');
@@ -770,7 +770,7 @@ pub enum ReviewStatus {
 /// results, with no `source_key`) do not belong to this type and are skipped.
 ///
 /// Kept hand-written instead of `contracts::review::ReviewEntry`: the generated type also types `src_chars`, which this
-/// reader ignores (a line with a malformed `src_chars` would be dropped), and would send `src_chars` to the web UI.
+/// reader ignores (a line with a malformed `src_chars` would be dropped), and would send `src_chars` to the interface.
 /// The two are tested to accept the same corpus lines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReviewEntry {
@@ -859,7 +859,7 @@ pub struct PassUsage {
 /// One line of `runs.jsonl` (schema `packages/contracts/schema/runs.schema.json`, written in `packages/core/src/twinlex/runs.py`).
 ///
 /// Kept hand-written instead of `contracts::runs::RunRecord`: the generated `source_lang` is an `en`/`ja` enum (this
-/// reader keeps any string and forwards it), and generated optional fields are left out when `None` where the web UI
+/// reader keeps any string and forwards it), and generated optional fields are left out when `None` where the interface
 /// receives `null` today (`model`, `review_model`, `cost_usd`). The two are tested to accept the same corpus lines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunRecord {
@@ -1190,7 +1190,7 @@ mod tests {
         let out = translation(&root.join("doc-vi"), Some("ok"));
         let alias = root.join("alias-vi");
         symlink(&out, &alias).unwrap();
-        // Recents stores the path through a symlink, the webview sends the real path (and the other way round).
+        // Recents stores the path through a symlink, the interface sends the real path (and the other way round).
         assert_eq!(check_out_dir(&s(&out), [alias.clone()]).unwrap(), out);
         assert_eq!(check_out_dir(&s(&alias), [out.clone()]).unwrap(), out);
     }
@@ -1293,7 +1293,7 @@ mod tests {
 
     #[test]
     fn malformed_payloads_are_rejected_before_writing() {
-        // Tauri deserializes arguments with serde: malformed JSON cannot become the struct.
+        // Malformed JSON cannot become the struct.
         for bad in [
             r#"{"version":2,"highlights":[{"id":"h"}]}"#,
             r#"{"version":2,"highlights":[{"id":"h","paragraph_id":"p","side":"left","page":1,"color":"yellow","rects":[],"text":"","offset":0,"created_at":"t"}]}"#,
@@ -1326,7 +1326,7 @@ mod tests {
 
     #[test]
     fn highlight_without_paragraph_is_saved_like_the_app_writes_it() {
-        // The app stores a highlight outside every paragraph (or made before there was a map) with an empty paragraph_id and offset -1 (state/notes.ts).
+        // The app stores a highlight outside every paragraph (or made before there was a map) with an empty paragraph_id and offset -1.
         let dir = scratch("nopara");
         let raw = r#"{"version":2,"highlights":[{"id":"h","paragraph_id":"","side":"dst","page":3,"color":"green","rects":[[0.1,0.1,0.2,0.2]],"text":"chữ","offset":-1,"created_at":"t"}]}"#;
         let notes: NotesFile = serde_json::from_str(raw).unwrap();
@@ -1760,7 +1760,7 @@ mod tests {
         assert_eq!(runs[1].source_lang.as_deref(), Some("ja"));
         assert_eq!(runs[2].source_lang, None);
         let json = serde_json::to_string(&runs[0]).unwrap();
-        assert!(!json.contains("source_lang"), "dòng cũ không được thêm khóa khi gửi cho webview: {json}");
+        assert!(!json.contains("source_lang"), "dòng cũ không được thêm khóa khi gửi cho giao diện: {json}");
         assert!(serde_json::to_string(&runs[1]).unwrap().contains("\"source_lang\":\"ja\""));
     }
 
@@ -1849,7 +1849,7 @@ mod tests {
         }
     }
 
-    /// What the web UI sends, keys in any order: the file always gets the same bytes.
+    /// What the interface sends, keys in any order: the file always gets the same bytes.
     #[test]
     fn saved_notes_chat_and_overrides_have_fixed_bytes() {
         let notes = r#"{"highlights":[{"created_at":"2026-11-21T10:00:00+07:00","note":"ghi chú có <b>HTML</b> và 😀","offset":17,"text":"tự chú ý, \"đa đầu\"\nxuống dòng","rects":[[0.1,0.2,0.3,0.25],[0.1,0.26,0.5,0.3]],"color":"yellow","page":2,"side":"dst","paragraph_id":"p1-01-aaaaaa","id":"h1"},{"needs_review":true,"id":"h2","paragraph_id":"","side":"src","page":1,"color":"red","rects":[[0,0,1,1]],"text":"","offset":-1,"created_at":"t"}],"version":2}"#;
@@ -2001,7 +2001,7 @@ mod tests {
         assert_eq!(parse_applied(br#"{"a": ["Self-Attention", "t"], "b": {"source": "s", "target": "t", "x": 1}}"#), Some(vec![term("s", "t")]));
     }
 
-    /// The web UI's payloads go through the same generated types (Tauri deserializes from a JSON value): the negative corpus
+    /// The interface's payloads go through the same generated types (here from a JSON value): the negative corpus
     /// never reaches the disk.
     #[test]
     fn negative_corpus_payloads_are_refused_before_writing() {
@@ -2069,11 +2069,11 @@ mod tests {
         assert_ne!(other, line);
         assert_eq!(parse_runs(other.as_bytes())[0].source_lang.as_deref(), Some("fr"));
         assert!(serde_json::from_str::<runs::RunRecord>(&other).is_err());
-        // The web UI gets null for an unknown model or cost, not a missing key.
+        // The interface gets null for an unknown model or cost, not a missing key.
         let ipc = serde_json::to_value(&parse_runs(line.as_bytes())[0]).unwrap();
         assert!(ipc["review_model"].is_null() && ipc.as_object().unwrap().contains_key("review_model"));
         assert!(ipc["usage"]["draft"].as_object().unwrap().contains_key("cost_usd") && ipc.as_object().unwrap().contains_key("cost_usd"));
-        // Who paid reaches the web UI: without it a run paid by a plan shows as "unknown price".
+        // Who paid reaches the interface: without it a run paid by a plan shows as "unknown price".
         assert_eq!((&ipc["billing"], &ipc["usage"]["draft"]["billing"]), (&"plan".into(), &"plan".into()));
         let generated = serde_json::to_value(serde_json::from_str::<runs::RunRecord>(&line).unwrap()).unwrap();
         assert!(!generated.as_object().unwrap().contains_key("review_model"), "why RunRecord is not the generated type");

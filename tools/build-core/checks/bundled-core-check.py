@@ -78,7 +78,7 @@ def sizes(core: Path) -> tuple[int, int]:
 
 
 def duplicate_files(core: Path) -> list[list[Path]]:
-    """Files over 1 MB with the same content. A symlink counts as a file: Tauri copies what it points to."""
+    """Files over 1 MB with the same content. A symlink counts as a file: the installer holds a copy of what it points to."""
     by_size: dict[int, list[Path]] = {}
     for p in core.rglob("*"):
         if p.is_file() and p.stat().st_size > MB:
@@ -110,7 +110,7 @@ def samples_dir(arg: str | None, work: Path) -> Path:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--core", default=str(ROOT / "apps" / "desktop" / "src-tauri" / "resources" / "core"))
+    ap.add_argument("--core", default=str(ROOT / "packages" / "core" / "dist" / "core"))
     ap.add_argument("--samples", help="thư mục có text.pdf, scan.pdf, slides.pdf; nếu thư mục chưa có thì dựng PDF tổng hợp vào đó")
     ap.add_argument("--port", type=int, default=9971)
     ap.add_argument("--trace", action="store_true", help="ghi module mọi tiến trình đã nạp và liệt kê gói không được nạp")
@@ -169,11 +169,11 @@ def main() -> None:
     links = [p for p in core.rglob("*") if p.is_symlink()]
     broken = [p for p in links if not p.exists()]
     for link in broken:
-        print(f"  LỖI liên kết hỏng (Tauri dừng khi đóng gói): {link.relative_to(core)}")
+        print(f"  LỖI liên kết hỏng (không đóng gói được): {link.relative_to(core)}")
         rc = 1
     links = [p for p in links if p.exists()] if sys.platform == "darwin" else []
     for link in links:
-        print(f"  LỖI symlink (Tauri chép thành file thật): {link.relative_to(core)}")
+        print(f"  LỖI symlink (bộ cài chép thành file thật): {link.relative_to(core)}")
         rc = 1
     if not copies and not links and not broken:
         print("  ok   không có file lớn nào trùng nhau")

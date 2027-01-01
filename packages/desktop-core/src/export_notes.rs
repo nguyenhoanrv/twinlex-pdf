@@ -1,6 +1,6 @@
 //! Exports highlights and notes to a PDF with annotations: runs the core's `twinlex annotate`, and the core writes the file itself.
 //!
-//! The webview has no permission to write files and may not choose arbitrary paths for the core to read. Every argument is checked here:
+//! The interface may not choose arbitrary paths for the core to read or write. Every argument is checked here:
 //!   - `out_dir` is a known translation directory (`sidecar_files::check_out_dir`) with a readable `notes.json`;
 //!   - `pdf` is exactly the original of that translation (`input` in `result.json`) when `side = src`, or a mono copy
 //!     (`*.vi.mono.pdf`) directly inside `out_dir` when `side = dst`;
@@ -11,7 +11,7 @@
 //!
 //! The core prints one JSON line `{annotations, skipped: [{id, reason}]}` to stdout; on error it exits non-zero with `lỗi: …` on stderr.
 //! Files exported during the session are remembered (`ExportedFiles`); `open_exported` only opens (macOS: with Preview) exactly those files, so
-//! the webview needs no permission to open arbitrary paths.
+//! the interface cannot open arbitrary paths.
 
 use crate::backend::{Backend, blocking};
 use crate::contracts::notes::{NotesFile, Side};
@@ -102,7 +102,7 @@ pub(crate) fn clobbers_protected(out: &Path, dir: &Path, pdf_real: &Path, origin
     }
 }
 
-/// Checks the arguments coming from the webview (see the top of the file). `dir` is a translation directory already through `check_out_dir`.
+/// Checks the arguments coming from the interface (see the top of the file). `dir` is a translation directory already through `check_out_dir`.
 pub fn check_export(dir: &Path, pdf: &str, side: Side, out_path: &str) -> Result<CheckedExport, String> {
     let notes = dir.join(sidecar_files::NOTES_FILE);
     let parsed = sidecar_files::load_json::<NotesFile>(dir)?;

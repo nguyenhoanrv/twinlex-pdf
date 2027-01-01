@@ -270,7 +270,7 @@ test("the browser sees Twinlex's page after a sign-in through pi-ai, without the
   expect(refused.html).toContain("Chưa đăng nhập được");
   expect(refused.html).toContain("&lt;b&gt;no&lt;/b&gt;");
   expect(refused.html).not.toContain("token");
-  const logo = readFileSync(path.resolve(import.meta.dir, "../../../apps/desktop/src-tauri/icons/128x128.png")).toString("base64");
+  const logo = readFileSync(path.resolve(import.meta.dir, "../../../apps/desktop/icons/128x128.png")).toString("base64");
   for (const { html } of [done, refused]) {
     expect(html).toContain(`data:image/png;base64,${logo}`);
     expect(html).not.toMatch(/<svg|Authentication|Signed in|You may/);

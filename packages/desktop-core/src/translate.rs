@@ -1,7 +1,7 @@
 //! Runs the core's `twinlex translate --progress-json` as a child process and forwards its events to the UI.
 //!
 //! Contract (see docs/cli.md, section `--progress-json`): every stdout line is one JSON value; stderr is a human-readable log.
-//! Every translation (or rebuild) is a job with a `job_id` set by the UI (the app's queue lives in the webview). Every Tauri
+//! Every translation (or rebuild) is a job with a `job_id` set by the UI (the app's queue lives there). Every
 //! event carries the `job_id`, so a late event of an old job is never taken for the next job's:
 //!   `translate://event`   payload `{ job_id, event }`, `event` is the core's JSONL event as is
 //!   `translate://stderr`  payload `{ job_id, line }`, one log line
@@ -125,7 +125,7 @@ pub trait EventSink: Clone + Send + Sync + 'static {
 
 const MAX_JOB_ID_LEN: usize = 100;
 
-/// `job_id` coming from the webview: letters, digits, `-`, `_`, non-empty, at most 100 characters.
+/// `job_id` coming from the interface: letters, digits, `-`, `_`, non-empty, at most 100 characters.
 pub fn validate_job_id(job_id: &str) -> Result<(), String> {
     let ok = !job_id.is_empty() && job_id.len() <= MAX_JOB_ID_LEN && job_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if ok { Ok(()) } else { Err(format!("Mã job \"{job_id}\" không hợp lệ.")) }
@@ -261,7 +261,7 @@ pub fn validate_env_file(env_file: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks the arguments coming from the webview before spawning: model syntax is valid, the env file (if picked) still exists.
+/// Checks the arguments coming from the interface before spawning: model syntax is valid, the env file (if picked) still exists.
 pub fn validate_options(options: &TranslateOptions) -> Result<(), String> {
     normalize_model(options.model.as_deref())?;
     validate_env_file(options.env_file.as_deref())?;
@@ -423,7 +423,7 @@ pub async fn core_info(core_path: Option<String>) -> Result<CoreInfo, String> {
     blocking(move || core_locator::locate(core_path.as_deref().map(Path::new))).await
 }
 
-/// A rebuild only accepts a known translation directory that has finished translating (`sidecar_files::check_out_dir`): the webview cannot
+/// A rebuild only accepts a known translation directory that has finished translating (`sidecar_files::check_out_dir`): the interface cannot
 /// point the core at an arbitrary directory to overwrite with `--rebuild --out`.
 pub fn validate_rebuild(input: &str, options: &TranslateOptions, known: impl IntoIterator<Item = PathBuf>) -> Result<(), String> {
     if !options.rebuild {
@@ -433,7 +433,7 @@ pub fn validate_rebuild(input: &str, options: &TranslateOptions, known: impl Int
     sidecar_files::check_out_dir(&dir.to_string_lossy(), known).map(|_| ()).map_err(|e| format!("Không dựng lại được: {e}"))
 }
 
-/// Appending likewise only accepts a known, finished translation directory: the webview cannot make the core splice pages into an arbitrary directory.
+/// Appending likewise only accepts a known, finished translation directory: the interface cannot make the core splice pages into an arbitrary directory.
 /// Empty `pages` is rejected (not filtered out: the core would read it as translating the whole book).
 pub fn validate_append(input: &str, options: &TranslateOptions, known: impl IntoIterator<Item = PathBuf>) -> Result<(), String> {
     if !options.append {
@@ -741,7 +741,7 @@ mod tests {
     }
 
     #[test]
-    fn job_ids_from_the_webview_are_validated() {
+    fn job_ids_from_the_interface_are_validated() {
         for ok in ["j1", "job_abc-123", &"a".repeat(100)] {
             assert!(validate_job_id(ok).is_ok(), "{ok}");
         }
@@ -1012,7 +1012,7 @@ mod tests {
     }
 
     #[test]
-    fn options_from_webview_are_validated() {
+    fn options_from_interface_are_validated() {
         assert!(validate_options(&TranslateOptions::default()).is_ok());
         assert!(validate_options(&TranslateOptions { model: Some("openrouter/deepseek/deepseek-chat".into()), ..Default::default() }).is_ok());
         assert!(validate_options(&TranslateOptions { model: Some("-x".into()), ..Default::default() }).unwrap_err().contains("không hợp lệ"));
@@ -1059,14 +1059,14 @@ mod tests {
     }
 
     #[test]
-    fn webview_payload_without_model_still_deserializes() {
+    fn interface_payload_without_model_still_deserializes() {
         let o: TranslateOptions = serde_json::from_str(r#"{"envFile":null,"pages":null,"out":null,"corePath":null}"#).unwrap();
         assert_eq!(o.model, None);
         let o: TranslateOptions = serde_json::from_str(r#"{"envFile":"/e","model":"openai/x","pages":"1","out":null,"corePath":null}"#).unwrap();
         assert_eq!(o.model.as_deref(), Some("openai/x"));
     }
 
-    /// Every JSON line of `--progress-json` reaches the web UI verbatim, whatever its shape: the stream is checked by the
+    /// Every JSON line of `--progress-json` reaches the interface verbatim, whatever its shape: the stream is checked by the
     /// golden runs, not filtered here.
     #[tokio::test]
     async fn progress_lines_are_forwarded_verbatim_whatever_their_shape() {

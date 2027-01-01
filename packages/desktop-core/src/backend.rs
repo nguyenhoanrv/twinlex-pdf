@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 pub(crate) const SECRETS_DIR: &str = "secrets";
 
-/// The app's own directories, each ending in the app's identifier: the places Tauri gives an app with that identifier, which hold the
+/// The app's own directories, each ending in the app's identifier: the places the versions up to 0.4 used too, which hold the
 /// data of every installed version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppDirs {

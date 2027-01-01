@@ -8,8 +8,8 @@ use crate::reader::outline::{Chapter, Entry, FRONT_MATTER, active, chapter_of, c
 use crate::page_set::PageSet;
 use crate::reader::paragraph_map::ParagraphMap;
 
-const OPTIMIZATION: &str = include_str!("../../../desktop/src/pdf/fixtures/optimization-toc.json");
-const TITLED: &str = include_str!("../../../desktop/src/pdf/fixtures/titled-paragraphs.json");
+const OPTIMIZATION: &str = include_str!("fixtures/optimization-toc.json");
+const TITLED: &str = include_str!("fixtures/titled-paragraphs.json");
 
 fn set(spec: &str, pages: usize) -> PageSet {
     PageSet::parse(spec, pages).unwrap()

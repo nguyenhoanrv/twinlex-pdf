@@ -1,0 +1,383 @@
+{
+ "version": 1,
+ "source_pdf": "paper.pdf",
+ "run_started_at": "2026-11-24T10:00:00+07:00",
+ "book_rev": 0,
+ "paragraphs": [
+  {
+   "id": "p1-01-aaaaaa",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.2,
+    0.08,
+    0.8,
+    0.1
+   ],
+   "dst_boxes": [
+    [
+     0.2,
+     0.08,
+     0.8,
+     0.1
+    ]
+   ],
+   "src_text": "Attention Is All",
+   "dst_text": "Chú ý là tất cả",
+   "source_key": "p1-01-aaaaaa",
+   "src_raw": "Attention Is All",
+   "dst_raw": "Chú ý là tất cả"
+  },
+  {
+   "id": "p1-02-bbbbbb",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.3,
+    0.1,
+    0.7,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.3,
+     0.1,
+     0.7,
+     0.12
+    ]
+   ],
+   "src_text": "You Need",
+   "dst_text": "những gì bạn cần",
+   "source_key": "p1-02-bbbbbb",
+   "src_raw": "You Need",
+   "dst_raw": "những gì bạn cần"
+  },
+  {
+   "id": "p1-03-cccccc",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "text",
+   "src_box": [
+    0.2,
+    0.15,
+    0.8,
+    0.2
+   ],
+   "dst_boxes": [
+    [
+     0.2,
+     0.15,
+     0.8,
+     0.2
+    ]
+   ],
+   "src_text": "Ashish Vaswani Google Brain",
+   "dst_text": "Ashish Vaswani Google Brain",
+   "source_key": "p1-03-cccccc",
+   "src_raw": "Ashish Vaswani Google Brain",
+   "dst_raw": "Ashish Vaswani Google Brain"
+  },
+  {
+   "id": "p1-04-dddddd",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.45,
+    0.25,
+    0.55,
+    0.27
+   ],
+   "dst_boxes": [
+    [
+     0.45,
+     0.25,
+     0.55,
+     0.27
+    ]
+   ],
+   "src_text": "Abstract",
+   "dst_text": "Tóm tắt",
+   "source_key": "p1-04-dddddd",
+   "src_raw": "Abstract",
+   "dst_raw": "Tóm tắt"
+  },
+  {
+   "id": "p1-05-eeeeee",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "text",
+   "src_box": [
+    0.2,
+    0.28,
+    0.8,
+    0.5
+   ],
+   "dst_boxes": [
+    [
+     0.2,
+     0.28,
+     0.8,
+     0.5
+    ]
+   ],
+   "src_text": "The dominant sequence transduction models...",
+   "dst_text": "Các mô hình chuyển đổi chuỗi...",
+   "source_key": "p1-05-eeeeee",
+   "src_raw": "The dominant sequence transduction models...",
+   "dst_raw": "Các mô hình chuyển đổi chuỗi..."
+  },
+  {
+   "id": "p2-01-ffffff",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.1,
+    0.4,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.1,
+     0.4,
+     0.12
+    ]
+   ],
+   "src_text": "1 Introduction",
+   "dst_text": "1 Giới thiệu",
+   "source_key": "p2-01-ffffff",
+   "src_raw": "1 Introduction",
+   "dst_raw": "1 Giới thiệu"
+  },
+  {
+   "id": "p2-02-gggggg",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "text",
+   "src_box": [
+    0.1,
+    0.13,
+    0.9,
+    0.4
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.13,
+     0.9,
+     0.4
+    ]
+   ],
+   "src_text": "Recurrent neural networks...",
+   "dst_text": "Mạng nơ-ron hồi quy...",
+   "source_key": "p2-02-gggggg",
+   "src_raw": "Recurrent neural networks...",
+   "dst_raw": "Mạng nơ-ron hồi quy..."
+  },
+  {
+   "id": "p2-03-hhhhhh",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.5,
+    0.4,
+    0.52
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.5,
+     0.4,
+     0.52
+    ]
+   ],
+   "src_text": "2 Background",
+   "dst_text": "2 Bối cảnh",
+   "source_key": "p2-03-hhhhhh",
+   "src_raw": "2 Background",
+   "dst_raw": "2 Bối cảnh"
+  },
+  {
+   "id": "p3-01-iiiiii",
+   "page": 3,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.1,
+    0.5,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.1,
+     0.5,
+     0.12
+    ]
+   ],
+   "src_text": "3 Model Architecture",
+   "dst_text": "3 Kiến trúc mô hình",
+   "source_key": "p3-01-iiiiii",
+   "src_raw": "3 Model Architecture",
+   "dst_raw": "3 Kiến trúc mô hình"
+  },
+  {
+   "id": "p3-02-jjjjjj",
+   "page": 3,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.3,
+    0.6,
+    0.32
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.3,
+     0.6,
+     0.32
+    ]
+   ],
+   "src_text": "3.1 Encoder and Decoder Stacks",
+   "dst_text": "3.1 Chồng bộ mã hóa và giải mã",
+   "source_key": "p3-02-jjjjjj",
+   "src_raw": "3.1 Encoder and Decoder Stacks",
+   "dst_raw": "3.1 Chồng bộ mã hóa và giải mã"
+  },
+  {
+   "id": "p3-03-kkkkkk",
+   "page": 3,
+   "kind": "body",
+   "layout_label": "caption",
+   "src_box": [
+    0.3,
+    0.6,
+    0.7,
+    0.62
+   ],
+   "dst_boxes": [
+    [
+     0.3,
+     0.6,
+     0.7,
+     0.62
+    ]
+   ],
+   "src_text": "Figure 1: The Transformer",
+   "dst_text": "Hình 1: Transformer",
+   "source_key": "p3-03-kkkkkk",
+   "src_raw": "Figure 1: The Transformer",
+   "dst_raw": "Hình 1: Transformer"
+  },
+  {
+   "id": "p4-01-llllll",
+   "page": 4,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.1,
+    0.4,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.1,
+     0.4,
+     0.12
+    ]
+   ],
+   "src_text": "3.2 Attention",
+   "dst_text": "3.2 Cơ chế chú ý",
+   "source_key": "p4-01-llllll",
+   "src_raw": "3.2 Attention",
+   "dst_raw": "3.2 Cơ chế chú ý"
+  },
+  {
+   "id": "p4-02-mmmmmm",
+   "page": 4,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.4,
+    0.6,
+    0.42
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.4,
+     0.6,
+     0.42
+    ]
+   ],
+   "src_text": "3.2.1 Scaled Dot-Product Attention",
+   "dst_text": "3.2.1 Chú ý tích vô hướng có co giãn",
+   "source_key": "p4-02-mmmmmm",
+   "src_raw": "3.2.1 Scaled Dot-Product Attention",
+   "dst_raw": "3.2.1 Chú ý tích vô hướng có co giãn"
+  },
+  {
+   "id": "p5-01-nnnnnn",
+   "page": 5,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.1,
+    0.5,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.1,
+     0.5,
+     0.12
+    ]
+   ],
+   "src_text": "4 Why Self-Attention",
+   "dst_text": "4 Vì sao tự chú ý",
+   "source_key": "p5-01-nnnnnn",
+   "src_raw": "4 Why Self-Attention",
+   "dst_raw": "4 Vì sao tự chú ý"
+  },
+  {
+   "id": "p6-01-oooooo",
+   "page": 6,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1,
+    0.1,
+    0.4,
+    0.12
+   ],
+   "dst_boxes": [
+    [
+     0.1,
+     0.1,
+     0.4,
+     0.12
+    ]
+   ],
+   "src_text": "References",
+   "dst_text": "Tài liệu tham khảo",
+   "source_key": "p6-01-oooooo",
+   "src_raw": "References",
+   "dst_raw": "Tài liệu tham khảo"
+  }
+ ]
+}

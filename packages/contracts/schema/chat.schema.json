@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://twinlex.invalid/contracts/chat.schema.json",
   "title": "ChatFile",
-  "description": "`<out>/chat.json`: the \"Ask AI\" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the web UI (`sanitizeChat`, field by field). The core never reads it.",
+  "description": "`<out>/chat.json`: the \"Ask AI\" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the interface (`sanitizeChat`, field by field). The core never reads it.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "messages"],
   "properties": {
     "version": {
-      "description": "Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the web UI does not check the version.",
+      "description": "Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the interface does not check the version.",
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295
@@ -47,13 +47,13 @@
       "required": ["n", "page", "translated"],
       "properties": {
         "n": {
-          "description": "Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the web UI, not by the shape.",
+          "description": "Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the interface, not by the shape.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
         },
         "page": {
-          "description": "1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the web UI, not by the shape.",
+          "description": "1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the interface, not by the shape.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
