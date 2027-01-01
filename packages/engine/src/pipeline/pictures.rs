@@ -18,7 +18,7 @@ use super::{OCR, OcrMode};
 use crate::downloads::OCR_MODELS;
 use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
-use crate::file_errors::{AI_MARK, open_pdf};
+use crate::file_errors::{AI_MARK, file_code_of, open_pdf};
 use crate::glossary::table::read_terms_in_order;
 use crate::image_page::figures::{self, Figure};
 use crate::image_page::read::{Engine, Reader};
@@ -512,7 +512,7 @@ impl Job<'_> {
         ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
         let tools = (Faces::with_signs(&self.home)?, self.page_translator(prepared, translator)?);
         let mut reader = Reader::open(self.options.image_engine, &self.home)?;
-        let results = each_apart(&found, |error| self.ends_run(error), |n, figure| {
+        let results = each_apart(&found, |error| self.ends_run(error) || file_code_of(error.as_ref()).is_some(), |n, figure| {
             self.blocking.check()?;
             if self.pictures.pages.is_empty() {
                 let part = 0.2 + 0.3 * n as f64 / found.len() as f64;

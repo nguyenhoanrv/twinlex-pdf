@@ -59,7 +59,7 @@ pub fn open_pdf(pdf: &Path) -> Result<PdfDocument, mupdf::Error> {
 }
 
 /// `disk_full` or `file_access` when the error, or what caused it, is about a file.
-fn file_code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
+pub fn file_code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
     let mut next = Some(error);
     while let Some(error) = next {
         if let Some(error) = error.downcast_ref::<io::Error>() {
