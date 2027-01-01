@@ -290,3 +290,38 @@ fn the_map_takes_its_place_first() {
         assert_eq!((files[0].place.as_path(), files.len()), (Path::new("home/paragraphs.json"), count));
     }
 }
+
+/// What `change` does to a translation of `text.pdf` with these files beside `result`, and the folder afterwards.
+fn change_book<T: Send>(
+    options: Options,
+    result: Value,
+    files: &[(&str, Value)],
+    change: impl FnOnce(&mut book::Job<'_>) -> T + Send,
+) -> (T, tempfile::TempDir) {
+    let place = tempfile::tempdir().unwrap();
+    let home = place.path().join("text-vi");
+    std::fs::create_dir(&home).unwrap();
+    let pdf = home.join("text.vi.mono.pdf");
+    std::fs::copy(TEXT_PDF, &pdf).unwrap();
+    let mut whole = json!({"status": "ok", "finished_at": "t", "pages": "1", "total_pages": 2, "outputs": [pdf]});
+    whole.as_object_mut().unwrap().extend(result.as_object().unwrap().clone());
+    std::fs::write(home.join("text.glossary.csv"), "source,target,tgt_lng\n").unwrap();
+    for (name, content) in files.iter().chain([&("result.json", whole)]) {
+        std::fs::write(home.join(name), content.to_string()).unwrap();
+    }
+    let text = page_text::read(Path::new(TEXT_PDF)).unwrap();
+    let options = Options { out: Some(home.clone()), ..options };
+    let done = with_tools(&options, |tools| {
+        let mut run = Run::new("rebuild", Some(home.clone()));
+        change(&mut book::Job::new(tools, &mut run, TEXT_PDF.into(), home, text, "en"))
+    });
+    (done, place)
+}
+
+#[test]
+fn a_rebuild_refuses_another_edition_of_the_pdf() {
+    for (result, why) in [(json!({"total_pages": 9}), "bản dịch làm từ file 9 trang"), (json!({"source_sha256": "0".repeat(64)}), "khác sha256")] {
+        let (error, _place) = change_book(Options::default(), result, &[], |job| job.rebuild().map(drop).unwrap_err());
+        assert!(error.to_string().contains(why), "{error:#}");
+    }
+}

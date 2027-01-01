@@ -172,6 +172,25 @@ impl<'a> Job<'a> {
         (memory.load(None) && !memory.is_empty()).then_some(memory)
     }
 
+    /// Refuses another PDF than the one the translation was made from: its pages would be mixed with those of the old one.
+    pub fn ensure_same_book(&self, what: &str) -> anyhow::Result<()> {
+        let pdf = self.pdf.file_name().unwrap_or_default().to_string_lossy();
+        anyhow::ensure!(
+            self.total() == self.text.len(),
+            "{pdf} có {} trang, bản dịch làm từ file {} trang: không phải cùng một cuốn",
+            self.text.len(),
+            self.total()
+        );
+        let table = self.home.join(format!("{}.glossary.csv", self.name));
+        let report = || Some(read_object(&report_path(&table))?.get("fingerprint")?.get("pdf_sha256")?.as_str()?.to_owned());
+        let known = self.old("source_sha256").as_str().filter(|sha| !sha.is_empty()).map(str::to_owned).or_else(report);
+        if let Some(known) = known {
+            let is_same = known == sha256_of(&self.pdf)?;
+            anyhow::ensure!(is_same, "{pdf} đã đổi nội dung so với lúc dịch (khác sha256): không {what} được: hãy dịch lại từ đầu");
+        }
+        Ok(())
+    }
+
     pub fn translation(&self) -> PathBuf {
         self.home.join(format!("{}.vi.mono.pdf", self.name))
     }

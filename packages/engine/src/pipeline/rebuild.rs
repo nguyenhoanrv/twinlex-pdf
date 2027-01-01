@@ -29,6 +29,7 @@ impl Job<'_> {
             "chưa có bản dịch tốt trong {} để dựng lại: hãy dịch trước",
             self.home.display()
         );
+        self.ensure_same_book("dựng lại")?;
         let Some(memory) = self.memory(&self.home) else {
             anyhow::bail!("chưa có bộ nhớ dịch (translations.json) của bản dịch này: hãy dịch lại từ đầu thay vì dựng lại")
         };
