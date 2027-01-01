@@ -19,6 +19,9 @@ pytest-args = ["-m", "not samples and not macos"]
 unrelated = [
     "apps/",
     "docs/",
+    "packages/contracts/rust/",
+    "packages/desktop-core/",
+    "packages/engine/",
     "plans/",
     ".github/ISSUE_TEMPLATE/",
     ".github/PULL_REQUEST_TEMPLATE.md",

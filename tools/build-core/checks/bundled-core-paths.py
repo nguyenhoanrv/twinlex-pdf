@@ -10,8 +10,10 @@ port: every outbound connection other than the local fake LLM fails, so a route 
 the user's machine. The models the core does download are copied from `--models` after the first check, which needs them missing.
 Standard library only, so it runs with the core's own python, on macOS and Windows.
 
-In --trace mode the core is invoked through bundled-trace-launch.py (same directory): it runs the core's own `launch.py`, only putting
-bundled-trace/ in front of PYTHONPATH, so the environment variables still come from the core's real launcher.
+Every route starts the engine, `<core>/bin/twinlex`, as the app does; the engine hands most commands to the Python core beside it.
+In --trace mode the routes that show which Python packages are needed skip the engine and go through bundled-trace-launch.py (same
+directory): it runs the core's own `launch.py`, only putting bundled-trace/ in front of PYTHONPATH, so the environment variables still
+come from the core's real launcher.
 """
 from __future__ import annotations
 
@@ -36,16 +38,18 @@ def core_python(core: Path) -> Path:
     return core / "python" / ("python.exe" if WINDOWS else "bin/python3")
 
 
-def core_command(core: Path, trace: bool) -> list[str]:
-    r"""Command that runs the core exactly as the app does: `python -B -s core/launch.py`; module log mode adds bundled-trace-launch.py.
+def engine_command(core: Path) -> list[str]:
+    r"""Command that runs the core exactly as the app does.
 
     On Windows the app's path to the core starts with `\\?\` (in its canonical form), which some Windows calls do not accept."""
     if WINDOWS:
         core = Path("\\\\?\\" + str(core))
-    head = [str(core_python(core)), "-B", "-s"]
-    if trace:
-        return [*head, str(HERE / "bundled-trace-launch.py"), str(core / "launch.py")]
-    return [*head, str(core / "launch.py")]
+    return [str(core / "bin" / ("twinlex.exe" if WINDOWS else "twinlex"))]
+
+
+def traced_command(core: Path) -> list[str]:
+    """Command that runs the Python core directly and logs the modules it loads."""
+    return [str(core_python(core)), "-B", "-s", str(HERE / "bundled-trace-launch.py"), str(core / "launch.py")]
 
 
 def clean_env(work: Path) -> dict:
@@ -241,20 +245,21 @@ def main() -> None:
     env = clean_env(work)
     if trace_dir:
         env["IMPORT_TRACE_OUT"] = str(trace_dir)
-    cli = core_command(core, trace_dir is not None)
+    engine = engine_command(core)
+    cli = traced_command(core) if trace_dir else engine
     text_pdf, scan_pdf, slides_pdf = samples / "text.pdf", samples / "scan.pdf", samples / "slides.pdf"
     llm = ["--model", "openai/stub", "--api-base", base]
 
-    def run(args: list[str], log: str, timeout: int = 600) -> int:
-        return run_bounded([*cli, *args], env, timeout, work, work / log)[0]
+    def run(command: list[str], args: list[str], log: str, timeout: int = 600) -> int:
+        return run_bounded([*command, *args], env, timeout, work, work / log)[0]
 
     print(f"== lõi {core}{' (ghi module)' if trace_dir else ''}", flush=True)
     t = time.monotonic()
-    rc, out = run_bounded([*cli, "translate", "--help"], env, 120, work)
+    rc, out = run_bounded([*engine, "translate", "--help"], env, 120, work)
     report(rc == 0 and b"--progress-json" in out, "translate --help nhắc --progress-json", t, f"rc={rc}")
 
     t = time.monotonic()
-    ok, detail = first_run_without_network(cli, env, work, text_pdf, llm)
+    ok, detail = first_run_without_network(engine, env, work, text_pdf, llm)
     report(
         ok, "lần đầu chưa có model và mất mạng, sau khi cập nhật từ bản cũ", t, detail
     )
@@ -277,7 +282,7 @@ def main() -> None:
         # The text route runs the way the app calls it on Windows, to the end: stdout has only JSONL (--progress-json), the Vietnamese stage
         # messages must pass through the pipe intact, and stdin stays open while the core waits for it to close (--cancel-on-stdin-eof).
         progress = name == "text"
-        rc, stdout = run_bounded([*cli, "translate", str(pdf), "--out", str(out), *llm, *extra, *(["--progress-json", "--cancel-on-stdin-eof"] if progress else [])],
+        rc, stdout = run_bounded([*(engine if progress else cli), "translate", str(pdf), "--out", str(out), *llm, *extra, *(["--progress-json", "--cancel-on-stdin-eof"] if progress else [])],
                                  env, 600, work, work / f"translate-{name}.log", capture=progress, hold_stdin=progress)
         events, events_error = progress_events(stdout) if progress else ([], "")
         try:
@@ -300,12 +305,12 @@ def main() -> None:
         translated[name] = out
 
     t = time.monotonic()
-    ok, detail = cancel_by_closing_stdin(cli, env, work, text_pdf, llm)
+    ok, detail = cancel_by_closing_stdin(engine, env, work, text_pdf, llm)
     report(ok, "hủy bằng cách đóng stdin (cách app dừng lõi trên Windows)", t, detail)
 
     t = time.monotonic()
     glossary = work / "glossary" / "bert.glossary.csv"
-    rc = run(["glossary", str(text_pdf), "--out", str(glossary), "--pages", "1", *llm], "glossary.log")
+    rc = run(cli, ["glossary", str(text_pdf), "--out", str(glossary), "--pages", "1", *llm], "glossary.log")
     report(rc == 0 and glossary.is_file() and glossary.stat().st_size > 0, "glossary", t, f"rc={rc}")
 
     t = time.monotonic()
@@ -315,7 +320,7 @@ def main() -> None:
                                str(scan_pdf), str(one_page)],
                               {**env, "PYTHONPATH": str(core / "site-packages")}, 120, work, work / "split.log")
     ocr_out = work / "scan-page1.ocr.pdf"
-    rc = run(["ocr", str(one_page), str(ocr_out)], "ocr.log") if split_rc == 0 else -1
+    rc = run(cli, ["ocr", str(one_page), str(ocr_out)], "ocr.log") if split_rc == 0 else -1
     report(rc == 0 and ocr_out.is_file(), "ocr", t, f"rc={rc}{' tách trang lỗi, xem split.log' if split_rc else ''}")
 
     t = time.monotonic()
@@ -328,7 +333,7 @@ def main() -> None:
             {"id": "h1", "color": "yellow", "paragraph_id": first["id"], "side": "src", "page": first["page"], "rects": [first["src_box"]],
              "text": first["src_text"][:20], "offset": 0, "note": "ghi chú thử"}]}, ensure_ascii=False), encoding="utf-8")
         annotated = work / "annotated.pdf"
-        rc = run(["annotate", str(text_pdf), "--notes", str(notes), "--side", "src", "--out", str(annotated)], "annotate.log")
+        rc = run(engine, ["annotate", str(text_pdf), "--notes", str(notes), "--side", "src", "--out", str(annotated)], "annotate.log")
         report(rc == 0 and annotated.is_file(), "annotate", t, f"rc={rc}")
     else:
         report(False, "annotate", t, "không có paragraphs.json của translate text")
@@ -345,7 +350,7 @@ def main() -> None:
     t = time.monotonic()
     env_file = work / "check.env"
     env_file.write_text(f"OPENAI_API_KEY=stub\nTWINLEX_MODEL=openai/stub\nTWINLEX_API_BASE={base}\n", encoding="utf-8")
-    rc, raw = run_bounded([*cli, "check", "--env-file", str(env_file)], env, 120, work)
+    rc, raw = run_bounded([*engine, "check", "--env-file", str(env_file)], env, 120, work)
     out = raw.decode("utf-8", errors="replace")
     try:
         line = json.loads(out.strip().splitlines()[-1])
@@ -354,7 +359,7 @@ def main() -> None:
     report(rc == 0 and line.get("ok") is True, "check", t, f"rc={rc} {out.strip()[-200:]}")
 
     t = time.monotonic()
-    ok, detail = gateway_catalog(cli, env, core, work)
+    ok, detail = gateway_catalog(engine, env, core, work)
     report(ok, "catalog: cổng model của lõi, kèm giấy phép", t, detail)
 
     if FAILURES:

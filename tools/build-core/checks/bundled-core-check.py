@@ -121,8 +121,9 @@ def main() -> None:
 
     core = Path(args.core).resolve()
     python = core / "python" / ("python.exe" if sys.platform == "win32" else "bin/python3")
-    if not (core / "launch.py").is_file() or not python.is_file():
-        sys.exit(f"Lỗi: không thấy {core / 'launch.py'} hoặc {python}; chạy tools/build-core/build-core.py trước.")
+    engine = core / "bin" / ("twinlex.exe" if sys.platform == "win32" else "twinlex")
+    if missing := [str(path) for path in (engine, core / "launch.py", python) if not path.is_file()]:
+        sys.exit(f"Lỗi: không thấy {', '.join(missing)}; chạy tools/build-core/build-core.py trước.")
     # If the port already has a listener (another run of this test?), stop: the core would talk to someone else's stub.
     if port_open(args.port):
         sys.exit(f"Lỗi: cổng {args.port} đang bận; đặt --port <cổng trống>.")

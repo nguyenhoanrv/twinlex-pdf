@@ -1,4 +1,4 @@
-"""Builds the self-contained Python core for the app: portable Python + locked libraries + BabelDOC fonts, so the app runs on a
+"""Builds the self-contained core for the app: the Rust engine, and the Python core it hands most commands to: portable Python + locked libraries + BabelDOC fonts, so the app runs on a
 machine without uv and without the repo. The layout and OCR models and the Japanese fonts are not in it: the core downloads them the
 first time they are needed (packages/core/src/twinlex/downloads.py). Runs on Apple-silicon
 macOS, Windows x64 and Linux x86_64/arm64 (gnu; build it on the oldest system the release supports, Ubuntu 22.04); the built core only runs on the same platform as the build machine (the binary libraries are that
@@ -6,15 +6,16 @@ platform's builds).
 
   uv run python tools/build-core/build-core.py [output dir]      (default packages/core/dist/core)
 
-Needs uv, Bun and the packages of `npm ci` (for the model gateway) and network access at build time (downloading libraries and models); rerunning rebuilds from scratch, downloads are kept
+Needs uv, Rust with what MuPDF needs to compile (docs/development.md), Bun and the packages of `npm ci` (for the model gateway) and network access at build time (downloading libraries and models); rerunning rebuilds from scratch, downloads are kept
 in packages/core/.build-cache.
 Check the freshly built core: `uv run python tools/build-core/checks/bundled-core-check.py` (every command path in a clean
 environment, prints sizes).
 
 Output (macOS about 620 MB, about 290 MB gzipped):
-  launch.py              launcher (tools/build-core/core-launch.py): `python -B -s launch.py <command>` sets PYTHONPATH, the paths to
+  bin/twinlex            the engine (packages/engine; twinlex.exe on Windows), which the app runs; it finds everything below from its own
+                         place and hands the commands it does not have yet to launch.py
+  launch.py              launcher of the Python core (tools/build-core/core-launch.py): `python -B -s launch.py <command>` sets PYTHONPATH, the paths to
                          models and the bytecode directory relative to its own location, then runs `python -m twinlex.cli`
-  bin/twinlex      (macOS) or bin/twinlex.cmd (Windows): calls launch.py, for command-line users; the app does not use it
   python/                uv's portable CPython (python-build-standalone), without pip, Tk, idle; Windows adds the Visual C++
                          runtime DLLs
   site-packages/         the libraries of uv.lock (no dev) and twinlex, unused packages pruned, plus core-shims/ (a trimmed
@@ -26,6 +27,7 @@ Output (macOS about 620 MB, about 290 MB gzipped):
 """
 from __future__ import annotations
 
+import json
 import os
 import platform
 import re
@@ -241,19 +243,22 @@ def build_gateway(out: Path) -> None:
     run(["bun", ROOT / "packages" / "gateway" / "scripts" / "build.ts", "--outfile", out / "gateway" / name], cwd=ROOT)
 
 
-def write_launchers(out: Path) -> None:
-    shutil.copy2(HERE / "core-launch.py", out / "launch.py")
+def build_engine(out: Path) -> None:
+    """The engine, compiled in the release profile of its Cargo.toml."""
+    step("Lõi Rust")
+    name = "twinlex.exe" if WINDOWS else "twinlex"
+    built = subprocess.run(["cargo", "build", "--release", "--locked", "--message-format=json-render-diagnostics"],
+                           cwd=ROOT / "packages" / "engine", stdout=subprocess.PIPE, encoding="utf-8", check=True)
+    messages = [json.loads(line) for line in built.stdout.splitlines()]
+    executable = next((m["executable"] for m in messages if m.get("executable") and m["target"]["name"] == "twinlex"), None)
+    if executable is None:
+        die("cargo không cho biết nó đặt lệnh twinlex ở đâu.")
     (out / "bin").mkdir()
-    if WINDOWS:
-        (out / "bin" / "twinlex.cmd").write_text(
-            '@echo off\r\nrem Lệnh khởi chạy lõi cho người dùng dòng lệnh; mọi thiết lập nằm trong launch.py.\r\n'
-            '"%~dp0..\\python\\python.exe" -B -s "%~dp0..\\launch.py" %*\r\n', encoding="utf-8")
-    else:
-        sh = out / "bin" / "twinlex"
-        sh.write_text('#!/bin/sh\n# Lệnh khởi chạy lõi cho người dùng dòng lệnh; mọi thiết lập nằm trong launch.py.\n'
-                      'here=$(cd "$(dirname "$0")/.." && pwd -P)\n'
-                      'exec "$here/python/bin/python3" -B -s "$here/launch.py" "$@"\n', encoding="utf-8")
-        sh.chmod(0o755)
+    shutil.copy2(executable, out / "bin" / name)
+
+
+def write_launcher(out: Path) -> None:
+    shutil.copy2(HERE / "core-launch.py", out / "launch.py")
     shutil.copy2(ROOT / ".env.example", out / ".env.example")  # the app takes the config template from here when there is no repo
 
 
@@ -262,7 +267,7 @@ def strip_and_sign(out: Path, layout: Layout) -> None:
     away when it loads a library with a broken signature (tried: import cv2 dies), so re-sign each file ad hoc, then verify; a file
     that cannot be signed fails the build."""
     step("Strip và ký lại thư viện nhị phân")
-    exes = (layout.exe, out / "gateway" / "twinlex-gateway")
+    exes = (layout.exe, out / "gateway" / "twinlex-gateway", out / "bin" / "twinlex")
     libs = [f for f in out.rglob("*") if f.is_file() and not f.is_symlink() and (f.suffix in (".so", ".dylib") or f in exes)]
     for lib in libs:
         subprocess.run(["strip", "-x", lib], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # some files have nothing to strip
@@ -282,12 +287,12 @@ def strip_linux(out: Path) -> None:
     print(f"  {before} MB -> {tree_mb(out)} MB")
 
 
-def bundle_vc_runtime(layout: Layout) -> None:
+def bundle_vc_runtime(out: Path, layout: Layout) -> None:
     """Windows: onnxruntime and opencv need the Visual C++ C++ libraries (msvcp140.dll...), which the wheels do not ship and a
     clean machine may not have installed. Copy the runtime DLL set from Visual Studio's Redist directory on the build machine next
     to python.exe (Microsoft allows shipping them with an app this way; Windows looks for an extension's dependent DLLs in
-    python.exe's directory). Files the portable Python already has are kept."""
-    step("Thư viện Visual C++ cạnh python.exe")
+    python.exe's directory). Files the portable Python already has are kept. The engine needs the first few of them too, next to itself."""
+    step("Thư viện Visual C++ cạnh python.exe và twinlex.exe")
     roots = [Path(os.environ.get(v, "")) / "Microsoft Visual Studio" for v in ("ProgramFiles", "ProgramFiles(x86)")]
     found = sorted((p for r in roots for p in r.glob("*/*/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT") if p.is_dir()),
                    key=lambda p: [int(x) for x in re.findall(r"\d+", p.parent.parent.name)])
@@ -296,6 +301,8 @@ def bundle_vc_runtime(layout: Layout) -> None:
     for dll in found[-1].glob("*.dll"):
         if not (layout.root / dll.name).exists():
             shutil.copy2(dll, layout.root)
+    for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+        shutil.copy2(found[-1] / name, out / "bin")
     print(f"  từ {found[-1]}")
 
 
@@ -308,6 +315,8 @@ def main() -> None:
         die("không thấy uv. Cài từ https://docs.astral.sh/uv/.")
     if not shutil.which("bun"):
         die("không thấy Bun (phiên bản trong packages/gateway/.bun-version). Cài từ https://bun.com/.")
+    if not shutil.which("cargo"):
+        die("không thấy cargo. Cài Rust từ https://rustup.rs/.")
     out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else CORE / "dist" / "core"
     if out == Path(out.anchor) or out in (ROOT, CORE, HERE):
         die(f"thư mục ra không hợp lệ: {out}")
@@ -330,16 +339,17 @@ def main() -> None:
     step("Bỏ bytecode")
     rm(*(d for d in out.rglob("__pycache__") if d.is_dir()))
     build_gateway(out)
-    write_launchers(out)
+    build_engine(out)
+    write_launcher(out)
     if sys.platform == "darwin":
         strip_and_sign(out, layout)
     if sys.platform.startswith("linux"):
         strip_linux(out)
     if WINDOWS:
-        bundle_vc_runtime(layout)
+        bundle_vc_runtime(out, layout)
 
     step("Kích thước")
-    for part in (out / "python", sp, out / "gateway", out / "models" / "babeldoc"):
+    for part in (out / "python", sp, out / "gateway", out / "bin", out / "models" / "babeldoc"):
         print(f"  {tree_mb(part):6d} MB  {part}")
     print(f"  {tree_mb(out):6d} MB  tổng")
 

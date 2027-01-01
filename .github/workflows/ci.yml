@@ -3,7 +3,8 @@
 # Instead the core jobs start and skip their steps when no file the core's tests read has changed (see the shards job).
 # - core: one job per shard of packages/core/tests/shards.toml (the core's pytest except `samples` and `macos`; Linux golden
 #   is one shard), with the personal-data check in the golden job. The core calls models through packages/gateway, so each job compiles it with Bun.
-# - desktop: lint, tests and pictures of the app (apps/desktop, packages/desktop-core), the tests of packages/contracts and packages/gateway
+# - desktop: lint, tests and pictures of the app (apps/desktop, packages/desktop-core), lint and tests of the Rust engine
+#   (packages/engine), the tests of packages/contracts and packages/gateway
 #   (which needs Bun: they run the compiled executable), Biome over the TypeScript and tools/, and a check that the code generated from the
 #   schemas matches the committed files (`gen -- --check`). This job has uv because the Rust tests call the repo's core through `uv run`, and
 #   because `gen` runs datamodel-code-generator (the `codegen` uv group). The core's lint (ruff) and typecheck (pyright) also run here,
@@ -159,7 +160,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: uv.lock
 
-      # The Rust test locate_finds_the_repo_core_via_uv runs `uv run twinlex --help` in the repo.
+      # The Rust test locate_finds_the_repo_core runs `uv run twinlex --help` in the repo.
       - name: Set up the Python environment
         run: uv sync --frozen
 
@@ -190,6 +191,8 @@ jobs:
           workspaces: |
             apps/desktop
             packages/desktop-core
+            packages/contracts/rust
+            packages/engine
 
       - name: Install npm packages
         run: npm ci
@@ -207,12 +210,12 @@ jobs:
       - name: Build, typecheck and test the model gateway
         run: npx turbo run typecheck test --filter=@twinlex/gateway --log-order=stream
 
-      - name: Lint the app
-        run: npx turbo run lint --filter=@twinlex/desktop --log-order=stream
+      - name: Lint the app and the engine
+        run: npx turbo run lint --filter=@twinlex/desktop --filter=@twinlex/engine --concurrency=1 --log-order=stream
 
-      # One after another: the tests of the app and of packages/desktop-core each compile a lot.
-      - name: Test the app and the contracts
-        run: npx turbo run test --filter=@twinlex/desktop --filter=@twinlex/desktop-core --filter=@twinlex/contracts --concurrency=1 --log-order=stream
+      # One after another: the tests of the app, of packages/desktop-core and of the engine each compile a lot.
+      - name: Test the app, the engine and the contracts
+        run: npx turbo run test --filter=@twinlex/engine --filter=@twinlex/desktop --filter=@twinlex/desktop-core --filter=@twinlex/contracts --concurrency=1 --log-order=stream
 
       - name: Test the tool that writes the list of updates
         run: uv run pytest -q tools/test_make_update_list.py

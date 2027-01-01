@@ -1,7 +1,9 @@
-"""Launcher of the bundled core, shared by macOS, Windows and Linux; build-core.py copies this file to `core/launch.py`.
+"""Launcher of the bundled Python core, shared by macOS, Windows and Linux; build-core.py copies this file to `core/launch.py`.
 
   <core>/python/bin/python3 -B -s <core>/launch.py <command> ...       (macOS, Linux)
   <core>\\python\\python.exe -B -s <core>\\launch.py <command> ...      (Windows)
+
+The engine beside it (`<core>/bin/twinlex`) is what the app runs; it calls this file for the commands it hands to the Python core.
 
 Every path is computed from this file's own location, so the whole core directory runs wherever it is moved. This file only sets
 environment variables, then runs a fresh Python `python -s -m twinlex.cli <command> ...` (macOS: `execv`, same PID; Windows

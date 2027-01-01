@@ -1,5 +1,5 @@
-# Compiles the app's Rust dependencies on main and caches them for build.yml. A tag's run can only read the caches of its own tag and of
-# main, never those of an earlier tag, so without this every release compiles all dependencies from scratch.
+# Compiles the Rust dependencies of the app and of the engine on main and caches them for build.yml. A tag's run can only read the
+# caches of its own tag and of main, never those of an earlier tag, so without this every release compiles all dependencies from scratch.
 # The key (shared-key, runner, Rust version, Cargo.lock) must match build.yml's rust-cache step, and the runners must be the same ones.
 # When the cache for the current key exists, a run only restores it, which also keeps it alive: GitHub deletes caches unused for 7 days.
 name: warm-rust-cache
@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - apps/desktop/Cargo.lock
+      - packages/engine/Cargo.lock
       - .github/workflows/warm-rust-cache.yml
   pull_request:  # checks a change of this file; saves nothing, because main cannot read the cache of a pull request
     paths:
@@ -44,7 +45,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         id: cache
         with:
-          workspaces: apps/desktop
+          workspaces: |
+            apps/desktop
+            packages/engine
           shared-key: build
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -60,4 +63,5 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
           cargo build --release --locked --manifest-path apps/desktop/Cargo.toml
+          cargo build --release --locked --manifest-path packages/engine/Cargo.toml
           cargo install cargo-packager --version 0.11.8 --locked
