@@ -52,6 +52,8 @@ sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
 # how much memory the machine has; the tests look at the command lines of the processes of a run: no key may stand in one
+# the texts of one paragraph that was read twice from a picture
+strsim = "0.11"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tempfile = "3"
 thiserror = "2"

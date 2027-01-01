@@ -22,6 +22,7 @@ pub mod env;
 pub mod events;
 pub mod file_errors;
 pub mod files;
+pub mod former_paragraphs;
 pub mod gateway;
 pub mod glossary;
 pub mod image_page;

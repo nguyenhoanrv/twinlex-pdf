@@ -314,6 +314,12 @@ pub fn drawn_records(kind: &str, mut texts: Vec<DrawnText>, others: &[Value]) ->
     texts.into_iter().map(record).collect()
 }
 
+/// Where the source of a record lies.
+pub fn place_in(record: &Value) -> Option<[f64; 4]> {
+    let side = |n: usize| record["src_box"][n].as_f64();
+    Some([side(0)?, side(1)?, side(2)?, side(3)?])
+}
+
 /// The place of a paragraph in the order of its page, which its id tells.
 fn number_on_page(record: &Value) -> usize {
     record["id"].as_str().and_then(|id| id.split('-').nth(1)?.parse().ok()).unwrap_or(0)

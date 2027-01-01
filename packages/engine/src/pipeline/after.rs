@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::time::Instant;
 
+use mupdf::pdf::PdfDocument;
 use serde_json::{Value, json};
 
 use super::babeldoc::Translated;
@@ -120,6 +121,19 @@ impl Job<'_> {
         Ok(())
     }
 
+    /// Tells the translator which titles of a contents page are texts that an earlier run read a little differently.
+    fn find_former_titles(&self, source: &PdfDocument, page: &ContentsPage, translator: &Translator) -> anyhow::Result<()> {
+        if translator.former_paragraphs().is_none() {
+            return Ok(());
+        }
+        let (shown, parts) = (source.load_pdf_page(page.index as i32)?, page.parts());
+        let places = parts.iter().map(|(part, _)| place_of(&shown, &page.frame.box_on_page(&page.area_of(*part))));
+        let places = self.in_source(page.index, places.collect::<Result<_, _>>()?)?;
+        let read = places.into_iter().zip(parts).map(|(place, (_, text))| (place, text.clone(), split_number(&text).1.to_owned()));
+        translator.find_former(page.index, &read.collect::<Vec<_>>());
+        Ok(())
+    }
+
     /// Returns the pages that were drawn again, those that were left out, both from 1, and the texts on the first.
     fn redraw_contents(
         &self,
@@ -130,6 +144,9 @@ impl Job<'_> {
         let (source, scanned) = (open_pdf(self.with_text())?, self.pictures.scanned());
         let pages = self.text_pages().unwrap_or_else(|| (0..self.input.text.len()).collect());
         let found = contents_pages::find(&source, pages, |page| scanned.contains(&page))?;
+        for page in &found {
+            self.find_former_titles(&source, page, translator)?;
+        }
         let rules = system_prompt(self.input.lang);
         let names = contents_pages::translate::translate(&found, translator, &prepared.glossary, rules, self.settings.workers)?;
         let (mut pages, mut skipped) = (Vec::new(), Vec::new());

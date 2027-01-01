@@ -11,6 +11,7 @@
 mod draft;
 mod list;
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
@@ -22,13 +23,15 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::edits::Overrides;
+use crate::former_paragraphs::{FormerParagraph, FormerParagraphs};
 use crate::json::{line, text};
 use crate::llm::{LlmError, TRUNCATED};
 use crate::memory::{Memory, source_key};
 use crate::merge::Merger;
+use crate::ocr::Bounds;
 use crate::redact::log;
 use crate::resume::Resume;
-use crate::review::guards::override_problem;
+use crate::review::guards::{have_same_marks, override_problem};
 use crate::review::references::is_reference_entry;
 use crate::review::requests::{
     Batch, GlossaryRows, Kind, input_of, kind_of, outputs, parse_json_array, source_of_single, sources_of_batch, split_batch, with_glossary_terms,
@@ -61,6 +64,7 @@ pub struct Former {
     pub memory: Memory,
     /// The keys of its paragraphs, those the user edited too.
     pub translated: HashSet<String>,
+    pub paragraphs: FormerParagraphs,
     /// Its pages are only laid out again, so most runs ask the model for nothing.
     pub is_rebuild: bool,
 }
@@ -123,6 +127,8 @@ struct State {
     kept_because: Option<LlmError>,
     /// Why an edit of the user was not used, by key.
     rejected: IndexMap<String, &'static str>,
+    /// The source texts that were read a little differently before, by the keys of the new ones.
+    read_before: HashMap<String, String>,
     /// Review lines of paragraphs that are not finished yet.
     pending_reviews: HashMap<String, Vec<Value>>,
     /// Paragraphs whose review lines were taken over from the partial work.
@@ -171,9 +177,58 @@ impl Translator {
         self.state().last_error.clone()
     }
 
+    /// The paragraphs of the translation that this run changes.
+    pub fn former_paragraphs(&self) -> Option<&FormerParagraphs> {
+        self.setup.former.as_ref().map(|former| &former.paragraphs)
+    }
+
+    /// Looks among the former paragraphs of a page (from 0) for texts that were read from it just now: for each its place, the text as one
+    /// reads it, and as the model gets it.
+    pub fn find_former(&self, page: usize, read: &[(Bounds, String, String)]) {
+        let Some(former) = self.former_paragraphs() else { return };
+        let texts: Vec<(Bounds, &str)> = read.iter().map(|(place, text, _)| (*place, text.as_str())).collect();
+        for ((_, _, source), found) in read.iter().zip(former.find(page, &texts)) {
+            found.inspect(|found| self.take_for(source, found));
+        }
+    }
+
+    /// Takes `source`, which was read from the page just now, for the paragraph `former`: from here on its edit and its translation are found,
+    /// and everything is kept under its key. Does nothing when the texts are the same, when another paragraph has the new text, or when the
+    /// old translation would not fit its formulas.
+    pub fn take_for(&self, source: &str, former: &FormerParagraph) {
+        let key = source_key(source);
+        let is_known = self.setup.overrides.contains_key(&key) || self.former_paragraphs().is_some_and(|all| all.has(&key));
+        if !is_known && have_same_marks(source, &former.raw) {
+            self.state().read_before.entry(key).or_insert_with(|| former.raw.clone());
+        }
+    }
+
+    /// The source as the translation that is there has it.
+    fn as_before<'a>(&self, source: &'a str) -> Cow<'a, str> {
+        let before = self.state().read_before.get(&source_key(source)).cloned();
+        before.map_or(Cow::Borrowed(source), Cow::Owned)
+    }
+
+    /// Gives the records of paragraphs that were read a little differently their former names and texts, by which the edits know them.
+    pub fn name_as_before(&self, records: &mut [Value]) {
+        let Some(former) = self.former_paragraphs() else { return };
+        let read_before = self.state().read_before.clone();
+        let mut used: HashSet<String> = HashSet::new();
+        for record in records {
+            let Some(raw) = record["source_key"].as_str().and_then(|key| read_before.get(key)) else { continue };
+            let (key, page) = (source_key(raw), record["page"].as_u64().unwrap_or(0) as usize);
+            if let Some(found) = former.on_page(page.wrapping_sub(1), &key).filter(|found| used.insert(found.id.clone())) {
+                record["id"] = found.id.as_str().into();
+                record["src_text"] = found.text.as_str().into();
+            }
+            record["source_key"] = key.into();
+            record["src_raw"] = raw.as_str().into();
+        }
+    }
+
     /// Whether the user has written a translation of this text by hand.
     pub fn is_edited(&self, source: &str) -> bool {
-        self.setup.overrides.contains_key(&source_key(source))
+        self.setup.overrides.contains_key(&source_key(&self.as_before(source)))
     }
 
     /// Source keys of the user's edits that the guard refused, with the reasons.
@@ -205,6 +260,7 @@ impl Translator {
 
     /// The translation of a paragraph that needs no model, and the counter for where it came from.
     fn known(&self, source: &str) -> Option<(String, &'static str)> {
+        let source = &*self.as_before(source);
         let (key, source) = (source_key(source), strip(source));
         if let Some(edit) = self.setup.overrides.get(&key) {
             match override_problem(Some(source), edit) {
@@ -234,11 +290,20 @@ impl Translator {
 
     /// Puts a finished paragraph into the memory and the partial work.
     pub fn remember(&self, source: &str, translation: &str) {
+        let source = &*self.as_before(source);
         let (key, source) = (source_key(source), strip(source));
         self.setup.memory.put(&key, source, translation);
         if let Some(resume) = &self.setup.resume {
             let reviews = self.state().pending_reviews.remove(&key).unwrap_or_default();
             resume.put(&key, source, translation, reviews);
+        }
+    }
+
+    /// Keeps what was drawn on a picture without asking this translator, unless the memory has a translation. An edit is not what the model
+    /// said: without it, its paragraph is asked for.
+    pub fn remember_drawn(&self, source: &str, translation: &str) {
+        if !self.is_edited(source) && self.setup.memory.get(&source_key(&self.as_before(source))).is_none() {
+            self.remember(source, translation);
         }
     }
 
@@ -264,6 +329,7 @@ impl Translator {
 
     /// Notes paragraphs that got no answer: BabelDOC leaves them in the source language.
     pub fn fail(&self, sources: impl IntoIterator<Item = String>, error: &LlmError) {
+        let sources: Vec<String> = sources.into_iter().map(|source| self.as_before(&source).into_owned()).collect();
         let mut state = self.state();
         for source in sources {
             let key = source_key(&source);
@@ -287,7 +353,8 @@ impl Translator {
         let is_rebuild = former.is_some_and(|former| former.is_rebuild);
         let is_counted = |(key, (_, error)): &(String, (String, LlmError))| !error.refuses_content() || was_translated(key) || nothing && !is_rebuild;
         let counted = failed.into_iter().filter(|one| is_left(one) && is_counted(one)).map(|(_, (_, error))| error);
-        let counted: Vec<LlmError> = counted.chain(self.state().kept_because.clone().filter(|_| nothing)).collect();
+        let kept_because = self.state().kept_because.clone().filter(|_| nothing); // on its own: `is_left` needs the state too
+        let counted: Vec<LlmError> = counted.chain(kept_because).collect();
         let last = counted.last()?;
         let message = format!("{} đoạn chưa dịch được vì request tới nhà cung cấp bị lỗi: {last}", counted.len());
         Some(LlmError { message, code: Some(last.code.clone().unwrap_or_else(|| "internal".into())), retry_after: None })
@@ -297,6 +364,7 @@ impl Translator {
     /// not partial work: the next run asks again.
     pub fn take_former(&self, sources: &[&str], error: &LlmError) -> Option<Vec<String>> {
         let memory = &self.setup.former.as_ref().filter(|_| error.refuses_content())?.memory;
+        let sources: Vec<Cow<'_, str>> = sources.iter().map(|source| self.as_before(source)).collect();
         let found: Vec<String> = sources.iter().map(|source| memory.get(&source_key(source))).collect::<Option<_>>()?;
         for (source, translation) in sources.iter().zip(&found) {
             self.setup.memory.put(&source_key(source), strip(source), translation);

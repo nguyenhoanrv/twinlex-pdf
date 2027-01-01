@@ -36,6 +36,7 @@ use crate::json::{indented, round};
 use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::merge::Merger;
+use crate::former_paragraphs::FormerParagraphs;
 use crate::page_text::count_chars;
 use crate::out_dir::read_map;
 use crate::pages::{canonical, to_spec};
@@ -381,7 +382,7 @@ impl Job<'_> {
         if let Some(error) = translator.failure() {
             return Err(error.into());
         }
-        let records = self.paragraphs(&prepared, &translated, contents)?;
+        let records = self.paragraphs(&prepared, &translated, contents, &translator)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
         self.put_in_place(&prepared, &translated, records, &translator, &work.0)
     }
@@ -569,10 +570,10 @@ impl Job<'_> {
                 let mut memory = Memory::new(Some(part.home.join(MEMORY_FILE)), self.input.lang);
                 memory.load(None);
                 let map = read_map(&part.home).unwrap_or_default();
-                let records = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
-                let translated = records.filter(|record| !edits::is_in_source(record));
+                let records = || map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
+                let translated = records().filter(|record| !edits::is_in_source(record));
                 let translated = translated.filter_map(|record| record["source_key"].as_str().map(str::to_owned)).collect();
-                Former { memory, translated, is_rebuild: !part.is_append }
+                Former { memory, translated, paragraphs: FormerParagraphs::new(records()), is_rebuild: !part.is_append }
             }),
             overrides: prepared.overrides.clone(),
             replay: prepared.replay,
@@ -618,6 +619,7 @@ impl Job<'_> {
             workers: at_once * merge_batches, // enough requests waiting to be merged; the merger limits the calls
             generator: self.generator,
             translator: &translator,
+            in_source: &|page, places| self.in_source(page, places),
             blocking: self.blocking,
             stages: &stages,
             log: &log,
@@ -666,8 +668,32 @@ impl Job<'_> {
         self.run.result["override_rejected"] = all.into();
     }
 
+    /// Edits whose paragraph is not on its page any more, because the page was read in another way. They stay in the user's file.
+    fn note_unplaced_edits(&mut self, records: &[Value]) {
+        if self.input.part.is_none() {
+            return;
+        }
+        let pages = self.input.selected.clone().unwrap_or_else(|| (0..self.input.text.len()).collect());
+        let unplaced = edits::unplaced(&self.input.out_dir, records, &pages);
+        for edit in &unplaced {
+            self.log(format!("   câu sửa {} chưa dùng được: {}", edit["id"].as_str().unwrap_or_default(), edit["reason"].as_str().unwrap_or_default()));
+        }
+        let mut all = self.run.result["override_rejected"].as_array().cloned().unwrap_or_default();
+        let new: Vec<Value> = unplaced.into_iter().filter(|edit| all.iter().all(|other| other["id"] != edit["id"])).collect();
+        if !new.is_empty() {
+            all.extend(new);
+            self.run.result["override_rejected"] = all.into();
+        }
+    }
+
     /// The paragraphs for the map, with `contents`, those of contents pages, and what is repaired on the other pages.
-    fn paragraphs(&mut self, prepared: &Prepared, translated: &Translated, contents: Vec<Value>) -> anyhow::Result<Vec<Value>> {
+    fn paragraphs(
+        &mut self,
+        prepared: &Prepared,
+        translated: &Translated,
+        contents: Vec<Value>,
+        translator: &Translator,
+    ) -> anyhow::Result<Vec<Value>> {
         let since = Instant::now();
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
@@ -677,6 +703,7 @@ impl Job<'_> {
         records.extend(contents);
         records.extend(drawn_records("image", std::mem::take(&mut self.pictures.texts), &records));
         self.place_in_scan(&mut records)?;
+        translator.name_as_before(&mut records);
         paragraphs::sort(&mut records);
         self.time("map_s", since);
         if self.options.retouch && !translated.pages.is_empty() && self.has_own_text() {
@@ -688,6 +715,7 @@ impl Job<'_> {
             records.extend(read);
             paragraphs::sort(&mut records);
         }
+        self.note_unplaced_edits(&records);
         Ok(records)
     }
 

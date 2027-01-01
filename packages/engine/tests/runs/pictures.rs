@@ -5,11 +5,12 @@ use std::path::Path;
 use mupdf::pdf::PdfDocument;
 use mupdf::{Image, Point, Rect, Size};
 use serde_json::{Value, json};
+use twinlex_engine::memory::source_key;
 use twinlex_engine::drawing::{Canvas, Face, Faces, Run};
 use twinlex_engine::picture::page::{draw_at, to_image};
 
 use crate::command::Translate;
-use crate::documents::{FIXTURES, Folder, add_pages, contents_with_joined_numbers, open, pages_of};
+use crate::documents::{FIXTURES, Folder, Results, add_pages, contents_with_joined_numbers, open, pages_of};
 use crate::stub::{Provider, Stub};
 
 const SLIDE: Size = Size { width: 960.0, height: 540.0 };
@@ -149,7 +150,8 @@ fn with_prose<T>(subject: &str, draw: impl FnOnce(&Lines<'_>) -> T) -> T {
         "Without their patience the history of {} would not be known today.",
         "Later chapters explain the instruments and the errors they can make.",
     ];
-    let lines: Vec<String> = (0..44).map(|n| sentences[n % sentences.len()].replace("{}", subject)).collect();
+    let season = |n: usize| format!("{subject} in {}", ["spring", "summer", "autumn", "winter", "March", "June"][n / sentences.len()]);
+    let lines: Vec<String> = (0..44).map(|n| sentences[n % sentences.len()].replace("{}", &season(n))).collect();
     let place = |(n, line): (usize, &String)| (72.0, 70.0 + 13.5 * n as f32 + 10.0 * (n / 8) as f32, 11.0, line.clone());
     let lines: Vec<(f32, f32, f32, String)> = lines.iter().enumerate().map(place).collect();
     draw(&lines.iter().map(|(x, y, size, line)| (*x, *y, *size, line.as_str())).collect::<Vec<_>>())
@@ -240,4 +242,83 @@ fn reading_a_page_with_text_adds_only_what_it_lacks() {
     assert!(layer.contains("picture of a pump"), "{layer}");
     let letters = |text: &str| text.chars().filter(|c| c.is_alphanumeric()).count();
     assert_eq!(letters(&layer), letters(&before) + letters("Written in the picture of a pump"));
+}
+
+/// Writes the translation as if the paragraph had been read with other letters, as an older program did: under another key everywhere.
+fn as_read_before(results: &Results, record: &Value, read: impl Fn(&str) -> String) -> Value {
+    let (key, mut old) = (record["source_key"].as_str().unwrap(), record.clone());
+    for name in ["src_text", "src_raw"] {
+        old[name] = read(record[name].as_str().unwrap()).into();
+    }
+    assert_ne!(old["src_raw"], record["src_raw"]);
+    let old_key = source_key(old["src_raw"].as_str().unwrap());
+    old["source_key"] = old_key.as_str().into();
+    let mut map = results.json("paragraphs.json");
+    let records = map["paragraphs"].as_array_mut().unwrap();
+    *records.iter_mut().find(|other| other["id"] == record["id"]).unwrap() = old.clone();
+    std::fs::write(results.path("paragraphs.json"), map.to_string()).unwrap();
+    let mut memory = results.json("translations.json");
+    let items = memory["items"].as_object_mut().unwrap();
+    let mut item = items.remove(key).unwrap();
+    item["src"] = old["src_raw"].clone();
+    items.insert(old_key, item);
+    std::fs::write(results.path("translations.json"), memory.to_string()).unwrap();
+    old
+}
+
+fn on_page(records: &[Value], page: u64) -> Vec<Value> {
+    records.iter().filter(|record| record["page"] == page).cloned().collect()
+}
+
+/// Reading a page again finds other letters here and there. What was paid for and what the user wrote belong to the paragraph all the same;
+/// where that is not certain, the user is told, and keeps the edit.
+#[test]
+fn paragraphs_that_are_read_differently_keep_their_edits_and_translations() {
+    let mut document = PdfDocument::new();
+    add_scanned(&mut document, "the water level");
+    let (scan, deck) = (Folder::of("scan", &document), Folder::of("slides", &slides(&["Quarterly revenue report"])));
+    let provider = Stub::default().start();
+    for (folder, layer) in [(&scan, Some("ocr.pdf")), (&deck, None)] {
+        run(folder, &provider).succeed();
+        let results = folder.results();
+        let records = on_page(&results.records(), 1);
+        assert!(records.len() >= 3, "{records:?}");
+        let misread = |text: &str| text.replacen('e', "c", 1);
+        let edited = as_read_before(&results, &records[0], misread);
+        let other = as_read_before(&results, &records[1], misread);
+        if let Some(layer) = layer {
+            std::fs::remove_file(results.named(layer)).unwrap();
+        } else {
+            std::fs::remove_file(results.path("imagepage-cache.json")).unwrap();
+        }
+        results.edit(&[(&edited, "Đoạn SUATAY của người đọc")]);
+        let (edits, sent) = (results.json("overrides.json"), provider.count());
+        for _ in 0..2 {
+            // the second time the page is known as it is read now
+            run(folder, &provider).args(&["--rebuild"]).succeed();
+            assert_eq!(provider.count(), sent, "nothing is paid for again");
+            assert!(results.text().contains("SUATAY"), "{}", results.text());
+            let now = results.records();
+            for old in [&edited, &other] {
+                let same = now.iter().find(|record| record["id"] == old["id"]).unwrap_or_else(|| panic!("{} is gone", old["id"]));
+                assert_eq!((&same["source_key"], &same["src_text"]), (&old["source_key"], &old["src_text"]));
+            }
+            assert!(results.result()["override_rejected"].is_null());
+            results.edit(&[(&edited, "Đoạn SUATAY của người đọc, lần hai")]);
+        }
+        results.edit(&[(&edited, "Đoạn SUATAY của người đọc")]);
+        assert_eq!(results.json("overrides.json"), edits);
+
+        // a text that is another one
+        let lost = as_read_before(&results, &results.records()[2], |_| "Something that stands nowhere on this page".into());
+        results.edit(&[(&lost, "SUAMAT")]);
+        if let Some(layer) = layer {
+            std::fs::remove_file(results.named(layer)).unwrap();
+        }
+        run(folder, &provider).args(&["--rebuild"]).succeed();
+        let refused = results.result()["override_rejected"].clone();
+        assert!(refused[0]["id"] == lost["id"] && refused[0]["reason"].as_str().unwrap().contains("trang 1"), "{refused}");
+        assert!(!results.text().contains("SUAMAT"));
+        assert_eq!(results.json("overrides.json")["items"][lost["id"].as_str().unwrap()]["translation"], "SUAMAT");
+    }
 }

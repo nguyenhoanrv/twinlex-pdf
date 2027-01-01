@@ -21,16 +21,17 @@ use crate::drawing::{Faces, place_of};
 use crate::file_errors::{AI_MARK, file_code_of, open_pdf};
 use crate::glossary::table::read_terms_in_order;
 use crate::image_page::figures::{self, Figure};
+use crate::image_page::layout::Block;
 use crate::image_page::read::{Engine, Reader};
 use crate::image_page::render::Rendering;
 use crate::image_page::slanted::{self, Texts};
 use crate::image_page::translate::{CACHE_FILE, Context, PageTranslator, Translated as Answers};
 use crate::json::round;
-use crate::ocr::{Line, Reading};
+use crate::ocr::{Bounds, Line, Reading};
 use crate::out_dir::read_map;
 use crate::page_text::{self, MIN_CHARS, count_chars};
 use crate::pages::to_spec;
-use crate::paragraphs::DrawnText;
+use crate::paragraphs::{DrawnText, place_in};
 use crate::picture::page::page_picture;
 use crate::replace::Replacement;
 use crate::scan::{self, hidden_text::HiddenText};
@@ -106,11 +107,10 @@ pub(super) fn each_apart<T, R>(
 fn drawn_texts(page: &PdfPage, index: usize, texts: &Texts, answers: &Answers) -> Result<Vec<DrawnText>, mupdf::Error> {
     let blocks = texts.blocks().filter(|block| block.translate && !answers.missing.contains(&block.id));
     let found = blocks.filter_map(|block| Some((block, answers.outputs.get(&block.id)?)));
-    let text = |(block, output): (&crate::image_page::layout::Block, &String)| {
-        let [x0, y0, x1, y1] = block.place.map(|v| v as f32);
+    let text = |(block, output): (&Block, &String)| {
         Ok(DrawnText {
             page: index,
-            place: place_of(page, &Rect::new(x0, y0, x1, y1))?,
+            place: place_of_block(page, block)?,
             source: block.text.clone(),
             translation: figures::with_plain_punctuation(output), // as it is drawn
             raw_source: block.marked.clone(),
@@ -118,6 +118,23 @@ fn drawn_texts(page: &PdfPage, index: usize, texts: &Texts, answers: &Answers) -
         })
     };
     found.map(text).collect()
+}
+
+/// Tells the translator which blocks of a page (from 0) are texts that an earlier run read a little differently.
+fn find_former(translator: &Translator, document: &PdfDocument, page: usize, texts: &Texts) -> Result<(), mupdf::Error> {
+    if translator.former_paragraphs().is_none() {
+        return Ok(());
+    }
+    let shown = document.load_pdf_page(page as i32)?;
+    let read = |block: &Block| Ok((place_of_block(&shown, block)?, block.text.clone(), block.marked.clone()));
+    let read = texts.blocks().filter(|block| block.translate).map(read).collect::<Result<Vec<_>, mupdf::Error>>()?;
+    translator.find_former(page, &read);
+    Ok(())
+}
+
+fn place_of_block(page: &PdfPage, block: &Block) -> Result<Bounds, mupdf::Error> {
+    let [x0, y0, x1, y1] = block.place.map(|v| v as f32);
+    place_of(page, &Rect::new(x0, y0, x1, y1))
 }
 
 /// The texts of some blocks, with their page from 1.
@@ -339,20 +356,24 @@ impl Job<'_> {
         Ok(())
     }
 
-    /// Paragraphs found in the copy of a scan lie where the user's PDF shows them, which is not level.
-    pub(super) fn place_in_scan(&self, records: &mut [Value]) -> anyhow::Result<()> {
-        let Some((_, angles)) = &self.pictures.scan else { return Ok(()) };
+    /// Places on page `index` (from 0) of the copy of a scan as places on that page of the user's PDF, which is not level.
+    pub(super) fn in_source(&self, index: usize, places: Vec<Bounds>) -> anyhow::Result<Vec<Bounds>> {
+        let Some(angle) = self.pictures.scan.as_ref().and_then(|(_, angles)| angles.get(&index)) else { return Ok(places) };
         let document = open_pdf(&self.input.pdf)?;
-        for (index, angle) in angles {
-            let page = document.load_pdf_page(*index as i32)?;
-            if *angle == 0.0 && page.rotation()? == 0 {
-                continue;
-            }
-            for record in records.iter_mut().filter(|record| record["page"].as_u64() == Some(*index as u64 + 1)) {
-                let side = |n: usize| record["src_box"][n].as_f64();
-                if let (Some(x0), Some(y0), Some(x1), Some(y1)) = (side(0), side(1), side(2), side(3)) {
-                    record["src_box"] = json!(scan::place_before(&page, [x0, y0, x1, y1], *angle)?);
-                }
+        let page = document.load_pdf_page(index as i32)?;
+        if *angle == 0.0 && page.rotation()? == 0 {
+            return Ok(places);
+        }
+        Ok(places.into_iter().map(|place| scan::place_before(&page, place, *angle)).collect::<Result<_, _>>()?)
+    }
+
+    /// Paragraphs found in the copy of a scan lie where the user's PDF shows them.
+    pub(super) fn place_in_scan(&self, records: &mut [Value]) -> anyhow::Result<()> {
+        for index in self.pictures.scanned() {
+            let of_page = records.iter_mut().filter(|record| record["page"].as_u64() == Some(index as u64 + 1));
+            let (of_page, places): (Vec<_>, Vec<_>) = of_page.filter_map(|record| place_in(record).map(|place| (record, place))).unzip();
+            for (record, place) in of_page.into_iter().zip(self.in_source(index, places)?) {
+                record["src_box"] = json!(place);
             }
         }
         Ok(())
@@ -371,13 +392,10 @@ impl Job<'_> {
         Ok(PageTranslator::new(context, terms, self.input.out_dir.join(CACHE_FILE), forget))
     }
 
-    /// Notes texts for the map, and for the memory those the cache of image pages had: nobody asked the translator for them.
+    /// Notes texts for the map, and for the memory: nobody asked the translator for those the cache of image pages had.
     fn note_texts(&mut self, translator: &Translator, texts: Vec<DrawnText>) {
         for text in &texts {
-            // an edit is not what the model said: without it, its paragraph is asked for
-            if !translator.is_edited(&text.raw_source) && translator.memory().get(&crate::memory::source_key(&text.raw_source)).is_none() {
-                translator.remember(&text.raw_source, &text.raw_translation);
-            }
+            translator.remember_drawn(&text.raw_source, &text.raw_translation);
         }
         self.pictures.texts.extend(texts);
     }
@@ -414,6 +432,7 @@ impl Job<'_> {
                 let document = open_pdf(&self.input.pdf)?;
                 let picture = page_picture(&document, index)?;
                 let texts = slanted::texts(&picture, lines)?;
+                find_former(translator, &document, index, &texts)?;
                 let mut answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), None)?;
                 self.blocking.check()?;
                 let since = Instant::now();
@@ -508,7 +527,7 @@ impl Job<'_> {
         self.log(format!("== Chữ trong hình: {} hình dạng ảnh, đọc bằng OCR rồi dịch", found.len()));
         let mut target = open_pdf(translated)?;
         ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
-        let tools = (Faces::with_signs(&self.home)?, self.page_translator(prepared, translator)?);
+        let tools = (translator, Faces::with_signs(&self.home)?, self.page_translator(prepared, translator)?);
         let mut reader = Reader::open(self.options.image_engine, &self.home)?;
         let results = each_apart(&found, |error| self.ends_run(error) || file_code_of(error.as_ref()).is_some(), |n, figure| {
             self.blocking.check()?;
@@ -552,7 +571,7 @@ impl Job<'_> {
         target: &mut PdfDocument,
         figure: &Figure,
         reader: &mut Reader,
-        (faces, page_translator): &(Faces, PageTranslator<'_>),
+        (translator, faces, page_translator): &(&Translator, Faces, PageTranslator<'_>),
     ) -> anyhow::Result<Option<DrawnFigure>> {
         let (index, total) = (figure.page, self.input.text.len());
         let (picture, lines) = figures::read(source, figure, reader, Reading::of(self.input.lang))?;
@@ -564,6 +583,7 @@ impl Job<'_> {
         if !texts.blocks().any(|block| block.translate) {
             return Ok(None);
         }
+        find_former(translator, source, index, &texts)?;
         let hint = figures::hint(index + 1, total);
         let mut answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), Some(&hint))?;
         let rendering = slanted::render(index, &picture, &texts, &answers.outputs, faces);

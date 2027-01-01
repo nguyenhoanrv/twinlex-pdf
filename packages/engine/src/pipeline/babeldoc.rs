@@ -12,8 +12,10 @@ use super::mixed::Engines;
 use super::stages::Stages;
 use crate::blocking::Blocking;
 use crate::file_errors::open_pdf;
+use crate::former_paragraphs::FormerParagraph;
 use crate::glossary::table::for_babeldoc;
 use crate::layout::Model;
+use crate::ocr::Bounds;
 use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations};
 use crate::source::{hidden_text, math_rules};
 use crate::source_lang::{JAPANESE, system_prompt};
@@ -44,6 +46,8 @@ pub struct Pass<'a> {
     /// The rules that find the paragraphs.
     pub generator: Generator,
     pub translator: &'a Translator,
+    /// Places on a page (from 0) of `source` as places on that page of the user's PDF.
+    pub in_source: &'a dyn Fn(usize, Vec<Bounds>) -> anyhow::Result<Vec<Bounds>>,
     pub blocking: &'a Blocking,
     pub stages: &'a Stages<'a>,
     pub log: &'a (dyn Fn(String) + Sync),
@@ -107,6 +111,19 @@ impl Pass<'_> {
         Ok(filled > 0)
     }
 
+    /// The paragraphs of the translation that is there which were found again, by their names in this run.
+    fn former(&self, pages: &[SourcePage]) -> anyhow::Result<HashMap<String, &FormerParagraph>> {
+        let (mut found, Some(former)) = (HashMap::new(), self.translator.former_paragraphs()) else { return Ok(HashMap::new()) };
+        for page in pages {
+            let number = page.number as usize;
+            let places = (self.in_source)(number, page.paragraphs.iter().map(|paragraph| paragraph.place).collect())?;
+            let read: Vec<(Bounds, &str)> = places.into_iter().zip(page.paragraphs.iter().map(|paragraph| &*paragraph.text)).collect();
+            let same = page.paragraphs.iter().zip(former.find(number, &read));
+            found.extend(same.filter_map(|(paragraph, former)| Some((paragraph.id.clone(), former?))));
+        }
+        Ok(found)
+    }
+
     /// `started` is called when the source is ready, just before BabelDOC reads it.
     pub fn run(self, started: impl FnOnce()) -> anyhow::Result<Translated> {
         let prepared = self.work.join("prepared.pdf");
@@ -150,13 +167,19 @@ impl Pass<'_> {
         let document = engine.styles(document, hooks)?;
         let pages = source_pages(&document);
 
-        let ask = |request: &Request<'_>| match self.translator.answer(request.prompt) {
+        let former = self.former(&pages)?;
+        let ask = |request: &Request<'_>| {
+            for read in &request.paragraphs {
+                read.debug_id.and_then(|id| former.get(id)).inspect(|former| self.translator.take_for(read.text, former));
+            }
+            match self.translator.answer(request.prompt) {
             Ok(answer) => Ok(Answer::Text(without_thoughts(&answer).to_owned())),
             Err(error) => Err(match self.translator.take_file_error() {
                 Some(cause) => AskError::Stop(anyhow::Error::from(cause).context("không ghi được phần đã dịch")),
                 None if error.stops_run() => AskError::Stop(error.into()),
                 None => AskError::Failed(error.to_string()),
             }),
+            }
         };
         let translated = engines.translate(document, &ask, hooks)?;
         let translations = translations(&translated.tracking);

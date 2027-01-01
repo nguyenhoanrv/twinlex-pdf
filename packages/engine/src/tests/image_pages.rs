@@ -20,6 +20,7 @@ use crate::ocr::{Bounds, Line, Word, around, slanted as slanted_corners};
 use crate::picture::Picture;
 use crate::picture::page::{PagePicture, draw_at, page_picture, to_image};
 use crate::scan::hidden_text::HiddenText;
+use crate::former_paragraphs::FormerParagraphs;
 use crate::translator::{Former, Setup, Translator};
 use crate::llm::LlmError;
 use crate::memory::{Memory, source_key};
@@ -381,7 +382,7 @@ fn a_block_the_provider_refuses_does_not_spoil_its_page() {
     let refused = || Err(error("content policy", "bad_request"));
     let memory = Memory::new(None, "en");
     memory.put(&source_key("Softmax"), "Softmax", "Hàm softmax");
-    for (former, want) in [(None, vec![1, 2]), (Some(Former { memory, translated: [source_key("Softmax")].into(), is_rebuild: false }), vec![1])] {
+    for (former, want) in [(None, vec![1, 2]), (Some(Former { memory, translated: [source_key("Softmax")].into(), paragraphs: FormerParagraphs::default(), is_rebuild: false }), vec![1])] {
         let script = Script::new([refused(), Ok(json!([{"id": 0, "output": "Bộ mã hóa"}]).to_string()), refused(), refused()]);
         let is_known = former.is_some();
         let translator = Translator::new(Setup { former, ..Setup::new(script.model(), None) });
