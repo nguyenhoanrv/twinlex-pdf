@@ -84,6 +84,27 @@ struct Redrawn {
     unchanged: Vec<Value>,
 }
 
+/// A figure whose labels were drawn in Vietnamese.
+struct DrawnFigure {
+    warnings: Vec<Value>,
+    missing: Vec<Value>,
+    texts: Vec<DrawnText>,
+}
+
+/// What `work` makes of each item. One that fails, or panics, does not take the others with it, which were paid for; only an error that
+/// `ends_all` does.
+pub(super) fn each_apart<T, R>(
+    items: &[T],
+    ends_all: impl Fn(&anyhow::Error) -> bool,
+    mut work: impl FnMut(usize, &T) -> anyhow::Result<R>,
+) -> anyhow::Result<Vec<anyhow::Result<R>>> {
+    let one = |(n, item)| match without_panic(|| work(n, item)) {
+        Err(error) if ends_all(&error) => Err(error),
+        result => Ok(result),
+    };
+    items.iter().enumerate().map(one).collect()
+}
+
 /// The blocks that were translated, for the paragraph map.
 fn drawn_texts(page: &PdfPage, index: usize, texts: &Texts, answers: &Answers) -> Result<Vec<DrawnText>, mupdf::Error> {
     let blocks = texts.blocks().filter(|block| block.translate && !answers.missing.contains(&block.id));
@@ -489,48 +510,34 @@ impl Job<'_> {
         self.log(format!("== Chữ trong hình: {} hình dạng ảnh, đọc bằng OCR rồi dịch", found.len()));
         let mut target = open_pdf(translated)?;
         ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
-        let (total, faces) = (self.input.text.len(), Faces::with_signs(&self.home)?);
+        let tools = (Faces::with_signs(&self.home)?, self.page_translator(prepared, translator)?);
         let mut reader = Reader::open(self.options.image_engine, &self.home)?;
-        let page_translator = self.page_translator(prepared, translator)?;
-        let mut add = |name: &str, more: Vec<Value>| report[name].as_array_mut().map(|all| all.extend(more));
-        let (mut drawn_on, mut all_texts) = (BTreeSet::new(), Vec::new());
-        for (n, figure) in found.iter().enumerate() {
+        let results = each_apart(&found, |error| self.ends_run(error), |n, figure| {
             self.blocking.check()?;
             if self.pictures.pages.is_empty() {
                 let part = 0.2 + 0.3 * n as f64 / found.len() as f64;
                 finishing(self.progress, &format!("Dịch chữ trong hình ({n}/{})", found.len()), part);
             }
-            let Figure { page: index, area } = figure;
-            let (picture, lines) = figures::read(&source, figure, &mut reader, Reading::of(self.input.lang))?;
-            if !figures::has_labels(&lines) {
-                continue;
-            }
-            let mut texts = slanted::texts(&picture, &lines)?;
-            figures::leave_out_code(&lines, texts.blocks_mut());
-            if !texts.blocks().any(|block| block.translate) {
-                continue;
-            }
-            let hint = figures::hint(index + 1, total);
-            let mut answers = match page_translator.translate(*index, total, &texts.blocks().collect::<Vec<_>>(), Some(&hint)) {
-                Ok(answers) => answers,
-                Err(e) if e.stops_run() => return Err(e.into()),
-                Err(e) => {
-                    // the other figures are paid for, and stay
-                    self.log(format!("   bỏ qua một hình ở trang {}: {e}", index + 1));
-                    add("failed", vec![json!({"page": index + 1, "error": e.to_string()})]);
-                    continue;
+            self.redraw_figure(&source, &mut target, figure, &mut reader, &tools)
+        })?;
+        let mut add = |name: &str, more: Vec<Value>| report[name].as_array_mut().map(|all| all.extend(more));
+        let (mut drawn_on, mut all_texts) = (BTreeSet::new(), Vec::new());
+        for (Figure { page, area }, result) in found.iter().zip(results) {
+            match result {
+                Ok(None) => {}
+                Ok(Some(figure)) => {
+                    drawn_on.insert(*page);
+                    add("warnings", figure.warnings);
+                    add("untranslated", figure.missing);
+                    let place = [area.x0, area.y0, area.x1, area.y1].map(|v| round(v.into(), 1));
+                    add("drawn", vec![json!({"page": page + 1, "box": place})]);
+                    all_texts.extend(figure.texts);
                 }
-            };
-            let rendering = slanted::render(*index, &picture, &texts, &answers.outputs, &faces);
-            answers.missing.extend(&rendering.refused);
-            let mut page = target.load_pdf_page(*index as i32)?;
-            rendering.commit(&mut target, &mut page, &faces)?;
-            drawn_on.insert(*index);
-            add("warnings", rendering.warnings);
-            add("untranslated", named(*index, &texts, &answers.missing));
-            let place = [area.x0, area.y0, area.x1, area.y1].map(|v| round(v.into(), 1));
-            add("drawn", vec![json!({"page": index + 1, "box": place})]);
-            all_texts.extend(drawn_texts(&source.load_pdf_page(*index as i32)?, *index, &texts, &answers)?);
+                Err(e) => {
+                    self.log(format!("   bỏ qua một hình ở trang {}: {e:#}", page + 1));
+                    add("failed", vec![json!({"page": page + 1, "error": format!("{e:#}")})]);
+                }
+            }
         }
         if !drawn_on.is_empty() {
             save_over(target, translated)?;
@@ -538,5 +545,34 @@ impl Job<'_> {
             self.log(format!("   đã vẽ lại nhãn dịch trong {count} hình (trang {})", to_spec(&drawn_on)));
         }
         Ok((report, all_texts))
+    }
+
+    /// Draws the labels of one figure in Vietnamese on `target`. `None` when it has nothing to translate.
+    fn redraw_figure(
+        &self,
+        source: &PdfDocument,
+        target: &mut PdfDocument,
+        figure: &Figure,
+        reader: &mut Reader,
+        (faces, page_translator): &(Faces, PageTranslator<'_>),
+    ) -> anyhow::Result<Option<DrawnFigure>> {
+        let (index, total) = (figure.page, self.input.text.len());
+        let (picture, lines) = figures::read(source, figure, reader, Reading::of(self.input.lang))?;
+        if !figures::has_labels(&lines) {
+            return Ok(None);
+        }
+        let mut texts = slanted::texts(&picture, &lines)?;
+        figures::leave_out_code(&lines, texts.blocks_mut());
+        if !texts.blocks().any(|block| block.translate) {
+            return Ok(None);
+        }
+        let hint = figures::hint(index + 1, total);
+        let mut answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), Some(&hint))?;
+        let rendering = slanted::render(index, &picture, &texts, &answers.outputs, faces);
+        answers.missing.extend(&rendering.refused);
+        let texts_for_map = drawn_texts(&source.load_pdf_page(index as i32)?, index, &texts, &answers)?;
+        let mut page = target.load_pdf_page(index as i32)?;
+        rendering.commit(target, &mut page, faces)?;
+        Ok(Some(DrawnFigure { warnings: rendering.warnings, missing: named(index, &texts, &answers.missing), texts: texts_for_map }))
     }
 }
