@@ -51,7 +51,8 @@ impl Job<'_> {
                 if !pages.is_empty() {
                     self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
                 }
-                self.run.result["toc"] = json!({"pages": pages, "skipped": skipped, "scanned": self.pictures.scan.is_some()});
+                let scanned = self.pictures.scanned();
+                self.run.result["toc"] = json!({"pages": pages, "skipped": skipped, "scanned": pages.iter().any(|page| scanned.contains(&(page - 1)))});
                 drawn_records("toc", texts, &[])
             }
             Err(e) if self.ends_run(&e) => return Err(e),
@@ -126,9 +127,9 @@ impl Job<'_> {
         translator: &Translator,
         translated: &Path,
     ) -> anyhow::Result<(Vec<usize>, Vec<usize>, Vec<DrawnText>)> {
-        let (source, is_scan) = (open_pdf(self.with_text())?, self.pictures.scan.is_some());
+        let (source, scanned) = (open_pdf(self.with_text())?, self.pictures.scanned());
         let pages = self.text_pages().unwrap_or_else(|| (0..self.input.text.len()).collect());
-        let found = contents_pages::find(&source, pages, is_scan)?;
+        let found = contents_pages::find(&source, pages, |page| scanned.contains(&page))?;
         let rules = system_prompt(self.input.lang);
         let names = contents_pages::translate::translate(&found, translator, &prepared.glossary, rules, self.settings.workers)?;
         let (mut pages, mut skipped) = (Vec::new(), Vec::new());
@@ -149,7 +150,7 @@ impl Job<'_> {
         let (faces, mut texts) = (Faces::load()?, Vec::new());
         let mut work = copy_pages(&source, pages.iter().map(|(page, _)| page.index))?;
         for (n, (page, names)) in pages.iter_mut().enumerate() {
-            let left = if is_scan {
+            let left = if scanned.contains(&page.index) {
                 redraw::redraw_scan(&mut work, n as i32, page, names, &faces)?
             } else {
                 redraw::redraw(&mut work, n as i32, page, names, &faces)?

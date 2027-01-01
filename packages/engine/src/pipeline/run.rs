@@ -370,8 +370,8 @@ impl Job<'_> {
         let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
         let has_text_pages = self.has_text_pages();
         let contents = if self.options.toc && has_text_pages { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
-        if self.options.figure_labels && has_text_pages && self.pictures.scan.is_none() {
-            self.figures(&prepared, &translator, &translated)?; // the figures of a scan are parts of its pictures
+        if self.options.figure_labels && self.has_own_text() {
+            self.figures(&prepared, &translator, &translated)?;
         }
         if !self.pictures.pages.is_empty() {
             self.redraw_image_pages(&prepared, &translator, &translated)?;
@@ -609,10 +609,10 @@ impl Job<'_> {
             source,
             work,
             pages: pages.as_ref(),
-            is_scan: self.pictures.scan.is_some(),
+            scanned: &self.pictures.scanned(),
             source_lang: self.input.lang,
             glossary: &prepared.glossary,
-            fonts: fonts::load(&self.home, with_japanese)?,
+            fonts: &|| fonts::load(&self.home, with_japanese),
             layout_model: &self.home.join(LAYOUT_MODEL.folder).join(LAYOUT_MODEL.files[0].name),
             layout_cache: &self.home.join(".cache/twinlex/coreml"),
             workers: at_once * merge_batches, // enough requests waiting to be merged; the merger limits the calls
@@ -679,9 +679,14 @@ impl Job<'_> {
         self.place_in_scan(&mut records)?;
         paragraphs::sort(&mut records);
         self.time("map_s", since);
-        if self.options.retouch && !translated.pages.is_empty() && self.pictures.scan.is_none() {
+        if self.options.retouch && !translated.pages.is_empty() && self.has_own_text() {
             // the letters of a scan are a picture, so their style is not known
+            let scanned = self.pictures.scanned();
+            let of_scan = |record: &mut Value| record["page"].as_u64().is_some_and(|page| scanned.contains(&(page as usize).wrapping_sub(1)));
+            let read: Vec<Value> = records.extract_if(.., of_scan).collect();
             self.retouch(&translated.pdf, &mut records, prepared.overrides.keys().cloned().collect())?;
+            records.extend(read);
+            paragraphs::sort(&mut records);
         }
         Ok(records)
     }

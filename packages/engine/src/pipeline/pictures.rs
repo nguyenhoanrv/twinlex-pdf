@@ -53,6 +53,13 @@ pub(super) struct Pictures {
     pub files: Vec<Replacement>,
 }
 
+impl Pictures {
+    /// The pages (from 0) whose text was read from the picture of a scan.
+    pub(super) fn scanned(&self) -> BTreeSet<usize> {
+        self.scan.iter().flat_map(|(_, angles)| angles.keys().copied()).collect()
+    }
+}
+
 /// What an earlier run made of the pages without text.
 #[derive(Default)]
 struct Before {
@@ -129,6 +136,12 @@ impl Job<'_> {
 
     pub(super) fn has_text_pages(&self) -> bool {
         self.text_pages().is_none_or(|pages| !pages.is_empty())
+    }
+
+    /// Whether a page has text that was not read from a picture.
+    pub(super) fn has_own_text(&self) -> bool {
+        let scanned = self.pictures.scanned();
+        self.text_pages().unwrap_or_else(|| self.wanted()).iter().any(|page| !scanned.contains(page))
     }
 
     /// The PDF that has the text: the one to translate, or the copy of a scan.
@@ -433,10 +446,11 @@ impl Job<'_> {
 
     fn redraw_figures(&self, prepared: &Prepared, translator: &Translator, translated: &Path) -> anyhow::Result<(Value, Vec<DrawnText>)> {
         let source = open_pdf(&self.input.pdf)?;
-        let mut pages = self.text_pages().unwrap_or_else(|| self.wanted());
+        let (mut pages, scanned) = (self.text_pages().unwrap_or_else(|| self.wanted()), self.pictures.scanned());
         for page in image_pages::find(&self.input.pdf, &count_chars(&self.input.text))? {
             pages.remove(&page);
         }
+        pages.retain(|page| !scanned.contains(page)); // figures of a scan are parts of its pictures
         let found = figures::find(&source, pages)?;
         let mut report = json!({"found": found.len(), "drawn": [], "failed": [], "skipped_outputs": [], "warnings": [], "untranslated": []});
         if found.is_empty() {

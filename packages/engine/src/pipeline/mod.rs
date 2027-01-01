@@ -11,6 +11,7 @@ mod babeldoc;
 mod book;
 pub mod calls;
 mod fonts;
+mod mixed;
 mod pictures;
 mod rebuild;
 mod run;
