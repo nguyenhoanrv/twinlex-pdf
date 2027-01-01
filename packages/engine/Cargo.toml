@@ -15,12 +15,13 @@ name = "twinlex"
 path = "src/main.rs"
 
 [features]
-# Takes ONNX Runtime from a library beside the program. The one linked by default needs glibc 2.38, newer than Ubuntu 22.04 has.
-onnxruntime-library = ["ort/load-dynamic"]
+# Loads ONNX Runtime from the library next to the executable instead of linking it: the build that `ort` links needs glibc 2.38, and the
+# app runs on 2.35. tools/build-core turns it on for Linux and puts Microsoft's library there.
+onnxruntime-beside = ["ort/load-dynamic"]
 
 [dependencies]
 anyhow = "1"
-babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837", features = ["mupdf"] }
+babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "fc081c09ee80ed158872253ccc0bdb1b752a335b", features = ["mupdf"] }
 bigdecimal = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
@@ -31,8 +32,8 @@ indexmap = "2"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
 mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
-# Which devices it may use is chosen in src/onnx.rs, never by itself.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs", "api-31"] }
+# The release whose ONNX Runtime was compared with the Python core's; see src/onnx.rs for how it is set up.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "download-binaries", "std", "tls-rustls"] }
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
@@ -63,7 +64,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 # The fork's own version of the crate. A patch only counts in the workspace that is built, so the fork's does not reach here.
 [patch.crates-io]
-lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837" }
+lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "fc081c09ee80ed158872253ccc0bdb1b752a335b" }
 
 [profile.dev]
 debug = 0

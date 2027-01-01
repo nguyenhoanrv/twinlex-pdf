@@ -5,6 +5,7 @@
 
 use std::ffi::OsString;
 
+pub mod blocking;
 pub mod bundled_assets;
 pub mod cancel;
 pub mod commands;
@@ -18,10 +19,12 @@ pub mod gateway;
 pub mod glossary;
 pub mod install;
 pub mod json;
+pub mod layout;
 pub mod llm;
 pub mod memory;
 pub mod merge;
 pub mod number_check;
+pub mod onnx;
 pub mod page_text;
 pub mod pages;
 pub mod parallel;
@@ -32,6 +35,7 @@ pub mod resume;
 pub mod review;
 pub mod runs;
 pub mod settings;
+pub mod source;
 pub mod text;
 pub mod translator;
 #[cfg(test)]

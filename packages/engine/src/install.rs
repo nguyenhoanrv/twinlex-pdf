@@ -23,7 +23,7 @@ impl Bundle {
 }
 
 /// The executable's own path, with links followed: a link in `~/.local/bin` must lead back to the core.
-fn executable() -> Option<PathBuf> {
+pub fn executable() -> Option<PathBuf> {
     dunce::canonicalize(std::env::current_exe().ok()?).ok()
 }
 
