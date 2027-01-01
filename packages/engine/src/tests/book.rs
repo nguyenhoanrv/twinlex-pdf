@@ -395,6 +395,24 @@ async fn a_build_stops_when_nobody_waits_and_the_next_question_waits_for_that() 
     assert_eq!(book.versions(), [book.version().unwrap()]);
 }
 
+/// A full disk, or a folder that is read-only.
+#[tokio::test]
+async fn an_index_that_cannot_be_saved_is_used_from_memory() {
+    let (book, embedder) = (Book::new("1-2"), FakeEmbedder::new());
+    fs::write(book.out.join(FOLDER), "no folder can be made here").unwrap();
+    let (indexes, _) = indexes(&embedder);
+    let first = ask(&indexes, &book.pdf, &book.out).0.await.unwrap().unwrap();
+    assert_eq!(first.search(&text_of("p5"), &[], 1, 2).unwrap().hits[0].chunk.page, 5);
+    let again = ask(&indexes, &book.pdf, &book.out).0.await.unwrap().unwrap();
+    assert!(Arc::ptr_eq(&first, &again) && embedder.embedded() == first.chunks.len(), "the next question builds nothing");
+
+    let cancel = CancellationToken::new();
+    let (stop, batches) = (cancel.clone(), first.chunks.len().div_ceil(store::BATCH));
+    let last = FakeEmbedder::with(move |batch| if batch == batches { stop.cancel() });
+    let outcome = make_until(store::build, &book.pdf, &book.out, &last, &cancel).await;
+    assert!(matches!(outcome, Err(BookError::Cancelled(_))), "a cancel stays a cancel");
+}
+
 #[tokio::test]
 async fn a_question_that_gives_up_stops_the_build() {
     let (book, (gate, embedder)) = (Book::new("1-3"), gate());

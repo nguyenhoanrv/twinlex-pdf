@@ -26,6 +26,7 @@ use crate::files::write_atomic;
 use crate::glossary::{report_path, sha256_of};
 use crate::json::{indented, line};
 use crate::out_dir::{read_object, read_result};
+use crate::redact::log;
 
 const FORMAT_VERSION: u64 = 1;
 pub const FOLDER: &str = "book-index";
@@ -57,7 +58,7 @@ fn is_of_book(index: &BookIndex, pdf: &Path, out_dir: &Path) -> bool {
     source_sha256(pdf, out_dir).map_or(true, |hash| hash == index.meta.source_sha256)
 }
 
-/// Indexes the whole book. Whatever goes wrong, the index that was there stays.
+/// Indexes the whole book. Whatever goes wrong, the index that was on the disk stays.
 pub fn build(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let state = BookState::read(work.out_dir);
     let Extracted { chunks, skipped, page_count } = chunks::extract(pdf, &state)?;
@@ -72,7 +73,7 @@ pub fn build(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let source_sha256 = source_sha256(pdf, work.out_dir)?;
     let vectors = embed_all(&chunks, work)?;
     let meta = Meta { source_sha256, page_count, book_rev: state.book_rev, skipped_pages: skipped };
-    commit(&meta, &chunks, &vectors, work)?;
+    save(&meta, &chunks, &vectors, work)?;
     Ok(BookIndex::new(meta, chunks, vectors, work.embedder.clone()))
 }
 
@@ -98,7 +99,7 @@ fn update(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
     rows.sort_by_key(|(chunk, _)| chunk.page);
     let vectors = Vectors { width: index.vectors.width, values: rows.iter().flat_map(|(_, vector)| vector.iter().copied()).collect() };
     let chunks: Vec<Chunk> = rows.into_iter().map(|(chunk, _)| chunk).collect();
-    commit(&meta, &chunks, &vectors, work)?;
+    save(&meta, &chunks, &vectors, work)?;
     Ok(BookIndex::new(meta, chunks, vectors, work.embedder.clone()))
 }
 
@@ -150,6 +151,20 @@ pub fn source_sha256(pdf: &Path, out_dir: &Path) -> Result<String, BookError> {
         Ok(hash)
     };
     hash().map_err(|e| BookError::Unusable(format!("Không mở được file PDF gốc {}: {e}", pdf.display())))
+}
+
+/// An index that cannot be written (a full disk, a folder that is read-only) is used all the same: it took minutes, and this process keeps it
+/// in memory.
+fn save(meta: &Meta, chunks: &[Chunk], vectors: &Vectors, work: &Work<'_>) -> Result<(), BookError> {
+    cancel::check(work.cancel)?;
+    match commit(meta, chunks, vectors, work) {
+        Err(BookError::Cancelled(cancelled)) => Err(cancelled.into()),
+        Err(e) => {
+            log(format!("không lưu được chỉ mục sách vào {}: {e}", work.out_dir.join(FOLDER).display()));
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
 }
 
 /// Writes a new version and makes it the current one.
