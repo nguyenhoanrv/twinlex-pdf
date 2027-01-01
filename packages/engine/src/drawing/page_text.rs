@@ -96,6 +96,11 @@ impl PageText {
         Ok(read)
     }
 
+    /// Where each character lies that is not a blank.
+    pub fn letters(&self) -> impl Iterator<Item = &Rect> {
+        self.lines.iter().flat_map(|line| &line.chars).filter(|found| !found.c.is_whitespace()).map(|found| &found.bounds)
+    }
+
     pub fn words(&self) -> Vec<Word> {
         let mut words: Vec<Word> = Vec::new();
         for (number, line) in self.lines.iter().enumerate() {

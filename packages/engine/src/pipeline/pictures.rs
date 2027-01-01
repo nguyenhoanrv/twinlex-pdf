@@ -68,6 +68,8 @@ struct Before {
     /// Those that have hidden text in `copy`, the copy of the scan.
     read: BTreeSet<usize>,
     copy: Option<PathBuf>,
+    /// Those that were left as they were. Laying the translation out again does not pay for more.
+    left: BTreeSet<usize>,
 }
 
 /// An image page after its translation, ready to be drawn.
@@ -154,10 +156,14 @@ impl Job<'_> {
         let (ocr, mode, engine) = (self.options.ocr, self.options.image_mode, self.options.image_engine);
         let counts = count_chars(&self.input.text);
         let wanted = self.wanted();
-        let mut pages = Vec::new();
-        if mode != "babeldoc" && ocr != OcrMode::Force && counts.iter().any(|count| *count < MIN_CHARS) {
-            pages = image_pages::find(&self.input.pdf, &counts)?.into_iter().filter(|page| wanted.contains(page)).collect();
-        } else {
+        let mut found = Vec::new();
+        if counts.iter().any(|count| *count < MIN_CHARS) {
+            found = image_pages::find(&self.input.pdf, &counts)?;
+            found.retain(|page| wanted.contains(&page.index));
+        }
+        let mut pages: Vec<usize> = found.iter().filter(|page| !page.is_turned).map(|page| page.index).collect();
+        if mode == "babeldoc" || ocr == OcrMode::Force || counts.iter().all(|count| *count >= MIN_CHARS) {
+            pages.clear();
             ensure!(mode != "overlay", "--image-mode overlay: PDF này không có trang chỉ có ảnh (hoặc đang dùng --ocr force)");
         }
         ensure!(
@@ -170,17 +176,35 @@ impl Job<'_> {
         // pages of the translation that is there go the way they went before: another one finds other paragraphs, whose translation is unknown
         let before = self.before(&counts)?;
         let was_read = |page: &usize| mode != "overlay" && before.read.contains(page);
+        let may_read = |page: &usize| !before.left.contains(page);
         let (drawn, new): (Vec<usize>, Vec<usize>) =
-            pages.into_iter().filter(|page| !was_read(page)).partition(|page| mode == "overlay" || before.drawn.contains(page));
+            pages.into_iter().filter(|page| !was_read(page) && may_read(page)).partition(|page| mode == "overlay" || before.drawn.contains(page));
         let is_dense = if drawn.is_empty() && new.is_empty() { false } else { self.read_image_pages(&drawn, &new)? };
         let is_scan = ocr == OcrMode::Force
             || is_dense
             || wanted.iter().any(was_read)
-            || (ocr == OcrMode::Auto && self.pictures.pages.is_empty() && image_pages::is_scan(&counts));
+            || (ocr == OcrMode::Auto && self.pictures.pages.is_empty() && image_pages::is_scan(&counts))
+            || (ocr == OcrMode::Auto && found.iter().any(|page| may_read(&page.index) && !self.pictures.pages.contains_key(&page.index)));
         if is_scan {
-            self.read_scan(work, before.copy, &before.read)?;
+            let is_picture = |page: &usize| found.iter().any(|found| found.index == *page);
+            let to_read = |page: &usize| ocr == OcrMode::Force || counts[*page] == 0 || is_picture(page);
+            let pages = wanted.iter().copied().filter(|page| !self.pictures.pages.contains_key(page) && may_read(page));
+            let pages = pages.filter(|page| was_read(page) || to_read(page)).collect::<Vec<_>>();
+            self.read_scan(work, &pages, &counts, before.copy, &before.read)?;
         }
+        self.note_unread(found.iter().map(|page| page.index).filter(|page| !self.pictures.pages.contains_key(page)).collect(), &counts);
         if self.pictures.pages.is_empty() { Ok(()) } else { self.add_layer(work) }
+    }
+
+    /// Reports pages that are pictures and stay as they are, because nobody read them or no text was found.
+    fn note_unread(&mut self, mut pages: BTreeSet<usize>, counts: &[usize]) {
+        let now = count_chars(&self.input.text);
+        pages.retain(|page| now[*page] <= counts[*page]);
+        if pages.is_empty() {
+            return;
+        }
+        self.log(format!("   {} trang chỉ có ảnh không có chữ đọc được, giữ nguyên bản gốc: trang {}", pages.len(), to_spec(&pages)));
+        self.run.result["unread_pages"] = pages.iter().map(|page| page + 1).collect::<Vec<_>>().into();
     }
 
     /// How the pages without text got into the translation that this run adds to or lays out again.
@@ -188,15 +212,20 @@ impl Job<'_> {
         let Some(part) = &self.input.part else { return Ok(Before::default()) };
         let has_no_text = |page: &usize| counts.get(*page).is_some_and(|count| *count < MIN_CHARS);
         let map = read_map(&part.home).unwrap_or_default();
-        let records = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().filter(|record| record["kind"] == "image");
-        let drawn = records.filter_map(|record| (record["page"].as_u64()? as usize).checked_sub(1)).filter(has_no_text).collect();
+        let records: Vec<&Value> = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().collect();
+        let page_of = |record: &&Value| (record["page"].as_u64()? as usize).checked_sub(1);
+        let drawn: BTreeSet<usize> = records.iter().filter(|record| record["kind"] == "image").filter_map(page_of).filter(has_no_text).collect();
+        let translated: BTreeSet<usize> = records.iter().filter_map(page_of).collect();
         let copy = part.home.join(format!("{}.ocr.pdf", self.name));
+        let is_rebuild = !part.is_append && !records.is_empty();
+        let left: BTreeSet<usize> = (0..counts.len()).filter(|page| is_rebuild && has_no_text(page) && !translated.contains(page)).collect();
         let text = if copy.is_file() { page_text::read(&copy)? } else { Vec::new() };
         if text.len() != counts.len() {
-            return Ok(Before { drawn, ..Before::default() });
+            return Ok(Before { drawn, left, ..Before::default() });
         }
-        let read = (0..text.len()).filter(|page| has_no_text(page) && !text[*page].trim().is_empty()).filter(|page| !drawn.contains(page));
-        Ok(Before { read: read.collect(), copy: Some(copy), drawn })
+        let now = count_chars(&text);
+        let read = (0..now.len()).filter(|page| now[*page] > counts[*page] && !drawn.contains(page)).collect::<BTreeSet<_>>();
+        Ok(Before { left: &left - &read, read, copy: Some(copy), drawn })
     }
 
     /// Reads the pages to paint over: `drawn`, and `new` unless most of those are pages of a document, dense with small text and formulas.
@@ -256,20 +285,21 @@ impl Job<'_> {
         Ok(())
     }
 
-    /// Makes the copy of a scan that has text. What an earlier run read stays (`read`, pages of `copy`): another reading would differ in a few
-    /// letters, and the translations and edits of those paragraphs would not be found.
-    fn read_scan(&mut self, work: &Path, copy: Option<PathBuf>, read: &BTreeSet<usize>) -> anyhow::Result<()> {
+    /// Makes the copy of the PDF that has text on `pages`. What an earlier run read stays (`read`, pages of `copy`): another reading would
+    /// differ in a few letters, and the translations and edits of those paragraphs would not be found. `counts` are the characters of each
+    /// page in the user's PDF.
+    fn read_scan(&mut self, work: &Path, pages: &[usize], counts: &[usize], copy: Option<PathBuf>, read: &BTreeSet<usize>) -> anyhow::Result<()> {
         self.get(&OCR_MODELS)?;
         let (since, name) = (Instant::now(), format!("{}.ocr.pdf", self.name));
         let (new, place) = (work.join(&name), self.input.out_dir.join(&name));
         self.progress.stage(OCR, "OCR PDF scan (RapidOCR)");
         self.log(format!("== PDF scan: OCR RapidOCR ({}) -> {}", crate::source_lang::name(self.input.lang), place.display()));
-        let has_no_text = |page: &usize| self.input.text[*page].trim().is_empty() && !self.pictures.pages.contains_key(page);
-        let (known, pages): (Vec<usize>, Vec<usize>) =
-            self.wanted().into_iter().filter(|page| read.contains(page) || has_no_text(page)).partition(|page| read.contains(page));
+        let (known, pages): (Vec<usize>, Vec<usize>) = pages.iter().partition(|page| read.contains(page));
+        let pages: Vec<scan::ToRead> = pages.into_iter().map(|index| scan::ToRead { index, is_scan: counts[index] < MIN_CHARS }).collect();
         let (count, readers) = (known.len() as u64, scan::Readers::for_pages(&self.home, known.len() + pages.len()));
         let progress = |done, _| self.progress.units(OCR, count + done, count + pages.len() as u64);
-        let mut angles = scan::angles(&self.input.pdf, &known, &readers, self.blocking)?;
+        let turned: Vec<usize> = known.iter().copied().filter(|page| counts[*page] < MIN_CHARS).collect();
+        let mut angles = scan::angles(&self.input.pdf, &turned, &readers, self.blocking)?;
         let source = copy.filter(|_| !read.is_empty());
         let with_text = match &source {
             Some(copy) if pages.is_empty() => copy.clone(),
@@ -283,7 +313,7 @@ impl Job<'_> {
         if !known.is_empty() {
             self.log(format!("   dùng lại chữ đã đọc ở {} trang", known.len()));
         }
-        self.log(format!("   {} trang có thêm lớp chữ trên ảnh", pages.len()));
+        self.log(format!("   đã đọc {} trang, thêm lớp chữ trên ảnh", pages.len()));
         self.input.text = page_text::read(&with_text)?;
         self.run.result["ocr"] = place.to_string_lossy().into();
         self.pictures.scan = Some((with_text, angles));
@@ -448,7 +478,7 @@ impl Job<'_> {
         let source = open_pdf(&self.input.pdf)?;
         let (mut pages, scanned) = (self.text_pages().unwrap_or_else(|| self.wanted()), self.pictures.scanned());
         for page in image_pages::find(&self.input.pdf, &count_chars(&self.input.text))? {
-            pages.remove(&page);
+            pages.remove(&page.index);
         }
         pages.retain(|page| !scanned.contains(page)); // figures of a scan are parts of its pictures
         let found = figures::find(&source, pages)?;
