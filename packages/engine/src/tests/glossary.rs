@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::models::Script;
 use crate::glossary::document::{chunks, flatten, split_references};
-use crate::glossary::table::{Terms, read_rows, write_rows};
+use crate::glossary::table::{for_babeldoc, Terms, read_rows, write_rows};
 use crate::glossary::terms::{apply_review, merge};
 use crate::glossary::{Job, fingerprint, is_reusable, report_path, sha256_of};
 use crate::resume::Resume;
@@ -142,4 +142,21 @@ fn a_table_is_used_again_only_for_the_same_work() {
     save(0);
     std::fs::remove_file(&table).unwrap();
     assert!(!is_reusable(&table, &of_model("a"), &[]));
+}
+
+#[test]
+fn a_table_without_the_columns_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.csv");
+    let read = |text: &str| {
+        std::fs::write(&path, text).unwrap();
+        for_babeldoc(&path)
+    };
+    for good in ["source,target\nrouter,bộ định tuyến\n", "\u{feff}\"source\",\"target\",\"tgt_lng\"\r\nrouter,bộ định tuyến,vi\r\n"] {
+        assert!(read(good).is_ok(), "{good}");
+    }
+    for bad in ["source;target;tgt_lng\nrouter;bộ định tuyến;vi\n", "source\nrouter\n", ""] {
+        let Err(error) = read(bad) else { panic!("{bad:?} was taken") };
+        assert!(error.to_string().contains("source,target"), "{error}");
+    }
 }

@@ -32,9 +32,16 @@ pub fn read_rows(path: &Path) -> io::Result<Vec<(String, String)>> {
     Ok(rows.into_iter().map(|[source, target, _]| (strip(&source).to_owned(), strip(&target).to_owned())).collect())
 }
 
-/// The table for BabelDOC, which takes the rows for Vietnamese and those without a language.
+/// The table for BabelDOC, which takes the rows for Vietnamese and those without a language. A table without the two columns is refused: it
+/// would count as empty, and the whole document would be translated without the user's terms.
 pub fn for_babeldoc(path: &Path) -> io::Result<Glossary> {
-    let rows = records(&std::fs::read_to_string(path)?)?;
+    let table = std::fs::read_to_string(path)?;
+    let header = table.trim_start_matches('\u{feff}').lines().next().unwrap_or_default();
+    if !["source", "target"].iter().all(|name| header.split(',').any(|column| column.trim_matches('"') == *name)) {
+        let message = format!("dòng đầu phải là source,target hoặc source,target,tgt_lng, cách nhau bằng dấu phẩy; file này có: {header}");
+        return Err(io::Error::new(io::ErrorKind::InvalidData, message));
+    }
+    let rows = records(&table)?;
     let is_wanted = |lang: &str| matches!(strip(lang).to_lowercase().as_str(), "" | "vi");
     let entries = rows.into_iter().filter(|[_, _, lang]| is_wanted(lang)).map(|[source, target, _]| GlossaryEntry::new(source, target));
     Glossary::new(path.file_stem().unwrap_or_default().to_string_lossy(), entries.collect()).map_err(io::Error::other)
