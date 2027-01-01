@@ -3,6 +3,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -47,11 +48,13 @@ pub struct Reply {
     /// What the header says, when it is not the truth.
     pub length: Option<usize>,
     pub delay: Duration,
+    /// After each event of a streamed answer.
+    pub pause: Duration,
 }
 
 impl Reply {
     pub fn new(status: u16, body: impl Into<Vec<u8>>) -> Self {
-        Self { status, body: body.into(), length: None, delay: Duration::ZERO }
+        Self { status, body: body.into(), length: None, delay: Duration::ZERO, pause: Duration::ZERO }
     }
 
     pub fn json(status: u16, body: &Value) -> Self {
@@ -68,6 +71,7 @@ pub struct FakeServer {
     requests: Arc<Mutex<Vec<Request>>>,
     /// The hosts the gateway wanted to reach.
     hosts: Arc<Mutex<Vec<String>>>,
+    hung_up: Arc<AtomicUsize>,
     authority: tempfile::NamedTempFile,
 }
 
@@ -81,16 +85,20 @@ impl FakeServer {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let (requests, hosts) = (Arc::<Mutex<Vec<_>>>::default(), Arc::<Mutex<Vec<_>>>::default());
-        let server = Self { port, requests: requests.clone(), hosts: hosts.clone(), authority };
+        let hung_up = Arc::<AtomicUsize>::default();
+        let server = Self { port, requests: requests.clone(), hosts: hosts.clone(), hung_up: hung_up.clone(), authority };
         let handler: Arc<Handler> = Arc::new(handler);
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let (handler, requests, hosts, tls) = (handler.clone(), requests.clone(), hosts.clone(), tls.clone());
+                let hung_up = hung_up.clone();
                 std::thread::spawn(move || {
                     let mut stream = BufReader::new(stream);
                     let request = read_request(&mut stream)?;
                     if request.method != "CONNECT" {
-                        return answer(stream.get_mut(), request, &handler, &requests);
+                        let answered = answer(stream.get_mut(), request, &handler, &requests);
+                        hung_up.fetch_add(answered.is_none().into(), Ordering::SeqCst);
+                        return answered;
                     }
                     hosts.lock().unwrap().push(request.path.rsplit_once(':')?.0.to_owned());
                     let mut stream: TcpStream = stream.into_inner();
@@ -124,6 +132,11 @@ impl FakeServer {
 
     pub fn hosts(&self) -> Vec<String> {
         self.hosts.lock().unwrap().clone()
+    }
+
+    /// How many callers closed the connection before the end of their answer.
+    pub fn hung_up(&self) -> usize {
+        self.hung_up.load(Ordering::SeqCst)
     }
 
     /// Variables that send a gateway's calls here, whatever host they are for.
@@ -163,8 +176,16 @@ fn answer(stream: &mut impl Write, request: Request, handler: &Arc<Handler>, req
     let length = reply.length.unwrap_or(reply.body.len());
     let status = reply.status;
     write!(stream, "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n").ok()?;
-    stream.write_all(&reply.body).ok()?;
-    stream.flush().ok()
+    if reply.pause.is_zero() {
+        stream.write_all(&reply.body).ok()?;
+        return stream.flush().ok();
+    }
+    for event in String::from_utf8(reply.body).unwrap().split_inclusive("\n\n") {
+        stream.write_all(event.as_bytes()).ok()?;
+        stream.flush().ok()?;
+        std::thread::sleep(reply.pause);
+    }
+    Some(())
 }
 
 fn certificates(hosts: &[&str]) -> (Arc<ServerConfig>, tempfile::NamedTempFile) {

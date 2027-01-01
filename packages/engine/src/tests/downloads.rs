@@ -13,8 +13,9 @@ use sha2::Digest;
 use super::support::{FakeServer, Reply, Request};
 use crate::cancel::{CancellationToken, Cancelled};
 use crate::downloads::{
-    DownloadError, EnsureError, File, FolderLock, Hash, JAPANESE_FONTS, LAYOUT_MODEL, OCR_MODELS, Package, Source, TEMP_PREFIX, ensure,
+    DownloadError, EMBEDDING_MODEL, EnsureError, File, FolderLock, Hash, JAPANESE_FONTS, LAYOUT_MODEL, OCR_MODELS, Package, Source, TEMP_PREFIX, ensure,
 };
+use crate::embed_model::{E5, Embedder, Kind, MODEL_ID};
 
 fn hex(bytes: impl AsRef<[u8]>) -> &'static str {
     bytes.as_ref().iter().map(|byte| format!("{byte:02x}")).collect::<String>().leak()
@@ -297,4 +298,37 @@ fn the_tables_are_those_of_the_python_core() {
     let Source::Archive { file: File { size, hash: Hash::Sha256(hash), .. }, url, .. } = OCR_MODELS.sources[0] else { panic!("an archive") };
     let locked = fs::read_to_string(repository.join("uv.lock")).unwrap();
     assert!(locked.contains(&format!("url = \"{url}\", hash = \"sha256:{hash}\", size = {size}")), "the wheel of uv.lock");
+}
+
+/// It has one address: the release of this project.
+#[test]
+fn the_embedding_model_is_that_of_the_python_core() {
+    let python = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/twinlex/embed_model.py")).unwrap();
+    let (root, tag) = EMBEDDING_MODEL.folder.rsplit_once('/').unwrap();
+    assert!(python.contains(&format!("\"~/{root}\"")) && python.contains(&format!("RELEASE_TAG = \"{tag}\"")));
+    assert!(python.contains(EMBEDDING_MODEL.what) && python.contains(&format!("MODEL_ID = \"{MODEL_ID}\"")));
+    let [Source::Mirror(urls)] = EMBEDDING_MODEL.sources else { panic!("one address") };
+    assert_eq!(urls.len(), EMBEDDING_MODEL.files.len());
+    for (url, File { name, size, hash }) in urls.iter().zip(EMBEDDING_MODEL.files) {
+        assert_eq!(*url, format!("https://github.com/nguyenhoanrv/twinlex-pdf/releases/download/{tag}/{name}"));
+        let Hash::Sha256(hash) = hash else { panic!("SHA-256") };
+        assert!(python.replace('_', "").contains(&format!("File(\"{name}\", {size}, \"sha256:{hash}\")")), "{name}");
+    }
+}
+
+/// The values are those of the Python core's `E5Embedder`.
+#[test]
+#[ignore = "needs the embedding model in the user's cache"]
+fn the_real_model_gives_the_vectors_of_the_python_core() {
+    let model = E5::open(&crate::downloads::home().unwrap().join(EMBEDDING_MODEL.folder)).unwrap();
+    let passages = ["The rate limiter uses a token bucket.", "レート制限はトークンバケットを使う"];
+    let mut vectors = model.embed(&passages, Kind::Passage).unwrap();
+    vectors.extend(model.embed(&["how does rate limiting work"], Kind::Query).unwrap());
+    let wanted = [[0.00929, -0.006, -0.01325, -0.1424], [0.06718, -0.01921, -0.00649, -0.05945], [0.02292, -0.06462, -0.05923, -0.07182]];
+    for (vector, wanted) in vectors.iter().zip(wanted) {
+        assert_eq!(vector.len(), 384);
+        assert!(vector.iter().zip(wanted).all(|(a, b): (&f32, f32)| (a - b).abs() < 1e-3), "{:?}", &vector[..4]);
+    }
+    let cosine = |at: usize| vectors[at].iter().zip(&vectors[2]).map(|(a, b)| a * b).sum::<f32>();
+    assert!((cosine(0) - 0.83193).abs() < 1e-3 && (cosine(1) - 0.80806).abs() < 1e-3, "{} {}", cosine(0), cosine(1));
 }

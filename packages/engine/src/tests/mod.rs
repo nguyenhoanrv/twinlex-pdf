@@ -1,4 +1,8 @@
 mod annotate;
+mod assist;
+mod book;
+mod book_questions;
+mod books;
 mod bundled_assets;
 mod catalog;
 mod check;

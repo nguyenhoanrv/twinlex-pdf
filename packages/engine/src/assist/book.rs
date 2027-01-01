@@ -86,7 +86,7 @@ impl Questions {
 }
 
 /// In the language of the book.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Query {
     pub text: String,
     pub keywords: Vec<String>,
@@ -117,11 +117,6 @@ pub struct BookSearch {
 }
 
 impl BookSearch {
-    /// Of an index without passages.
-    pub fn nothing() -> Self {
-        Self { passages: Vec::new(), below_threshold: true, top_cosine: 0.0 }
-    }
-
     /// Blocks.
     pub fn run(index: &BookIndex, out_dir: &Path, query: &Query) -> Result<Self, BookError> {
         let mut found = index.search(&query.text, &query.keywords, TOP_K, PER_PAGE)?;

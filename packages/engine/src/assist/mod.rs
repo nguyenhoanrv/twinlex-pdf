@@ -22,7 +22,7 @@ use tokio::time::{Instant, error::Elapsed, sleep, timeout, timeout_at};
 use tokio_util::task::TaskTracker;
 use twinlex_contracts::assist_request::AskRequestId;
 
-use self::book::{BookSearch, NOT_FOUND, Query, Questions};
+use self::book::{BookSearch, Query, Questions};
 use self::events::{BAD_REQUEST, BUSY, CANCELLED, INDEX_FAILED, INTERNAL, LLM_FAILED, Run, TIMEOUT};
 use self::prompt::{Maps, passage_messages};
 use self::request::Ask;
@@ -284,10 +284,6 @@ impl Shared {
         let index = self.index(answer, ask, pdf).await?;
         let deadline = Instant::now() + ANSWER_TIMEOUT;
         let (search, usage) = timeout_at(deadline, search(answer, ask, llm, index)).await??;
-        if search.passages.is_empty() {
-            answer.text(NOT_FOUND); // known without asking the model
-            return Ok(usage);
-        }
         let (ask, maps) = (ask.clone(), self.maps.clone());
         let messages = spawn_blocking(move || search.messages(&ask, &maps)).await?;
         let answered = timeout_at(deadline, stream(answer, llm, &messages)).await??;
@@ -323,17 +319,12 @@ impl Shared {
 
 /// The end of the search tool's call, which began before the step `index`: its arguments, the search and its result.
 async fn search(answer: &Answer<'_>, ask: &Ask, llm: &Llm, index: Arc<BookIndex>) -> Result<(BookSearch, Option<CallUsage>), Failure> {
-    let empty = index.chunks.is_empty();
-    let (query, usage) = if empty { (Query::default(), None) } else { rewrite(answer, ask, llm).await? };
+    let (query, usage) = rewrite(answer, ask, llm).await?;
     answer.send(answer.run.search_arguments(&query.arguments()));
     answer.send(answer.run.search_ended());
     let skipped = index.meta.skipped_pages.len();
-    let search = if empty {
-        BookSearch::nothing()
-    } else {
-        let out_dir = ask.out_dir.clone();
-        spawn_blocking(move || BookSearch::run(&index, &out_dir, &query)).await??
-    };
+    let out_dir = ask.out_dir.clone();
+    let search = spawn_blocking(move || BookSearch::run(&index, &out_dir, &query)).await??;
     answer.send(answer.run.search_result(&search.tool_result(skipped)));
     Ok((search, usage))
 }

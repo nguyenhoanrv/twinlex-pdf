@@ -66,7 +66,7 @@ pub const CHOICE: &str = "TWINLEX_ENGINE";
 /// Which engine runs the command in `args` (without the program's name), in the given environment.
 pub fn engine_for(args: &[OsString], variables: &Env) -> Engine {
     let is_ours = match args.first().and_then(|first| first.to_str()) {
-        Some("annotate" | "catalog" | "check" | "--version") => true,
+        Some("annotate" | "assist" | "catalog" | "check" | "--version") => true,
         Some("translate") => variables.get(CHOICE) == Some("rust") && commands::can_translate(args),
         _ => false,
     };
