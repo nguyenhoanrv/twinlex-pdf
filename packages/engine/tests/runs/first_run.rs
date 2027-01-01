@@ -16,13 +16,13 @@ use crate::documents::Folder;
 use crate::stub::Stub;
 
 /// Nobody answers here: what goes out to the network fails at once. The calls to the gateway and to the stand-in stay on this machine, so
-/// they must not go through a proxy.
+/// they must not go through a proxy, also when the system names no exceptions.
 const CLOSED: &str = "http://127.0.0.1:9";
 /// Symbols a model puts into its translation; the fonts of the text have none of them.
 const SYMBOLS: &str = "→≤∈≈✓●⋮∙";
 const CACHE: &str = ".cache/babeldoc";
 
-pub const NO_NETWORK: [(&str, &str); 3] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED)];
+pub const NO_NETWORK: [(&str, &str); 5] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED), ("NO_PROXY", ""), ("no_proxy", "")];
 
 fn without_network(run: Translate, home: &Path) -> Translate {
     run.variables(&NO_NETWORK).variables(&[("HOME", home), ("USERPROFILE", home)])

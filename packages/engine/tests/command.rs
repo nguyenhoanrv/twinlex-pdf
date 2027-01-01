@@ -274,7 +274,7 @@ fn a_killed_engine_leaves_no_gateway_and_no_key_in_a_command_line() {
     for signal in [libc::SIGKILL, libc::SIGTERM] {
         let mut command = twinlex(&["check", "--env-file", config.path().to_str().unwrap()]);
         // A proxy set for the system must get neither the calls to the gateway nor those to a server of this machine.
-        command.envs([("HTTP_PROXY", "http://127.0.0.1:1"), ("ALL_PROXY", "http://127.0.0.1:1"), ("NO_PROXY", "127.0.0.1")]);
+        command.envs([("HTTP_PROXY", "http://127.0.0.1:1"), ("ALL_PROXY", "http://127.0.0.1:1"), ("NO_PROXY", ""), ("no_proxy", "")]);
         let mut engine = command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let call = (0..300).find_map(|_| {
             std::thread::sleep(Duration::from_millis(50));
