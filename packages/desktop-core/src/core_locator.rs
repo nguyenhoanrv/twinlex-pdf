@@ -4,8 +4,9 @@
 //! extended PATH itself and passes it to child processes so `uv` and `ocrmypdf` are found too. (The `fix-path-env` crate
 //! is only on GitHub, not on crates.io, so no git dependency is pulled in for this.)
 //!
-//! Search order: the path the user set; then the core bundled in the app (`Resources/core`, self-contained Python, libraries and models, no
-//! uv or network needed; built by `tools/build-core/build-core.py`; run as `<core's python> -B -s core/launch.py`); then, debug builds only, `uv run --package twinlex twinlex` with the repo root as working directory (recognized by
+//! Search order: the path the user set; then the core bundled in the app (`Resources/core`: the engine `bin/twinlex` of `packages/engine`, and the
+//! self-contained Python core it hands over to, no uv or network needed; built by `tools/build-core/build-core.py`); then, debug builds only, the repo's:
+//! the engine when `packages/engine` is built, else `uv run --package twinlex twinlex`, with the repo root as working directory (recognized by
 //! `packages/core/pyproject.toml` having `name = "twinlex"`, two levels above `packages/desktop-core`, a path baked in at compile time; release builds
 //! do not use it, see `repo_root`); finally an installed copy in `~/.local/bin`, `/opt/homebrew/bin`,
 //! `/usr/local/bin`, PATH. The bundled core comes before the repo because it is what this app ships with; developers who want to run the repo code
@@ -27,9 +28,9 @@ use std::time::{Duration, Instant};
 pub enum CoreSource {
     /// Path the user set in Settings.
     Custom,
-    /// Self-contained core inside the app bundle (`Resources/core`).
+    /// The engine and the self-contained Python core inside the app bundle (`Resources/core`).
     Bundled,
-    /// `uv run --package twinlex twinlex` in the source repo.
+    /// The engine built in the source repo, or its Python core through `uv run`.
     Repo,
     /// An installed copy on PATH (for example `uv tool install`).
     Installed,
@@ -67,20 +68,33 @@ pub fn resource_dir() -> Option<PathBuf> {
     RESOURCE_DIR.get().cloned()
 }
 
-/// Portable Python inside the bundled core (python-build-standalone layout: `bin/python3` on macOS, `python.exe` at the root on Windows).
-const BUNDLED_PYTHON: &str = if cfg!(windows) { "python/python.exe" } else { "python/bin/python3" };
+/// File name of the engine (`packages/engine`): `bin/` of the bundled core has it, and the repo's build output.
+const ENGINE_FILE: &str = if cfg!(windows) { "twinlex.exe" } else { "twinlex" };
 
-/// Bundled core: `<core>/python… -B -s <core>/launch.py`. `-B`: the launch step writes no bytecode into the app bundle (launch.py explains why).
+/// Bundled core: `<core>/bin/twinlex`, which finds the Python core (`launch.py`) and the model gateway beside it.
 fn bundled_core(resource_dir: Option<&Path>) -> Option<CoreCommand> {
     let core = resource_dir?.join("core");
-    let (python, launch) = (core.join(BUNDLED_PYTHON), core.join("launch.py"));
-    (python.is_file() && launch.is_file()).then(|| CoreCommand {
+    let engine = core.join("bin").join(ENGINE_FILE);
+    engine.is_file().then(|| CoreCommand {
         display: format!("{} (lõi đóng gói trong app)", core.display()),
         source: CoreSource::Bundled,
-        program: python,
-        prefix: vec!["-B".into(), "-s".into(), launch.to_string_lossy().into_owned()],
+        program: engine,
+        prefix: vec![],
         cwd: None,
     })
+}
+
+/// The core of the repo at `root`: the engine when it is built there (`cargo build` in `packages/engine`), else the Python core through `uv run`.
+fn repo_core(root: PathBuf, dirs: &[PathBuf]) -> Option<CoreCommand> {
+    let engine = root.join("packages/engine/target/debug").join(ENGINE_FILE);
+    let (program, prefix, display) = if engine.is_file() {
+        let display = format!("{} (repo)", engine.display());
+        (engine, vec![], display)
+    } else {
+        let prefix = ["run", "--package", "twinlex", "twinlex"].map(String::from).to_vec();
+        (find_in_dirs("uv", dirs)?, prefix, format!("uv run --package twinlex twinlex (repo {})", root.display()))
+    };
+    Some(CoreCommand { source: CoreSource::Repo, program, prefix, cwd: Some(root), display })
 }
 
 const GATEWAY_FILE: &str = if cfg!(windows) { "twinlex-gateway.exe" } else { "twinlex-gateway" };
@@ -246,22 +260,14 @@ fn direct(source: CoreSource, program: PathBuf) -> CoreCommand {
     CoreCommand { display: format!("{} ({label})", program.display()), source, program, prefix: vec![], cwd: None }
 }
 
-/// Candidates in priority order: the path the user set, the core bundled in the app, the repo's `uv run` core, installed copies on PATH.
+/// Candidates in priority order: the path the user set, the core bundled in the app, the repo's core, installed copies on PATH.
 fn candidates_from(custom: Option<&Path>, dirs: &[PathBuf], repo: Option<PathBuf>, resource_dir: Option<&Path>) -> Vec<CoreCommand> {
     let mut list = Vec::new();
     if let Some(p) = custom.filter(|p| p.is_file()) {
         list.push(direct(CoreSource::Custom, p.to_path_buf()));
     }
     list.extend(bundled_core(resource_dir));
-    if let (Some(root), Some(uv)) = (repo, find_in_dirs("uv", dirs)) {
-        list.push(CoreCommand {
-            source: CoreSource::Repo,
-            display: format!("uv run --package twinlex twinlex (repo {})", root.display()),
-            program: uv,
-            prefix: vec!["run".into(), "--package".into(), "twinlex".into(), "twinlex".into()],
-            cwd: Some(root),
-        });
-    }
+    list.extend(repo.and_then(|root| repo_core(root, dirs)));
     if let Some(p) = find_in_dirs("twinlex", dirs) {
         list.push(direct(CoreSource::Installed, p));
     }
@@ -309,31 +315,22 @@ mod tests {
     #[cfg(unix)]
     /// Like `fake_core`, also choosing whether the `annotate` command exists.
     fn fake_core_with(dir: &Path, name: &str, with_assist: bool, with_annotate: bool) -> PathBuf {
-        fake_script(dir, name, with_assist, with_annotate, "")
-    }
-
-    #[cfg(unix)]
-    /// Fake bundled core in `resources/core`: `python/bin/python3` is a script that skips its first three arguments (`-B -s launch.py`) and then answers
-    /// like `fake_core`; `launch.py` only has to exist.
-    fn fake_bundled(resources: &Path) -> PathBuf {
-        let core = resources.join("core");
-        std::fs::create_dir_all(&core).unwrap();
-        std::fs::write(core.join("launch.py"), "").unwrap();
-        fake_script(&core.join("python/bin"), "python3", true, true, "shift 3\n")
-    }
-
-    #[cfg(unix)]
-    fn fake_script(dir: &Path, name: &str, with_assist: bool, with_annotate: bool, prelude: &str) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         let path = dir.join(name);
         let assist_exit = if with_assist { 0 } else { 2 };
         let annotate_exit = if with_annotate { 0 } else { 2 };
         let script = format!(
-            "#!/bin/sh\n{prelude}case \"$1 $2\" in\n  \"translate --help\") echo 'usage: --progress-json'; exit 0;;\n  \"assist --help\") echo 'usage: --stdio'; exit {assist_exit};;\n  \"annotate --help\") echo 'usage: --notes'; exit {annotate_exit};;\n  \"catalog --help\") echo 'usage: --provider'; exit 0;;\n  \"--version \") echo 'twinlex 0.0-{name}'; exit 0;;\nesac\nexit 2\n"
+            "#!/bin/sh\ncase \"$1 $2\" in\n  \"translate --help\") echo 'usage: --progress-json'; exit 0;;\n  \"assist --help\") echo 'usage: --stdio'; exit {assist_exit};;\n  \"annotate --help\") echo 'usage: --notes'; exit {annotate_exit};;\n  \"catalog --help\") echo 'usage: --provider'; exit 0;;\n  \"--version \") echo 'twinlex 0.0-{name}'; exit 0;;\nesac\nexit 2\n"
         );
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
+    }
+
+    #[cfg(unix)]
+    /// Fake bundled core in `resources/core`.
+    fn fake_bundled(resources: &Path) -> PathBuf {
+        fake_core(&resources.join("core/bin"), "twinlex", true)
     }
 
     fn scratch(name: &str) -> PathBuf {
@@ -401,6 +398,10 @@ mod tests {
         assert_eq!(sources, [CoreSource::Custom, CoreSource::Repo, CoreSource::Installed]);
         assert_eq!(list[1].cwd.as_deref(), Some(repo.as_path()));
         assert_eq!(list[2].program, installed);
+        // The engine built in the repo is used instead of `uv run`, and needs no uv.
+        let engine = fake_core(&repo.join("packages/engine/target/debug"), "twinlex", true);
+        let list = candidates_from(None, &[], Some(repo.clone()), None);
+        assert_eq!((list.len(), list[0].source, &list[0].program, list[0].prefix.len()), (1, CoreSource::Repo, &engine, 0));
         // No repo (the repo has been moved away): only the installed copy is left.
         let list = candidates_from(None, &[bin], None, None);
         assert_eq!(list.iter().map(|c| c.source).collect::<Vec<_>>(), [CoreSource::Installed]);
@@ -545,8 +546,8 @@ mod tests {
 
     #[cfg(debug_assertions)] // release builds do not use the repo's core
     #[test]
-    fn locate_finds_the_repo_core_via_uv() {
-        let info = locate(None).expect("lõi trong repo phải dùng được qua uv run");
+    fn locate_finds_the_repo_core() {
+        let info = locate(None).expect("lõi trong repo phải dùng được");
         assert!(info.version.contains("twinlex"));
         assert_eq!(info.command.source, CoreSource::Repo, "repo phải được ưu tiên hơn bản cài trên PATH");
     }

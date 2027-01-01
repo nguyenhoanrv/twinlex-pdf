@@ -78,12 +78,10 @@ pub fn use_fakes() {
         let gateway = home.path().join("core/gateway/twinlex-gateway");
         std::fs::create_dir_all(gateway.parent().unwrap()).unwrap();
         script(&gateway, GATEWAY);
-        let core = Core::new(home.path());
-        // The app starts the core that comes with it as `python3 -B -s launch.py …`.
-        let python = home.path().join("core/python/bin");
-        std::fs::create_dir_all(&python).unwrap();
-        script(&python.join("python3"), "#!/bin/sh\nshift 3\nexec \"$(dirname \"$0\")/../../twinlex\" \"$@\"\n");
-        core.put("launch.py", "");
+        Core::new(home.path());
+        let bin = home.path().join("core/bin"); // where the app looks for the core that comes with it
+        std::fs::create_dir_all(&bin).unwrap();
+        script(&bin.join("twinlex"), "#!/bin/sh\nexec \"$(dirname \"$0\")/../twinlex\" \"$@\"\n");
         desktop_core::core_locator::set_resource_dir(home.path().into());
         std::fs::create_dir(home.path().join("accounts")).unwrap();
         desktop_core::accounts::set_accounts_file(home.path().join("accounts/accounts.json"));
