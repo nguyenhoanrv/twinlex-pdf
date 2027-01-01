@@ -261,9 +261,10 @@ def port_open(port: int) -> bool:
 
 def child_env() -> dict[str, str]:
     """Only what the CLI needs: no TWINLEX_* from the shell, no provider keys. Batches are not merged: which ones
-    share a call depends on timing, so the requests would differ from run to run."""
+    share a call depends on timing, so the requests would differ from run to run. TWINLEX_ENGINE has packages/engine translate what it
+    can; the Python core does not read it."""
     return {"PATH": os.environ.get("PATH", ""), "HOME": str(Path.home()), "TMPDIR": os.environ.get("TMPDIR") or tempfile.gettempdir(),
-            "OPENAI_API_KEY": "stub", "TWINLEX_MERGE_BATCHES": "1"}
+            "OPENAI_API_KEY": "stub", "TWINLEX_MERGE_BATCHES": "1", "TWINLEX_ENGINE": "rust"}
 
 
 @contextlib.contextmanager

@@ -103,6 +103,12 @@ pub struct Args {
     /// số luồng song song của lượt 0 rút thuật ngữ và của các trang mục lục (mặc định 16)
     #[arg(long)]
     workers: Option<usize>,
+    /// The port of the Python core's proxy; this engine has none.
+    #[arg(long = "port", hide = true)]
+    _port: Option<u16>,
+    /// How long a request through that proxy may take.
+    #[arg(long = "timeout", hide = true)]
+    _timeout: Option<u64>,
 }
 
 impl Args {
