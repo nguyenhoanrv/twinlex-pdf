@@ -26,6 +26,8 @@ const REVIEW_OF_TERMS: &str = "Bảng cần soát (JSON):";
 pub struct Stub {
     /// Put into every translation and every term, so that a test sees which run made them. Letters only.
     pub tag: &'static str,
+    /// Put behind every translation.
+    pub adds: &'static str,
     /// Found as terms in every part of the text that has them.
     pub terms: &'static [&'static str],
     pub without_price: bool,
@@ -115,7 +117,8 @@ impl Stub {
     }
 
     fn answer(&self, text: &str, tag: &str) -> String {
-        let vi = |source: &str| if tag.is_empty() { format!("[VI] {source}") } else { format!("[VI] {tag} {source}") };
+        let adds = self.adds;
+        let vi = |source: &str| if tag.is_empty() { format!("[VI] {source}{adds}") } else { format!("[VI] {tag} {source}{adds}") };
         if text.contains(ASSISTANT) {
             let asked: String = text.trim().lines().last().unwrap_or_default().chars().take(80).collect();
             return format!("Trả lời thử nghiệm cho: {asked}. ý1 ý2 ý3 ý4 ý5 ý6 ý7 ý8");

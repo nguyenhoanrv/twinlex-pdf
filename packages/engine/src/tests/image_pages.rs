@@ -127,6 +127,38 @@ fn a_slide_is_painted_over_and_written_again() {
     assert!(after.crop(1250, 1000, 1350, 1060).data.iter().any(|v| *v < 100), "so does the number");
 }
 
+/// What no font has must not become an empty box: the old text stays, and is said to. The unit tests have only the Noto fonts.
+#[test]
+fn a_text_with_a_character_no_font_has_leaves_the_old_one() {
+    let texts = ["Latency below the limit", "Nothing special here"];
+    let angle = 0.6f32;
+    let runs = [
+        Run::new(texts[0], Point::new(40.0, 50.0), 16.0, SANS, BLACK),
+        Run::new(texts[1], Point::new(40.0, 100.0), 16.0, SANS, BLACK),
+        Run { angle, ..Run::new("along the arrow", Point::new(200.0, 150.0), 12.0, SANS, BLACK) },
+    ];
+    let mut slide = photographed(&document(|canvas| {
+        canvas.fill(&Rect::new(0.0, 0.0, SIZE.width, SIZE.height), [1.0; 3]);
+        runs.iter().for_each(|run| canvas.text(run).unwrap());
+    }));
+    let before = picture_of(&slide);
+    let (picture, read) = read(&slide, &runs);
+    let outputs = [(texts[0], "Độ trễ ≤ 200 ms"), (texts[1], "Không có gì\u{FE0F}"), ("along the arrow", "theo → này")];
+    let rendering = redrawn(&mut slide, &picture, &read, &outputs);
+    assert_eq!(text_of(&slide, 0), ["Không có gì"]);
+    assert_eq!(rendering.refused.len(), 2);
+    let kinds = rendering.warnings.iter().map(|warning| warning["type"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(kinds, ["missing_character"; 2], "{:?}", rendering.warnings);
+    let after = picture_of(&slide);
+    let part = |image: &Picture, [x0, y0, x1, y1]: [f64; 4]| {
+        let [x0, y0, x1, y1] = [x0, y0, x1, y1].map(|v| (v * SCALE) as usize);
+        image.crop(x0, y0, x1, y1).data
+    };
+    for place in [[30.0, 30.0, 300.0, 60.0], [190.0, 130.0, 320.0, 230.0]] {
+        assert_eq!(part(&after, place), part(&before, place), "the old text is still there");
+    }
+}
+
 /// Two arrows with a label along each.
 #[test]
 fn a_label_along_an_arrow_keeps_its_slope_and_the_arrow() {

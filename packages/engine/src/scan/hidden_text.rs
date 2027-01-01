@@ -8,12 +8,12 @@ use mupdf::{Font, Matrix};
 use twinlex_contracts::cjk::is_cjk;
 
 use crate::downloads::JAPANESE_FONTS;
-use crate::drawing::Face;
+use crate::drawing::{Face, faces};
 use crate::ocr::{Line, Word};
 use crate::picture::page::PagePicture;
 
 /// Fonts of BabelDOC that come with the program: kana, kanji and many scripts; mathematical signs and arrows.
-const MORE: [(&str, &str); 2] = [("GoNotoKurrent-Regular.ttf", "TwinlexWideText"), ("SourceHanSansCN-Regular.ttf", "TwinlexSigns")];
+const MORE: [(&str, &str); 2] = [faces::MORE[2], faces::MORE[1]];
 /// The height of a line box, above and below the baseline, in the font's measure.
 const ABOVE: f64 = 1.069;
 const BELOW: f64 = 0.293;

@@ -17,6 +17,7 @@ mod index;
 mod maps;
 mod options;
 mod packaged;
+mod pictures;
 mod progress;
 mod rebuild;
 mod records;

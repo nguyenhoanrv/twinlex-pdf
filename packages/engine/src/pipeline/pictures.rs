@@ -85,7 +85,7 @@ fn drawn_texts(page: &PdfPage, index: usize, texts: &Texts, answers: &Answers) -
             page: index,
             place: place_of(page, &Rect::new(x0, y0, x1, y1))?,
             source: block.text.clone(),
-            translation: output.clone(),
+            translation: figures::with_plain_punctuation(output), // as it is drawn
             raw_source: block.marked.clone(),
             raw_translation: output.clone(),
         })
@@ -342,7 +342,7 @@ impl Job<'_> {
         let at_once = (self.settings.qps as usize).clamp(1, PAGES_AT_ONCE);
         let mut target = open_pdf(&translated.pdf)?;
         ensure!(target.page_count()? as usize == total, "PDF nền có {} trang, PDF gốc có {total} trang", target.page_count()?);
-        let (faces, mut reports) = (Faces::load()?, (Vec::new(), Vec::new(), Vec::new()));
+        let (faces, mut reports) = (Faces::with_signs(&self.home)?, (Vec::new(), Vec::new(), Vec::new()));
         let (mut render_s, done, mut all_texts) = (0.0, Mutex::new(0u64), Vec::new());
         {
             let page_translator = self.page_translator(prepared, translator)?;
@@ -352,10 +352,11 @@ impl Job<'_> {
                 let document = open_pdf(&self.input.pdf)?;
                 let picture = page_picture(&document, index)?;
                 let texts = slanted::texts(&picture, lines)?;
-                let answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), None)?;
+                let mut answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), None)?;
                 self.blocking.check()?;
                 let since = Instant::now();
-                let rendering = slanted::render(index, &picture, &texts, &answers.outputs, &Faces::load()?);
+                let rendering = slanted::render(index, &picture, &texts, &answers.outputs, &Faces::with_signs(&self.home)?);
+                answers.missing.extend(&rendering.refused);
                 let redrawn = Redrawn {
                     page: index,
                     blocks: texts.blocks().count(),
@@ -444,7 +445,7 @@ impl Job<'_> {
         self.log(format!("== Chữ trong hình: {} hình dạng ảnh, đọc bằng OCR rồi dịch", found.len()));
         let mut target = open_pdf(translated)?;
         ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
-        let (total, faces) = (self.input.text.len(), Faces::load()?);
+        let (total, faces) = (self.input.text.len(), Faces::with_signs(&self.home)?);
         let mut reader = Reader::open(self.options.image_engine, &self.home)?;
         let page_translator = self.page_translator(prepared, translator)?;
         let mut add = |name: &str, more: Vec<Value>| report[name].as_array_mut().map(|all| all.extend(more));
@@ -476,8 +477,8 @@ impl Job<'_> {
                     continue;
                 }
             };
-            answers.outputs.values_mut().for_each(|output| *output = figures::with_plain_punctuation(output));
             let rendering = slanted::render(*index, &picture, &texts, &answers.outputs, &faces);
+            answers.missing.extend(&rendering.refused);
             let mut page = target.load_pdf_page(*index as i32)?;
             rendering.commit(&mut target, &mut page, &faces)?;
             drawn_on.insert(*index);

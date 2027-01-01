@@ -39,6 +39,8 @@ pub struct Rendering {
     pub runs: Vec<Run>,
     pub drawn: Vec<Drawn>,
     pub warnings: Vec<Value>,
+    /// Blocks that keep their text because no font has every character of the new one.
+    pub refused: Vec<usize>,
 }
 
 impl Rendering {
