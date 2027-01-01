@@ -5,8 +5,9 @@
 //! narrow box, the references in one paragraph, the underlines left where they were and every link lost.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use mupdf::pdf::{LinkAction, PdfAction, PdfDestination, PdfDocument, PdfLink};
 use mupdf::shape::{FinishOptions, PdfColor};
@@ -34,6 +35,8 @@ const TOP: f32 = 260.0;
 const PAGE: Size = Size { width: 612.0, height: 792.0 };
 const SERIF: Face = Face { is_serif: true, is_bold: false };
 const BLACK: [f32; 3] = [0.0; 3];
+/// The one page most documents here have.
+static FIRST: LazyLock<BTreeSet<usize>> = LazyLock::new(|| BTreeSet::from([0]));
 
 fn underline(writer: &mut Writer, link: &Rect) {
     writer.shape(|shape| {
@@ -153,7 +156,7 @@ impl Case {
     fn run_with(&self, edited: &[&str]) -> (Vec<Value>, Report) {
         let mut records = self.records.clone();
         let edited: HashSet<String> = edited.iter().map(|key| (*key).to_owned()).collect();
-        let options = Options { edited: &edited, cancel: &CancellationToken::new(), progress: &|_, _| {} };
+        let options = Options { edited: &edited, others: &[], known: &FIRST, cancel: &CancellationToken::new(), progress: &|_, _| {} };
         let report = retouch(&self.source, &self.output, &mut records, &options).unwrap().unwrap();
         (records, report)
     }
@@ -255,7 +258,7 @@ fn section(has_contents_entry: bool, has_columns: bool) -> Vec<String> {
         let place = place(&writer.document, &Rect::new(x, y - 10.0, end, y + 3.0));
         records.push(json!({"id": id, "page": 1, "kind": "body", "layout_label": label, "src_box": place, "src_text": text}));
     }
-    let rows = reference_rows(&writer.document, &paragraphs_of(&records)).unwrap();
+    let rows = reference_rows(&writer.document, &paragraphs_of(&records), &[], &FIRST).unwrap();
     rows.into_iter().map(|row| records[row]["id"].as_str().unwrap().to_owned()).collect()
 }
 
@@ -264,6 +267,26 @@ fn the_entries_of_a_references_section_are_found() {
     assert_eq!(section(false, false), ["e1", "e2"], "not the title, and not what follows the appendix");
     assert_eq!(section(true, false), ["e1", "e2"], "an entry of a contents page starts no section");
     assert_eq!(section(false, true), ["e1", "e2"], "the other column has no references");
+}
+
+/// A run that makes only page 3 of a book with "References" on page 1: what page 2 has decides whether page 3 still belongs to them.
+#[test]
+fn a_references_section_ends_on_a_page_of_another_run() {
+    let mut writer = Writer::new(3, PAGE);
+    writer.text(72.0, 200.0, "References", "tibo", 10.0);
+    let record = |page: usize, label: &str, text: &str| {
+        json!({"page": page, "kind": "body", "layout_label": label, "src_box": [0.1, 0.4, 0.9, 0.5], "src_text": text})
+    };
+    let own = [record(3, "plain text", "The method was first used in 2015 and is common now.")];
+    let rows = |others: &[Value], known: &[usize]| {
+        let known = known.iter().copied().collect();
+        reference_rows(&writer.document, &paragraphs_of(&own), &paragraphs_of(others), &known).unwrap().len()
+    };
+    let (entry, chapter) = (record(1, "plain text", "Smith, J. ACM, 2007."), record(2, "title", "2 Methods"));
+    assert_eq!(rows(&[entry.clone(), chapter], &[0, 1, 2]), 0, "another chapter began on page 2");
+    assert_eq!(rows(std::slice::from_ref(&entry), &[0, 2]), 0, "page 2 is not translated: the section may have ended there");
+    assert_eq!(rows(&[], &[2]), 0, "nor is the page with the title");
+    assert_eq!(rows(&[entry, record(2, "plain text", "Lee, K. VLDB, 2011.")], &[0, 1, 2]), 1, "the list goes on");
 }
 
 #[test]
@@ -416,7 +439,7 @@ fn a_failure_or_a_cancellation_leaves_the_translation_alone() {
     let before = std::fs::read(&case.output).unwrap();
     let mut records = case.records.clone();
     let (edited, cancel) = (HashSet::new(), CancellationToken::new());
-    let options = Options { edited: &edited, cancel: &cancel, progress: &|_, _| cancel.cancel() };
+    let options = Options { edited: &edited, others: &[], known: &FIRST, cancel: &cancel, progress: &|_, _| cancel.cancel() };
     assert!(retouch(&case.folder.path().join("no.pdf"), &case.output, &mut records, &options).is_err());
     cancel.cancel();
     assert!(retouch(&case.source, &case.output, &mut records, &options).is_err());
@@ -429,7 +452,7 @@ fn a_translation_with_other_pages_is_left_alone() {
     let case = Case::new();
     change(&case.output, |document| drop(document.new_page(PAGE).unwrap()));
     let (before, mut records) = (std::fs::read(&case.output).unwrap(), case.records.clone());
-    let options = Options { edited: &HashSet::new(), cancel: &CancellationToken::new(), progress: &|_, _| {} };
+    let options = Options { edited: &HashSet::new(), others: &[], known: &FIRST, cancel: &CancellationToken::new(), progress: &|_, _| {} };
     assert_eq!(retouch(&case.source, &case.output, &mut records, &options).unwrap(), None);
     assert_eq!(std::fs::read(&case.output).unwrap(), before);
 }
@@ -439,7 +462,7 @@ fn the_pages_are_counted() {
     let case = Case::new();
     let seen = RefCell::new(Vec::new());
     let options =
-        Options { edited: &HashSet::new(), cancel: &CancellationToken::new(), progress: &|done, total| seen.borrow_mut().push((done, total)) };
+        Options { edited: &HashSet::new(), others: &[], known: &FIRST, cancel: &CancellationToken::new(), progress: &|done, total| seen.borrow_mut().push((done, total)) };
     retouch(&case.source, &case.output, &mut case.records.clone(), &options).unwrap();
     assert_eq!(seen.into_inner(), [(0, 1)]);
 }

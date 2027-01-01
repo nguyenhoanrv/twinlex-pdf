@@ -371,6 +371,26 @@ fn a_python_core_that_does_not_start_is_an_error() {
     assert!(String::from_utf8(out.stderr).unwrap().lines().last().unwrap().starts_with("lỗi: không chạy được lõi Python"));
 }
 
+/// Reading a long document to choose the engine takes seconds; here it never ends, as nobody writes into the pipe.
+#[cfg(unix)]
+#[test]
+fn a_run_can_be_stopped_while_its_engine_is_chosen() {
+    let folder = tempfile::tempdir().unwrap();
+    let pdf = folder.path().join("a.pdf");
+    assert!(Command::new("mkfifo").arg(&pdf).status().unwrap().success());
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        let mut command = twinlex(&["translate", pdf.to_str().unwrap(), "--progress-json"]);
+        let mut engine = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+        let _document = std::fs::File::options().write(true).open(&pdf).unwrap(); // returns once the engine reads it
+        // SAFETY: the process is a child that has not been waited for.
+        unsafe { libc::kill(engine.id().try_into().unwrap(), signal) };
+        let mut events = String::new();
+        engine.stdout.take().unwrap().read_to_string(&mut events).unwrap();
+        assert_eq!(ended(&mut engine).code(), Some(130));
+        assert_eq!(serde_json::from_str::<Value>(&events).unwrap()["cancelled"], true, "{events}");
+    }
+}
+
 /// A package without Python does its own work, and says why it cannot do the rest. It must not look for the Python core of a repository.
 #[cfg(unix)]
 #[test]

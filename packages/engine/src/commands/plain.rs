@@ -17,12 +17,11 @@ pub fn say(message: impl AsRef<str>) {
     let _ = writeln!(std::io::stdout(), "{}", redact(message.as_ref()));
 }
 
-/// Runs `work` until it is done or the user stops it, and returns the exit code.
-pub fn run<F: Future<Output = anyhow::Result<()>>>(work: impl FnOnce(Blocking) -> F) -> i32 {
-    let cancel = CancellationToken::new();
+/// Runs `work` until it is done or `cancel` is cancelled, also by the user here, and returns the exit code.
+pub fn run<F: Future<Output = anyhow::Result<()>>>(cancel: &CancellationToken, work: impl FnOnce(Blocking) -> F) -> i32 {
     let finished = match super::runtime() {
         Ok(runtime) => runtime.block_on(async {
-            cancel::listen(&cancel)?;
+            cancel::listen(cancel)?;
             work(Blocking::new(cancel.clone())).await
         }),
         Err(e) => Err(e.into()),

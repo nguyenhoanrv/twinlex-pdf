@@ -141,7 +141,8 @@ def pending_keys(out_dir: Path, records: list[dict], memory) -> set[str]:
     """`source_key` of the paragraphs whose translation in the PDF differs from what it should be, following exactly the app's
     own rule (`changes` of apps/desktop/src/edits/pending.rs):
     - a paragraph with a valid hand edit whose map `dst_raw` differs from the edit (an edit already applied does not count);
-    - a paragraph with no edit any more (the machine translation was restored) whose `dst_raw` differs from the translation memory;
+    - a paragraph with no edit any more (the machine translation was restored) whose `dst_raw` differs from the translation memory,
+      or that the memory does not have;
     - a paragraph whose source text contains a term changed since the last successful run (same comparison as
       `TranslationMemory.drop_matching`).
     Edits rejected by a guard do not count (a rebuild could not apply them either)."""
@@ -162,7 +163,10 @@ def pending_keys(out_dir: Path, records: list[dict], memory) -> set[str]:
         # restored: no paragraph carries the machine translation any more. Several paragraphs with the same source text but different
         # machine translations (BabelDOC sent two identical requests at once) are not a user change: one paragraph matching the memory is
         # enough.
-        if machine is not None and all(machine.strip() != str(r["dst_raw"]).strip() for r in rows):
+        # not in the memory: it had an edit when it was last translated, so a model has to be asked; one that stands there in the source
+        # language was refused by the model and is no change
+        expected = machine if machine is not None else rows[0]["src_raw"]
+        if all(expected.strip() != str(r["dst_raw"]).strip() for r in rows):
             keys.add(key)
     terms = changed_terms(load_user_glossary(out_dir), load_applied(out_dir))
     if terms:

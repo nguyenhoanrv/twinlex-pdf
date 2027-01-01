@@ -35,9 +35,13 @@ pub fn fate(map: &ParagraphMap, edit: &OverrideItem) -> Fate {
 }
 
 /// Source texts none of whose paragraphs has the machine's translation, with their first paragraph. One that does is enough: the machine
-/// may have translated the same text twice.
+/// may have translated the same text twice. When the memory does not have one, the paragraph carries an edit, unless it stands there in the
+/// source language, as the machine would not translate it.
 pub fn not_of_the_machine(map: &ParagraphMap, memory: &BTreeMap<String, String>) -> Vec<(String, String)> {
-    let differs = |key: &&str| memory.get(*key).is_some_and(|machine| map.with_key(key).all(|p| strip(&p.raw_translation) != strip(machine)));
+    let differs = |key: &&str| {
+        let machine = memory.get(*key).map(String::as_str);
+        map.with_key(key).all(|p| strip(&p.raw_translation) != strip(machine.unwrap_or(&p.raw_source)))
+    };
     map.keys().filter(differs).filter_map(|key| Some((key.to_owned(), map.with_key(key).next()?.id.clone()))).collect()
 }
 
@@ -121,7 +125,7 @@ pub struct Summary {
     pub paragraphs: usize,
     /// Of these, the ones that take an edit or the machine's translation from memory: that costs nothing.
     pub applied: usize,
-    /// The ones with a changed term, which the model translates again.
+    /// The ones with a changed term, or without a translation of the machine, which the model translates again.
     pub asked: usize,
     pub estimate: Option<Estimate>,
 }
@@ -132,7 +136,7 @@ impl Summary {
             return "Không đoạn nào phải dịch lại; không gọi AI nên không tốn phí.".into();
         }
         let applied = (self.applied > 0).then(|| format!("{} đoạn áp chỗ sửa tay", self.applied));
-        let asked = (self.asked > 0).then(|| format!("{} đoạn chứa thuật ngữ đã đổi gọi lại AI", self.asked));
+        let asked = (self.asked > 0).then(|| format!("{} đoạn phải dịch lại bằng AI", self.asked));
         let parts: Vec<String> = applied.into_iter().chain(asked).collect();
         let cost = self.estimate.as_ref().map_or_else(|| "không gọi AI nên không tốn phí".into(), Estimate::line);
         format!("{} đoạn sẽ dịch lại ({}) · {cost}.", self.paragraphs, parts.join(", "))
@@ -141,17 +145,20 @@ impl Summary {
 
 /// `edited` are the source texts that have an edit: the model is not asked about them.
 pub fn summarize(map: &ParagraphMap, chosen: &[&Change], edited: &HashSet<&str>, basis: &Basis) -> Summary {
-    let mut applied = HashSet::new();
+    let (mut applied, mut unknown) = (HashSet::new(), HashSet::new());
     let mut terms = Vec::new();
     for change in chosen {
         match change {
+            Change::Paragraph { paragraph, restore: true, after: None, .. } => {
+                unknown.insert(paragraph.key.as_str());
+            }
             Change::Paragraph { paragraph, .. } => {
                 applied.insert(paragraph.key.as_str());
             }
             Change::Term { source, .. } => terms.push(source.as_str()),
         }
     }
-    let with_term = keys_with(map, &terms);
+    let with_term: HashSet<&str> = &keys_with(map, &terms) | &unknown;
     let asked: HashSet<&str> = with_term.iter().copied().filter(|key| !edited.contains(key) && !applied.contains(key)).collect();
     let mut summary = Summary::default();
     let (mut chars, mut pages, mut counted) = (0, HashSet::new(), HashSet::new());

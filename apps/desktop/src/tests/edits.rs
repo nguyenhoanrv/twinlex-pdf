@@ -44,8 +44,10 @@ fn an_edit_is_refused_when_the_core_refuses_it() {
 #[test]
 fn what_waits_for_a_rebuild_is_what_the_core_would_rebuild() {
     let file = cases("pending-changes-cases.json");
-    let memory: BTreeMap<String, String> = serde_json::from_value(file["memory"].clone()).unwrap();
+    let all: BTreeMap<String, String> = serde_json::from_value(file["memory"].clone()).unwrap();
     for case in list(&file["cases"]) {
+        let mut memory = all.clone();
+        case["without_memory"].as_array().into_iter().flatten().for_each(|key| drop(memory.remove(key.as_str().unwrap())));
         let records: Vec<Value> = list(&file["records"])
             .iter()
             .map(|record| {

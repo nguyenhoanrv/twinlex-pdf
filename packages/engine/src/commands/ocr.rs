@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::plain::{self, get, say};
 use crate::blocking::Blocking;
+use crate::cancel::CancellationToken;
 use crate::downloads::{self, JAPANESE_FONTS, OCR_MODELS};
 use crate::file_errors::check_input;
 use crate::ocr::Reading;
@@ -25,9 +26,9 @@ pub struct Args {
 }
 
 /// Runs the command and returns the exit code.
-pub fn run(args: &Args) -> i32 {
+pub fn run(args: &Args, cancel: &CancellationToken) -> i32 {
     let args = args.clone();
-    plain::run(|blocking| async { tokio::task::spawn_blocking(move || add_text(&args, &downloads::home()?, &blocking)).await? })
+    plain::run(cancel, |blocking| async { tokio::task::spawn_blocking(move || add_text(&args, &downloads::home()?, &blocking)).await? })
 }
 
 fn add_text(args: &Args, home: &Path, blocking: &Blocking) -> anyhow::Result<()> {

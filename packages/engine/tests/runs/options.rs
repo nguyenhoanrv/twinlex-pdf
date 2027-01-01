@@ -19,13 +19,12 @@ fn a_step_that_is_switched_off_is_left_out() {
 
 /// A page whose titles have no translation must not look finished.
 #[test]
-#[ignore = "the engine does not look for titles without a translation after the contents pages, and the run ends as if it were complete"]
 fn a_contents_page_without_an_answer_fails_the_run() {
     let (folder, provider) = (Folder::fixture("toc"), Stub { fails_at: Some("toc entry"), ..Stub::default() }.start());
     let ended = Translate::with(&folder, &provider).run();
     ended.assert_failed("đoạn chưa dịch được");
     assert!(provider.requests().iter().any(|request| request.contains("toc entry")));
-    assert_eq!(folder.results().result()["status"], "failed");
+    assert_eq!(folder.results().result()["status"], "error");
 }
 
 /// Which provider answers is a question for `OpenRouter` only, and another server may not understand it.

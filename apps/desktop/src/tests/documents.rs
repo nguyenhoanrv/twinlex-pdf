@@ -107,6 +107,19 @@ fn boxes_of_text_on_a_turned_page_are_where_it_is_shown() {
 }
 
 #[test]
+fn an_open_translation_can_be_replaced_and_is_read_on() {
+    let files = Files::new();
+    let path = files.pdf("a.vi.mono.pdf", &[lines(), lines()]);
+    for document in [Document::open(&path).unwrap(), Document::read_whole(&path).unwrap()] {
+        let newer = files.pdf("newer.pdf", &[lines()]);
+        std::fs::rename(&newer, &path).unwrap();
+        assert_eq!(document.pages().len(), 2);
+        assert!(!document.find(1, &Query::new("line of").unwrap()).unwrap().is_empty());
+        files.pdf("a.vi.mono.pdf", &[lines(), lines()]);
+    }
+}
+
+#[test]
 fn files_that_cannot_be_read_are_errors() {
     let files = Files::new();
     let error = |path: &std::path::Path| format!("{:#}", Document::open(path).err().unwrap());

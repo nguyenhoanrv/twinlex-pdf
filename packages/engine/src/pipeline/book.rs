@@ -11,7 +11,7 @@
 //! - `source_sha256`: to know later that the PDF is the same book
 //! - `book_rev`: counts the changes; also in `paragraphs.json`, to tell that both files belong together
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,10 +19,10 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
-use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed};
+use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed, without_panic};
 use super::stages::finishing;
 use super::{Options, segment_of};
-use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, load_overrides};
+use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, lost_keys};
 use crate::file_errors::{code_of, open_pdf};
 use crate::files::write_atomic;
 use crate::image_page::translate::{CACHE_FILE, join_caches};
@@ -135,11 +135,6 @@ impl Task {
             Self::RebuildPages(pages) | Self::RebuildAll(pages) => pages.clone(),
         }
     }
-
-    /// What goes on, for a message about what failed.
-    fn what(&self) -> &'static str {
-        if matches!(self, Self::Append { .. }) { "dịch thêm" } else { "dựng lại" }
-    }
 }
 
 impl<'a> Job<'a> {
@@ -171,6 +166,25 @@ impl<'a> Job<'a> {
     pub fn memory(&self, folder: &Path) -> Option<Memory> {
         let mut memory = Memory::new(Some(folder.join(MEMORY_FILE)), self.lang);
         (memory.load(None) && !memory.is_empty()).then_some(memory)
+    }
+
+    /// Refuses another PDF than the one the translation was made from: its pages would be mixed with those of the old one.
+    pub fn ensure_same_book(&self, what: &str) -> anyhow::Result<()> {
+        let pdf = self.pdf.file_name().unwrap_or_default().to_string_lossy();
+        anyhow::ensure!(
+            self.total() == self.text.len(),
+            "{pdf} có {} trang, bản dịch làm từ file {} trang: không phải cùng một cuốn",
+            self.text.len(),
+            self.total()
+        );
+        let table = self.home.join(format!("{}.glossary.csv", self.name));
+        let report = || Some(read_object(&report_path(&table))?.get("fingerprint")?.get("pdf_sha256")?.as_str()?.to_owned());
+        let known = self.old("source_sha256").as_str().filter(|sha| !sha.is_empty()).map(str::to_owned).or_else(report);
+        if let Some(known) = known {
+            let is_same = known == sha256_of(&self.pdf)?;
+            anyhow::ensure!(is_same, "{pdf} đã đổi nội dung so với lúc dịch (khác sha256): không {what} được: hãy dịch lại từ đầu");
+        }
+        Ok(())
     }
 
     pub fn translation(&self) -> PathBuf {
@@ -238,33 +252,26 @@ impl<'a> Job<'a> {
             lang: self.lang,
             part: Some(Part { home: self.home.clone(), table, is_append, new_pages, is_spliced: !matches!(task, Task::RebuildAll(_)) }),
         };
-        let made = run::run(input, Tools { options: &options, ..self.tools }, self.run).and_then(|resume| {
-            self.refuse_failed_requests(task)?;
+        self.noting_failure(work, |job| {
+            let resume = run::run(input, Tools { options: &options, ..job.tools }, job.run)?;
             if !matches!(task, Task::RebuildAll(_)) {
                 let what = if is_append { "Ghép trang vào cuốn sách" } else { "Ghép các trang dựng lại vào cuốn sách" };
-                finishing(self.tools.progress, what, 1.0);
+                finishing(job.tools.progress, what, 1.0);
             }
-            self.join(task, work)?;
-            self.tools.blocking.check()?; // the last time
-            self.put_in_place(task, work)?;
+            job.join(task, work)?;
+            job.tools.blocking.check()?; // the last time
+            job.put_in_place(task, work)?;
             Ok(resume)
-        });
+        })
+    }
+
+    /// Does `steps`, and leaves a record when they fail or panic.
+    pub(super) fn noting_failure<T>(&mut self, work: &Path, steps: impl FnOnce(&mut Self) -> anyhow::Result<T>) -> anyhow::Result<T> {
+        let made = without_panic(|| steps(self));
         if let Err(error) = &made {
             self.note_failure(error, work);
         }
         made
-    }
-
-    /// Stricter than an ordinary run, which ends only when a paragraph has no answer: pages do not replace those of a good translation when
-    /// any request failed, also one that was repeated with success or that the provider refused.
-    fn refuse_failed_requests(&self, task: &Task) -> anyhow::Result<()> {
-        let errors = self.run.result["proxy_stats"]["errors"].as_u64().unwrap_or(0);
-        anyhow::ensure!(
-            errors == 0,
-            "{errors} request tới nhà cung cấp bị lỗi trong lúc {}; giữ nguyên bản dịch cũ",
-            task.what()
-        );
-        Ok(())
     }
 
     /// Leaves what happened in `last-run.json`; `result.json` stays that of the translation.
@@ -307,10 +314,8 @@ impl<'a> Job<'a> {
         }
         // the next rebuild takes what nobody asks for again from the memory, or from the user's edits
         let memory = self.memory(work).ok_or_else(|| anyhow::anyhow!("thiếu bộ nhớ dịch để gộp"))?;
-        let (edits, _) = load_overrides(work, |_| None);
-        let is_known = |key: &str| edits.contains_key(key) || memory.source(key).is_some();
-        let keys: HashSet<&str> = map["paragraphs"].as_array().into_iter().flatten().filter_map(|record| record["source_key"].as_str()).collect();
-        anyhow::ensure!(keys.into_iter().all(is_known), "bộ nhớ dịch sau khi gộp thiếu mục của bản đồ đoạn");
+        let records = map["paragraphs"].as_array().map_or(&[][..], Vec::as_slice);
+        anyhow::ensure!(lost_keys(work, records, &memory).is_empty(), "bộ nhớ dịch sau khi gộp thiếu mục của bản đồ đoạn");
         map.insert("generator".into(), Generator::of_translation(&self.home).text().into());
         map.insert("book_rev".into(), (book_rev(&self.old) + 1).into());
         paragraphs::write_map(work, &map.into())?;
@@ -384,15 +389,7 @@ impl<'a> Job<'a> {
     /// Puts the files of `work` in place, all of them or none.
     fn put_in_place(&mut self, task: &Task, work: &Path) -> anyhow::Result<()> {
         let result = self.result(task, work)?;
-        let mut files = Vec::new();
-        for entry in std::fs::read_dir(work)? {
-            let entry = entry?;
-            let (path, name) = (entry.path(), entry.file_name());
-            let is_waiting = name == APPLIED_FILE && matches!(task, Task::Append { .. }); // the edits of terms wait for a rebuild
-            if path.is_file() && !is_waiting && !NOT_MOVED.iter().any(|not_moved| name == *not_moved) {
-                files.push(Replacement { new: Some(path), place: self.home.join(name) });
-            }
-        }
+        let mut files = files_to_place(work, &self.home, matches!(task, Task::Append { .. }))?;
         let new_result = work.join(".result.new.json");
         write_atomic(&new_result, &indented(&result, 2))?;
         files.push(Replacement { new: Some(new_result), place: self.home.join(RESULT_FILE) }); // last: it says that the translation is good
@@ -411,6 +408,22 @@ impl<'a> Job<'a> {
     pub fn has_translation(&self) -> bool {
         open_pdf(&self.translation()).and_then(|pdf| Ok(pdf.page_count()? as usize == self.total())).unwrap_or(false)
     }
+}
+
+/// The files of `work` that take their places in `home`. The paragraph map goes first and `result.json` is added last: both have the number
+/// of the change, so that a kill at any moment in between is seen later.
+pub(super) fn files_to_place(work: &Path, home: &Path, is_append: bool) -> std::io::Result<Vec<Replacement>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(work)? {
+        let entry = entry?;
+        let (path, name) = (entry.path(), entry.file_name());
+        let is_waiting = name == APPLIED_FILE && is_append; // the edits of terms wait for a rebuild
+        if path.is_file() && !is_waiting && !NOT_MOVED.iter().any(|not_moved| name == *not_moved) {
+            files.push(Replacement { new: Some(path), place: home.join(name) });
+        }
+    }
+    files.sort_by_key(|file| file.place != home.join(paragraphs::FILE_NAME));
+    Ok(files)
 }
 
 /// `result` with the files named where they will be.

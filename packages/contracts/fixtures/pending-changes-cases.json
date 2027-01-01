@@ -445,6 +445,50 @@
      7
     ]
    }
+  },
+  {
+   "name": "bỏ bản sửa của đoạn mà bộ nhớ không có bản máy dịch: phải hỏi AI khi dựng lại",
+   "overrides": {},
+   "user_terms": [],
+   "applied_terms": [],
+   "without_memory": [
+    "K4"
+   ],
+   "expected": {
+    "edited_keys": [],
+    "restored_keys": [
+     "K4"
+    ],
+    "terms": [],
+    "term_keys": [],
+    "pages": [
+     4
+    ]
+   }
+  },
+  {
+   "name": "đoạn đứng nguyên chữ nguồn vì AI không dịch được, bộ nhớ không có: không tính",
+   "overrides": {
+    "o4": {
+     "source_key": "K4",
+     "translation": "[SUA] epsilon"
+    }
+   },
+   "user_terms": [],
+   "applied_terms": [],
+   "without_memory": [
+    "K2"
+   ],
+   "records_override": {
+    "p2-01-b": "gamma masked delta"
+   },
+   "expected": {
+    "edited_keys": [],
+    "restored_keys": [],
+    "terms": [],
+    "term_keys": [],
+    "pages": []
+   }
   }
  ]
 }

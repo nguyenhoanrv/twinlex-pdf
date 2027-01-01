@@ -7,6 +7,7 @@ use anyhow::Context;
 use super::model_args::ModelArgs;
 use super::plain::{self, get, say};
 use crate::blocking::Blocking;
+use crate::cancel::CancellationToken;
 use crate::downloads::{self, OCR_MODELS};
 use crate::env::Env;
 use crate::file_errors::check_input;
@@ -47,8 +48,8 @@ struct Table {
 }
 
 /// Runs the command and returns the exit code.
-pub fn run(args: &Args, mut variables: Env) -> i32 {
-    plain::run(|blocking| async move {
+pub fn run(args: &Args, mut variables: Env, cancel: &CancellationToken) -> i32 {
+    plain::run(cancel, |blocking| async move {
         let settings = args.models.settings(&mut variables)?;
         let gateways = Gateways::new(variables);
         let models = Models::new(&settings, &gateways, &blocking)?;

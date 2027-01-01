@@ -334,6 +334,10 @@ impl<'a> Work<'a> {
 pub struct Options<'a> {
     /// The source keys of the paragraphs the user edited by hand: their translation stays.
     pub edited: &'a HashSet<String>,
+    /// What the translation has on the pages that are not in this run.
+    pub others: &'a [Value],
+    /// All pages that are translated, from 0, those of this run included.
+    pub known: &'a BTreeSet<usize>,
     pub cancel: &'a CancellationToken,
     /// Called with how many of how many pages are done.
     pub progress: &'a dyn Fn(usize, usize),
@@ -349,7 +353,7 @@ pub fn retouch(source: &Path, output: &Path, records: &mut [Value], options: &Op
         return Ok(None);
     }
     let paragraphs: Vec<Paragraph> = paragraphs_of(records).into_iter().filter(|paragraph| paragraph.page < count).collect();
-    let references = reference_rows(&source, &paragraphs)?;
+    let references = reference_rows(&source, &paragraphs, &paragraphs_of(options.others), options.known)?;
     let restored: HashSet<usize> = references.iter().copied().collect();
     let faces = Faces::load()?;
     let mut work = Work { source: &source, target, faces: &faces, report: Report::default(), paragraphs, restored, is_changed: false };

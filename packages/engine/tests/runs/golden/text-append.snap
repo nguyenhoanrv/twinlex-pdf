@@ -37,6 +37,7 @@ source: tests/runs/golden.rs
     "glossary_s": "<float>",
     "translate_s": "<float>",
     "toc_s": "<float>",
+    "figures_s": "<float>",
     "map_s": "<float>",
     "retouch_s": "<float>"
    },
@@ -67,6 +68,10 @@ source: tests/runs/golden.rs
     "pages": [],
     "skipped": [],
     "scanned": false
+   },
+   "figures": {
+    "found": 0,
+    "drawn": []
    },
    "outputs": [
     "text.vi.mono.pdf"
@@ -182,6 +187,7 @@ source: tests/runs/golden.rs
      "glossary_s": "<float>",
      "translate_s": "<float>",
      "toc_s": "<float>",
+     "figures_s": "<float>",
      "map_s": "<float>",
      "retouch_s": "<float>"
     }
@@ -656,6 +662,7 @@ source: tests/runs/golden.rs
   "glossary_s": "<float>",
   "translate_s": "<float>",
   "toc_s": "<float>",
+  "figures_s": "<float>",
   "map_s": "<float>",
   "retouch_s": "<float>"
  },
@@ -686,6 +693,10 @@ source: tests/runs/golden.rs
   "pages": [],
   "skipped": [],
   "scanned": false
+ },
+ "figures": {
+  "found": 0,
+  "drawn": []
  },
  "outputs": [
   "text.vi.mono.pdf"
@@ -801,6 +812,7 @@ source: tests/runs/golden.rs
    "glossary_s": "<float>",
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>"
   }
@@ -957,6 +969,7 @@ source: tests/runs/golden.rs
    "glossary_s": "<float>",
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>",
    "ocr_s": null
@@ -1005,6 +1018,7 @@ source: tests/runs/golden.rs
    "glossary_s": "<float>",
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>",
    "ocr_s": null

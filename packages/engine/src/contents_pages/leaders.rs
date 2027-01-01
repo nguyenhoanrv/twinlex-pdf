@@ -6,6 +6,9 @@ use mupdf::{Point, Rect};
 use super::cells::Cell;
 use super::median;
 
+/// Dots closer together than this are no dots, and a row of them could be endless. Points.
+const MIN_PITCH: f32 = 0.2;
+
 fn width(rect: &Rect) -> f32 {
     rect.x1 - rect.x0
 }
@@ -52,7 +55,7 @@ pub(super) fn drawn_leader(drawings: &[Drawing], title: &Cell, page: &Cell) -> O
             && height(area) <= 0.5 * title.size + 0.5
     };
     let found: Vec<&Drawing> = drawings.iter().filter(is_between).collect();
-    let dashes = |drawing: &Drawing| drawing.dashes.as_ref().map(|dashes| dashes.dashes.iter().sum::<f32>()).filter(|sum| *sum > 0.0);
+    let dashes = |drawing: &Drawing| drawing.dashes.as_ref().map(|dashes| dashes.dashes.iter().sum::<f32>()).filter(|sum| *sum > MIN_PITCH);
     let mut long = found.iter().filter(|drawing| width(&drawing.rect) >= 2.0 * title.size);
     let dashed = long.find_map(|drawing| Some((*drawing, dashes(drawing)?)));
     let (used, pitch, radius) = if let Some((line, pitch)) = dashed {
@@ -66,7 +69,7 @@ pub(super) fn drawn_leader(drawings: &[Drawing], title: &Cell, page: &Cell) -> O
             centers.extend(found);
         }
         centers.sort_by(f32::total_cmp);
-        let mut steps: Vec<f32> = centers.windows(2).map(|pair| pair[1] - pair[0]).filter(|step| *step > 0.2).collect();
+        let mut steps: Vec<f32> = centers.windows(2).map(|pair| pair[1] - pair[0]).filter(|step| *step > MIN_PITCH).collect();
         steps.sort_by(f32::total_cmp);
         if centers.len() < 4 {
             return None;

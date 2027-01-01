@@ -37,6 +37,7 @@ use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::merge::Merger;
 use crate::page_text::count_chars;
+use crate::out_dir::read_map;
 use crate::pages::{canonical, to_spec};
 use crate::out_dir::RESULT_FILE;
 use crate::paragraphs::{self, Generator, drawn_records};
@@ -48,7 +49,7 @@ use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, JAPANESE, core_table};
 use crate::splice::light_copy;
 use crate::text::{one_line, squeeze};
-use crate::translator::{Setup, Translator};
+use crate::translator::{Former, Setup, Translator};
 
 pub(super) const MEMORY_FILE: &str = "translations.json";
 /// The memory while the run goes; it takes the name of the old one at the end.
@@ -235,6 +236,7 @@ pub(super) fn run_steps(
         Ok(()) => {} // its result is in place with the other files
         Err(_) if blocking.cancel.is_cancelled() => result["status"] = "cancelled".into(),
         Err(error) => {
+            result["status"] = "error".into(); // the files of a finished translation may not have got in place
             result["error"] = redact(&format!("{error:#}")).into();
             if let Some(code) = code_of(error.as_ref()) {
                 if let (true, Some(resume)) = (error.is::<LlmError>(), &resume) {
@@ -255,7 +257,9 @@ pub(super) fn run_steps(
         result["finished_at"] = runs::now().into();
         // it must not hide the good translation that is there
         let hides = read_result(&out_dir).is_some_and(|old| is_good(&old) && has_outputs(&old));
-        write_atomic(&out_dir.join(if hides { "last-run.json" } else { RESULT_FILE }), &indented(result, 2))?;
+        if let Err(e) = write_atomic(&out_dir.join(if hides { "last-run.json" } else { RESULT_FILE }), &indented(result, 2)) {
+            log(format!("   cảnh báo: không ghi được kết quả của lần chạy hỏng: {e}")); // why the run ended says more
+        }
     }
     finished?;
     if let Err(e) = prune_review_log(&out_dir, &run.run_id) {
@@ -373,6 +377,7 @@ impl Job<'_> {
             self.redraw_image_pages(&prepared, &translator, &translated)?;
             self.time("translate_s", self.translating);
         }
+        // no step after this one asks a model: a translation with gaps is not a finished one, and the next run fills them
         self.check_all_translated(&translator)?;
         let records = self.paragraphs(&prepared, &translated, contents)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
@@ -559,6 +564,15 @@ impl Job<'_> {
             review: options.review.then(|| self.models.review.model()),
             source_lang: self.input.lang.into(),
             memory: prepared.memory.clone(),
+            former: self.input.part.as_ref().map(|part| {
+                let mut memory = Memory::new(Some(part.home.join(MEMORY_FILE)), self.input.lang);
+                memory.load(None);
+                let map = read_map(&part.home).unwrap_or_default();
+                let records = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
+                let translated = records.filter(|record| !edits::is_in_source(record));
+                let translated = translated.filter_map(|record| record["source_key"].as_str().map(str::to_owned)).collect();
+                Former { memory, translated, is_rebuild: !part.is_append }
+            }),
             overrides: prepared.overrides.clone(),
             replay: prepared.replay,
             resume: Some(self.resume.clone()),
@@ -624,6 +638,10 @@ impl Job<'_> {
             self.log(format!(
                 "   {cut} câu trả lời bị cắt ở giới hạn độ dài của model đã bị bỏ; đoạn nào không dịch lại được thì giữ nguyên văn"
             ));
+        }
+        let former = translator.stat("former");
+        if former > 0 {
+            self.log(format!("   {former} đoạn model không dịch lại được: giữ câu dịch cũ"));
         }
         self.note_refused_edits(&translator);
         self.time("translate_s", since);
@@ -715,8 +733,8 @@ impl Job<'_> {
         write_atomic(&result_file, &indented(result, 2))?;
         let put = |new: PathBuf, place: PathBuf| Replacement { new: Some(new), place };
         let mut files = vec![
+            put(map, map_place), // first, as in `book::files_to_place`
             put(translated.pdf.clone(), output.clone()),
-            put(map, map_place),
             put(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE)),
         ];
         if self.input.part.as_ref().is_none_or(|part| !part.is_append) {

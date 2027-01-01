@@ -91,6 +91,8 @@ pub fn changed_terms(current: &Terms, applied: &Terms) -> Vec<String> {
 /// - a paragraph with an edit that the map does not have yet;
 /// - one without an edit any more, where no place has the translation of the memory. Places with the same source can differ: BabelDOC asked
 ///   for both at once. So one that has it is enough;
+/// - one without an edit that the memory does not know: it had an edit when it was last translated, and a model has to be asked now. One that
+///   stands there in the source language is none of these: no model would translate it;
 /// - one with a term that changed since the last finished run.
 ///
 /// An edit the guards refuse does not count: a rebuild could not apply it either.
@@ -106,10 +108,26 @@ pub fn pending_keys(out_dir: &Path, records: &[Value], memory: &Memory) -> HashS
     let is_pending = |key: &str, records: &[&Value]| {
         edits.get(key).is_some_and(|edit| !records.iter().all(|record| is_drawn(record, edit)))
             || !edited.contains_key(key)
-                && memory.get(key).is_some_and(|machine| !records.iter().any(|record| is_drawn(record, &machine)))
+                && memory.get(key).map_or_else(
+                    || !records.iter().any(|record| is_in_source(record)),
+                    |machine| !records.iter().any(|record| is_drawn(record, &machine)),
+                )
             || !terms.is_empty() && contains(records[0]["src_raw"].as_str().unwrap_or_default(), &terms)
     };
     by_key.iter().filter(|(key, records)| is_pending(key, records)).map(|(key, _)| (*key).to_owned()).collect()
+}
+
+/// Whether a paragraph of the map stands there in the source language: no model translated it.
+pub fn is_in_source(record: &Value) -> bool {
+    let text = |name: &str| strip(record[name].as_str().unwrap_or_default()).to_owned();
+    text("dst_raw") == text("src_raw")
+}
+
+/// The paragraphs of the map that neither the memory nor an edit of the user can give again.
+pub fn lost_keys(out_dir: &Path, records: &[Value], memory: &Memory) -> HashSet<String> {
+    let (edits, _) = load_overrides(out_dir, |_| None);
+    let keys = records.iter().filter(|record| !is_in_source(record)).filter_map(|record| record["source_key"].as_str());
+    keys.filter(|key| !edits.contains_key(*key) && memory.source(key).is_none()).map(str::to_owned).collect()
 }
 
 /// The pages (from 0) to lay out again: those of every paragraph in [`pending_keys`]. An edit belongs to a text, so the other places with
