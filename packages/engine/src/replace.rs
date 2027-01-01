@@ -3,13 +3,10 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use crate::file_errors::is_held;
-use crate::files::remove_if_there;
+use crate::files::{patiently, remove_if_there};
 
-const TRIES: usize = 10;
-const PAUSE: Duration = Duration::from_millis(200);
 /// Where old files go that cannot be put back: nothing ever deletes it.
 const RESCUED: &str = "ban-cu-chua-tra-lai";
 
@@ -29,17 +26,6 @@ fn keep(file: &Path, kept: &Path) -> io::Result<bool> {
     // some disks have no links
     std::fs::hard_link(file, kept).or_else(|_| std::fs::copy(file, kept).map(drop))?;
     Ok(true)
-}
-
-/// Tries again for about two seconds while another program holds the file: on Windows virus scanners do so for a moment with every new file.
-fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    for _ in 0..TRIES {
-        match work() {
-            Err(e) if is_held(&e) => std::thread::sleep(PAUSE),
-            other => return other,
-        }
-    }
-    work()
 }
 
 /// Puts the old files back, also after one that could not be: those go into a new folder beside them, which is returned. `done` names places
@@ -175,8 +161,7 @@ mod tests {
         use std::os::windows::fs::OpenOptionsExt;
         let (folder, files) = start();
         let place = folder.path().join("z");
-        let hold = || std::fs::File::options().read(true).share_mode(1).open(&place).unwrap();
-        let held = hold();
+        let held = std::fs::File::options().read(true).share_mode(1).open(&place).unwrap();
         let error = replace_all(&files, &folder.path().join("kept")).unwrap_err();
         assert!(error.to_string().starts_with("z đang được chương trình khác mở"), "{error}");
         assert_eq!(crate::file_errors::code_of(&error).as_deref(), Some("file_access"));
@@ -186,7 +171,7 @@ mod tests {
         let (folder, files) = start();
         let held = std::fs::File::options().read(true).share_mode(1).open(folder.path().join("z")).unwrap();
         std::thread::spawn(move || {
-            std::thread::sleep(PAUSE * 2);
+            std::thread::sleep(std::time::Duration::from_millis(400));
             drop(held);
         });
         replace_all(&files, &folder.path().join("kept")).unwrap(); // it was only for a moment
