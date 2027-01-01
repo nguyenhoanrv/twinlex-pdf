@@ -23,7 +23,7 @@ use crate::parallel;
 use crate::picture::page::{PagePicture, draw_at, own_resolution};
 use hidden_text::HiddenText;
 
-/// How many pages are read at once. Each reader has its own models, about 150 MB.
+/// How many pages are read at once. Finding the lines of a page takes about 1 GB for a moment.
 const READERS: usize = 4;
 
 /// Lends readers of pictures to threads; loads one when all are in use.
