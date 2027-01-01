@@ -126,7 +126,7 @@ fn find_former(translator: &Translator, document: &PdfDocument, page: usize, tex
         return Ok(());
     }
     let shown = document.load_pdf_page(page as i32)?;
-    let read = |block: &Block| Ok((place_of_block(&shown, block)?, block.text.clone(), block.marked.clone()));
+    let read = |block: &Block| Ok(([place_of_block(&shown, block)?; 2], block.text.clone(), block.marked.clone()));
     let read = texts.blocks().filter(|block| block.translate).map(read).collect::<Result<Vec<_>, mupdf::Error>>()?;
     translator.find_former(page, &read);
     Ok(())

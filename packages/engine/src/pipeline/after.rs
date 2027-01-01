@@ -128,8 +128,9 @@ impl Job<'_> {
         }
         let (shown, parts) = (source.load_pdf_page(page.index as i32)?, page.parts());
         let places = parts.iter().map(|(part, _)| place_of(&shown, &page.frame.box_on_page(&page.area_of(*part))));
-        let places = self.in_source(page.index, places.collect::<Result<_, _>>()?)?;
-        let read = places.into_iter().zip(parts).map(|(place, (_, text))| (place, text.clone(), split_number(&text).1.to_owned()));
+        let shown: Vec<[f64; 4]> = places.collect::<Result<_, _>>()?;
+        let places = self.in_source(page.index, shown.clone())?.into_iter().zip(shown).map(<[_; 2]>::from);
+        let read = places.zip(parts).map(|(places, (_, text))| (places, text.clone(), split_number(&text).1.to_owned()));
         translator.find_former(page.index, &read.collect::<Vec<_>>());
         Ok(())
     }

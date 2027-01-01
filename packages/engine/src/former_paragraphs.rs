@@ -46,6 +46,10 @@ fn is_over(a: &Bounds, b: &Bounds) -> bool {
     both[0] < both[2] && both[1] < both[3] && area(&both) >= MIN_OVERLAP * area(a).min(area(b))
 }
 
+fn lies_over(former: &FormerParagraph, places: &[Bounds; 2]) -> bool {
+    places.iter().any(|place| is_over(&former.place, place))
+}
+
 impl FormerParagraphs {
     pub fn new<'a>(records: impl IntoIterator<Item = &'a Value>) -> Self {
         let mut all = Self::default();
@@ -77,20 +81,21 @@ impl FormerParagraphs {
         self.by_page.get(&page)?.iter().find(|former| former.key == key)
     }
 
-    /// For each place and text on a page (from 0) the former paragraph it is. Places are parts of the page, as the map has them.
-    pub fn find(&self, page: usize, new: &[(Bounds, &str)]) -> Vec<Option<&FormerParagraph>> {
+    /// For each text on a page (from 0) the former paragraph it is. It comes with its place, as the map has places. A page that is stored on
+    /// its side has two: where the text lies in the file, and where on the page as it is shown, which an older program noted instead.
+    pub fn find(&self, page: usize, new: &[([Bounds; 2], &str)]) -> Vec<Option<&FormerParagraph>> {
         let Some(former) = self.by_page.get(&page) else { return vec![None; new.len()] };
-        let new: Vec<(&Bounds, String)> = new.iter().map(|(place, text)| (place, letters(text))).collect();
+        let new: Vec<(&[Bounds; 2], String)> = new.iter().map(|(places, text)| (places, letters(text))).collect();
         let mut found: Vec<Option<&FormerParagraph>> = vec![None; new.len()];
         // texts that are the same leave no doubt, and are no candidates for another one
         let mut left: Vec<&FormerParagraph> = former.iter().collect();
-        for ((place, text), found) in new.iter().zip(&mut found) {
-            if let Some(at) = left.iter().position(|former| former.letters == *text && is_over(&former.place, place)) {
+        for ((places, text), found) in new.iter().zip(&mut found) {
+            if let Some(at) = left.iter().position(|former| former.letters == *text && lies_over(former, places)) {
                 *found = Some(left.remove(at));
             }
         }
-        let is_like = |former: &FormerParagraph, (place, text): &(&Bounds, String)| {
-            is_over(&former.place, place) && strsim::normalized_levenshtein(&former.letters, text) >= MIN_LIKENESS
+        let is_like = |former: &FormerParagraph, (places, text): &(&[Bounds; 2], String)| {
+            lies_over(former, places) && strsim::normalized_levenshtein(&former.letters, text) >= MIN_LIKENESS
         };
         let open: Vec<usize> = (0..new.len()).filter(|n| found[*n].is_none()).collect();
         let pairs: Vec<(usize, &FormerParagraph)> =
@@ -117,7 +122,8 @@ mod tests {
     }
 
     fn found(records: &[Value], page: usize, new: &[(Bounds, &str)]) -> Vec<Option<String>> {
-        FormerParagraphs::new(records).find(page, new).into_iter().map(|former| former.map(|former| former.text.clone())).collect()
+        let new: Vec<_> = new.iter().map(|(place, text)| ([*place; 2], *text)).collect();
+        FormerParagraphs::new(records).find(page, &new).into_iter().map(|former| former.map(|former| former.text.clone())).collect()
     }
 
     #[test]
@@ -129,6 +135,15 @@ mod tests {
         assert_eq!(found(&records, 0, &[(below, &read)]), [None], "another place");
         assert_eq!(found(&records, 2, &[(place, &read)]), [None], "another page");
         assert_eq!(found(&records, 0, &[(place, &TEXT[..60])]), [None], "a part of it");
+    }
+
+    #[test]
+    fn a_page_on_its_side_has_two_places() {
+        let (stored, shown) = ([0.38, 0.11, 0.51, 0.49], [0.51, 0.38, 0.89, 0.51]);
+        for noted in [stored, shown] {
+            let records = [record(1, noted, TEXT)];
+            assert!(FormerParagraphs::new(&records).find(0, &[([stored, shown], &TEXT[..TEXT.len() - 2])])[0].is_some());
+        }
     }
 
     #[test]

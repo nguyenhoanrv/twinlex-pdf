@@ -182,11 +182,11 @@ impl Translator {
         self.setup.former.as_ref().map(|former| &former.paragraphs)
     }
 
-    /// Looks among the former paragraphs of a page (from 0) for texts that were read from it just now: for each its place, the text as one
-    /// reads it, and as the model gets it.
-    pub fn find_former(&self, page: usize, read: &[(Bounds, String, String)]) {
+    /// Looks among the former paragraphs of a page (from 0) for texts that were read from it just now: for each its places (see
+    /// [`FormerParagraphs::find`]), the text as one reads it, and as the model gets it.
+    pub fn find_former(&self, page: usize, read: &[([Bounds; 2], String, String)]) {
         let Some(former) = self.former_paragraphs() else { return };
-        let texts: Vec<(Bounds, &str)> = read.iter().map(|(place, text, _)| (*place, text.as_str())).collect();
+        let texts: Vec<([Bounds; 2], &str)> = read.iter().map(|(places, text, _)| (*places, text.as_str())).collect();
         for ((_, _, source), found) in read.iter().zip(former.find(page, &texts)) {
             found.inspect(|found| self.take_for(source, found));
         }

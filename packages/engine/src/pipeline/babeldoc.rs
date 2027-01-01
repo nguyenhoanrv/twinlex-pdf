@@ -117,7 +117,8 @@ impl Pass<'_> {
         for page in pages {
             let number = page.number as usize;
             let places = (self.in_source)(number, page.paragraphs.iter().map(|paragraph| paragraph.place).collect())?;
-            let read: Vec<(Bounds, &str)> = places.into_iter().zip(page.paragraphs.iter().map(|paragraph| &*paragraph.text)).collect();
+            let read: Vec<([Bounds; 2], &str)> =
+                places.into_iter().zip(&page.paragraphs).map(|(place, paragraph)| ([place, paragraph.place], &*paragraph.text)).collect();
             let same = page.paragraphs.iter().zip(former.find(number, &read));
             found.extend(same.filter_map(|(paragraph, former)| Some((paragraph.id.clone(), former?))));
         }
