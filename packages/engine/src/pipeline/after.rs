@@ -1,0 +1,131 @@
+//! What is done to the translated PDF after BabelDOC: contents pages are drawn again. A failure here does not spoil the translation that is
+//! made already, and was paid for: the step is left out.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use super::babeldoc::Translated;
+use super::run::{Job, Prepared};
+use super::stages::finishing;
+use crate::contents_pages::{self, ContentsPage, translate::split_number};
+use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
+use crate::drawing::save::save_over;
+use crate::drawing::{Faces, place_of};
+use crate::file_errors::open_pdf;
+use crate::llm::LlmError;
+use crate::paragraphs::{DrawnText, drawn_records};
+use crate::source_lang::system_prompt;
+use crate::translator::Translator;
+
+/// The numbers of pages, for the user.
+fn listed(pages: impl IntoIterator<Item = usize>) -> String {
+    pages.into_iter().map(|page| page.to_string()).collect::<Vec<_>>().join(", ")
+}
+
+impl Job<'_> {
+    /// An error that ends the run, out of a step that can be left out.
+    fn ends_run(&self, error: &anyhow::Error) -> bool {
+        self.blocking.cancel.is_cancelled() || error.downcast_ref::<LlmError>().is_some_and(LlmError::stops_run)
+    }
+
+    /// Draws the contents pages again. Returns their paragraphs for the map, and the pages (from 1) they are on.
+    pub(super) fn contents_pages(
+        &mut self,
+        prepared: &Prepared,
+        translator: &Translator,
+        translated: &Translated,
+    ) -> anyhow::Result<Vec<Value>> {
+        let since = Instant::now();
+        finishing(self.progress, "Dựng lại trang mục lục", 0.1);
+        let records = match self.redraw_contents(prepared, translator, &translated.pdf) {
+            Ok((pages, skipped, texts)) => {
+                if !pages.is_empty() {
+                    self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
+                }
+                self.run.result["toc"] = json!({"pages": pages, "skipped": skipped, "scanned": false});
+                drawn_records("toc", texts, &[])
+            }
+            Err(e) if self.ends_run(&e) => return Err(e),
+            Err(e) => {
+                self.run.result["toc"] = json!({"error": format!("{e:#}")});
+                self.log(format!("   bỏ qua bước dựng lại mục lục: {e:#}"));
+                Vec::new()
+            }
+        };
+        self.time("toc_s", since);
+        Ok(records)
+    }
+
+    /// Returns the pages that were drawn again, those that were left out, both from 1, and the texts on the first.
+    fn redraw_contents(
+        &self,
+        prepared: &Prepared,
+        translator: &Translator,
+        translated: &Path,
+    ) -> anyhow::Result<(Vec<usize>, Vec<usize>, Vec<DrawnText>)> {
+        let source = open_pdf(&self.input.pdf)?;
+        let all: BTreeSet<usize> = (0..self.input.text.len()).collect();
+        let found = contents_pages::find(&source, self.input.selected.as_ref().unwrap_or(&all).iter().copied(), false)?;
+        let rules = system_prompt(self.input.lang);
+        let names = contents_pages::translate::translate(&found, translator, &prepared.glossary, rules, self.settings.workers)?;
+        let (mut pages, mut skipped) = (Vec::new(), Vec::new());
+        for (page, names) in found.into_iter().zip(names) {
+            match names {
+                Some(names) => pages.push((page, names)),
+                None => {
+                    self.log(format!("   trang {}: không dịch được tên mục, giữ bản BabelDOC", page.index + 1));
+                    skipped.push(page.index + 1);
+                }
+            }
+        }
+        if pages.is_empty() {
+            return Ok((Vec::new(), skipped, Vec::new()));
+        }
+        let mut target = open_pdf(translated)?;
+        anyhow::ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
+        let (faces, mut texts) = (Faces::load()?, Vec::new());
+        let mut work = copy_pages(&source, pages.iter().map(|(page, _)| page.index))?;
+        for (n, (page, names)) in pages.iter().enumerate() {
+            for part in contents_pages::redraw::redraw(&mut work, n as i32, page, names, &faces)? {
+                let what = page.text_of(part);
+                self.log(format!("   trang {}: mục \"{what}\" không vừa chỗ hoặc có ký hiệu font không có, giữ nguyên văn", page.index + 1));
+            }
+            let origin = source.load_pdf_page(page.index as i32)?;
+            swap_in(&mut target, page.index, &work, n)?;
+            let mut drawn = target.load_pdf_page(page.index as i32)?;
+            remove_links(&target, &mut drawn, |_| true)?;
+            let lost = add_links(&mut target, &mut drawn, &links(&origin)?);
+            if lost > 0 {
+                self.log(format!("   trang {}: {lost} liên kết không gắn lại được", page.index + 1));
+            }
+            texts.extend(texts_of(page, names, |area| place_of(&origin, area))?);
+        }
+        save_over(target, translated)?;
+        Ok((pages.iter().map(|(page, _)| page.index + 1).collect(), skipped, texts))
+    }
+}
+
+/// The paragraphs of a contents page for the map. Their source is the title without its number, as the memory has it.
+fn texts_of(
+    page: &ContentsPage,
+    names: &contents_pages::translate::Translations,
+    place: impl Fn(&mupdf::Rect) -> Result<[f64; 4], mupdf::Error>,
+) -> Result<Vec<DrawnText>, mupdf::Error> {
+    let parts = page.parts().into_iter().filter_map(|(part, source)| Some((part, source, names.get(&part)?)));
+    let text = |(part, source, translation): (_, String, &String)| {
+        let (number, name) = split_number(&source);
+        let in_front = if number.is_empty() { 0 } else { split_number(translation).0.len() };
+        Ok(DrawnText {
+            page: page.index,
+            place: place(&page.frame.box_on_page(&page.area_of(part)))?,
+            raw_source: name.to_owned(),
+            raw_translation: translation[in_front..].trim_start().to_owned(),
+            translation: translation.clone(),
+            source,
+        })
+    };
+    parts.map(text).collect()
+}

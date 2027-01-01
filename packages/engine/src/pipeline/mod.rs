@@ -4,6 +4,7 @@
 //! memory and the user's edits, translate with BabelDOC ([`babeldoc`]), write the results. Model calls run on the threads of the step that
 //! makes them.
 
+mod after;
 mod assets;
 mod babeldoc;
 pub mod calls;

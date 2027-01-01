@@ -13,6 +13,7 @@ pub mod book;
 pub mod bundled_assets;
 pub mod cancel;
 pub mod commands;
+pub mod contents_pages;
 pub mod downloads;
 pub mod drawing;
 pub mod edits;

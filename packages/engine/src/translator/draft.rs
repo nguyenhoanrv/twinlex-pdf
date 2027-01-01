@@ -247,7 +247,7 @@ impl Translator {
     }
 
     /// As [`Self::review_single`], for the JSON lists of a batch.
-    fn review_batch(&self, request: &str, sent: &str, draft: &str) -> Result<Option<String>, LlmError> {
+    pub(super) fn review_batch(&self, request: &str, sent: &str, draft: &str) -> Result<Option<String>, LlmError> {
         let items = parse_json_array(draft).filter(|items| !items.is_empty());
         let Some((items, drafts)) = items.and_then(|items| outputs(&items).map(|drafts| (items, drafts))) else {
             self.count("rejected", 1);

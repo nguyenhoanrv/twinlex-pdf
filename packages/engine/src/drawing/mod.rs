@@ -7,13 +7,17 @@ pub mod erase;
 pub mod faces;
 pub mod page_swap;
 pub mod page_text;
+pub mod save;
 pub mod tilted_box;
 
+use mupdf::pdf::PdfPage;
 use mupdf::{Point, Rect};
 
 pub use canvas::{Canvas, Run};
 pub use faces::{Face, Faces, wrap};
 pub use page_text::{PageText, Span};
+
+use crate::json::round;
 
 /// `rect` with each side moved out by `x` or `y`; in, when they are negative.
 pub fn grown(rect: Rect, x: f32, y: f32) -> Rect {
@@ -40,4 +44,29 @@ pub fn holds(outer: &Rect, inner: &Rect) -> bool {
 
 pub fn holds_point(outer: &Rect, point: Point) -> bool {
     outer.x0 <= point.x && point.x <= outer.x1 && outer.y0 <= point.y && point.y <= outer.y1
+}
+
+/// Where `area` lies, as the paragraph map has it: parts of the page's CropBox from its top left corner, as the page is without its rotation.
+pub fn place_of(page: &PdfPage, area: &Rect) -> Result<[f64; 4], mupdf::Error> {
+    let Some(to_contents) = page.ctm()?.invert() else { return Ok([0.0; 4]) };
+    let (whole, area) = (page.bounds()?.transform(&to_contents), area.transform(&to_contents));
+    let (width, height) = (f64::from(whole.x1 - whole.x0), f64::from(whole.y1 - whole.y0));
+    let part = |from: f32, to: f32, all: f64| if all > 0.0 { round((f64::from(to - from) / all).clamp(0.0, 1.0), 5) } else { 0.0 };
+    Ok([
+        part(whole.x0, area.x0, width),
+        part(area.y1, whole.y1, height),
+        part(whole.x0, area.x1, width),
+        part(area.y0, whole.y1, height),
+    ])
+}
+
+/// The area of a place of the paragraph map.
+pub fn area_of(page: &PdfPage, place: &[f64; 4]) -> Result<Rect, mupdf::Error> {
+    let ctm = page.ctm()?;
+    let Some(to_contents) = ctm.invert() else { return Ok(Rect::new(0.0, 0.0, 0.0, 0.0)) };
+    let whole = page.bounds()?.transform(&to_contents);
+    let (width, height) = (f64::from(whole.x1 - whole.x0), f64::from(whole.y1 - whole.y0));
+    let x = |part: f64| whole.x0 + (part * width) as f32;
+    let y = |part: f64| whole.y1 - (part * height) as f32;
+    Ok(Rect::new(x(place[0]), y(place[3]), x(place[2]), y(place[1])).transform(&ctm))
 }

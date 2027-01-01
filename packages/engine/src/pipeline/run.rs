@@ -66,12 +66,12 @@ pub struct Input {
 
 /// A run in progress.
 pub(super) struct Job<'a> {
-    input: Input,
-    options: &'a Options,
-    settings: &'a Settings,
-    progress: &'a Progress,
-    blocking: &'a Blocking,
-    run: &'a mut Run,
+    pub(super) input: Input,
+    pub(super) options: &'a Options,
+    pub(super) settings: &'a Settings,
+    pub(super) progress: &'a Progress,
+    pub(super) blocking: &'a Blocking,
+    pub(super) run: &'a mut Run,
     models: Models,
     resume: Arc<Resume>,
     generator: Generator,
@@ -103,8 +103,8 @@ impl Drop for WorkFolder {
 }
 
 /// What the translation works with besides the models.
-struct Prepared {
-    glossary: PathBuf,
+pub(super) struct Prepared {
+    pub(super) glossary: PathBuf,
     memory: Arc<Memory>,
     overrides: Overrides,
     user_terms: Terms,
@@ -303,13 +303,13 @@ pub(super) fn is_made_with(memory: &Memory, glossary: &Path, hash: &str, out_dir
 }
 
 impl Job<'_> {
-    fn log(&self, message: impl std::fmt::Display) {
+    pub(super) fn log(&self, message: impl std::fmt::Display) {
         let message = message.to_string();
         self.run_log.add(&message);
         self.progress.log(message);
     }
 
-    fn time(&mut self, step: &str, since: Instant) {
+    pub(super) fn time(&mut self, step: &str, since: Instant) {
         self.run.result["timing"][step] = round(since.elapsed().as_secs_f64(), 1).into();
     }
 
@@ -324,9 +324,9 @@ impl Job<'_> {
         let prepared = self.load_memory(glossary)?;
 
         let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
-        let translated = self.translate(&prepared, &work.0, with_japanese)?;
+        let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
+        let contents = if self.options.toc { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
         for (is_on, what) in [
-            (self.options.toc, "dựng lại trang mục lục"),
             (self.options.figure_labels, "dịch chữ trong hình"),
             (self.options.retouch, "vẽ lại tiêu đề và danh sách tài liệu tham khảo"),
         ] {
@@ -335,7 +335,7 @@ impl Job<'_> {
             }
         }
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
-        self.put_in_place(&prepared, &translated, &work.0)
+        self.put_in_place(&prepared, &translated, contents, &translator, &work.0)
     }
 
     fn open_partial_work(&self) -> anyhow::Result<()> {
@@ -473,7 +473,7 @@ impl Job<'_> {
         prepared: &Prepared,
         work: &Path,
         with_japanese: bool,
-    ) -> anyhow::Result<Translated> {
+    ) -> anyhow::Result<(Translated, Translator)> {
         let since = Instant::now();
         let (options, settings) = (self.options, self.settings);
         let at_once = (settings.qps as usize).max(1);
@@ -534,7 +534,7 @@ impl Job<'_> {
         }
         self.note_refused_edits(&translator);
         self.time("translate_s", since);
-        translated
+        Ok((translated?, translator))
     }
 
     /// Edits the guard did not let through; those paragraphs have the model's translation.
@@ -555,11 +555,22 @@ impl Job<'_> {
     }
 
     /// Writes everything that belongs to the translation into `work`, and then puts it in place as a whole.
-    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated, work: &Path) -> anyhow::Result<()> {
+    fn put_in_place(
+        &mut self,
+        prepared: &Prepared,
+        translated: &Translated,
+        contents: Vec<Value>,
+        translator: &Translator,
+        work: &Path,
+    ) -> anyhow::Result<()> {
         let (since, out_dir) = (Instant::now(), self.input.out_dir.clone());
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
-        let records = paragraphs::records(&translated.pages, &translated.translations, &translated.drawn);
+        let mut records = paragraphs::records(&translated.pages, &translated.translations, &translated.drawn);
+        let redrawn: BTreeSet<Option<u64>> = contents.iter().map(|record| record["page"].as_u64()).collect();
+        records.retain(|record| !redrawn.contains(&record["page"].as_u64())); // those of the pages BabelDOC laid out as prose
+        records.extend(contents);
+        paragraphs::sort(&mut records);
         prepared.memory.save(true)?;
 
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));
@@ -584,6 +595,7 @@ impl Job<'_> {
         if result["cost_usd"].is_null() && result["billing"] == "api" {
             result["cost_note"] = "có lượt không biết giá (nhà cung cấp không báo giá và danh mục không có giá của model)".into();
         }
+        result["proxy_stats"] = translator.stats().into(); // with the titles of contents pages
         result["status"] = "ok".into();
         result["finished_at"] = runs::now().into();
         result["elapsed_s"] = elapsed(self.clock, self.run.download_s).into();

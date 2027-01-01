@@ -7,6 +7,7 @@ mod bundled_assets;
 mod cargo_config;
 mod catalog;
 mod check;
+mod contents_pages;
 mod downloads;
 mod drawing;
 mod edits;

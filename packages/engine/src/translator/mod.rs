@@ -9,6 +9,7 @@
 //! remaining paragraphs in the source language and finish as if nothing had happened.
 
 mod draft;
+mod list;
 
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -267,6 +268,16 @@ impl Translator {
         Some(LlmError { message, code: Some(last.code.clone().unwrap_or_else(|| "internal".into())), retry_after: None })
     }
 
+    /// Writes what is translated so far.
+    fn keep(&self) -> Result<(), LlmError> {
+        let saved = self.setup.memory.save(false).and_then(|()| self.setup.resume.as_ref().map_or(Ok(()), |resume| resume.save(false)));
+        saved.map_err(|e| {
+            let error = LlmError { message: format!("không ghi được phần đã dịch: {e}"), code: None, retry_after: None };
+            self.state().file_error = Some(e);
+            error
+        })
+    }
+
     /// The answer to one request of BabelDOC.
     pub fn answer(&self, request: &str) -> Result<String, LlmError> {
         self.count("requests", 1);
@@ -295,12 +306,7 @@ impl Translator {
             }
             return answer;
         }
-        let saved = self.setup.memory.save(false).and_then(|()| self.setup.resume.as_ref().map_or(Ok(()), |resume| resume.save(false)));
-        saved.map_err(|e| {
-            let error = LlmError { message: format!("không ghi được phần đã dịch: {e}"), code: None, retry_after: None };
-            self.state().file_error = Some(e);
-            error
-        })?;
+        self.keep()?;
         answer
     }
 

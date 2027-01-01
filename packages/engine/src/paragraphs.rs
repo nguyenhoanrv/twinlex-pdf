@@ -269,6 +269,61 @@ pub fn records(pages: &[SourcePage], translations: &[Translation], drawn: &HashM
     records
 }
 
+/// A text that was translated and drawn outside of BabelDOC: a title of a contents page, a label in an image.
+#[derive(Clone, Debug)]
+pub struct DrawnText {
+    /// From 0.
+    pub page: usize,
+    /// The place of the source and of its translation, which is drawn over it.
+    pub place: [f64; 4],
+    pub source: String,
+    pub translation: String,
+    /// What the model got and answered, without what was put around it.
+    pub raw_source: String,
+    pub raw_translation: String,
+}
+
+/// The paragraphs of the map for `texts`, `kind` being `toc` or `image`. On each page they are counted on from those of `others`, so that no
+/// two have the same id.
+pub fn drawn_records(kind: &str, mut texts: Vec<DrawnText>, others: &[Value]) -> Vec<Value> {
+    let mut counts: HashMap<u64, usize> = HashMap::new();
+    for record in others {
+        let (page, number) = (record["page"].as_u64().unwrap_or(0), number_on_page(record));
+        let count = counts.entry(page).or_default();
+        *count = number.max(*count);
+    }
+    texts.sort_by(|a, b| a.page.cmp(&b.page).then(a.place[1].total_cmp(&b.place[1])).then(a.place[0].total_cmp(&b.place[0])));
+    let record = |text: DrawnText| {
+        let (page, source) = (text.page as u32 + 1, one_line(&text.source));
+        let count = counts.entry(page.into()).or_default();
+        *count += 1;
+        json!({
+            "id": paragraph_id(page, *count, &source),
+            "page": page,
+            "kind": kind,
+            "layout_label": null,
+            "src_box": text.place,
+            "dst_boxes": [text.place],
+            "src_text": source,
+            "dst_text": one_line(&text.translation.replace("<b>", "").replace("</b>", "")),
+            "source_key": source_key(&text.raw_source),
+            "src_raw": strip(&text.raw_source),
+            "dst_raw": strip(&text.raw_translation),
+        })
+    };
+    texts.into_iter().map(record).collect()
+}
+
+/// The place of a paragraph in the order of its page, which its id tells.
+fn number_on_page(record: &Value) -> usize {
+    record["id"].as_str().and_then(|id| id.split('-').nth(1)?.parse().ok()).unwrap_or(0)
+}
+
+/// The order of the map: by page, and as the paragraphs follow each other there.
+pub fn sort(records: &mut [Value]) {
+    records.sort_by_key(|record| (record["page"].as_u64(), number_on_page(record)));
+}
+
 /// The title of the document and its translation: the first titles on page 1 that follow each other, because a title over two lines often
 /// becomes two paragraphs. The largest text of the page is no guide: it is usually the arXiv stamp in the margin.
 pub fn title(records: &[Value]) -> Option<(String, String)> {
