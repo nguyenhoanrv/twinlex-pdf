@@ -35,7 +35,7 @@ fn text_and_pages(options: &Options) -> Option<(Vec<String>, BTreeSet<usize>)> {
 pub fn is_covered(options: &Options) -> bool {
     let Some((text, pages)) = text_and_pages(options) else { return true };
     let counts = count_chars(&text);
-    let has_pictures = || image_pages::find(&options.source(), &counts).map_or(true, |found| found.iter().any(|page| pages.contains(page)));
+    let has_pictures = || image_pages::find(&options.source(), &counts).map_or(true, |found| found.iter().any(|page| pages.contains(&page.index)));
     let is_english = match (options.work, options.source_lang) {
         (Work::Append { .. } | Work::Rebuild, _) => out_dir::source_lang(&options.out_dir()) == ENGLISH,
         (Work::Translate, Some(lang)) => lang == ENGLISH,

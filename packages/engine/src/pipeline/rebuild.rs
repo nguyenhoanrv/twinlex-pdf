@@ -84,7 +84,9 @@ impl Job<'_> {
         for name in ["cost_note", "glossary_terms_changed", "override_rejected"] {
             result.remove(name); // of the run before
         }
-        let (_, rejected) = edits::load_overrides(&self.home, |key| memory.source(key));
+        let (_, mut rejected) = edits::load_overrides(&self.home, |key| memory.source(key));
+        let map = read_map(&self.home).unwrap_or_default();
+        rejected.extend(edits::unplaced(&self.home, map.get("paragraphs").and_then(Value::as_array).map_or(&[], Vec::as_slice), &self.translated()?));
         if !rejected.is_empty() {
             result.insert("override_rejected".into(), rejected.into());
         }

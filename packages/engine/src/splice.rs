@@ -6,6 +6,7 @@ use std::path::Path;
 use mupdf::Buffer;
 use mupdf::pdf::PdfWriteOptions;
 
+use crate::ai_mark::mark;
 use crate::drawing::page_swap::{add_links, links, swap_pages};
 use crate::drawing::save::save_over;
 use crate::file_errors::open_pdf;
@@ -50,5 +51,6 @@ pub fn splice_pages(base: &Path, new: &Path, pages: &BTreeSet<usize>, total: usi
         add_links(&mut book, &mut page, &links);
     }
     drop(fresh); // on Windows an open file cannot be replaced
+    mark(&book)?; // a book of an older program may have none
     save_over(book, new)
 }

@@ -196,7 +196,7 @@ impl Translator {
         if let Some(reason) = reason {
             review["reason"] = reason.into();
         }
-        review["source_key"] = source_key(source).into();
+        review["source_key"] = source_key(&self.as_before(source)).into();
         review["draft"] = draft.into();
         review["final"] = last.into();
         if with_size {
@@ -207,7 +207,7 @@ impl Translator {
 
     fn log_refusal(&self, reason: &str, source: &str, draft: &str, edited: &str) {
         self.log_review(json!({
-            "ts": null, "status": "rejected", "reason": reason, "source_key": source_key(source), "draft": draft, "edited": edited,
+            "ts": null, "status": "rejected", "reason": reason, "source_key": source_key(&self.as_before(source)), "draft": draft, "edited": edited,
         }));
     }
 

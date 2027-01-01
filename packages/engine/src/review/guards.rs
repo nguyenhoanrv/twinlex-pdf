@@ -18,6 +18,13 @@ fn sorted<'a>(pattern: &Regex, text: &'a str) -> Vec<&'a str> {
     found
 }
 
+/// Whether a translation of one source can stand under the other: both have the same placeholders and tags. Marks of bold words in the text
+/// of a picture do not count.
+pub fn have_same_marks(a: &str, b: &str) -> bool {
+    let plain = |text: &str| text.replace("<b>", "").replace("</b>", "");
+    sorted(&STRICT, &plain(a)) == sorted(&STRICT, &plain(b))
+}
+
 /// Why a reviewed text is refused; `None` when it is good. It is compared with the source, because the draft may contain the very error to
 /// correct.
 ///

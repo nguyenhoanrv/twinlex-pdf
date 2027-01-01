@@ -66,6 +66,14 @@ impl Face {
 
 }
 
+/// The name of the first font in hidden text.
+pub(crate) const HIDDEN: &str = "TwinlexText";
+
+/// The names all these fonts have in a PDF.
+pub(super) fn names() -> impl Iterator<Item = &'static str> {
+    NAMES.into_iter().chain(MORE.map(|(_, name)| name)).chain([HIDDEN])
+}
+
 const NAMES: [&str; 4] = ["NotoSans", "NotoSansBold", "NotoSerif", "NotoSerifBold"];
 
 impl Faces {

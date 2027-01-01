@@ -9,7 +9,7 @@ use super::{Picture, Raster};
 
 /// A single picture covering this part of a page is taken as it is, without drawing the page.
 const FULL_PAGE: f32 = 0.95;
-/// For the page of a book in a large format, in pixels.
+/// Of a page or a picture, in pixels. A scan of a large page has about as many; a poster with 300 pixels an inch would need gigabytes.
 const LONGEST_SIDE: f64 = 6000.0;
 
 /// A page's picture, and where it lies on the page.
@@ -74,9 +74,9 @@ pub fn draw_at(page: &Page, dpi: f64) -> Result<Picture, Error> {
     draw(page, (width * scale).ceil() as usize, (height * scale).ceil() as usize)
 }
 
-/// Draws the part `area` of the page with `dpi` pixels an inch.
+/// Draws the part `area` of the page with `dpi` pixels an inch, fewer for a very large one.
 pub fn part_at(page: &Page, area: &Rect, dpi: f32) -> Result<PagePicture, Error> {
-    let (bounds, scale) = (page.bounds()?, dpi / 72.0);
+    let (bounds, scale) = (page.bounds()?, (dpi / 72.0).min(LONGEST_SIDE as f32 / area.width().max(area.height())));
     // whole pixels, but for an error of the arithmetic
     let (x0, y0) = ((area.x0 * scale + 0.001).floor(), (area.y0 * scale + 0.001).floor());
     let (x1, y1) = ((area.x1 * scale - 0.001).ceil(), (area.y1 * scale - 0.001).ceil());
@@ -119,13 +119,19 @@ impl NativeDevice for Pictures {
     }
 }
 
-/// The pixels of a picture in red, green and blue, whatever colours it is stored in.
+/// The pixels of a picture in red, green and blue, whatever colours it is stored in; fewer for a very large one.
 pub fn pixels_of(image: &Image) -> Result<Picture, Error> {
-    let own = image.to_pixmap()?;
-    if own.n() == 3 && own.color_space().is_some_and(|space| space.is_rgb()) {
-        return Ok(from_pixmap(&own));
-    }
     let (width, height) = (image.width(), image.height());
+    let scale = LONGEST_SIDE / f64::from(width.max(height));
+    let (width, height) = if scale < 1.0 {
+        [width, height].map(|side| (f64::from(side) * scale).round().max(1.0) as u32).into()
+    } else {
+        let own = image.to_pixmap()?;
+        if own.n() == 3 && own.color_space().is_some_and(|space| space.is_rgb()) {
+            return Ok(from_pixmap(&own));
+        }
+        (width, height)
+    };
     let mut pixmap = Pixmap::new_with_w_h(&Colorspace::device_rgb(), width as i32, height as i32, false)?;
     pixmap.clear_with(0xff)?;
     Device::from_pixmap(&pixmap)?.fill_image(image, &Matrix::new_scale(width as f32, height as f32), 1.0, ColorParams::default())?;

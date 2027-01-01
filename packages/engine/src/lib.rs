@@ -7,6 +7,7 @@ use std::ffi::OsString;
 
 use crate::env::Env;
 
+pub mod ai_mark;
 pub mod assist;
 pub mod blocking;
 pub mod book;
@@ -22,6 +23,7 @@ pub mod env;
 pub mod events;
 pub mod file_errors;
 pub mod files;
+pub mod former_paragraphs;
 pub mod gateway;
 pub mod glossary;
 pub mod image_page;

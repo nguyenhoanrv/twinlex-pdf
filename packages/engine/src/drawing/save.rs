@@ -2,21 +2,23 @@
 
 use std::path::Path;
 
-use babeldoc_engine::mupdf::subset_fonts;
+use babeldoc_engine::mupdf::{Boxes, Finish, finish};
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 
-use crate::file_errors::open_pdf;
+use super::faces;
 use crate::files::patiently;
+use crate::pipeline::fonts::names;
 
 /// Saves `document` in place of the file `path`, which it may have been read from. Of the fonts only the glyphs that are used stay, and
-/// equal parts are kept once: copied pages bring their fonts along, each its own.
+/// equal parts are kept once: copied pages bring their fonts along, each its own. The tables that say which text the glyphs are name plain
+/// characters, and not their twins that look the same: text that is copied or searched has the plain ones.
 pub fn save_over(document: PdfDocument, path: &Path) -> anyhow::Result<()> {
     let name = |ending: &str| {
         let mut name = path.as_os_str().to_owned();
         name.push(ending);
         std::path::PathBuf::from(name)
     };
-    let (whole, small, last) = (name(".whole"), name(".small"), name(".last"));
+    let (whole, last) = (name(".whole"), name(".last"));
     let saved = (|| {
         let mut plain = PdfWriteOptions::default();
         plain.set_garbage_level(1);
@@ -24,13 +26,10 @@ pub fn save_over(document: PdfDocument, path: &Path) -> anyhow::Result<()> {
         drop(document); // on Windows an open file cannot be replaced
         #[cfg(all(test, unix))]
         assert!(!is_open_here(path), "something still holds the document: Windows would not let it be replaced");
-        subset_fonts(&whole, &small)?;
-        let mut compressed = PdfWriteOptions::default();
-        compressed.set_garbage_level(4).set_compress(true).set_compress_fonts(true);
-        open_pdf(&small)?.save_with_options(last.to_string_lossy().as_ref(), compressed)?;
+        finish(&whole, &last, &Boxes::new(), &Finish { garbage: 4, own_fonts: names().into_iter().chain(faces::names().map(str::to_owned)).collect(), ..Finish::default() })?;
         anyhow::Ok(patiently(|| std::fs::rename(&last, path))?)
     })();
-    for file in [whole, small, last] {
+    for file in [whole, last] {
         let _ = std::fs::remove_file(file); // gone already where all went well
     }
     saved

@@ -7,6 +7,7 @@ use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
 use super::book::files_to_place;
+use super::pictures::each_apart;
 use super::run::{Job, Part, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
@@ -57,6 +58,21 @@ fn in_a_run<T: Send>(cancel: &CancellationToken, work: impl FnOnce(&Blocking) ->
             finished.await.unwrap()
         })
     })
+}
+
+/// One figure that cannot be read or drawn leaves the others in the translation.
+#[test]
+fn a_failure_of_one_figure_is_its_own() {
+    let work = |_: usize, figure: &i32| match figure {
+        0 => anyhow::bail!("the picture cannot be read"),
+        1 => panic!("a bug"),
+        figure => Ok(figure * 2),
+    };
+    let results = each_apart(&[3, 0, 1, 4], |_| false, work).unwrap();
+    let texts: Vec<String> = results.iter().map(|result| result.as_ref().map_or_else(ToString::to_string, ToString::to_string)).collect();
+    assert_eq!(texts, ["6", "the picture cannot be read", "lỗi bên trong chương trình: a bug", "8"]);
+    let error = each_apart(&[3, 0, 1, 4], |error| error.to_string().contains("read"), work).unwrap_err();
+    assert_eq!(error.to_string(), "the picture cannot be read", "an error that ends the run");
 }
 
 #[test]

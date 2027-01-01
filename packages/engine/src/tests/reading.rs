@@ -115,7 +115,7 @@ fn with_text(source: &Path, target: &Path, reading: Reading) -> f64 {
     let _entered = runtime.enter();
     let blocking = Blocking::new(CancellationToken::new());
     let home = downloads::home().unwrap();
-    scan::add_text(source, target, &[0], reading, &scan::Readers::for_pages(&home, 1), &blocking, |_, _| {}).unwrap()[&0]
+    scan::add_text(source, target, &[scan::ToRead { index: 0, is_scan: true }], reading, &scan::Readers::for_pages(&home, 1), &blocking, |_, _| {}).unwrap()[&0]
 }
 
 #[test]

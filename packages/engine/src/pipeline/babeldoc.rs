@@ -3,17 +3,19 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use anyhow::ensure;
 use babeldoc_engine::ir::{RenderOrder, TranslationIrDocument, TypesettingIrDocument, TypesettingParagraphContent};
 use babeldoc_engine::stages::stages::ocr_classification::OcrMode;
 use babeldoc_engine::translation::{Answer, AskError, Request};
 use babeldoc_engine::{Engine, Fonts, Hooks, Settings, mupdf as around};
 
+use super::mixed::Engines;
 use super::stages::Stages;
 use crate::blocking::Blocking;
 use crate::file_errors::open_pdf;
+use crate::former_paragraphs::FormerParagraph;
 use crate::glossary::table::for_babeldoc;
 use crate::layout::Model;
+use crate::ocr::Bounds;
 use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations};
 use crate::source::{hidden_text, math_rules};
 use crate::source_lang::{JAPANESE, system_prompt};
@@ -30,11 +32,12 @@ pub struct Pass<'a> {
     pub work: &'a Path,
     /// The pages to translate, from 0; `None` takes them all.
     pub pages: Option<&'a BTreeSet<usize>>,
-    /// The text is hidden over the picture of a scan.
-    pub is_scan: bool,
+    /// The pages (from 0) whose text is hidden over the picture of a scan.
+    pub scanned: &'a BTreeSet<usize>,
     pub source_lang: &'a str,
     pub glossary: &'a Path,
-    pub fonts: Fonts,
+    /// Loads the fonts; an engine keeps them.
+    pub fonts: &'a dyn Fn() -> anyhow::Result<Fonts>,
     /// The file of the layout model, and the folder that keeps what Core ML makes of it.
     pub layout_model: &'a Path,
     pub layout_cache: &'a Path,
@@ -43,6 +46,8 @@ pub struct Pass<'a> {
     /// The rules that find the paragraphs.
     pub generator: Generator,
     pub translator: &'a Translator,
+    /// Places on a page (from 0) of `source` as places on that page of the user's PDF.
+    pub in_source: &'a dyn Fn(usize, Vec<Bounds>) -> anyhow::Result<Vec<Bounds>>,
     pub blocking: &'a Blocking,
     pub stages: &'a Stages<'a>,
     pub log: &'a (dyn Fn(String) + Sync),
@@ -83,11 +88,9 @@ fn write_one_after_another(document: &mut TypesettingIrDocument) {
     }
 }
 
-fn typeset(engine: &Engine, document: TranslationIrDocument, is_scan: bool, hooks: &dyn Hooks) -> anyhow::Result<TypesettingIrDocument> {
+fn typeset(engine: &Engine, document: TranslationIrDocument, hooks: &dyn Hooks) -> anyhow::Result<TypesettingIrDocument> {
     let mut document = engine.typeset(document, hooks)?;
-    if is_scan {
-        write_one_after_another(&mut document);
-    }
+    write_one_after_another(&mut document);
     Ok(document)
 }
 
@@ -108,6 +111,20 @@ impl Pass<'_> {
         Ok(filled > 0)
     }
 
+    /// The paragraphs of the translation that is there which were found again, by their names in this run.
+    fn former(&self, pages: &[SourcePage]) -> anyhow::Result<HashMap<String, &FormerParagraph>> {
+        let (mut found, Some(former)) = (HashMap::new(), self.translator.former_paragraphs()) else { return Ok(HashMap::new()) };
+        for page in pages {
+            let number = page.number as usize;
+            let places = (self.in_source)(number, page.paragraphs.iter().map(|paragraph| paragraph.place).collect())?;
+            let read: Vec<([Bounds; 2], &str)> =
+                places.into_iter().zip(&page.paragraphs).map(|(place, paragraph)| ([place, paragraph.place], &*paragraph.text)).collect();
+            let same = page.paragraphs.iter().zip(former.find(number, &read));
+            found.extend(same.filter_map(|(paragraph, former)| Some((paragraph.id.clone(), former?))));
+        }
+        Ok(found)
+    }
+
     /// `started` is called when the source is ready, just before BabelDOC reads it.
     pub fn run(self, started: impl FnOnce()) -> anyhow::Result<Translated> {
         let prepared = self.work.join("prepared.pdf");
@@ -116,56 +133,66 @@ impl Pass<'_> {
         self.blocking.check()?;
         started();
 
-        let engine = Engine::new(
-            self.fonts,
-            Settings {
+        let wanted = match self.pages {
+            Some(pages) => pages.clone(),
+            None => (0..open_pdf(&prepared)?.page_count()? as usize).collect(),
+        };
+        let glossary = for_babeldoc(self.glossary)?;
+        let make = |is_scan| {
+            let settings = Settings {
                 lang_out: "vi".into(),
                 pages: self.pages.map(|pages| pages.iter().copied().collect()),
                 min_text_length: if self.source_lang == JAPANESE { MIN_JAPANESE_LENGTH } else { MIN_TEXT_LENGTH },
                 custom_prompt: Some(system_prompt(self.source_lang).to_owned()),
-                glossaries: vec![for_babeldoc(self.glossary)?],
+                glossaries: vec![glossary.clone()],
                 workers: self.workers,
                 boxes_as_before: self.generator == Generator::PythonCore,
                 // filled shapes that belong to no formula are deleted; a rule left where it was is better than a lost one
                 remove_non_formula_lines: !has_filled_rules,
-                // white boxes cover the picture under the translation; what was read says nothing about bold and italic
-                ocr_mode: if self.is_scan { OcrMode::On } else { OcrMode::Auto },
-                rich_text: !self.is_scan,
+                // boxes in the colour of the page cover the picture under the translation; what was read says nothing about bold and italic
+                ocr_mode: if is_scan { OcrMode::On } else { OcrMode::Auto },
+                rich_text: !is_scan,
                 ..Default::default()
-            },
-        );
-        let hooks = self.stages;
-        let document = engine.parse(&prepared, hooks)?;
-        let (mut document, is_scan) = engine.detect_scan(document, hooks)?;
-        ensure!(!is_scan, "PDF là bản quét, không có chữ để dịch");
+            };
+            Ok(Engine::new((self.fonts)()?, settings))
+        };
+        let (engines, hooks) = (Engines::new(&wanted, self.scanned, make)?, self.stages);
+        let engine = &engines.main;
+        let mut document = engines.start(engine.parse(&prepared, hooks)?, hooks)?;
         {
             let mut model = Model::load(self.layout_model, self.layout_cache, self.blocking)?;
             let pages = open_pdf(&prepared)?;
             engine.layout(&mut document, |page| model.page(&pages, page), hooks)?;
         }
-        let document = engine.paragraphs(document, &prepared, &around::MuPdf, hooks)?;
+        let document = engines.paragraphs(document, &prepared, hooks)?;
         let document = engine.styles(document, hooks)?;
         let pages = source_pages(&document);
 
-        let ask = |request: &Request<'_>| match self.translator.answer(request.prompt) {
+        let former = self.former(&pages)?;
+        let ask = |request: &Request<'_>| {
+            for read in &request.paragraphs {
+                read.debug_id.and_then(|id| former.get(id)).inspect(|former| self.translator.take_for(read.text, former));
+            }
+            match self.translator.answer(request.prompt) {
             Ok(answer) => Ok(Answer::Text(without_thoughts(&answer).to_owned())),
             Err(error) => Err(match self.translator.take_file_error() {
                 Some(cause) => AskError::Stop(anyhow::Error::from(cause).context("không ghi được phần đã dịch")),
                 None if error.stops_run() => AskError::Stop(error.into()),
                 None => AskError::Failed(error.to_string()),
             }),
+            }
         };
-        let translated = engine.translate(document, &ask, hooks)?;
+        let translated = engines.translate(document, &ask, hooks)?;
         let translations = translations(&translated.tracking);
 
-        let document = typeset(&engine, translated.document, self.is_scan, hooks)?;
+        let document = typeset(engine, translated.document, hooks)?;
         let drawn = drawn_boxes(&document);
         let whole = self.work.join("whole-fonts.pdf");
         let written = engine.write(document, &prepared, &whole, hooks)?;
         self.blocking.check()?;
         hooks.saving();
         let pdf = self.work.join("translated.pdf");
-        around::finish(&whole, &pdf, &boxes, &around::Finish::after(&engine, &written))?;
+        around::finish(&whole, &pdf, &boxes, &around::Finish::after(engine, &written))?;
         hooks.saved();
         Ok(Translated { pdf, pages, translations, drawn })
     }
@@ -226,7 +253,7 @@ mod tests {
         let document = engine.styles(document, hooks).unwrap();
         let in_capitals = |request: &Request<'_>| Ok(Answer::Text(source_of_single(request.prompt).to_uppercase()));
         let translated = engine.translate(document, &in_capitals, hooks).unwrap();
-        let document = typeset(&engine, translated.document, true, hooks).unwrap();
+        let document = typeset(&engine, translated.document, hooks).unwrap();
         engine.write(document, &source, &target, hooks).unwrap();
 
         let text = page_text::read(&target).unwrap().remove(0);

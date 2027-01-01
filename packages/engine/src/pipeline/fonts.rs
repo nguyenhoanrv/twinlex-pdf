@@ -6,6 +6,7 @@
 //! The Japanese fonts are downloaded when a document needs them, and then used wherever they are: for Japanese text, and for the rare kanji
 //! of names that only they have (𠮷田, 山﨑). Other Japanese names in an English document are drawn in Chinese shapes until then.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -34,6 +35,13 @@ pub fn japanese_are_there(home: &Path) -> bool {
 /// Whether a document with these pages has characters that only the Japanese fonts can draw well.
 pub fn needs_japanese<'a>(source_lang: &str, mut pages: impl Iterator<Item = &'a String>) -> bool {
     source_lang == JAPANESE || pages.any(|page| ONLY_IN_JAPANESE_FONTS.is_match(page))
+}
+
+/// The names of all these fonts, as a PDF that is written with them has them.
+pub fn names() -> BTreeSet<String> {
+    let table: Value = serde_json::from_str(TABLE).expect("the table is JSON");
+    let fonts = table["fonts"].as_object().into_iter().flatten();
+    fonts.filter_map(|(_, font)| Some(font["font_name"].as_str()?.to_owned())).collect()
 }
 
 pub fn load(home: &Path, with_japanese: bool) -> anyhow::Result<Fonts> {
