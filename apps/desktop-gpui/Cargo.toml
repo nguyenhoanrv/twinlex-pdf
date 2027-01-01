@@ -67,7 +67,12 @@ category = "Productivity"
 description = "Read a PDF side by side with its Vietnamese translation"  # no accents: dpkg shows them broken
 publisher = "twinlex"  # the Windows registry key of the Tauri app (second part of the identifier): the installer must find and replace that one
 icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
-resources = [{ src = "../desktop/src-tauri/resources/core", target = "core" }]
+resources = [
+    { src = "../desktop/src-tauri/resources/core", target = "core" },
+    { src = "THIRD-PARTY-NOTICES.md", target = "licenses/THIRD-PARTY-NOTICES.md" },
+    { src = "assets/fonts/Geist-OFL.txt", target = "licenses/Geist-OFL.txt" },
+    { src = "assets/fonts/SourceSerif4-OFL.txt", target = "licenses/SourceSerif4-OFL.txt" },
+]
 # For each package and not once for all: the app learns here which kind of package it is in, and so where its core is and how it is updated.
 before-each-package-command = "cargo build --release --locked"
 out-dir = "installers"

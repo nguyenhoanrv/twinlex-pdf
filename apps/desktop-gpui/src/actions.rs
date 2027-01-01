@@ -1,7 +1,9 @@
 //! Every command with a key, the menus of macOS, and the list of keys shown to the user.
 
 use gpui_kit::base::input::Copy;
-use gpui_kit::{App, KeyBinding, Menu, MenuItem, OsAction, SharedString, actions};
+use gpui_kit::{App, KeyBinding, SharedString, actions};
+#[cfg(target_os = "macos")]
+use gpui_kit::{Menu, MenuItem, OsAction, Window};
 
 actions!(
     app,
@@ -15,6 +17,10 @@ actions!(
 pub const APP: &str = "App";
 /// The reader. Keys without Cmd must stay letters in a text field, and arrows belong to the divider and to menus while those have the focus.
 const READING: Option<&str> = Some("Reader && !Input && !Divider && !PopupMenu");
+
+// What every app of macOS can do with its windows; AppKit leaves it to the app.
+#[cfg(target_os = "macos")]
+actions!(window, [CloseWindow, FullScreen, Hide, HideOthers, Minimize, ShowAll, ZoomWindow]);
 
 /// Cmd on macOS, Ctrl elsewhere.
 #[cfg(target_os = "macos")]
@@ -68,11 +74,40 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("escape", Dismiss, READER),
         KeyBinding::new(main_key!("q"), Quit, None),
     ]);
-    if cfg!(target_os = "macos") {
+    #[cfg(target_os = "macos")]
+    {
+        init_windows(cx);
         cx.set_menus(menus());
     }
 }
 
+#[cfg(target_os = "macos")]
+fn init_windows(cx: &mut App) {
+    fn in_front(cx: &mut App, run: fn(&mut Window)) {
+        // The window is in use while it hands out the action.
+        cx.defer(move |cx| {
+            if let Some(window) = cx.active_window() {
+                let _ = window.update(cx, |_, window, _| run(window));
+            }
+        });
+    }
+    cx.bind_keys([
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("alt-cmd-h", HideOthers, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-w", CloseWindow, None),
+        KeyBinding::new("ctrl-cmd-f", FullScreen, None),
+    ]);
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &Minimize, cx| in_front(cx, |window| window.minimize_window()));
+    cx.on_action(|_: &ZoomWindow, cx| in_front(cx, |window| window.zoom_window()));
+    cx.on_action(|_: &FullScreen, cx| in_front(cx, |window| window.toggle_fullscreen()));
+    cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
+}
+
+#[cfg(target_os = "macos")]
 fn menus() -> Vec<Menu> {
     use gpui_kit::base::input::{Cut, Paste, Redo, SelectAll, Undo};
     vec![
@@ -82,9 +117,13 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Cài đặt…", OpenSettings),
             MenuItem::action("Kiểm tra bản cập nhật…", CheckForUpdates),
             MenuItem::separator(),
+            MenuItem::action("Ẩn Twinlex PDF", Hide),
+            MenuItem::action("Ẩn các app khác", HideOthers),
+            MenuItem::action("Hiện tất cả", ShowAll),
+            MenuItem::separator(),
             MenuItem::action("Thoát Twinlex PDF", Quit),
         ]),
-        Menu::new("Tệp").items([MenuItem::action("Mở PDF…", OpenPdf), MenuItem::action("Lưu bản dịch…", SaveTranslation)]),
+        Menu::new("Tệp").items([MenuItem::action("Mở PDF…", OpenPdf), MenuItem::action("Lưu bản dịch…", SaveTranslation), MenuItem::separator(), MenuItem::action("Đóng cửa sổ", CloseWindow)]),
         Menu::new("Sửa").items([
             MenuItem::os_action("Hoàn tác", Undo, OsAction::Undo),
             MenuItem::os_action("Làm lại", Redo, OsAction::Redo),
@@ -105,7 +144,9 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Chỉ bản gốc", ShowSource),
             MenuItem::action("Chỉ bản dịch", ShowTranslation),
             MenuItem::action("Chế độ tập trung", FocusMode),
+            MenuItem::action("Toàn màn hình", FullScreen),
         ]),
+        Menu::new("Cửa sổ").items([MenuItem::action("Thu nhỏ", Minimize), MenuItem::action("Phóng to hoặc thu lại", ZoomWindow)]),
         Menu::new("Trợ giúp").items([MenuItem::action("Phím tắt", ShowShortcuts)]),
     ]
 }

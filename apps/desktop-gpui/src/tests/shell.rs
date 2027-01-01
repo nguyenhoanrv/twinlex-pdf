@@ -122,3 +122,15 @@ fn the_list_of_keys_only_has_keys_the_app_handles(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn cmd_w_closes_the_window(cx: &mut TestAppContext) {
+    let mut ui = Ui::new(cx);
+    ui.window(|window, cx| {
+        window.activate_window();
+        gpui_kit::test::TestWindowExt::press(window, "cmd-w", cx);
+    });
+    ui.cx.run_until_parked();
+    assert!(ui.cx.windows().is_empty());
+}
