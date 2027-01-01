@@ -1,6 +1,8 @@
 # Command line
 
-The `twinlex` command is the translation core (`packages/core`). Its `--help` text, messages and errors are in
+The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`), which does `annotate`, `catalog`
+and `check` itself and hands the other commands to the Python core (`packages/core`) beside it; `uv run twinlex` is the Python core alone.
+The options, output and exit codes are the same, and the first line on stderr says which of the two ran. Its `--help` text, messages and errors are in
 Vietnamese; this page describes them in English. The authority for the exact flags is
 `uv run twinlex <command> --help`, built in `packages/core/src/twinlex/cli.py`.
 

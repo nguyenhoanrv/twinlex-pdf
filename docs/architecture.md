@@ -5,11 +5,12 @@ the code there is the authority for behaviour, this page only says where things 
 
 | Block | Directory | Language | Role |
 |---|---|---|---|
-| Core | `packages/core` | Python (uv) | The `twinlex` command: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant, annotation export |
+| Engine | `packages/engine` | Rust (MuPDF) | The `twinlex` command the app runs. Does `annotate`, `catalog` and `check` itself and hands every other command to the Python core |
+| Core | `packages/core` | Python (uv) | The same command in Python: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant |
 | Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
 | Desktop | `apps/desktop` | Rust (GPUI Kit, MuPDF) | The side-by-side reader. Runs the core as a child process; never translates by itself |
 | Desktop core | `packages/desktop-core` | Rust | Everything the app does without its interface: finds and runs the core, the assistant and the accounts, the library, the files next to a translation. Depends on no UI toolkit |
-| Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core and the app; Python and Rust types are generated from it |
+| Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core and the app; Python and Rust types are generated from it. The Rust types are the crate `rust/`, used by the engine and the desktop core |
 | Tools | `tools/` | Python | Maintainer tools: golden check, test shard runner, building and checking the bundled core, evaluation scripts, data and comment gates |
 | Sync (reserved) | `apps/sync` (not created) | | See [below](#reserved-appssync) |
 
@@ -19,6 +20,10 @@ the code there is the authority for behaviour, this page only says where things 
   command line run the same code, and cancelling means stopping the child's process tree (`packages/desktop-core/src/proc_tree.rs`). The app has
   no backend and no Twinlex account. Its keys stay on the user's machine in one `0600` file, and the interface
   never receives a key back (see [reader-app.md](reader-app.md#where-the-key-is-kept)).
+- **The engine replaces the Python core step by step.** `engine_for` in `packages/engine/src/lib.rs` is the only place that decides which of
+  the two runs a command, and the first line on stderr names it. A command handed over keeps its arguments, environment, stdin, stdout and
+  exit code: on macOS and Linux the Python core takes the place of the engine's process, on Windows it is a child that ends with it. Both
+  use the same folders of downloaded files, under the same lock.
 - **Model calls are a separate executable.** The core starts `twinlex-gateway serve` at its first model call and talks to it over HTTP
   on `127.0.0.1` in OpenAI's format, so BabelDOC, the review pass, the glossary and the assistant do not know whether a key or a
   plan pays. The gateway listens on the loopback only, at a random port, refuses any request without the token it gave the core at
@@ -47,7 +52,7 @@ the code there is the authority for behaviour, this page only says where things 
                │   ├─ sidecar_files.rs ─ reads/writes ─┼──► app files in <out>/ (notes, chat, overrides, glossary-user.csv)
                │   └─ recents.rs ─ reads/writes ───────┼──► recents.json (app data directory)
                └───────────────────────────────────────┘
-                                                            packages/core
+                                                            packages/engine, packages/core
                                                               │ writes <out>/: PDFs, result.json, paragraphs.json,
                                                               │ translations.json, runs.jsonl, review.jsonl, ...
                                                               │ reads the app files on the next run
@@ -165,7 +170,7 @@ pdf2zh_next still asks for an older one. All of these modules rely on details of
 
 `apps/desktop/src/` is mapped directory by directory in [apps/desktop/README.md](../apps/desktop/README.md#layout-of-src). Everything that
 needs no window is in `packages/desktop-core`, which is tested without one. The app finds the core in this order: a path set by hand, the core
-bundled in the app, the repository's `uv run` (debug builds), then an install on PATH (`packages/desktop-core/src/core_locator.rs`).
+bundled in the app, the repository's (debug builds: the engine when it has been built, else `uv run`), then an install on PATH (`packages/desktop-core/src/core_locator.rs`).
 
 ## Reserved: `apps/sync`
 

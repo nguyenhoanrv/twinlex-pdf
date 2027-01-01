@@ -206,7 +206,7 @@ Time and cost are covered in [docs/translation-runs.md](docs/translation-runs.md
 
 ## Development
 
-The repository is a monorepo: the Python core (`packages/core`), the model gateway (`packages/gateway`), the shared
+The repository is a monorepo: the Rust engine (`packages/engine`), the Python core (`packages/core`), the model gateway (`packages/gateway`), the shared
 schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Rust with GPUI Kit and MuPDF). The translation and layout
 engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC); this project adds the
 Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md).

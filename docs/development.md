@@ -38,6 +38,7 @@ shell (CI sets it), or run `npx turbo telemetry disable` once for the machine. R
 npx turbo run lint typecheck test                            # every package: Biome, tsc, ruff, pyright, clippy, cargo test, the core's quick tests
 npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
 npx turbo run lint test --filter=@twinlex/desktop            # app only: clippy, cargo test
+npx turbo run lint test --filter=@twinlex/engine             # the Rust engine: clippy, cargo test (needs the gateway built)
 npx turbo run test --filter=@twinlex/core                    # the core's quick tests only
 npx turbo run typecheck test --filter=@twinlex/gateway       # the model gateway: builds it, then tests the executable (needs openssl)
 ```
@@ -141,6 +142,7 @@ Linux baseline was recorded with Docker are in [tools/golden/README.md](../tools
 
 ```bash
 uv run python tools/golden/golden.py compare   # exit 0 = same as tools/golden/baseline-<platform>
+uv run python tools/golden/golden.py compare --engine rust   # the same through the Rust engine, built first
 uv run python tools/golden/golden.py record    # overwrite the baseline (only for an intended change)
 ```
 
@@ -150,6 +152,16 @@ uv run python tools/golden/golden.py record    # overwrite the baseline (only fo
   switch of the tests).
 - Run it on its own, not next to other tests: it starts the translation pipeline many times.
 - Before committing a baseline, run `uv run python tools/check-no-personal-data.py` (CI runs it in the golden job).
+
+## Engine tests
+
+```bash
+npm run build --workspace @twinlex/gateway         # once: some tests call the real gateway
+cd packages/engine && cargo test
+```
+
+They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
+also for a command handed to the Python core (played by a script).
 
 ## Desktop tests
 
@@ -168,7 +180,7 @@ cargo test assist_integration -- --ignored --nocapture --test-threads=1      # t
 ```
 
 One thread is mandatory because one test sets an environment variable; the ports must be free. These tests run the
-repository's core through `uv run`.
+repository's core: the engine when it has been built, else `uv run`.
 
 `build.yml` opens the packaged app on macOS, Windows and Linux and installs it over version 0.4.10. What needs a hand on a real machine: the
 file dialogs, dropping a file on the window, typing Vietnamese with an input method, and an update started with its button.
@@ -216,7 +228,8 @@ cd apps/desktop && cargo run -- [PDF]
 ```
 
 A debug build keeps its library, settings and model configuration under its own identifier (`com.twinlex.pdf.dev`), apart from the installed
-app, so both can be open at the same time. It runs the repository's core with `uv run --package twinlex twinlex`, or a core installed with
+app, so both can be open at the same time. It runs the repository's core: the engine when `cargo build` has been run in `packages/engine` (build it again after a
+change there), else `uv run --package twinlex twinlex`; or a core installed with
 `uv tool install --from /path/to/twinlex/packages/core twinlex`. It refuses a core too old to have `--progress-json`. Other commands are in
 [apps/desktop/README.md](../apps/desktop/README.md#commands).
 
@@ -233,7 +246,7 @@ ditto "installers/Twinlex PDF.app" "/Applications/Twinlex PDF.app"   # macOS, wi
 
 Delete `installers/Twinlex PDF.app` afterwards, or Launchpad shows two icons.
 
-The app carries that core in `Contents/Resources/core` (about 460 MB, about 180 MB compressed: portable Python,
+The app carries that core in `Contents/Resources/core` (about 470 MB, about 185 MB compressed: the engine, portable Python,
 libraries, the model gateway and BabelDOC fonts; models are downloaded on first use) and uses it before the repository's `uv run twinlex` and an
 install on PATH, so the repository can be moved or deleted after installing. To make the app run the repository's code,
 set the core path in Settings. The core must have `--progress-json` and the `assist` and `annotate` commands; older
@@ -246,7 +259,7 @@ uv run python tools/build-core/build-core.py [OUT_DIR]               # default O
 uv run python tools/build-core/checks/bundled-core-check.py --trace  # every command of the bundled core in a clean, offline environment
 ```
 
-- `build-core.py` builds the core for Apple-silicon macOS or Windows x64 from uv's portable Python, the libraries in
+- `build-core.py` builds the core for Apple-silicon macOS, Windows x64 or Linux from the engine (`bin/twinlex`, compiled here, so it needs Rust), uv's portable Python, the libraries in
   `uv.lock`, the model gateway (compiled here, so it needs Bun and `npm install`), the BabelDOC fonts, and the launcher `launch.py` copied from
   `tools/build-core/core-launch.py`. It needs the network while building and prints the size of each part. Its only
   argument is the output directory, so do not pass `--help`. A core runs only on the platform that built it.
@@ -280,9 +293,9 @@ on a `v*` tag. Linux is built on the oldest system the release supports (glibc 2
 newer one. Each installer is built on its own platform, because the core runs only where it was built.
 
 On each platform the job builds the core, runs `bundled-core-check.py --trace`, packages the app, opens it, and on Windows and Linux installs
-it over 0.4.10 as the updater of that version does. Another job tests and lints the app on macOS and Windows; Linux is in `ci.yml`.
+it over 0.4.10 as the updater of that version does. Another job tests and lints the app and the engine on macOS and Windows; Linux is in `ci.yml`.
 
-`.github/workflows/warm-rust-cache.yml` compiles the app's Rust dependencies on `main` when `Cargo.lock` changes and every three days, because
+`.github/workflows/warm-rust-cache.yml` compiles the Rust dependencies of the app and of the engine on `main` when a `Cargo.lock` changes and every three days, because
 a tag's run can only read caches made on `main` or by the same tag. `build.yml` finds them only while both files use the same runners, the same
 `shared-key` and the same Rust version.
 
