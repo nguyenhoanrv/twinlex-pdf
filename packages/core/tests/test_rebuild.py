@@ -521,6 +521,8 @@ def test_pending_cases(check, tmp_path):
         for r in records:
             first.setdefault(r["source_key"], r)
         for key, out in data["memory"].items():
+            if key in case.get("without_memory", []):
+                continue
             memory.put(key, first[key]["src_raw"], out)
         write_overrides(
             d,

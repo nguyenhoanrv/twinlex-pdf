@@ -11,7 +11,7 @@
 //! - `source_sha256`: to know later that the PDF is the same book
 //! - `book_rev`: counts the changes; also in `paragraphs.json`, to tell that both files belong together
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,7 +22,7 @@ use serde_json::{Map, Value, json};
 use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed};
 use super::stages::finishing;
 use super::{Options, segment_of};
-use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, load_overrides};
+use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, lost_keys};
 use crate::file_errors::{code_of, open_pdf};
 use crate::files::write_atomic;
 use crate::glossary::{merge_reports, report_path, sha256_of};
@@ -325,10 +325,8 @@ impl<'a> Job<'a> {
         }
         // the next rebuild takes what nobody asks for again from the memory, or from the user's edits
         let memory = self.memory(work).ok_or_else(|| anyhow::anyhow!("thiếu bộ nhớ dịch để gộp"))?;
-        let (edits, _) = load_overrides(work, |_| None);
-        let is_known = |key: &str| edits.contains_key(key) || memory.source(key).is_some();
-        let keys: HashSet<&str> = map["paragraphs"].as_array().into_iter().flatten().filter_map(|record| record["source_key"].as_str()).collect();
-        anyhow::ensure!(keys.into_iter().all(is_known), "bộ nhớ dịch sau khi gộp thiếu mục của bản đồ đoạn");
+        let records = map["paragraphs"].as_array().map_or(&[][..], Vec::as_slice);
+        anyhow::ensure!(lost_keys(work, records, &memory).is_empty(), "bộ nhớ dịch sau khi gộp thiếu mục của bản đồ đoạn");
         map.insert("generator".into(), Generator::of_translation(&self.home).text().into());
         map.insert("book_rev".into(), (book_rev(&self.old) + 1).into());
         paragraphs::write_map(work, &map.into())?;

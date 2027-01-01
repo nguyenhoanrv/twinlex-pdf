@@ -37,6 +37,7 @@ impl Job<'_> {
              đang ghi: hãy dựng lại bản dịch trước",
             book_rev(&self.old)
         );
+        self.ensure_whole(&again)?;
 
         let parts = [("dịch thêm trang", &new), ("dịch lại trang", &again)];
         let parts: Vec<String> = parts.iter().filter(|(_, pages)| !pages.is_empty()).map(|(what, pages)| format!("{what} {}", to_spec(pages))).collect();
@@ -52,6 +53,16 @@ impl Job<'_> {
             Task::Append { again, .. } if !again.is_empty() => job.forget(again, &chosen, retranslate == Some(Retranslate::Fresh), work),
             _ => Ok(()),
         })
+    }
+
+    /// Refuses, before anything is paid for, a book with paragraphs on pages other than `again` that nothing could lay out again later.
+    fn ensure_whole(&self, again: &BTreeSet<usize>) -> anyhow::Result<()> {
+        let (Some(map), Some(memory)) = (read_map(&self.home), self.memory(&self.home)) else { return Ok(()) };
+        let mut records = map.get("paragraphs").and_then(Value::as_array).cloned().unwrap_or_default();
+        records.retain(|record| !record["page"].as_u64().is_some_and(|page| again.contains(&(page as usize).wrapping_sub(1))));
+        let lost = edits::lost_keys(&self.home, &records, &memory).len();
+        anyhow::ensure!(lost == 0, "{lost} đoạn đã bỏ chỗ sửa tay mà chưa có bản máy dịch: hãy dựng lại bản dịch trước rồi dịch thêm");
+        Ok(())
     }
 
     /// Checks that pages can be added, and returns those the user asks for.

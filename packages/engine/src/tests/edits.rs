@@ -58,7 +58,8 @@ fn what_waits_for_a_rebuild_is_what_the_app_says() {
         let memory = Memory::new(None, "en");
         for record in records.iter_mut().rev() {
             let key = record["source_key"].as_str().unwrap();
-            if let Some(out) = data["memory"][key].as_str() {
+            let is_unknown = case["without_memory"].as_array().is_some_and(|keys| keys.contains(&key.into()));
+            if let Some(out) = data["memory"][key].as_str().filter(|_| !is_unknown) {
                 memory.put(key, record["src_raw"].as_str().unwrap(), out);
             }
             if let Some(drawn) = case["records_override"].get(record["id"].as_str().unwrap()) {

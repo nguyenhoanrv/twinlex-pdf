@@ -325,3 +325,26 @@ fn a_rebuild_refuses_another_edition_of_the_pdf() {
         assert!(error.to_string().contains(why), "{error:#}");
     }
 }
+
+fn memory_of(entries: &[(&str, &str)]) -> Value {
+    let items: serde_json::Map<String, Value> = entries.iter().map(|(key, out)| ((*key).to_owned(), json!({"src": key, "out": out}))).collect();
+    json!({"version": 1, "model": "openai/stub", "source_lang": "en", "items": items})
+}
+
+fn map_of(paragraphs: &[(&str, &str)]) -> Value {
+    let record = |(key, drawn): &(&str, &str)| json!({"page": 1, "kind": "body", "source_key": key, "src_raw": key, "dst_raw": drawn});
+    json!({"version": 1, "paragraphs": paragraphs.iter().map(record).collect::<Value>()})
+}
+
+/// Its paragraph had an edit when it was translated last, and the edit is gone: the memory never got a translation of it.
+#[test]
+fn an_append_says_before_it_costs_anything_that_a_rebuild_has_to_come_first() {
+    let options = || Options { pages: Some("2".into()), ..Options::default() };
+    let append = |map: Value| {
+        let files = [("translations.json", memory_of(&[("a", "A")])), ("paragraphs.json", map)];
+        let (error, place) = change_book(options(), json!({}), &files, |job| job.append(None).map(drop).unwrap_err());
+        (format!("{error:#}"), place.path().join("text-vi/last-run.json").exists())
+    };
+    let (error, started) = append(map_of(&[("a", "A"), ("b", "BẢN SỬA")]));
+    assert!(error.contains("1 đoạn đã bỏ chỗ sửa tay") && !started, "{error}");
+}
