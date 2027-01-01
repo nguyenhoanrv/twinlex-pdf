@@ -225,13 +225,29 @@ fn write_version(folder: &Path, model: &str, meta: &Meta, chunks: &[Chunk], vect
 /// anew. It is read as a whole, so a later version that replaces the files does not affect it.
 pub fn load(out_dir: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let root = out_dir.join(FOLDER);
+    let mut name = current_version(&root)?;
+    loop {
+        if let Some(index) = read_version(&root.join(&name), embedder) {
+            return Some(index);
+        }
+        // Another process may have replaced this version while it was read.
+        let now = current_version(&root)?;
+        if now == name {
+            return None;
+        }
+        name = now;
+    }
+}
+
+/// The folder that the pointer names.
+fn current_version(root: &Path) -> Option<String> {
     let pointer = read_object(&root.join(POINTER))?;
     let name = pointer.get("dir")?.as_str()?;
     let inside = Path::new(name).file_name().is_some_and(|file| file == name) && !name.starts_with('.');
-    if pointer.get("format_version")? != FORMAT_VERSION || !inside {
-        return None;
-    }
-    let folder = root.join(name);
+    (pointer.get("format_version")? == FORMAT_VERSION && inside).then(|| name.to_owned())
+}
+
+fn read_version(folder: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let about = Value::Object(read_object(&folder.join("meta.json"))?);
     if about["format_version"] != FORMAT_VERSION || about["model"] != embedder.model_id() {
         return None;

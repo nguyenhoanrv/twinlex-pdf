@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -300,6 +300,28 @@ async fn a_cancelled_build_leaves_the_index_as_it_was() {
     assert!(matches!(outcome, Err(BookError::Cancelled(_))));
     assert_eq!((embedder.batches(), book.versions()), (1, before), "stopped before the next batch");
     assert!(load(&book.out, FakeEmbedder::new()).is_some());
+}
+
+#[tokio::test]
+async fn an_index_is_read_while_another_process_replaces_it() {
+    let book = Book::new("1-3");
+    build(&book).await;
+    let (out, done) = (book.out.clone(), Arc::new(AtomicBool::new(false)));
+    let stop = done.clone();
+    let reader = std::thread::spawn(move || {
+        let (mut read, mut missing) = (0, 0);
+        while !stop.load(Ordering::SeqCst) {
+            read += 1;
+            missing += usize::from(load(&out, FakeEmbedder::new()).is_none());
+        }
+        (read, missing)
+    });
+    for _ in 0..150 {
+        build(&book).await;
+    }
+    done.store(true, Ordering::SeqCst);
+    let (read, missing) = reader.join().unwrap();
+    assert!(read > 0 && missing == 0, "{missing} of {read}");
 }
 
 #[tokio::test]
