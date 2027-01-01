@@ -3,6 +3,7 @@ mod bundled_assets;
 mod catalog;
 mod check;
 mod downloads;
+mod drawing;
 mod edits;
 mod file_errors;
 mod gateway;

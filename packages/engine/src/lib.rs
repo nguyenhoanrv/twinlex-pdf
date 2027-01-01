@@ -12,6 +12,7 @@ pub mod bundled_assets;
 pub mod cancel;
 pub mod commands;
 pub mod downloads;
+pub mod drawing;
 pub mod edits;
 pub mod env;
 pub mod events;

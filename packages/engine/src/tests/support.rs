@@ -6,10 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use mupdf::Point;
+use mupdf::pdf::PdfDocument;
+use mupdf::shape::{Shape, TextOptions};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use serde_json::{Value, json};
 
+use crate::drawing::PageText;
 use crate::env::Env;
 
 pub const TEXT_PDF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/golden/fixtures/text.pdf");
@@ -212,4 +216,29 @@ pub fn provider(cost: Option<f64>) -> impl Fn(&Request) -> Reply + Send + Sync {
 pub fn refusing(request: &Request) -> Reply {
     let key = request.auth.trim_start_matches("Bearer ");
     Reply::json(401, &json!({"error": {"message": format!("Incorrect API key provided: {key}."), "code": "invalid_api_key"}}))
+}
+
+/// Writes lines (x, baseline, size, text) in Helvetica on a page.
+pub fn put(document: &mut PdfDocument, page: i32, lines: &[(f32, f32, f32, &str)]) {
+    let mut page = document.load_pdf_page(page).unwrap();
+    let mut shape = Shape::new(&mut page).unwrap();
+    for (x, y, size, text) in lines {
+        shape.insert_text(Point::new(*x, *y), text, &TextOptions { fontsize: *size, ..TextOptions::default() }).unwrap();
+    }
+    shape.commit(document, true).unwrap();
+}
+
+/// The document as another program gets it: saved and opened again.
+pub fn reopened(document: &PdfDocument) -> PdfDocument {
+    let mut bytes = Vec::new();
+    document.write_to(&mut bytes).unwrap();
+    PdfDocument::from_bytes(&bytes).unwrap()
+}
+
+/// The lines of a page, in the order of the alphabet.
+pub fn text_of(document: &PdfDocument, page: i32) -> Vec<String> {
+    let text = PageText::read(&reopened(document).load_page(page).unwrap()).unwrap();
+    let mut lines: Vec<String> = text.lines.iter().map(|line| line.text().trim().to_owned()).collect();
+    lines.sort();
+    lines
 }
