@@ -3239,6 +3239,7 @@ dependencies = [
  "csv",
  "dunce",
  "fancy-regex 0.19.2",
+ "freetype-rs",
  "half",
  "indexmap",
  "libc",

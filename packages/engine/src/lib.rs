@@ -24,6 +24,7 @@ pub mod file_errors;
 pub mod files;
 pub mod gateway;
 pub mod glossary;
+pub mod image_page;
 pub mod image_pages;
 pub mod install;
 pub mod json;

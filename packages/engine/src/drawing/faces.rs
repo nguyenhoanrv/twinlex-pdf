@@ -24,7 +24,7 @@ impl Face {
         usize::from(self.is_serif) * 2 + usize::from(self.is_bold)
     }
 
-    pub(super) fn file(self) -> &'static [u8] {
+    pub(crate) fn file(self) -> &'static [u8] {
         FILES[self.index()]
     }
 

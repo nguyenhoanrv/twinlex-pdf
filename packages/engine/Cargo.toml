@@ -28,6 +28,8 @@ clap = { version = "4", features = ["derive"] }
 csv = "1"
 dunce = "1"
 fancy-regex = "0.19"
+# draws letters to compare them with those of a picture; BabelDOC's engine uses it too
+freetype-rs = "0.38"
 half = "2"
 indexmap = "2"
 log = "0.4"

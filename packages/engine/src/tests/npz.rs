@@ -29,23 +29,16 @@ impl Arrays {
 }
 
 fn array(bytes: &[u8]) -> (Vec<usize>, Vec<f64>) {
-    let length = usize::from(u16::from_le_bytes([bytes[8], bytes[9]]));
-    let header = std::str::from_utf8(&bytes[10..10 + length]).expect("a header");
-    let between = |from: &str, to: char| {
-        let rest = &header[header.find(from).expect("a field of the header") + from.len()..];
-        rest[..rest.find(to).expect("its end")].to_string()
-    };
-    assert!(header.contains("'fortran_order': False"));
-    let shape = between("'shape': (", ')').split(',').filter_map(|n| n.trim().parse().ok()).collect();
-    let data = &bytes[10 + length..];
-    fn all<const N: usize>(data: &[u8], read: fn([u8; N]) -> f64) -> Vec<f64> {
-        data.as_chunks::<N>().0.iter().map(|v| read(*v)).collect()
+    let file = npyz::NpyFile::new(bytes).expect("an .npy file");
+    let shape = file.shape().iter().map(|n| *n as usize).collect();
+    fn all<T: npyz::Deserialize + Into<f64>>(file: npyz::NpyFile<&[u8]>) -> Vec<f64> {
+        file.into_vec::<T>().expect("numbers of one kind").into_iter().map(Into::into).collect()
     }
-    let values = match between("'descr': '", '\'').as_str() {
-        "|u1" => all(data, |[v]| f64::from(v)),
-        "<i4" => all(data, |v| f64::from(i32::from_le_bytes(v))),
-        "<f4" => all(data, |v| f64::from(f32::from_le_bytes(v))),
-        "<f8" => all(data, f64::from_le_bytes),
+    let values = match file.dtype().descr().trim_matches('\'') {
+        "|u1" => all::<u8>(file),
+        "<i4" => all::<i32>(file),
+        "<f4" => all::<f32>(file),
+        "<f8" => all::<f64>(file),
         other => panic!("unknown kind of number: {other}"),
     };
     (shape, values)
