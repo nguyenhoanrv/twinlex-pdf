@@ -23,9 +23,6 @@ use crate::parallel;
 use crate::picture::page::{PagePicture, draw_at, own_resolution};
 use hidden_text::HiddenText;
 
-/// How many pages are read at once. The lines of only one of them are looked for at a time, see [`Detection`].
-const READERS: usize = 4;
-
 /// Lends readers of pictures to threads; loads one when all are in use.
 pub struct Readers<'a> {
     home: &'a Path,
@@ -41,9 +38,9 @@ impl<'a> Readers<'a> {
         Self { home, threads: (all / count.max(1)).max(1), detection: Mutex::default(), free: Mutex::default() }
     }
 
-    /// For [`add_text`] and [`angles`] of `count` pages.
+    /// The lines of only one page are looked for at a time, see [`Detection`]. For [`add_text`] and [`angles`] of `count` pages.
     pub fn for_pages(home: &'a Path, count: usize) -> Self {
-        Self::new(home, READERS.min(count))
+        Self::new(home, parallel::pages_at_once().min(count))
     }
 
     fn detection(&self) -> Result<Detection, OnnxError> {
@@ -155,7 +152,7 @@ fn picture_of(page: &PdfPage, image: crate::picture::Picture) -> Result<PagePict
 
 /// By how many degrees each of `pages` of a scan has to be turned to the left to be level.
 pub fn angles(source: &Path, pages: &[usize], readers: &Readers<'_>, blocking: &Blocking) -> anyhow::Result<BTreeMap<usize, f64>> {
-    let found = parallel::map(pages, READERS, |page| {
+    let found = parallel::map(pages, parallel::pages_at_once(), |page| {
         blocking.check()?;
         let page_as_shown = straighten(&mut open_pdf(source)?, *page, 0.0)?;
         let image = draw_at(&page_as_shown, own_resolution(&page_as_shown)?)?;
@@ -223,7 +220,7 @@ pub fn add_text(
     progress: impl Fn(u64, u64) + Sync,
 ) -> anyhow::Result<BTreeMap<usize, f64>> {
     let done = AtomicU64::new(0);
-    let read = parallel::map(pages, READERS, |page| {
+    let read = parallel::map(pages, parallel::pages_at_once(), |page| {
         blocking.check()?;
         let read = read_page(source, *page, reading, readers)?;
         progress(done.fetch_add(1, Ordering::Relaxed) + 1, pages.len() as u64);

@@ -37,9 +37,6 @@ use crate::scan::{self, hidden_text::HiddenText};
 use crate::translator::Translator;
 use crate::{image_pages, parallel};
 
-/// Image pages that are translated and measured at once. Each holds its picture in memory.
-const PAGES_AT_ONCE: usize = 4;
-
 /// What a run knows of the pages that are pictures.
 #[derive(Default)]
 pub(super) struct Pictures {
@@ -404,7 +401,7 @@ impl Job<'_> {
             self.log(format!("   {count} trang có chữ đã dịch bằng BabelDOC, trang ảnh vẽ lên trên bản đó"));
         }
         let total = self.input.text.len();
-        let at_once = (self.settings.qps as usize).clamp(1, PAGES_AT_ONCE);
+        let at_once = (self.settings.qps as usize).clamp(1, parallel::pages_at_once());
         let mut target = open_pdf(&translated.pdf)?;
         ensure!(target.page_count()? as usize == total, "PDF nền có {} trang, PDF gốc có {total} trang", target.page_count()?);
         let (faces, mut reports) = (Faces::with_signs(&self.home)?, (Vec::new(), Vec::new(), Vec::new()));
