@@ -257,12 +257,14 @@ def build_gateway(out: Path) -> None:
 
 
 def build_engine(out: Path) -> None:
-    """The engine, compiled in the release profile of its Cargo.toml."""
+    """The engine, compiled in the release profile of its Cargo.toml. On macOS for the oldest version the app runs on (`minimum-system-version`
+    in apps/desktop/Cargo.toml), not for the one of this machine."""
     step("Lõi Rust")
     name = "twinlex.exe" if WINDOWS else "twinlex"
     features = ["--features", "onnxruntime-beside"] if LINUX else []
     built = subprocess.run(["cargo", "build", "--release", "--locked", *features, "--message-format=json-render-diagnostics"],
-                           cwd=ROOT / "packages" / "engine", stdout=subprocess.PIPE, encoding="utf-8", check=True)
+                           cwd=ROOT / "packages" / "engine", stdout=subprocess.PIPE, encoding="utf-8", check=True,
+                           env={"MACOSX_DEPLOYMENT_TARGET": "15.0", **os.environ})
     messages = [json.loads(line) for line in built.stdout.splitlines()]
     executable = next((m["executable"] for m in messages if m.get("executable") and m["target"]["name"] == "twinlex"), None)
     if executable is None:

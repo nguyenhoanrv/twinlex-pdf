@@ -41,6 +41,7 @@ concurrency:
 env:
   SOURCE: tools/golden/fixtures/text.pdf
   MANIFEST: apps/desktop/Cargo.toml
+  MACOSX_DEPLOYMENT_TARGET: "15.0"  # minimum-system-version of the app; the same in warm-rust-cache.yml, or its cache is not used
   PYTHONUTF8: "1"  # Python on Windows prints to the console in cp1252 by default, which cannot print Vietnamese
 
 defaults:

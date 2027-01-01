@@ -64,14 +64,18 @@ pub enum Engine {
     Python,
 }
 
-/// While the translation moves over, this engine only does it when this variable says `rust`. For development.
+/// For development: `python` leaves every translation to the Python core, and `rust` also gives this engine the documents with pictures whose
+/// text it does not translate yet.
 pub const CHOICE: &str = "TWINLEX_ENGINE";
 
 /// Which engine runs the command in `args` (without the program's name), in the given environment.
 pub fn engine_for(args: &[OsString], variables: &Env) -> Engine {
     let is_ours = match args.first().and_then(|first| first.to_str()) {
         Some("annotate" | "assist" | "catalog" | "check" | "--version") => true,
-        Some("translate") => variables.get(CHOICE) == Some("rust") && commands::can_translate(args),
+        Some("translate") => match variables.get(CHOICE) {
+            Some("python") => false,
+            choice => commands::can_translate(args, choice == Some("rust")),
+        },
         _ => false,
     };
     if is_ours { Engine::Rust } else { Engine::Python }

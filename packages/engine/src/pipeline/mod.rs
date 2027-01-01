@@ -35,7 +35,7 @@ use crate::runs::Run;
 use crate::settings::Settings;
 use crate::source_lang;
 use run::{Input, Tools};
-pub use scope::is_covered;
+pub use scope::{has_figures, is_covered};
 
 /// What to do with the pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

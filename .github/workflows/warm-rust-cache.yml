@@ -25,6 +25,9 @@ concurrency:
   group: warm-rust-cache-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MACOSX_DEPLOYMENT_TARGET: "15.0"  # as in build.yml
+
 jobs:
   warm:
     name: warm (${{ matrix.os }})

@@ -3,9 +3,13 @@
 //! Whole translations are tested by the Python core's tests, which run this command when TWINLEX_TEST_ENGINE is `rust`.
 
 use std::ffi::OsString;
+use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value;
+use mupdf::pdf::PdfDocument;
+use mupdf::shape::{Shape, TextOptions};
+use mupdf::{Colorspace, InsertImageOptions, PageImageSource, Pixmap, Point, Rect, Size};
+use serde_json::{Value, json};
 use twinlex_engine::env::Env;
 use twinlex_engine::{CHOICE, Engine, engine_for};
 
@@ -22,16 +26,14 @@ fn engine(choice: Option<&str>, fixture: &str, more: &[&str]) -> Engine {
     engine_for(&args, &variables)
 }
 
-/// A translation stays with the Python core until the variable asks for this engine, and then for what this engine cannot do yet.
+/// The Python core gets what this engine cannot do yet, and everything when the variable asks for it.
 #[test]
 fn a_translation_goes_to_the_engine_that_can_do_it() {
     let rust = Some("rust");
-    assert_eq!((engine(None, "text", &[]), engine(Some("python"), "text", &[])), (Engine::Python, Engine::Python));
+    assert_eq!((engine(None, "text", &[]), engine(Some("python"), "text", &[])), (Engine::Rust, Engine::Python));
     let arguments = ["--out", "x", "--pages", "1", "--progress-json", "--port", "9", "--no-review", "--qps", "4", "--ocr", "skip"];
     assert_eq!((engine(rust, "text", &[]), engine(rust, "text", &arguments)), (Engine::Rust, Engine::Rust));
-    let of_python: [&[&str]; 9] = [
-        &["--rebuild"],
-        &["--append"],
+    let of_python: [&[&str]; 7] = [
         &["--ocr", "force"],
         &["--image-mode", "overlay"],
         &["--source-lang", "ja"],
@@ -45,6 +47,61 @@ fn a_translation_goes_to_the_engine_that_can_do_it() {
     }
     assert_eq!(["scan", "slides", "ja"].map(|fixture| engine(rust, fixture, &[])), [Engine::Python; 3], "scans, pictures, Japanese");
     assert_eq!(engine(rust, "khong-co", &[]), Engine::Rust, "a file nobody can translate needs no other engine");
+}
+
+/// What a rebuild or an append works on is the translation that is there.
+#[test]
+fn a_change_of_a_translation_goes_to_the_engine_that_can_do_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let out = folder.path().to_str().unwrap();
+    let write = |name: &str, content: Value| std::fs::write(folder.path().join(name), content.to_string()).unwrap();
+    let map = |kind: &str| json!({"version": 1, "paragraphs": [{"page": 1, "kind": kind}]});
+    write("result.json", json!({"status": "ok", "finished_at": "t", "pages": null}));
+    write("paragraphs.json", map("body"));
+    let both = || [&["--rebuild", "--out", out][..], &["--append", "--pages", "1", "--out", out]].map(|more| engine(None, "text", more));
+    assert_eq!(both(), [Engine::Rust; 2]);
+    write("paragraphs.json", map("image"));
+    assert_eq!(both(), [Engine::Python; 2], "text was drawn on pictures");
+    write("paragraphs.json", map("body"));
+    write("result.json", json!({"status": "ok", "finished_at": "t", "source_lang": "ja"}));
+    assert_eq!(both(), [Engine::Python; 2], "a Japanese book");
+}
+
+/// A PDF with a picture of `side` points, with `text` over it.
+fn picture(folder: &Path, side: f32, text: &str) -> String {
+    let mut pdf = PdfDocument::new();
+    pdf.new_page(Size::new(600.0, 800.0)).unwrap();
+    let mut page = pdf.load_pdf_page(0).unwrap();
+    let mut pixels = Pixmap::new_with_w_h(&Colorspace::device_rgb(), 40, 40, false).unwrap();
+    pixels.clear_with(128).unwrap();
+    let area = Rect::new(100.0, 300.0, 100.0 + side, 300.0 + side);
+    page.insert_image(&mut pdf, area, PageImageSource::Pixmap(&pixels), InsertImageOptions::default()).unwrap();
+    let mut shape = Shape::new(&mut page).unwrap();
+    let prose = "A page with enough text of its own to be no scan and no picture, as most pages are.";
+    shape.insert_text(Point::new(50.0, 100.0), prose, &TextOptions::default()).unwrap();
+    shape.insert_text(Point::new(110.0, 320.0), text, &TextOptions::default()).unwrap();
+    shape.commit(&mut pdf, true).unwrap();
+    let path = folder.join(format!("{side}-{}.pdf", text.len()));
+    let mut bytes = Vec::new();
+    pdf.write_to(&mut bytes).unwrap();
+    std::fs::write(&path, bytes).unwrap();
+    path.to_str().unwrap().to_owned()
+}
+
+/// The text in a picture is not translated here yet.
+#[test]
+fn a_document_with_a_picture_goes_to_the_python_core() {
+    let folder = tempfile::tempdir().unwrap();
+    let engine = |pdf: &str, choice: &str, more: &[&str]| {
+        let mut variables = Env::default();
+        variables.set(CHOICE, choice);
+        engine_for(&["translate", pdf].iter().chain(more).map(Into::into).collect::<Vec<OsString>>(), &variables)
+    };
+    let diagram = picture(folder.path(), 200.0, "");
+    assert_eq!(engine(&diagram, "", &[]), Engine::Python);
+    assert_eq!((engine(&diagram, "", &["--no-figure-labels"]), engine(&diagram, "rust", &[])), (Engine::Rust, Engine::Rust));
+    assert_eq!(engine(&picture(folder.path(), 60.0, ""), "", &[]), Engine::Rust, "a logo");
+    assert_eq!(engine(&picture(folder.path(), 200.0, "its labels are text of the page"), "", &[]), Engine::Rust);
 }
 
 /// What goes wrong before the first step is told like everything else, and leaves nothing behind.

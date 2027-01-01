@@ -179,10 +179,11 @@ impl Args {
     }
 }
 
-/// Whether this engine does everything the arguments ask for, with this document.
-pub fn is_ours(args: &Args) -> bool {
+/// Whether this engine does everything the arguments ask for, with this document; `without_figures` does not ask for the text in pictures.
+pub fn is_ours(args: &Args, without_figures: bool) -> bool {
     let wants_more = args.ocr == "force" || args.ocr_lang.is_some() || args.image_mode == "overlay";
-    !wants_more && pipeline::is_covered(&args.options())
+    let options = args.options();
+    !wants_more && pipeline::is_covered(&options) && (without_figures || !pipeline::has_figures(&options))
 }
 
 /// Runs the command and returns the exit code.
