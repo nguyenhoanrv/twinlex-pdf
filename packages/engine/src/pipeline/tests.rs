@@ -1,1 +1,170 @@
+use std::io::{self, Write};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use babeldoc_engine::{Hooks, Stage};
+use serde_json::{Value, json};
+
+use super::run::{WorkFolder, has_outputs, prune_review_log};
+use super::stages::{Stages, finishing};
 use super::*;
+use crate::cancel::CancellationToken;
+use crate::downloads::{File, Hash, Package, Source};
+use crate::file_errors::code_of;
+
+/// The events of a run.
+#[derive(Clone, Default)]
+struct Out(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Out {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Out {
+    fn events(&self) -> Vec<Value> {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect()
+    }
+}
+
+/// A folder with these files.
+fn folder(files: &[(&str, String)]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    files.iter().for_each(|(name, text)| std::fs::write(folder.path().join(name), text).unwrap());
+    folder
+}
+
+/// What `work` returns, on a thread of its own while this one drives the calls, as in a run.
+fn in_a_run<T: Send>(cancel: &CancellationToken, work: impl FnOnce(&Blocking) -> T + Send) -> T {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    let (done, finished) = tokio::sync::oneshot::channel();
+    std::thread::scope(|scope| {
+        runtime.block_on(async {
+            let blocking = Blocking::new(cancel.clone());
+            scope.spawn(move || drop(done.send(work(&blocking))));
+            finished.await.unwrap()
+        })
+    })
+}
+
+#[test]
+fn the_output_folder_lies_beside_the_pdf() {
+    let place = folder(&[("bài báo.pdf", String::new())]);
+    let root = dunce::canonicalize(place.path()).unwrap();
+    let of = |out: Option<&str>| Options { pdf: place.path().join("bài báo.pdf"), out: out.map(|out| root.join(out)), ..Default::default() }.out_dir();
+    assert_eq!((of(None), of(Some("x/y"))), (root.join("bài báo-vi"), root.join("x/y")));
+}
+
+#[test]
+fn a_part_of_the_book_does_not_replace_the_whole() {
+    let book = |segments: Value| json!({"status": "ok", "finished_at": "t", "pages": "1-6", "total_pages": 10, "segments": segments}).to_string();
+    let check = |result: String, pages| check_not_overwriting(folder(&[("result.json", result)]).path(), 10, pages);
+    let two = book(json!([{}, {}]));
+    let message = check(two.clone(), Some("1-4,8")).unwrap_err().to_string();
+    assert!(message.contains("2 phần (trang 1-6)") && message.contains("không phủ trang 5-6") && message.contains("--append"), "{message}");
+    assert!(check(two.clone(), Some("1-7")).is_ok() && check(two.clone(), None).is_ok(), "all of its pages again");
+    assert!(check(book(json!([{}])), Some("1")).is_ok(), "a book translated in one go may be translated again in part");
+    assert!(check(two.replace("\"ok\"", "\"error\""), Some("1")).is_ok() && check("{".into(), Some("1")).is_ok(), "no good translation there");
+}
+
+#[test]
+fn a_segment_has_the_time_of_the_steps_and_the_money_of_the_passes() {
+    let result = json!({
+        "model": "m", "elapsed_s": 12, "timing": {"glossary_s": 2.0, "translate_s": 5.55, "map_s": null, "pages": 9},
+        "usage": {"glossary": {"calls": 0, "cost_usd": null}, "draft": {"calls": 2, "cost_usd": 0.25}, "review": {"calls": 1, "cost_usd": 0.1}},
+    });
+    let segment = segment_of(&result, Some("1-2".into()), "now");
+    assert_eq!((&segment["pages"], &segment["model"], &segment["finished_at"]), (&json!("1-2"), &json!("m"), &json!("now")));
+    assert_eq!((segment["translate_s"].as_f64(), segment["setup_s"].as_f64()), (Some(7.5), Some(4.5)));
+    assert_eq!((segment["glossary_usd"].as_f64(), segment["translate_usd"].as_f64()), (Some(0.0), Some(0.35)), "a pass without calls costs nothing");
+    let unknown = json!({"usage": {"draft": {"calls": 1, "cost_usd": null}, "review": {"calls": 1, "cost_usd": 0.1}}});
+    assert_eq!(segment_of(&unknown, None, "")["translate_usd"], Value::Null, "an unknown price makes the sum unknown");
+}
+
+#[test]
+fn only_the_review_lines_of_the_finished_run_stay() {
+    let place = folder(&[("review.jsonl", "{\"run_id\": \"a\", \"n\": 1}\nhỏng\n{\"run_id\": \"b\", \"n\": 2}\n".into())]);
+    prune_review_log(place.path(), "b").unwrap();
+    assert_eq!(std::fs::read_to_string(place.path().join("review.jsonl")).unwrap(), "{\"run_id\": \"b\", \"n\": 2}\n");
+    prune_review_log(folder(&[]).path(), "b").unwrap(); // a run without a review has no log
+}
+
+#[test]
+fn a_result_counts_when_one_of_its_files_is_there() {
+    let place = folder(&[("a.pdf", String::new())]);
+    let with = |paths: &[&Path]| has_outputs(&json!({"outputs": paths}));
+    assert!(with(&[&place.path().join("gone.pdf"), &place.path().join("a.pdf")]));
+    assert!(!with(&[&place.path().join("gone.pdf")]) && !has_outputs(&json!({})));
+}
+
+#[test]
+fn the_work_folder_starts_empty_and_goes_away() {
+    let place = folder(&[]);
+    let path = place.path().join("work");
+    std::fs::create_dir(&path).unwrap();
+    std::fs::write(path.join("old"), "x").unwrap(); // from a run that was killed
+    let work = WorkFolder::new(path.clone()).unwrap();
+    assert_eq!(std::fs::read_dir(&path).unwrap().count(), 0);
+    drop(work);
+    assert!(!path.exists());
+}
+
+#[test]
+fn the_bar_of_the_translation_never_goes_back() {
+    let (out, lines) = (Out::default(), Mutex::new(Vec::new()));
+    let progress = Progress::writing_to(out.clone());
+    let cancel = CancellationToken::new();
+    in_a_run(&cancel, |blocking| {
+        let log = |line: String| lines.lock().unwrap().push(line);
+        let stages = Stages::new(&progress, blocking, &log);
+        for (stage, done, total) in [(Stage::Parse, 0, 2), (Stage::Parse, 1, 2), (Stage::Parse, 2, 2), (Stage::Translate, 0, 40), (Stage::Translate, 40, 40)] {
+            Hooks::progress(&stages, stage, done, total);
+        }
+        Hooks::progress(&stages, Stage::DetectScan, 0, 0); // reported late
+        stages.saving();
+        stages.saved();
+        assert!(!stages.is_cancelled());
+        cancel.cancel();
+        assert!(stages.is_cancelled());
+    });
+    finishing(&progress, "Ghi kết quả", 1.0);
+    let events = out.events();
+    let percents: Vec<f64> = events.iter().map(|event| event["percent"].as_f64().unwrap()).collect();
+    assert!(percents.is_sorted(), "{percents:?}");
+    assert_eq!((percents[percents.len() - 2], percents[percents.len() - 1]), (95.0, 100.0));
+    let translating = events.iter().find(|event| event["total"] == 40).unwrap();
+    assert_eq!((&translating["stage"], &translating["message"]), (&json!("translate"), &json!("AI đang dịch: 0/40 đoạn")));
+    assert_eq!(events.iter().filter(|event| event["message"] == "Đang đọc nội dung PDF").count(), 2, "what follows at once is left out");
+    let lines = lines.into_inner().unwrap();
+    assert_eq!((lines.len(), &*lines[0]), (4, "   [  0%] Đang đọc nội dung PDF"), "one line a stage: {lines:?}");
+}
+
+/// A file that is three bytes long, at an address nobody answers.
+static PACKAGE: Package = Package {
+    what: "phần thử",
+    folder: "models",
+    files: &[File { name: "a.onnx", size: 3, hash: Hash::Sha256("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") }],
+    sources: &[Source::Mirror(&["http://127.0.0.1:9/a.onnx"])],
+};
+
+#[test]
+fn what_is_there_is_not_downloaded_and_what_cannot_be_had_ends_the_run() {
+    let (place, out) = (folder(&[]), Out::default());
+    let progress = Progress::writing_to(out.clone());
+    let get = |cancel: &CancellationToken| in_a_run(cancel, |blocking| assets::get(&PACKAGE, place.path(), &progress, blocking).map_err(|(e, _)| e));
+
+    let error = get(&CancellationToken::new()).unwrap_err();
+    assert_eq!(code_of(&error).as_deref(), Some("asset_download"));
+    assert!(error.to_string().contains("a.onnx"), "says which file to get by hand: {error}");
+    let event = &out.events()[0];
+    assert_eq!((&event["type"], &event["stage"], &event["message"]), (&json!("stage"), &json!("prepare"), &json!("Đang tải phần thử (0 MB, chỉ một lần)")));
+
+    let seen = out.events().len();
+    std::fs::write(place.path().join("models/a.onnx"), "abc").unwrap();
+    assert!(get(&CancellationToken::new()).unwrap().is_zero());
+    assert_eq!(out.events().len(), seen, "nothing is said when nothing is missing");
+}

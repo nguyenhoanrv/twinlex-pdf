@@ -121,7 +121,7 @@ fn text_last(document: &Document, resources: &Dictionary, data: &[u8]) -> Option
     let draws_text = |group: &&[Operator<'_>]| {
         group.iter().any(|operator| operator.name == b"BT" || (operator.name == b"Do" && operator.operands.first().is_some_and(|name| is_form(name))))
     };
-    let first = groups.iter().position(|group| draws_text(group))?;
+    let first = groups.iter().position(&draws_text)?;
     if groups[first..].iter().any(|group| !draws_text(group) && !MOVABLE.contains(&group[0].name)) {
         return None;
     }

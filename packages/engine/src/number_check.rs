@@ -247,7 +247,7 @@ fn needed_numbers(source: &str, source_lang: &str) -> Vec<Needed> {
         let mut values = vec![value.clone()];
         values.extend(number.as_written(Way::English));
         let after = &text[number.end()..];
-        if value >= BigDecimal::from(1900) && value < BigDecimal::from(2100) && found(&DECADE, after).is_some() {
+        if (BigDecimal::from(1900)..BigDecimal::from(2100)).contains(&value) && found(&DECADE, after).is_some() {
             values.push((&value % BigDecimal::from(100)).normalized());
         }
         if source_lang == "ja" {

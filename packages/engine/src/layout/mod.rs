@@ -135,7 +135,7 @@ impl Model {
         let answer = self.0.run(ort::inputs!["images" => tensor]).map_err(OnnxError::of)?;
         let rows = answer[0].try_extract_tensor::<f32>().map_err(OnnxError::of)?.1;
         let scale = [picture.width as f64 / f64::from(picture.page[0]), picture.height as f64 / f64::from(picture.page[1])];
-        let found = rows.chunks_exact(6).filter(|row| row[4] > MIN_CONFIDENCE).map(|row| {
+        let found = rows.as_chunks::<6>().0.iter().filter(|row| row[4] > MIN_CONFIDENCE).map(|row| {
             let point = |i: usize, edge: f64| ((f64::from(row[i]) - edge) / fit.scale) as f32 / scale[i % 2] as f32;
             ensure!(row[5] >= 0.0, "the model found a class below zero");
             Ok(Found {

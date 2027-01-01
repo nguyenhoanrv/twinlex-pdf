@@ -195,10 +195,10 @@ fn is_valid(path: &Path, file: &File) -> bool {
         }
 }
 
-/// The megabytes still to download before `package` is complete below `home`; 0 when it is.
-pub async fn megabytes_missing(package: &Package, home: &Path) -> io::Result<u64> {
+/// The megabytes still to download before `package` is complete below `home`; `None` when it is.
+pub async fn megabytes_missing(package: &Package, home: &Path) -> io::Result<Option<u64>> {
     let wanted = missing(package, &home.join(package.folder)).await?;
-    Ok(megabytes(package, &wanted))
+    Ok((!wanted.is_empty()).then(|| megabytes(package, &wanted)))
 }
 
 fn megabytes(package: &Package, wanted: &[usize]) -> u64 {

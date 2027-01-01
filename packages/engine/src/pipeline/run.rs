@@ -83,10 +83,10 @@ struct Job<'a> {
 }
 
 /// A folder that is gone when the run ends, however it ends.
-struct WorkFolder(PathBuf);
+pub(super) struct WorkFolder(PathBuf);
 
 impl WorkFolder {
-    fn new(path: PathBuf) -> io::Result<Self> {
+    pub(super) fn new(path: PathBuf) -> io::Result<Self> {
         let _ = std::fs::remove_dir_all(&path); // left by a killed run
         std::fs::create_dir_all(&path)?;
         Ok(Self(path))
@@ -236,7 +236,7 @@ fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, cor
 }
 
 /// Whole seconds, without the downloads.
-fn elapsed(clock: Instant, download_s: f64) -> u64 {
+pub(super) fn elapsed(clock: Instant, download_s: f64) -> u64 {
     round((clock.elapsed().as_secs_f64() - download_s).max(0.0), 0) as u64
 }
 
@@ -247,12 +247,12 @@ fn set_costs(result: &mut Value, usage: &[(&'static str, crate::llm::Usage)]) {
     result["billing"] = runs::billing(usages()).name().into();
 }
 
-fn has_outputs(result: &Value) -> bool {
+pub(super) fn has_outputs(result: &Value) -> bool {
     result["outputs"].as_array().into_iter().flatten().any(|path| path.as_str().is_some_and(|path| Path::new(path).is_file()))
 }
 
 /// Keeps the lines of `review.jsonl` that belong to this run. Only once the new translation is complete: before that the old one counts.
-fn prune_review_log(out_dir: &Path, run_id: &str) -> io::Result<()> {
+pub(super) fn prune_review_log(out_dir: &Path, run_id: &str) -> io::Result<()> {
     let path = out_dir.join(REVIEW_FILE);
     let text = match std::fs::read_to_string(&path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),

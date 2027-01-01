@@ -13,10 +13,9 @@ const STAGE: &str = "prepare";
 /// Returns how long the download took, for the run to leave out: the app learns from a run how long the next one will take.
 pub fn get(package: &Package, home: &Path, progress: &Progress, blocking: &Blocking) -> Result<Duration, (EnsureError, Duration)> {
     let started = Instant::now();
-    let megabytes = blocking.finish(megabytes_missing(package, home)).map_err(|e| (e.into(), Duration::ZERO))?;
-    if megabytes == 0 {
+    let Some(megabytes) = blocking.finish(megabytes_missing(package, home)).map_err(|e| (e.into(), Duration::ZERO))? else {
         return Ok(Duration::ZERO);
-    }
+    };
     let message = format!("Đang tải {} ({megabytes} MB, chỉ một lần)", package.what);
     progress.stage(STAGE, &message);
     progress.log(format!("== {message} vào {}", home.join(package.folder).display()));
