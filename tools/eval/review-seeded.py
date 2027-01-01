@@ -8,24 +8,21 @@ each passage it creates:
               "không"→dropped)
   - omission: the last sentence dropped
   - hedge:    one "có thể" dropped, or "cho thấy" changed to "chứng minh" (making the claim stronger than the source)
-Each case runs twinlex.review's REVIEW_PROMPT in single-passage mode, then checks whether the error was fixed.
+Each case is sent through the review pass of the Rust engine as a single passage, then checked for whether the error was fixed.
 
-Usage: uv run python tools/eval/review-seeded.py [--system vi-layer-v1] [--prompt vi-rules] [--workers 4]
+Usage: uv run --project tools/eval python tools/eval/review-seeded.py [--system vi-layer-v1] [--prompt vi-rules] [--workers 4]
   --prompt NAME: take the rules from the system part of tools/eval/prompts/NAME.txt instead of
   packages/core/src/twinlex/prompts/system-vi.txt   (key and model from .env)
 """
 import argparse
 import json
 import re
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from twinlex import resource_path
-from twinlex.config import Settings
-from twinlex.llm import LLM
-from twinlex.review import REVIEW_PROMPT, acceptable
+from engine import ask_model
 
 ROOT = Path(__file__).resolve().parents[2]  # repository root (tools/eval/ -> root)
+RULES = ROOT / "packages/core/src/twinlex/prompts/system-vi.txt"
 
 WORD_SWAPS = [("dịch máy", "dịch máu"), ("hai chiều", "một chiều"), ("bên trái", "bên phải"), ("trái", "phải"), ("tăng", "giảm"), ("ít hơn", "nhiều hơn"), ("không ", "")]
 
@@ -66,31 +63,31 @@ def main():
     ap.add_argument("--model")
     ap.add_argument("--prompt", help="tên prompt trong tools/eval/prompts; lấy phần system làm luật dịch")
     args = ap.parse_args()
-    s = Settings.from_env(Path(".env"), review_model=args.model)
-    model = s.review_model
-    llm = LLM(model, qps=s.qps, api_base=s.api_base)
     passages = {p["id"]: p["text"] for p in json.loads((ROOT / "tools/eval/passages.json").read_text(encoding="utf-8"))}
     good = json.loads((ROOT / f"tools/eval/outputs/{args.system}.json").read_text(encoding="utf-8"))["translations"]
     cases = [c for pid, src in passages.items() if pid in good for c in seed_cases(pid, src, good[pid])]
     if args.prompt:
         sysprompt = (ROOT / "tools/eval/prompts" / f"{args.prompt}.txt").read_text(encoding="utf-8").split("---USER---", 1)[0].strip()
     else:
-        sysprompt = resource_path("prompts", "system-vi.txt").read_text(encoding="utf-8")
+        sysprompt = RULES.read_text(encoding="utf-8")
 
-    def run(case):
-        request = f"{sysprompt}\n\n## Output\nOutput ONLY the translated vi text.\n\nNow translate the following text:\n\n{passages[case['id']]}"
-        out = llm.ask(REVIEW_PROMPT.format(request=request, draft=case["draft"])).strip()
-        reason = acceptable(passages[case["id"]], case["draft"], out)
-        case["guard"] = reason  # None = the proxy's guard let it through
+    def row_of(case):
+        source = passages[case["id"]]
+        request = f"{sysprompt}\n\n## Output\nOutput ONLY the translated vi text.\n\nNow translate the following text:\n\n{source}"
+        return {"request": request, "source": source, "draft": case["draft"]}
+
+    def judge(case, answer):
+        out, reason = answer["text"], answer["refusal"]
+        case["guard"] = reason  # None = the review pass would use the answer
         if reason is not None:
-            out = case["draft"]  # the proxy will return the draft
+            out = case["draft"]  # the draft stays
         case["out"] = out
         case["changed"] = norm(out) != norm(case["draft"])
         case["ok"] = bool(case["check"](out))
         return case
 
-    with ThreadPoolExecutor(max_workers=args.workers) as pool:
-        results = list(pool.map(run, cases))
+    answers, about = ask_model([row_of(case) for case in cases], args.model, "--review", "--workers", str(args.workers))
+    results = [judge(case, answer) for case, answer in zip(cases, answers, strict=True)]
     by_kind = {}
     for c in results:
         k = by_kind.setdefault(c["kind"], {"n": 0, "ok": 0, "changed": 0})
@@ -98,7 +95,7 @@ def main():
         k["ok"] += c["ok"]
         k["changed"] += c["changed"]
         k["guarded"] = k.get("guarded", 0) + (c["guard"] is not None)
-    print(f"model={model}, {len(results)} ca")
+    print(f"model={about['model']}, {len(results)} ca")
     for kind, k in by_kind.items():
         label = "không sửa bậy" if kind == "clean" else "bắt được lỗi"
         print(f"  {kind:9s} {label}: {k['ok']}/{k['n']}  (đổi nội dung: {k['changed']}, chốt chặn trả lại nháp: {k['guarded']})")
@@ -106,7 +103,7 @@ def main():
     for c in results:
         if not c["ok"]:
             print(f"  [{c['kind']}] {c['id']} gieo={c.get('seeded','')!r} chốt={c['guard']} | ra: {c['out'][:140]!r}")
-    usage = {k: llm.usage[k] for k in ("prompt_tokens", "completion_tokens", "cost_usd")}
+    usage = about["usage"]
     print(f"token vào {usage['prompt_tokens']}, ra {usage['completion_tokens']}, USD {usage['cost_usd']}")
     (ROOT / "tools/eval/rounds/review-seeded.json").write_text(json.dumps([{k: v for k, v in c.items() if k != "check"} for c in results], ensure_ascii=False, indent=1), encoding="utf-8")
 

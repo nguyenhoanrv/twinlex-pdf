@@ -4,7 +4,7 @@ Reads the `status: items` lines in review.jsonl (each reviewed passage has its s
 for whether it was edited), so run it on the log of a real translation (or of a stub run to get the length distribution, in
 which case the edit counts are always 0).
 
-Usage:  uv run python tools/eval/review-selectivity.py /tmp/cost/final-bert/review.jsonl [...]
+Usage:  uv run --project tools/eval python tools/eval/review-selectivity.py /tmp/cost/final-bert/review.jsonl [...]
 Each row is a length threshold T: passages WITHOUT digits and shorter than T characters would not be reviewed.
 The "tiết kiệm" (saved) column is the share of source characters that need no review (roughly the share of the review pass's input
 tokens); "sửa bị bỏ lỡ" (missed edits) is the number of accepted edits inside the skipped passages. A threshold is worth adopting when it

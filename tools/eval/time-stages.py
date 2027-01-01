@@ -1,11 +1,11 @@
 """Where the time of a translation goes, step by step, with the fake LLM (no API cost, and no waiting for a real one).
 
-  uv run python tools/eval/time-stages.py samples/bert/bert.pdf samples/scan/attention-scanned.pdf
-  uv run python tools/eval/time-stages.py samples/bert/bert.pdf --runs 2 --json out.json
+  uv run --project tools/eval python tools/eval/time-stages.py samples/bert/bert.pdf samples/scan/attention-scanned.pdf
+  uv run --project tools/eval python tools/eval/time-stages.py samples/bert/bert.pdf --runs 2 --json out.json
 
-Runs `twinlex translate --progress-json --ignore-cache` one document at a time and stamps every line the core writes: the JSON events on
-stdout and the "== ..." headings of the readable log on stderr. The core itself is not changed. Only the last of `--runs` is reported, so
-bytecode and the operating system's file cache are warm.
+Runs `twinlex translate --progress-json --ignore-cache` with the Rust engine, one document at a time, and stamps every line it writes:
+the JSON events on stdout and the "== ..." headings of the readable log on stderr. Only the last of `--runs` is reported, so the
+operating system's file cache is warm.
 
 Time between two lines belongs to the step of the first one, except between two progress events: BabelDOC reports progress after doing the
 work, so that time belongs to the step of the second one.
@@ -24,9 +24,9 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = next(p for p in Path(__file__).resolve().parents if (p / "uv.lock").is_file())
-STUB = ROOT / "packages" / "core" / "tests" / "support" / "stub_llm.py"
-STARTUP = "Khởi động core"
+from engine import ENGINE, cargo
+
+STARTUP = "Khởi động lõi"
 
 Mark = tuple[float, str, str]  # (seconds since the start, "progress" | "step" | "end", label)
 
@@ -67,11 +67,21 @@ def share_out(marks: list[Mark]) -> dict[str, float]:
     return dict(spent)
 
 
-def run_once(pdf: Path, url: str, work: Path, extra: list[str]) -> tuple[float, dict[str, float], dict]:
+def build() -> tuple[str, str]:
+    """The engine and the fake LLM, as the app has them."""
+    command = cargo("build", "--release", "--locked", "--quiet", "--bin", "twinlex", "--example", "stub_llm", "--message-format=json")
+    done = subprocess.run(command, cwd=ENGINE, stdout=subprocess.PIPE, encoding="utf-8")
+    if done.returncode:
+        sys.exit(f"Lỗi: cargo thoát mã {done.returncode}")
+    built = {line["target"]["name"]: line.get("executable") for line in map(json.loads, done.stdout.splitlines()) if line.get("executable")}
+    return built["twinlex"], built["stub_llm"]
+
+
+def run_once(engine: str, pdf: Path, url: str, work: Path, extra: list[str]) -> tuple[float, dict[str, float], dict]:
     out = work / pdf.stem
-    cmd = [sys.executable, "-m", "twinlex.cli", "translate", str(pdf), "--out", str(out), "--model", "openai/stub", "--api-base", url,
+    cmd = [engine, "translate", str(pdf), "--out", str(out), "--model", "openai/stub", "--api-base", url,
            "--progress-json", "--ignore-cache", *extra]
-    env = {**os.environ, "OPENAI_API_KEY": "stub", "PYTHONUTF8": "1"}
+    env = {**os.environ, "OPENAI_API_KEY": "stub", "TWINLEX_ENGINE": "rust"}
     marks: queue.Queue[Mark] = queue.Queue()
     start = time.monotonic()
     proc = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
@@ -99,7 +109,8 @@ def main() -> None:
     args = ap.parse_args()
 
     work = Path(tempfile.mkdtemp(prefix="time-stages."))
-    stub = subprocess.Popen([sys.executable, str(STUB), "--port", "0"], stdout=subprocess.PIPE, text=True)
+    engine, stub_llm = build()
+    stub = subprocess.Popen([stub_llm, "--port", "0"], stdout=subprocess.PIPE, text=True)
     report = {}
     try:
         found = re.search(r"http://\S+", stub.stdout.readline())
@@ -109,7 +120,7 @@ def main() -> None:
         url = url if url.endswith("/v1") else f"{url}/v1"
         for pdf in args.pdf:
             for n in range(args.runs):
-                total, spent, timing = run_once(pdf.resolve(), url, work, args.extra)
+                total, spent, timing = run_once(engine, pdf.resolve(), url, work, args.extra)
                 print(f"-- {pdf.name} lần {n + 1}: {total:.1f}s", file=sys.stderr, flush=True)
             report[pdf.name] = {"total_s": total, "steps": spent, "timing": timing}
             print(f"\n{pdf.name}: {total:.1f} giây   {json.dumps(timing)}")

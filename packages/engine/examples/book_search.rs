@@ -3,7 +3,7 @@
 //!   cargo run --release --example book_search -- BOOK.pdf OUT_DIR < QUERIES.jsonl
 //!
 //! Every line of the input is `{"query", "keywords"}`. The index is read from OUT_DIR, or made there. The first line printed is about the
-//! index, `{"chunks", "index_s"}`; then comes one line per query, `{"pages", "top_cosine", "below_threshold", "ms"}`.
+//! index and the search, `{"chunks", "index_s", "k", "per_page", "threshold"}`; then comes one line per query, `{"pages", "top_cosine", "below_threshold", "ms"}`.
 
 use std::io::BufRead;
 use std::path::PathBuf;
@@ -13,6 +13,7 @@ use std::time::Instant;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use twinlex_engine::assist::book::{BookSearch, Query};
+use twinlex_engine::book::index::{PER_PAGE, THRESHOLD, TOP_K};
 use twinlex_engine::book::{Progress, cache::BookIndexes};
 use twinlex_engine::downloads;
 
@@ -24,7 +25,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let progress = watch::channel(Progress::START).0;
     let index = BookIndexes::new(downloads::home()?).get(&pdf, &out_dir, &progress).await?;
-    println!("{}", json!({"chunks": index.chunks.len(), "index_s": started.elapsed().as_secs_f64()}));
+    let index_s = started.elapsed().as_secs_f64();
+    println!("{}", json!({"chunks": index.chunks.len(), "index_s": index_s, "k": TOP_K, "per_page": PER_PAGE, "threshold": THRESHOLD}));
     for line in std::io::stdin().lock().lines() {
         let asked: Value = serde_json::from_str(&line?)?;
         let keywords = asked["keywords"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
