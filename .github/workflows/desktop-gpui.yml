@@ -1,4 +1,5 @@
 # Builds and tests the GPUI app on macOS, Windows and Linux, opens it in a real window with a sample and uploads pictures of it.
+# Then packages it and installs it over the published app.
 # Nothing here is released.
 name: desktop-gpui
 
@@ -94,3 +95,158 @@ jobs:
           name: desktop-gpui-${{ runner.os }}
           path: pictures
           if-no-files-found: warn
+
+  # The installers, each put over the published 0.4.10 (Tauri) the way its updater does it. Nothing is signed for a release.
+  package:
+    name: Package ${{ matrix.name }}
+    needs: app
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-15, formats: "app,dmg" }
+          - { name: Windows, os: windows-latest, formats: nsis }
+          - { name: Linux, os: ubuntu-22.04, formats: "appimage,deb" }  # the oldest system the release supports
+    env:
+      OLD: 0.4.10
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what GPUI and MuPDF need
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang libclang-dev make pkg-config libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan1 mesa-vulkan-drivers xvfb xauth \
+            file patchelf desktop-file-utils
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: packages/gateway/.bun-version
+
+      # See build.yml: Bun cannot move its download from one drive to another.
+      - name: Keep Bun's cache on the drive of the checkout
+        if: runner.os == 'Windows'
+        run: echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE\\.bun-cache" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-gpui
+
+      - uses: actions/cache@v6
+        with:
+          path: apps/desktop/.build-cache/home
+          key: core-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
+          restore-keys: core-models-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the self-contained Python core
+        run: |
+          npm ci --workspace @twinlex/gateway
+          uv run python tools/build-core/build-core.py
+
+      - name: Install the packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      # As in build.yml: linuxdeploy must find the libraries wheels vendor, and must not touch the gateway.
+      - name: Prepare linuxdeploy
+        if: runner.os == 'Linux'
+        run: |
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+          echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
+          echo "CORE_LIBRARIES=$(find "$GITHUB_WORKSPACE/apps/desktop/src-tauri/resources/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
+
+      - name: Package
+        working-directory: apps/desktop-gpui
+        run: |
+          if [[ -n "${CORE_LIBRARIES:-}" ]]; then export LD_LIBRARY_PATH="$CORE_LIBRARIES"; fi
+          cargo packager --release --formats ${{ matrix.formats }}
+          ls -l installers
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: twinlex-gpui-${{ runner.os }}
+          path: |
+            apps/desktop-gpui/installers/*.dmg
+            apps/desktop-gpui/installers/*.exe
+            apps/desktop-gpui/installers/*.AppImage
+            apps/desktop-gpui/installers/*.deb
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0
+
+      # The core must also run from inside the signed app: the hardened runtime decides what it may load.
+      - name: Check the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app="apps/desktop-gpui/installers/Twinlex PDF.app"
+          codesign --verify --deep --strict "$app"
+          uv run python tools/build-core/checks/bundled-core-check.py --core "$PWD/$app/Contents/Resources/core"
+          "$app/Contents/MacOS/app" 2> log.txt & pid=$!
+          sleep 30; cat log.txt
+          kill $pid
+          grep -q '^core: .*Twinlex PDF.app' log.txt
+
+      - name: Check the AppImage and the .deb
+        if: runner.os == 'Linux'
+        run: |
+          # Starts a program, and wants it to live on and to find the core at the path given.
+          opens() {
+            timeout 40 xvfb-run -a "$1" 2> log.txt && status=0 || status=$?
+            cat log.txt
+            [[ $status == 124 ]] || { echo "::error::$1 ended by itself with $status"; exit 1; }
+            grep -q "^core: .*$2" log.txt || { echo "::error::$1 did not find its core"; exit 1; }
+          }
+          installers="$PWD/apps/desktop-gpui/installers"
+          chmod +x "$installers"/*.AppImage
+          opens "$(ls "$installers"/*.AppImage)" core
+          (cd "$RUNNER_TEMP" && "$(ls "$installers"/*.AppImage)" --appimage-extract > /dev/null)
+          "$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/gateway/twinlex-gateway' -type f)" catalog | jq -e '.providers | length > 0'
+          gh release download "v$OLD" --pattern '*_amd64.deb' --dir old
+          sudo apt-get install -y ./old/*.deb
+          dpkg-query -W 'twinlex*'
+          # The way the updater installs it, which does not fetch what is missing.
+          sudo dpkg -i "$installers"/*.deb
+          dpkg-query -W 'twinlex*'
+          [[ $(dpkg-query -W -f '${Package} ${Version}\n' 'twinlex*') == "twinlex-pdf 0.5.0" ]]
+          desktop-file-validate /usr/share/applications/app.desktop
+          ldd /usr/bin/app
+          opens /usr/bin/app /usr/lib/app/core
+
+      - name: Check the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Entries { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like 'Twinlex*' }
+          gh release download "v$env:OLD" --pattern '*-setup.exe' --dir old
+          Start-Process -Wait (Get-Item old/*-setup.exe) -ArgumentList '/S'
+          $before = Entries
+          $before | Format-List DisplayName, DisplayVersion, InstallLocation
+          if (@($before).Count -ne 1) { throw 'the old app was not installed' }
+          # What the updater of 0.4 passes, without the restart.
+          Start-Process -Wait (Get-Item apps/desktop-gpui/installers/*.exe) -ArgumentList '/P', '/UPDATE'
+          $after = Entries
+          $after | Format-List DisplayName, DisplayVersion, InstallLocation
+          if (@($after).Count -ne 1 -or $after.DisplayVersion -ne '0.5.0') { throw 'the old app is still there' }
+          if ($after.InstallLocation -ne $before.InstallLocation) { throw 'installed somewhere else' }
+          $exe = Join-Path $after.InstallLocation.Trim('"') 'app.exe'
+          $app = Start-Process -PassThru $exe -RedirectStandardError log.txt
+          Start-Sleep -Seconds 40
+          Get-Content log.txt
+          if ($app.HasExited) { throw "the app closed by itself with code $($app.ExitCode)" }
+          Stop-Process $app
+          if (-not (Select-String -Quiet '^core: ' log.txt)) { throw 'the app did not find its core' }
