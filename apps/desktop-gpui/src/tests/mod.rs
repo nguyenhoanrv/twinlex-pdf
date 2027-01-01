@@ -1,9 +1,14 @@
+// The core that tests start is a shell script, so what needs it runs on Unix only, and leaves some helpers without a use elsewhere.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
+
 #[cfg(unix)]
 mod assistant;
 mod data;
 #[cfg(unix)]
 mod core;
 mod documents;
+#[cfg(unix)]
+mod editing;
 mod edits;
 mod estimates;
 mod jobs;
@@ -12,11 +17,13 @@ mod notes;
 mod opening;
 mod outlines;
 mod palette;
+#[cfg(unix)]
 mod panels;
 mod pdf;
 #[cfg(unix)]
 mod models;
 mod reader;
+mod reports;
 #[cfg(unix)]
 mod queue;
 #[cfg(unix)]

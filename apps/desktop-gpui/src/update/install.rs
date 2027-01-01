@@ -75,6 +75,7 @@ impl Kind {
     }
 
     /// Takes long: it unpacks hundreds of MB, and may wait for a password.
+    #[cfg_attr(not(unix), allow(unused_variables))]
     pub fn install(&self, package: &[u8]) -> Result<(), String> {
         match self {
             #[cfg(unix)]

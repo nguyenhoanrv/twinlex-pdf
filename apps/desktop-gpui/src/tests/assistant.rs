@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::Ui;
 use super::core::Core;
-use super::edits::Book;
+use super::editing::Book;
 use crate::assistant::answer::{SILENCE, Stage};
 use crate::assistant::chat::{Chat, EXPLAIN, kept, sent, with_pages};
 use crate::assistant::search::{Indexing, Search};
