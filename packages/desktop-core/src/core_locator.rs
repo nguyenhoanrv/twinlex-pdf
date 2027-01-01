@@ -160,8 +160,8 @@ fn path_dirs() -> Vec<PathBuf> {
 
 /// The repo root if the app is a debug build running from this repo's own sources. Release builds always return `None`: `CARGO_MANIFEST_DIR` is
 /// a compile-time path, so a release built on a CI machine carries that machine's path (for example `D:\a\twinlex\...` on
-/// Windows), and a user who creates that exact directory with a fake `Cargo.toml` and `.env.example` would make the app use a fake config template
-/// and run `uv run` in the fake directory. Release builds already ship `.env.example` in the bundled core, so they need no repo.
+/// Windows), and a user who creates that exact directory with a fake `Cargo.toml` would make the app run a fake core. Release builds
+/// have a core of their own, so they need no repo.
 pub fn repo_root() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         repo_root_at(Path::new(env!("CARGO_MANIFEST_DIR")))
