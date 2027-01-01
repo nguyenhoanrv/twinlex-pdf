@@ -1,9 +1,9 @@
-//! Drawing text and dots over what a page shows.
+//! Drawing text, dots and pictures over what a page shows.
 
 use std::fmt::Write as _;
 
-use mupdf::pdf::{InsertFontOptions, PdfDocument, PdfPage};
-use mupdf::{Error, Matrix, Point, Rect};
+use mupdf::pdf::{InsertFontOptions, PdfDocument, PdfObject, PdfPage};
+use mupdf::{Error, Image, Matrix, Point, Rect};
 
 use super::{Face, Faces};
 
@@ -41,13 +41,14 @@ pub struct Canvas<'a> {
     /// From the page as it is shown to the coordinates of its contents.
     to_contents: Matrix,
     fonts: Vec<(Face, String)>,
+    images: Vec<(String, PdfObject)>,
     operators: String,
 }
 
 impl<'a> Canvas<'a> {
     pub fn new(document: &'a mut PdfDocument, page: &'a mut PdfPage, faces: &'a Faces) -> Result<Self, Error> {
         let to_contents = page.ctm()?.invert().ok_or_else(|| Error::InvalidArgument("a page without an area".into()))?;
-        Ok(Self { document, page, faces, to_contents, fonts: Vec::new(), operators: String::new() })
+        Ok(Self { document, page, faces, to_contents, fonts: Vec::new(), images: Vec::new(), operators: String::new() })
     }
 
     /// The name of the font in the page's resources.
@@ -119,11 +120,40 @@ impl<'a> Canvas<'a> {
         self.add(format_args!("{:.4} {:.4} {:.4} {:.4} re f\n", a.x.min(b.x), a.y.min(b.y), (a.x - b.x).abs(), (a.y - b.y).abs()));
     }
 
+    /// Draws `image` over the whole of `area`.
+    pub fn image(&mut self, image: &Image, area: &Rect) -> Result<(), Error> {
+        let object = self.document.add_image(image)?;
+        let name = format!("TwinlexImage{}", object.as_indirect()?);
+        // an image is one unit wide and high, and stands on its lower left corner
+        let place = Matrix::new(area.x1 - area.x0, 0.0, 0.0, area.y0 - area.y1, area.x0, area.y1);
+        let Matrix { a, b, c, d, e, f } = place * &self.to_contents;
+        self.add(format_args!("q {a:.5} {b:.5} {c:.5} {d:.5} {e:.4} {f:.4} cm /{name} Do Q\n"));
+        self.images.push((name, object));
+        Ok(())
+    }
+
+    /// Lists the images in the page's resources. Pages may share the list that is there, so the page gets its own.
+    fn list_images(&mut self) -> Result<(), Error> {
+        if self.images.is_empty() {
+            return Ok(());
+        }
+        let mut resources = self.page.resources()?;
+        let mut list = match resources.get_dict("XObject")? {
+            Some(list) if list.is_dict()? => list.copy_dict()?,
+            _ => self.document.new_dict()?,
+        };
+        for (name, object) in self.images.drain(..) {
+            list.dict_put(name.as_str(), object)?;
+        }
+        resources.dict_put("XObject", list)
+    }
+
     /// Puts everything on the page, over what it shows.
-    pub fn commit(self) -> Result<(), Error> {
+    pub fn commit(mut self) -> Result<(), Error> {
         if self.operators.is_empty() {
             return Ok(());
         }
+        self.list_images()?;
         // what the page does to its graphics state must not reach the new part
         self.page.insert_contents(self.document, b"q\n", false)?;
         self.page.insert_contents(self.document, format!("Q\nq\n{}Q\n", self.operators).as_bytes(), true)?;
