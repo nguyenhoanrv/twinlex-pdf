@@ -121,7 +121,7 @@ impl Reader {
             .child(h_flex().px_3().gap_1().flex_wrap().children(filters))
             .child(
                 h_flex().px_3().justify_between().child(div().text_color(muted).child("Chỉ hiện mục có ghi chú")).child(
-                    ui::switch("notes-with-note").accessibility_label("Chỉ hiện mục có ghi chú").checked(only_with_note).on_click(cx.listener(|this, on, _, cx| {
+                    ui::switch("notes-with-note").accessibility_label("Chỉ hiện mục có ghi chú").checked(only_with_note).on_change(cx.listener(|this, on, _, cx| {
                         this.notes_tab.only_with_note = *on;
                         cx.notify();
                     })),

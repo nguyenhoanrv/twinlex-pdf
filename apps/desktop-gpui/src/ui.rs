@@ -1,13 +1,13 @@
 //! The controls of the app. Their behaviour is GPUI Kit's; how they look is decided here only, so that every screen looks the same.
 
 use gpui_kit::assets::IconName;
+use gpui_kit::base::{self, spring};
 use gpui_kit::component::button::{self, ButtonCustomVariant, ButtonVariants as _, Toggle, ToggleGroup};
 use gpui_kit::component::dialog::{Dialog, DialogFooter};
 use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_kit::component::menu::DropdownMenu;
 use gpui_kit::component::select::{Select, SelectDelegate, SelectState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable, Icon, Selectable, Sizable, Size, StyledExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -434,8 +434,62 @@ pub fn select<D: SelectDelegate + 'static>(state: &Entity<SelectState<D>>, cx: &
     Select::new(state).h(FIELD).bg(cx.theme().popover).text_size(px(14.0)).font_weight(FontWeight::MEDIUM)
 }
 
+/// An on/off switch. GPUI Kit paints the knob in one colour; on a dark ground an off switch needs a light knob and an on switch a dark one.
+#[derive(IntoElement)]
+pub struct Switch {
+    id: ElementId,
+    base: base::Switch,
+    checked: bool,
+}
+
 pub fn switch(id: impl Into<ElementId>) -> Switch {
-    Switch::new(id).large()
+    let id = id.into();
+    Switch { base: base::Switch::new(id.clone()), id, checked: false }
+}
+
+impl Switch {
+    pub fn checked(mut self, checked: bool) -> Self {
+        (self.base, self.checked) = (self.base.checked(checked), checked);
+        self
+    }
+
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.base = self.base.accessibility_label(label);
+        self
+    }
+
+    pub fn on_change(mut self, change: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
+        self.base = self.base.on_change(move |on, _, window, cx| change(&on, window, cx));
+        self
+    }
+}
+
+impl RenderOnce for Switch {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let focus = window.use_keyed_state(self.id.clone(), cx, |_, cx| cx.focus_handle()).read(cx).clone();
+        let by_keyboard = focus.is_focused(window) && window.last_input_was_keyboard();
+        let motion = cx.theme().motion_tokens().spring_move;
+        let left = spring((self.id.clone(), "knob"), px(if self.checked { 18.0 } else { 2.0 }), motion, window, cx);
+        let theme = cx.theme();
+        let knob = match (theme.is_dark(), self.checked) {
+            (true, true) => theme.primary_foreground,
+            (true, false) => theme.foreground,
+            (false, _) => theme.background,
+        };
+        let ring = BoxShadow::new(px(0.0), px(0.0), theme.ring.opacity(0.5)).spread_radius(px(3.0));
+        let track = div()
+            .relative()
+            .flex_none()
+            .w(px(40.0))
+            .h(px(24.0))
+            .rounded_full()
+            .border_1()
+            .border_color(if by_keyboard { theme.ring } else { theme.transparent })
+            .bg(if self.checked { theme.primary } else { theme.switch })
+            .when(by_keyboard, |track| track.shadow(vec![ring]))
+            .child(div().absolute().top(px(2.0)).left(left).size(px(18.0)).rounded_full().bg(knob));
+        self.base.track_focus(&focus).flex_none().cursor_pointer().child(track)
+    }
 }
 
 /// A word or a number on a coloured ground.

@@ -1,7 +1,7 @@
 //! The choices for one translation, which are not saved: the language, reviewing, starting afresh.
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::switch::Switch;
+use crate::ui::Switch;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, FontWeight, SharedString, div, px};
