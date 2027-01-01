@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { corpusOf, makeAjv, PKG, ROOT, rel, schemaFiles, valuesOf } from "./helpers.mjs";
+import { corpusOf, makeAjv, PKG, rel, schemaFiles, valuesOf } from "./helpers.mjs";
 
 const ajv = makeAjv();
 const schemas = schemaFiles();
@@ -77,10 +77,8 @@ describe("definitions shared between schemas", () => {
 
 describe("make-corpus", () => {
   it("the committed corpus is what scripts/make-corpus.py writes", () => {
-    const proc = spawnSync("uv", ["run", "--frozen", "--project", ROOT, "python", path.join(PKG, "scripts/make-corpus.py"), "--check"], {
-      encoding: "utf8",
-    });
-    assert.equal(proc.error, undefined, `cannot run uv: ${proc.error?.message}`);
+    const proc = spawnSync("python3", [path.join(PKG, "scripts/make-corpus.py"), "--check"], { encoding: "utf8" });
+    assert.equal(proc.error, undefined, `cannot run python3: ${proc.error?.message}`);
     assert.equal(proc.status, 0, proc.stderr);
   });
 });

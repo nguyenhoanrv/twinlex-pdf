@@ -51,9 +51,9 @@ const MAX_MESSAGE_CHARS: usize = 20_000;
 const MAX_PARAGRAPH_ID_CHARS: usize = 200;
 /// The core reads lines of at most 4 MiB (`assist.MAX_LINE`); a longer line makes the core report an error with no id, so it is blocked here.
 const MAX_LINE_BYTES: usize = 4 * 1024 * 1024 - 1024;
-/// Number of questions running at once, matching the core's `assist.MAX_CONCURRENT`.
+/// Number of questions running at once, matching the engine's (`assist::MAX_QUESTIONS`).
 pub const MAX_PENDING: usize = 8;
-/// The core starts in about a second; the first `uv run` may have to sync the environment.
+/// The core starts in about a second; the first time can be slower.
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
 const CRASH_WINDOW: Duration = Duration::from_secs(60);
 const RESTART_DELAYS: [Duration; 3] = [Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2)];
@@ -358,7 +358,7 @@ pub struct AssistHost(Arc<Shared>);
 pub fn build_assist_command(core: &CoreInfo, env_file: Option<&str>) -> Command {
     let c = &core.command;
     let mut cmd = Command::new(&c.program);
-    cmd.args(&c.prefix).args(["assist", "--stdio", "--env-file"]).arg(env_file.filter(|s| !s.is_empty()).unwrap_or(NO_ENV_FILE));
+    cmd.args(["assist", "--stdio", "--env-file"]).arg(env_file.filter(|s| !s.is_empty()).unwrap_or(NO_ENV_FILE));
     // An installed core needs no particular working directory: use "/" rather than the app's or the user's directory. `--env-file` is always
     // passed, so a `.env` in the working directory is not loaded either.
     cmd.current_dir(c.cwd.clone().unwrap_or_else(|| PathBuf::from("/")));
@@ -1057,7 +1057,7 @@ pub(crate) mod tests {
 
     fn fake_core(cwd: Option<&str>) -> CoreInfo {
         CoreInfo {
-            command: CoreCommand { source: CoreSource::Repo, program: "/usr/bin/uv".into(), prefix: vec!["run".into(), "twinlex".into()], cwd: cwd.map(PathBuf::from), display: "uv".into() },
+            command: CoreCommand { source: CoreSource::Repo, program: "/usr/bin/twinlex".into(), cwd: cwd.map(PathBuf::from), display: "twinlex".into() },
             version: "test".into(),
             skipped: vec![],
         }
@@ -1067,7 +1067,7 @@ pub(crate) mod tests {
     fn command_uses_env_file_scrubbed_env_and_piped_stdin() {
         let cmd = build_assist_command(&fake_core(Some("/repo")), Some("/Users/a/khóa của tôi.settings"));
         let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();
-        assert_eq!(args, ["run", "twinlex", "assist", "--stdio", "--env-file", "/Users/a/khóa của tôi.settings"]);
+        assert_eq!(args, ["assist", "--stdio", "--env-file", "/Users/a/khóa của tôi.settings"]);
         assert_eq!(cmd.as_std().get_current_dir(), Some(Path::new("/repo")));
         let removed: Vec<OsString> = cmd.as_std().get_envs().filter(|(_, v)| v.is_none()).map(|(k, _)| k.to_os_string()).collect();
         for (name, _) in std::env::vars_os() {
@@ -1137,7 +1137,7 @@ pub(crate) mod tests {
         std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         CoreInfo {
-            command: CoreCommand { source: CoreSource::Custom, program: script, prefix: vec![], cwd: None, display: "lõi giả".into() },
+            command: CoreCommand { source: CoreSource::Custom, program: script, cwd: None, display: "lõi giả".into() },
             version: "gia".into(),
             skipped: vec![],
         }

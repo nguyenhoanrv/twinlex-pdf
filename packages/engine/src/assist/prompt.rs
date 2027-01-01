@@ -23,7 +23,6 @@ use crate::paragraphs;
 use crate::source_lang::{JAPANESE, name};
 use crate::text::{clip, strip};
 
-// The Python core sends the same prompts: both engines take them from its folder, so that there is one copy.
 const EXPLAIN: &str = include_str!("prompts/explain-vi.txt");
 const CHAT: &str = include_str!("prompts/chat-vi.txt");
 pub const BOOK: &str = include_str!("prompts/book-vi.txt");

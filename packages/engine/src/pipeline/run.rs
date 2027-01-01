@@ -5,7 +5,6 @@
 
 use std::collections::BTreeSet;
 use std::io;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -41,6 +40,7 @@ use crate::out_dir::read_map;
 use crate::pages::{canonical, to_spec};
 use crate::out_dir::RESULT_FILE;
 use crate::paragraphs::{self, Generator, drawn_records};
+use crate::panics::without_panic;
 use crate::redact::redact;
 use crate::replace::{Replacement, replace_all};
 use crate::resume::Resume;
@@ -151,14 +151,6 @@ pub(super) struct Prepared {
 /// Runs all steps, and returns the partial work for the caller to delete. `run` has the result and the costs, also when it fails.
 pub fn run(input: Input, tools: Tools<'_>, run: &mut Run) -> anyhow::Result<Arc<Resume>> {
     run_steps(input, tools, run, |job| job.steps())
-}
-
-/// What `work` returns. A panic in it is an error like any other, so that the money spent is counted and the finished part is kept.
-pub(super) fn without_panic<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
-    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
-        let text = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
-        Err(anyhow::anyhow!("lỗi bên trong chương trình: {}", text.unwrap_or("không rõ")))
-    })
 }
 
 pub(super) fn run_steps(

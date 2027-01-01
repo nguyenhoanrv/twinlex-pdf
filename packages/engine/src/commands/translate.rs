@@ -1,10 +1,9 @@
 //! Translates a PDF into Vietnamese.
-//!
-//! The command takes every argument of the Python core's, which still translates some documents ([`is_ours`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::model_args::ModelArgs;
 use crate::blocking::Blocking;
 use crate::cancel::{self, CancellationToken};
 use crate::env::Env;
@@ -15,7 +14,6 @@ use crate::onnx_temp;
 use crate::image_page;
 use crate::pipeline::{self, OcrMode, Options, Retranslate, Work};
 use crate::redact::log;
-use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, JAPANESE};
 
 /// The exit code of a run the user stopped.
@@ -84,33 +82,8 @@ pub struct Args {
     /// hủy (dọn dẹp rồi thoát mã 130) khi stdin bị đóng; app dùng trên Windows, nơi không có SIGTERM
     #[arg(long)]
     cancel_on_stdin_eof: bool,
-    /// file biến môi trường
-    #[arg(long, default_value = ".env")]
-    env_file: PathBuf,
-    /// model dạng nhà-cung-cấp/tên, ví dụ openrouter/deepseek/deepseek-chat, anthropic/claude-sonnet-4-5
-    #[arg(long)]
-    model: Option<String>,
-    /// model cho lượt soát (mặc định giống --model)
-    #[arg(long)]
-    review_model: Option<String>,
-    /// model cho lượt 0 rút thuật ngữ (mặc định giống --model)
-    #[arg(long)]
-    glossary_model: Option<String>,
-    /// base URL máy chủ OpenAI-compatible tự chọn
-    #[arg(long)]
-    api_base: Option<String>,
-    /// số request mỗi giây tới nhà cung cấp (mặc định 8)
-    #[arg(long)]
-    qps: Option<f64>,
-    /// số luồng song song của lượt 0 rút thuật ngữ và của các trang mục lục (mặc định 16)
-    #[arg(long)]
-    workers: Option<usize>,
-    /// The port of the Python core's proxy; this engine has none.
-    #[arg(long = "port", hide = true)]
-    _port: Option<u16>,
-    /// How long a request through that proxy may take.
-    #[arg(long = "timeout", hide = true)]
-    _timeout: Option<u64>,
+    #[command(flatten)]
+    models: ModelArgs,
 }
 
 impl Args {
@@ -173,37 +146,10 @@ impl Args {
             retouch: !self.no_retouch,
         }
     }
-
-    /// The arguments count more than the variables.
-    fn settings(&self, variables: &mut Env) -> anyhow::Result<Settings> {
-        if self.env_file.is_file() {
-            variables.load_file(&self.env_file)?;
-        }
-        let chosen = [
-            ("TWINLEX_REVIEW_MODEL", self.review_model.clone()),
-            ("TWINLEX_GLOSSARY_MODEL", self.glossary_model.clone()),
-            ("TWINLEX_API_BASE", self.api_base.clone()),
-            ("TWINLEX_QPS", self.qps.map(|qps| qps.to_string())),
-            ("TWINLEX_WORKERS", self.workers.map(|workers| workers.to_string())),
-        ];
-        for (name, value) in chosen {
-            if let Some(value) = value {
-                variables.set(name, value);
-            }
-        }
-        Ok(Settings::from_variables(variables, self.model.as_deref())?)
-    }
-}
-
-/// Whether this engine is the one for what the arguments ask for, with this document.
-pub fn is_ours(args: &Args) -> bool {
-    let wants_more = args.ocr == "force" || args.ocr_lang.is_some() || args.image_mode == "overlay";
-    let options = args.options();
-    !wants_more && pipeline::is_covered(&options) && !pipeline::has_figures(&options)
 }
 
 /// Says that the user stopped the command, and returns the exit code for it.
-pub fn cancelled(as_events: bool) -> i32 {
+fn cancelled(as_events: bool) -> i32 {
     let progress = Progress::new(as_events);
     progress.error("Đã hủy", None, true, None);
     progress.log("đã hủy");
@@ -238,7 +184,7 @@ async fn work(args: &Args, variables: &mut Env, progress: &Arc<Progress>, cancel
         cancel::on_eof(cancel::take_stdin()?, cancel);
     }
     args.check()?;
-    let settings = args.settings(variables)?;
+    let settings = args.models.settings(variables)?;
     let gateways = Gateways::new(variables.clone());
     let blocking = Blocking::new(cancel.clone());
     let job = {

@@ -1,17 +1,15 @@
 #!/usr/bin/env node
-// Generates the Python and Rust types of every schema in packages/contracts/schema/.
+// Generates the Rust types of every schema in packages/contracts/schema/.
 //
 //   npm run gen --workspace @twinlex/contracts             write the generated files
 //   npm run gen --workspace @twinlex/contracts -- --check  generate into a temporary directory and compare with
 //                                                                 the committed files; exit 1 with a diff when they differ
 //
-// Outputs (committed, each file starts with a "generated — do not edit" header, no timestamps):
-//   packages/core/src/twinlex/contracts/   pydantic v2 models (datamodel-code-generator, uv group `codegen`, ruff format)
+// Output (committed, each file starts with a "generated — do not edit" header, no timestamps):
 //   packages/contracts/rust/src/generated/ serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
 //
-// Every tool is pinned: datamodel-code-generator and
-// ruff in the `codegen` group of the root pyproject.toml (uv.lock), cargo-typify by `cargo install --locked --version`
-// into packages/contracts/.tools/ (never into ~/.cargo), rustfmt by the toolchain below.
+// Both tools are pinned: cargo-typify by `cargo install --locked --version` into packages/contracts/.tools/ (never into
+// ~/.cargo), rustfmt by the toolchain below.
 //
 // A schema may point at another schema file (`"$ref": "result.schema.json"`); such references are inlined into
 // `definitions` first, because typify only follows references inside one document.
@@ -30,17 +28,14 @@ const TOOLS = path.join(PKG, ".tools");
 export const TYPIFY_VERSION = "0.10.2";
 export const RUSTFMT_TOOLCHAIN = "1.100.0";
 
-/** Output directory of each language, relative to the repository root. */
-export const OUTPUTS = {
-  python: "packages/core/src/twinlex/contracts",
-  rust: "packages/contracts/rust/src/generated",
-};
+/** Relative to the repository root. */
+export const OUTPUT = "packages/contracts/rust/src/generated";
 
 const HEADER = "generated — do not edit. Source: packages/contracts/schema/; regenerate with `npm run gen --workspace @twinlex/contracts`.";
 
 class GenError extends Error {}
 
-/** Schema files, sorted, with the module name each language uses for them. */
+/** Schema files, sorted, with the name of their module. */
 export function schemaFiles() {
   return readdirSync(SCHEMA_DIR)
     .filter((f) => f.endsWith(".schema.json"))
@@ -141,83 +136,6 @@ function ensureRustfmt() {
   return found.stdout.trim();
 }
 
-// No ruff cache inside the output directory; no bytecode next to the generated modules.
-const pythonEnv = { ...process.env, RUFF_NO_CACHE: "true", PYTHONDONTWRITEBYTECODE: "1" };
-
-function genPython(bundles, outDir, work) {
-  const input = path.join(work, "python-input");
-  mkdirSync(input);
-  for (const { module, schema } of bundles) writeFileSync(path.join(input, `${module}.json`), JSON.stringify(schema, null, 2));
-  const header = `# ${HEADER}`;
-  run(
-    "uv",
-    [
-      "run",
-      "--frozen",
-      "--group",
-      "codegen",
-      "--project",
-      ROOT,
-      "datamodel-codegen",
-      "--input",
-      input,
-      "--input-file-type",
-      "jsonschema",
-      "--output",
-      outDir,
-      "--output-model-type",
-      "pydantic_v2.BaseModel",
-      "--target-python-version",
-      "3.12",
-      "--disable-timestamp",
-      "--use-standard-collections",
-      "--use-union-operator",
-      "--use-annotated",
-      "--field-constraints",
-      "--use-title-as-name",
-      "--use-schema-description",
-      "--use-field-description",
-      "--enum-field-as-literal",
-      "all",
-      // Python readers drop or fix bad items by hand and never refuse unknown keys; core-written models must keep them.
-      "--extra-fields",
-      "allow",
-      // No coercion: "2" is not the version 2, 2.0 is not a page, true is not a count (the hand-written readers check
-      // `isinstance` the same way). An int still validates as a float (JSON has one number type).
-      "--strict-types",
-      "str",
-      "int",
-      "float",
-      "bool",
-      "--formatters",
-      "ruff-format",
-      "--custom-file-header",
-      header,
-    ],
-    { cwd: ROOT, env: pythonEnv },
-  );
-  const modules = bundles.map((b) => b.module);
-  const init = [
-    header,
-    '"""Shapes of the files and streams shared by the core and the app, one module per schema."""',
-    "",
-    `__all__ = [${modules.map((m) => `"${m}"`).join(", ")}]`,
-    "",
-  ].join("\n");
-  writeFileSync(path.join(outDir, "__init__.py"), init);
-  // --isolated: ruff's defaults, never the lint config of packages/core (line-length 140) that `gen` would find when it
-  // writes in place, so in-place and `--check` output are the same bytes.
-  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--quiet", outDir], {
-    cwd: ROOT,
-    env: pythonEnv,
-  });
-  // A second pass must not change anything: the committed files are exactly what ruff format leaves.
-  run("uv", ["run", "--frozen", "--group", "codegen", "--project", ROOT, "ruff", "format", "--isolated", "--check", "--quiet", outDir], {
-    cwd: ROOT,
-    env: pythonEnv,
-  });
-}
-
 function genRust(bundles, outDir, work) {
   const typify = ensureTypify();
   const env = { ...process.env, RUSTFMT: ensureRustfmt() };
@@ -240,44 +158,31 @@ function genRust(bundles, outDir, work) {
   writeFileSync(path.join(outDir, "mod.rs"), modRs.join("\n"));
 }
 
-/** Generates every language into `root` (a directory standing for the repository root). */
+/** Generates the types into `root` (a directory standing for the repository root). */
 export function generate(root) {
   const bundles = schemaFiles().map((s) => ({ ...s, schema: bundle(s.file) }));
   const work = mkdtempSync(path.join(tmpdir(), "contracts-gen-"));
   try {
-    for (const dir of Object.values(OUTPUTS)) {
-      rmSync(path.join(root, dir), { recursive: true, force: true });
-      mkdirSync(path.join(root, dir), { recursive: true });
-    }
-    genPython(bundles, path.join(root, OUTPUTS.python), work);
-    genRust(bundles, path.join(root, OUTPUTS.rust), work);
+    const outDir = path.join(root, OUTPUT);
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
+    genRust(bundles, outDir, work);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
 function check(tmpRoot) {
-  let same = true;
-  for (const dir of Object.values(OUTPUTS)) {
-    const committed = path.join(ROOT, dir);
-    if (!existsSync(committed)) {
-      console.error(`missing: ${dir} (run gen)`);
-      same = false;
-      continue;
-    }
-    const proc = spawnSync("diff", ["-ruN", "-x", "__pycache__", "-x", ".ruff_cache", committed, path.join(tmpRoot, dir)], {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    if (proc.error) throw new GenError(`cannot run diff: ${proc.error.message}`);
-    if (proc.status === 1) {
-      process.stdout.write(proc.stdout.replaceAll(tmpRoot + path.sep, "<generated>/").replaceAll(ROOT + path.sep, ""));
-      same = false;
-    } else if (proc.status !== 0) {
-      throw new GenError(`diff failed: ${proc.stderr}`);
-    }
+  const committed = path.join(ROOT, OUTPUT);
+  if (!existsSync(committed)) {
+    console.error(`missing: ${OUTPUT} (run gen)`);
+    return false;
   }
-  return same;
+  const proc = spawnSync("diff", ["-ruN", committed, path.join(tmpRoot, OUTPUT)], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  if (proc.error) throw new GenError(`cannot run diff: ${proc.error.message}`);
+  if (proc.status > 1) throw new GenError(`diff failed: ${proc.stderr}`);
+  process.stdout.write(proc.stdout.replaceAll(tmpRoot + path.sep, "<generated>/").replaceAll(ROOT + path.sep, ""));
+  return proc.status === 0;
 }
 
 function main(argv) {
@@ -285,7 +190,7 @@ function main(argv) {
   if (unknown.length) throw new GenError(`unknown argument(s): ${unknown.join(" ")} (only --check)`);
   if (!argv.includes("--check")) {
     generate(ROOT);
-    console.log(`generated ${schemaFiles().length} schemas into ${Object.values(OUTPUTS).join(", ")}`);
+    console.log(`generated ${schemaFiles().length} schemas into ${OUTPUT}`);
     return 0;
   }
   const tmpRoot = mkdtempSync(path.join(tmpdir(), "contracts-check-"));

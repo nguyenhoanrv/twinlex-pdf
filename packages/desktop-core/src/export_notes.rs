@@ -155,7 +155,7 @@ pub fn check_export(dir: &Path, pdf: &str, side: Side, out_path: &str) -> Result
 pub fn build_annotate_command(core: &CoreInfo, c: &CheckedExport) -> Command {
     let cc = &core.command;
     let mut cmd = Command::new(&cc.program);
-    cmd.args(&cc.prefix).arg("annotate").arg(&c.pdf).arg("--notes").arg(&c.notes).arg("--side").arg(side_arg(c.side)).arg("--out").arg(&c.out);
+    cmd.arg("annotate").arg(&c.pdf).arg("--notes").arg(&c.notes).arg("--side").arg(side_arg(c.side)).arg("--out").arg(&c.out);
     cmd.current_dir(cc.cwd.as_deref().unwrap_or(&c.dir));
     prepare_core_child(&mut cmd);
     cmd.stdin(Stdio::null());
@@ -392,7 +392,7 @@ mod tests {
         let (pdf, dir) = translation(&root);
         let c = check_export(&dir, &s(&pdf), Side::Src, &s(&root.join("o.pdf"))).unwrap();
         let core = CoreInfo {
-            command: core_locator::CoreCommand { source: core_locator::CoreSource::Installed, program: "/bin/echo".into(), prefix: vec![], cwd: None, display: "echo".into() },
+            command: core_locator::CoreCommand { source: core_locator::CoreSource::Installed, program: "/bin/echo".into(), cwd: None, display: "echo".into() },
             version: "t".into(),
             skipped: vec![],
         };

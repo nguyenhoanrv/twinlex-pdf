@@ -38,7 +38,7 @@ impl Drop for Turn {
     }
 }
 
-/// The command, without the keys and settings a developer may have and with accounts of its own. No document goes to another engine.
+/// The command, without the keys and settings a developer may have and with accounts of its own.
 pub fn twinlex() -> Command {
     static ACCOUNTS: LazyLock<tempfile::TempDir> = LazyLock::new(|| tempfile::tempdir().unwrap());
     // The app on Windows gives its path in the canonical form, with `\\?\` in front.
@@ -47,7 +47,7 @@ pub fn twinlex() -> Command {
     let mut command = Command::new(packaged.map_or_else(built, |bin| bin.join(format!("twinlex{}", std::env::consts::EXE_SUFFIX))));
     command.env_clear();
     command.envs(Env::of_this_process().without_secrets().iter().filter(|(name, _)| !name.starts_with("TWINLEX_")));
-    command.envs([("TWINLEX_ACCOUNTS_FILE", ACCOUNTS.path().join("accounts.json").as_os_str()), ("TWINLEX_ENGINE", OsStr::new("rust"))]);
+    command.env("TWINLEX_ACCOUNTS_FILE", ACCOUNTS.path().join("accounts.json"));
     command
 }
 
@@ -195,7 +195,6 @@ impl Running {
         while self.event().is_some() {}
         let code = self.child.wait().unwrap().code();
         let stderr = self.errors.join().unwrap();
-        assert!(!stderr.contains("lõi Python"), "another engine ran: {stderr}");
         let events = self.stdout.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
         Ended { code, events, stdout: self.stdout, stderr }
     }

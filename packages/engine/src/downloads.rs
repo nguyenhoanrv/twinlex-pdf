@@ -5,8 +5,8 @@
 //! fixed revision, and a file that does not match is thrown away. A second address is tried when the first one fails. Each package can also be put
 //! into its folder by hand; the error message says which files, from where and where to. A broken transfer starts that file again.
 //!
-//! The Python core (`downloads.py`) has the same table, folders and locks: what one of the two downloaded, the other finds, and both never
-//! download the same file at once. A test compares the tables. BabelDOC and RapidOCR look for these files in the same folders too.
+//! Earlier versions of the app, whose core was written in Python, and BabelDOC keep these files in the same folders and under the same names:
+//! what a user has downloaded once is found again.
 
 use std::fs::{self, File as Disk};
 use std::io::{self, Write};
@@ -93,7 +93,7 @@ pub const OCR_MODELS: Package = Package {
         },
     ],
     sources: &[
-        // The wheel of the version the Python core uses, which ships both files (address and hash as in uv.lock).
+        // The wheel of RapidOCR, which ships both files.
         Source::Archive {
             file: File {
                 name: "rapidocr-3.10.0-py3-none-any.whl",
@@ -246,7 +246,7 @@ fn open_lock(path: &Path, _waited: Duration) -> io::Result<Option<Disk>> {
 
 /// Opens the lock file; nothing when it has to be tried again, because another process is deleting it.
 ///
-/// Without FILE_SHARE_DELETE, which Rust gives by default: `filelock` deletes the file when it has given the lock back. Under a process that
+/// Without FILE_SHARE_DELETE, which Rust gives by default: earlier versions of the app delete the file when they have given the lock back. Under a process that
 /// waits for the lock, or has just got it, that would leave a file no other process can open.
 #[cfg(windows)]
 fn open_lock(path: &Path, waited: Duration) -> io::Result<Option<Disk>> {
@@ -264,7 +264,7 @@ fn open_lock(path: &Path, waited: Duration) -> io::Result<Option<Disk>> {
     }
 }
 
-/// A lock between processes, on the file the Python core's `filelock` locks: `flock` on Unix, `LockFileEx` on Windows. The engine leaves the
+/// A lock between processes, also with an earlier version of the app: `flock` on Unix, `LockFileEx` on Windows. The engine leaves the
 /// file there, because removing a locked file would split the waiting processes.
 pub struct FolderLock(#[allow(dead_code, reason = "closing the file gives the lock back")] Disk);
 

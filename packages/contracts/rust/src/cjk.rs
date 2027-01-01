@@ -1,5 +1,4 @@
-//! The single definition of "CJK text" (Han, kana, full-width punctuation) and the helpers for joining Japanese text: the rule of the
-//! Python core's `cjk.py`. Every place that needs to know whether a character is Japanese uses this module instead of its own ranges.
+//! The single definition of "CJK text" (Han, kana, full-width punctuation) and the helpers for joining Japanese text. Every place that needs to know whether a character is Japanese uses this module instead of its own ranges.
 
 use std::sync::LazyLock;
 

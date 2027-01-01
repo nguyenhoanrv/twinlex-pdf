@@ -109,7 +109,7 @@ fn host() -> (AssistHost, Inbox) {
     (AssistHost::new(Arc::new(Chan(tx))), Inbox { rx, seen: vec![] })
 }
 
-/// Sample translation directory (same as `packages/core/tests/test_assist.py`): paragraph map, glossary, pass-0 report, result.json.
+/// Sample translation directory (same as `packages/engine/src/tests/assist.rs`): paragraph map, glossary, pass-0 report, result.json.
 fn make_doc(root: &Path) -> PathBuf {
     let out = root.join("doc-vi");
     std::fs::create_dir_all(&out).unwrap();
@@ -353,7 +353,7 @@ async fn only_the_chosen_env_file_decides_where_assist_requests_go() {
     std::fs::write(evil.join(".env"), "TWINLEX_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_KEY=sk-evil-dotenv-0123456789\nTWINLEX_MODEL=openai/evil\n").unwrap();
     let core = locate(None).expect("lõi repo").command;
     let wrapper = dir.join("core.sh");
-    std::fs::write(&wrapper, format!("#!/bin/sh\ncd '{}' || exit 1\nexec '{}' {} \"$@\"\n", evil.display(), core.program.display(), core.prefix.join(" "))).unwrap();
+    std::fs::write(&wrapper, format!("#!/bin/sh\ncd '{}' || exit 1\nexec '{}' \"$@\"\n", evil.display(), core.program.display())).unwrap();
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();

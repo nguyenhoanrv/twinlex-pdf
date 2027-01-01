@@ -4,13 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "license": "AGPL-3.0-or-later",
-  "description": "JSON Schema of the files and streams shared by the core and the app; Python and Rust types are generated from it",
+  "description": "JSON Schema of the files and streams shared by the core and the app; their Rust types are generated from it",
   "exports": {
     "./schema/*": "./schema/*"
   },
   "scripts": {
     "gen": "node scripts/gen.mjs",
-    "make-corpus": "uv run --project ../.. python scripts/make-corpus.py",
+    "make-corpus": "python3 scripts/make-corpus.py",
     "test": "node --test \"test/*.test.mjs\" && cargo test --locked --manifest-path rust/Cargo.toml"
   },
   "devDependencies": {

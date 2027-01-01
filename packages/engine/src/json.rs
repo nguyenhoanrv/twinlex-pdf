@@ -1,4 +1,5 @@
-//! JSON text and values as the Python core writes them, so that files and streams stay the same whichever engine wrote them.
+//! JSON text and values as Python writes them, as the core of earlier versions was: a file that is written again stays the same, and so do the
+//! keys and fingerprints made from such text.
 
 use std::io::{self, Write};
 

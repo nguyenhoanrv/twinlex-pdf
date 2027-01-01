@@ -7,7 +7,7 @@
 //!   `translate://stderr`  payload `{ job_id, line }`, one log line
 //!   `translate://exit`    payload `{ job_id, code, cancelled }` once the process has ended and cleanup is done
 //! Only one translate core runs at a time (`JobState` holds a single slot): a second job is rejected until the previous one has fully exited.
-//! The process runs in its own process group so cancelling can clean up the whole child tree (BabelDOC, ocrmypdf).
+//! The process runs in its own process group so cancelling can clean up the whole child tree (the model gateway).
 //!
 //! The core's configuration comes only from the env file the user picked in Settings and from the app's flags: the child's environment
 //! is cleaned (`scrub_core_env`) and `--env-file` is always passed (`/dev/null` when none is picked), so a `.env` file in the working
@@ -175,8 +175,8 @@ pub const NO_ENV_FILE: &str = "/dev/null";
 pub const NO_ENV_FILE: &str = "NUL";
 
 /// Environment variables that must not pass from the app to the core: keys, provider base URLs and twinlex's own config
-/// (and `LITELLM_*`, which a core from before the model gateway still reads: the user can point the app at one). `*_BASE_URL` (OpenAI,
-/// Anthropic SDK) and `UV_ENV_FILE` (makes `uv run` load another env file) can also change where requests go, so they are removed too. The cloud providers' own variables (AWS, Google, Cloudflare, Hugging Face,
+/// (and what a Python core of an earlier version reads, which the user can point the app at: `LITELLM_*`, and `UV_ENV_FILE` when uv starts
+/// it). `*_BASE_URL` (OpenAI, Anthropic SDK) can also change where requests go, so they are removed too. The cloud providers' own variables (AWS, Google, Cloudflare, Hugging Face,
 /// Azure OpenAI) are removed because the core would use whatever this machine happens to have set and bill that account. A key saved in
 /// the app is not affected: it reaches the core only through `--env-file`.
 pub fn is_scrubbed_var(name: &OsStr) -> bool {
@@ -195,8 +195,8 @@ pub fn is_scrubbed_var(name: &OsStr) -> bool {
 }
 
 /// Variables an AppImage's `AppRun` and the GTK/WebKit stack set for the app itself; the core must not inherit them: `LD_LIBRARY_PATH`
-/// would point its binary libraries at the app's bundled ones (and leak into every grandchild such as ocrmypdf), `PYTHONHOME` and
-/// `PYTHONPATH` would make the core's own Python load the standard library of the AppDir (it dies at start-up), the others only
+/// would point it and the model gateway at the app's bundled libraries, `PYTHONHOME` and `PYTHONPATH` would make the Python core of an
+/// earlier version load the standard library of the AppDir (it dies at start-up), the others only
 /// describe the app's own mount.
 pub fn is_appimage_leak_var(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
@@ -236,7 +236,7 @@ pub fn scrub_core_env(cmd: &mut Command) {
 
 const MAX_MODEL_LEN: usize = 200;
 
-/// A valid model name (`<prefix>/<name>`), without whitespace, not starting with `-` so argparse cannot
+/// A valid model name (`<prefix>/<name>`), without whitespace, not starting with `-` so the core cannot
 /// mistake it for a flag. Returns the trimmed model, or `None` if left empty.
 pub fn normalize_model(model: Option<&str>) -> Result<Option<String>, String> {
     let Some(model) = model.map(str::trim).filter(|m| !m.is_empty()) else {
@@ -315,7 +315,7 @@ pub fn validate_pages(pages: &str) -> Result<(), String> {
 }
 
 /// Common part of every core spawn (translate, assistant): cleaned environment, the app's token file, extended PATH, unbuffered
-/// UTF-8 Python, stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
+/// UTF-8 output also from a Python core of an earlier version, stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
 pub fn prepare_core_child(cmd: &mut Command) {
     scrub_core_env(cmd);
     if let Some(file) = accounts::accounts_file() {
@@ -344,7 +344,7 @@ pub fn expected_out_dir(input: &str, out: Option<&str>) -> Option<PathBuf> {
 pub fn build_command(core: &CoreInfo, input: &str, options: &TranslateOptions) -> Command {
     let c = &core.command;
     let mut cmd = Command::new(&c.program);
-    cmd.args(&c.prefix).arg("translate").arg(input).arg("--progress-json");
+    cmd.arg("translate").arg(input).arg("--progress-json");
     let env_file = options.env_file.as_deref().filter(|s| !s.is_empty()).unwrap_or(NO_ENV_FILE);
     cmd.arg("--env-file").arg(env_file);
     if let Ok(Some(model)) = normalize_model(options.model.as_deref()) {
@@ -629,7 +629,7 @@ mod tests {
 
     fn fake_core() -> CoreInfo {
         CoreInfo {
-            command: CoreCommand { source: CoreSource::Installed, program: "/bin/echo".into(), prefix: vec![], cwd: None, display: "echo".into() },
+            command: CoreCommand { source: CoreSource::Installed, program: "/bin/echo".into(), cwd: None, display: "echo".into() },
             version: "test".into(),
             skipped: vec![],
         }
@@ -931,7 +931,7 @@ mod tests {
         std::fs::write(&path, script).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         CoreInfo {
-            command: CoreCommand { source: CoreSource::Custom, program: path.clone(), prefix: vec![], cwd: Some(dir.to_path_buf()), display: path.display().to_string() },
+            command: CoreCommand { source: CoreSource::Custom, program: path.clone(), cwd: Some(dir.to_path_buf()), display: path.display().to_string() },
             version: "t".into(),
             skipped: vec![],
         }

@@ -1,4 +1,4 @@
-//! Whether a text contains a term of the glossary: the rule of the core's `term_match.py`, which explains it. Both run the cases of
+//! Whether a text contains a term of the glossary: the app and the engine both use this rule. Its cases are in
 //! `packages/contracts/fixtures/term-match-cases.json`; a change here needs the same change there.
 
 use std::collections::HashMap;
@@ -149,7 +149,7 @@ pub fn contains<T: AsRef<str>>(raw: &str, terms: impl IntoIterator<Item = T>) ->
 mod tests {
     use super::*;
 
-    /// The same cases as the Python core's `test_term_match.py`.
+    /// The shared cases.
     #[test]
     fn shared_cases() {
         let cases: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/term-match-cases.json")).unwrap();

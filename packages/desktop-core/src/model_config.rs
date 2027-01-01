@@ -11,7 +11,7 @@
 //! reports variable names. The file is `0600` in a `0700` directory (Unix; Windows relies on the inherited ACL of the local data
 //! directory), and the interface never reads that directory.
 //!
-//! The same text format is read by `packages/core/tests/test_redact.py` (`MANAGED_ENV_FILE`).
+//! The engine reads it in `packages/engine/src/env.rs`.
 
 use crate::backend::{Backend, blocking};
 use crate::contracts::model_catalog::ProviderInfo;
@@ -39,7 +39,7 @@ pub const API_BASE_VAR: &str = "TWINLEX_API_BASE";
 const MAX_KEY_LEN: usize = 4096;
 const MAX_API_BASE_LEN: usize = 2048;
 const MAX_MANAGED_BYTES: u64 = 1 << 20;
-/// `uv run` may have to sync the environment on the first call; listing live models adds a 10 s timeout inside the core.
+/// The first start of a core can be slow (a virus scanner reads it whole); listing live models adds a 10 s timeout inside the core.
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(120);
 const FILE_MODE: u32 = 0o600;
 #[cfg(unix)]
@@ -279,7 +279,7 @@ pub(crate) fn valid_provider_id(id: &str) -> bool {
 pub fn build_catalog_command(core: &CoreInfo, request: &CatalogRequest, env_file: Option<&Path>) -> Result<Command, String> {
     let c = &core.command;
     let mut cmd = Command::new(&c.program);
-    cmd.args(&c.prefix).arg("catalog");
+    cmd.arg("catalog");
     if let Some(provider) = request.provider.as_deref() {
         if !valid_provider_id(provider) {
             return Err(format!("Provider \"{provider}\" không hợp lệ."));
@@ -369,7 +369,7 @@ mod tests {
         save_in(&dir, &key("ANTHROPIC_API_KEY", "sk-ant-test=abc==def")).unwrap();
         save_in(&dir, &key("OPENAI_API_KEY", "sk-openai-0123456789")).unwrap();
         save_in(&dir, &SaveRequest { api_base: Some("http://localhost:11434/v1".into()), ..Default::default() }).unwrap();
-        // Same bytes as `MANAGED_ENV_FILE` in packages/core/tests/test_redact.py: sorted names, a key may contain `=`, the custom key is present but empty.
+        // Sorted names, a key may contain `=`, the custom key is present but empty.
         assert_eq!(
             text(&dir),
             "ANTHROPIC_API_KEY=sk-ant-test=abc==def\nOPENAI_API_KEY=sk-openai-0123456789\nTWINLEX_API_BASE=http://localhost:11434/v1\nTWINLEX_CUSTOM_API_KEY=\n"
@@ -568,7 +568,7 @@ mod tests {
 
     fn fake_core() -> CoreInfo {
         CoreInfo {
-            command: CoreCommand { source: CoreSource::Custom, program: "/lõi/giả".into(), prefix: vec!["run".into()], cwd: None, display: "lõi giả".into() },
+            command: CoreCommand { source: CoreSource::Custom, program: "/lõi/giả".into(), cwd: None, display: "lõi giả".into() },
             version: "gia".into(),
             skipped: vec![],
         }
@@ -583,14 +583,14 @@ mod tests {
         let core = fake_core();
         let file = PathBuf::from("/cấu hình/secrets/model.env");
         let cmd = build_catalog_command(&core, &CatalogRequest::default(), None).unwrap();
-        assert_eq!(args(&cmd), ["run", "catalog"]);
+        assert_eq!(args(&cmd), ["catalog"]);
         let request = CatalogRequest { provider: Some("other".into()), live: true, base_url: Some("http://localhost:11434/v1".into()), core_path: None };
         let cmd = build_catalog_command(&core, &request, Some(&file)).unwrap();
         let a = args(&cmd);
-        assert_eq!(a, ["run", "catalog", "--provider", "other", "--live", "--env-file", "/cấu hình/secrets/model.env", "--base-url", "http://localhost:11434/v1"]);
+        assert_eq!(a, ["catalog", "--provider", "other", "--live", "--env-file", "/cấu hình/secrets/model.env", "--base-url", "http://localhost:11434/v1"]);
         assert!(!a.join(" ").contains(CANARY));
         let plain = build_catalog_command(&core, &CatalogRequest { provider: Some("anthropic".into()), ..Default::default() }, Some(&file)).unwrap();
-        assert_eq!(args(&plain), ["run", "catalog", "--provider", "anthropic"], "danh sách tĩnh không cần file key");
+        assert_eq!(args(&plain), ["catalog", "--provider", "anthropic"], "danh sách tĩnh không cần file key");
         assert!(build_catalog_command(&core, &CatalogRequest { provider: Some("--live".into()), ..Default::default() }, None).is_err());
         assert!(build_catalog_command(&core, &CatalogRequest { live: true, ..Default::default() }, None).is_err());
         let bad_base = CatalogRequest { provider: Some("other".into()), live: true, base_url: Some("http://u:p@h/v1".into()), core_path: None };
@@ -604,7 +604,7 @@ mod tests {
         let path = dir.join("core.sh");
         fs::write(&path, format!("#!/bin/sh\nprintf '%s\\n' '{stderr}' >&2\nprintf '%s\\n' '{stdout}'\nexit {code}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        CoreInfo { command: CoreCommand { source: CoreSource::Custom, program: path, prefix: vec![], cwd: None, display: "lõi giả".into() }, version: "gia".into(), skipped: vec![] }
+        CoreInfo { command: CoreCommand { source: CoreSource::Custom, program: path, cwd: None, display: "lõi giả".into() }, version: "gia".into(), skipped: vec![] }
     }
 
     #[tokio::test]

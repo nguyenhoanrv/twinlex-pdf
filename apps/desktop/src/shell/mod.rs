@@ -38,7 +38,6 @@ use crate::ui;
 use crate::update::{self, News, Updates};
 pub use sidebar::Room;
 
-pub const INSTALL_COMMAND: &str = "uv tool install --from /đường/dẫn/tới/twinlex twinlex";
 /// The toast that says the core is missing, closed once it is found.
 const CORE_SCOPE: &str = "core-missing";
 /// The parts that light up while files are dragged over the window.
@@ -398,7 +397,7 @@ impl Shell {
             AppEvent::CoreChecked => {
                 toasts::close_scope(CORE_SCOPE, window, cx);
                 if let CoreStatus::Missing(why) = state.read(cx).core() {
-                    let text = format!("Bạn vẫn đọc được PDF, nhưng chưa dịch được. Cài lõi bằng lệnh {INSTALL_COMMAND}, hoặc chọn lõi trong Cài đặt. Chi tiết: {why}");
+                    let text = format!("Bạn vẫn đọc được PDF, nhưng chưa dịch được. {why}");
                     Message::error(text).title("Chưa tìm thấy lõi dịch twinlex").scope(CORE_SCOPE).action("Mở Cài đặt", settings::open).show(window, cx);
                 }
             }

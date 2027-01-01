@@ -11,8 +11,8 @@ compact `serde_json::to_string` plus a newline for notes, chat and overrides, an
 `to_string_pretty` without a newline for recents. corpus/README.md says how each reader treats the `readable` and
 `corpus-invalid` files.
 
-  uv run python packages/contracts/scripts/make-corpus.py            write the files
-  uv run python packages/contracts/scripts/make-corpus.py --check    exit 1 when the committed files differ
+  python3 packages/contracts/scripts/make-corpus.py            write the files
+  python3 packages/contracts/scripts/make-corpus.py --check    exit 1 when the committed files differ
 """
 from __future__ import annotations
 

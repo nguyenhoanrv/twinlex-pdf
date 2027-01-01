@@ -13,16 +13,14 @@ pub mod translate;
 use std::ffi::OsString;
 use std::io::{self, Write};
 
-use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 
 use crate::cancel::CancellationToken;
 use crate::env::Env;
 use crate::json::line;
 use crate::redact::log;
-use crate::{Engine, engine_for};
 
-// What argparse, which reads the arguments of the other commands, allows too: a shortened option, and one given twice.
+// A shortened option and one given twice are allowed, as they have always been.
 #[derive(Parser)]
 #[command(name = "twinlex", version, about = "Dịch PDF sang tiếng Việt và làm việc với bản dịch", infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
 struct Cli {
@@ -55,35 +53,6 @@ fn runtime() -> io::Result<tokio::runtime::Runtime> {
 
 fn with_name(args: &[OsString]) -> impl Iterator<Item = OsString> {
     std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned())
-}
-
-/// Whether this engine does the translation these arguments ask for; `all` gives it every document. The help is its own; other arguments it
-/// cannot read are for the Python core to judge.
-pub fn can_translate(args: &[OsString], all: bool) -> bool {
-    match Cli::try_parse_from(with_name(args)) {
-        Ok(Cli { command: Command::Translate(args) }) => all || translate::is_ours(&args),
-        Ok(_) => false,
-        Err(e) => e.kind() == ErrorKind::DisplayHelp,
-    }
-}
-
-/// The engine for these arguments, or `None` when `cancel` is cancelled first: reading a long document takes seconds. When this engine panics
-/// over it, the Python core may still translate it.
-pub fn choose(args: &[OsString], variables: Env, cancel: &CancellationToken) -> Option<Engine> {
-    let args = args.to_vec();
-    chosen(move || engine_for(&args, &variables), cancel)
-}
-
-fn chosen(choose: impl FnOnce() -> Engine + Send + 'static, cancel: &CancellationToken) -> Option<Engine> {
-    let (done, chosen) = tokio::sync::oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = done.send(choose()); // nobody waits any more after a cancellation
-    });
-    let chosen = async { chosen.await.unwrap_or(Engine::Python) };
-    match runtime() {
-        Ok(runtime) => runtime.block_on(cancel.run_until_cancelled(chosen)),
-        Err(_) => Some(Engine::Python),
-    }
 }
 
 /// The assistant writes its lines itself.
@@ -151,17 +120,5 @@ mod tests {
         assert_eq!(run(&args, &cancel), 1);
         cancel.cancel();
         assert_eq!(run(&args, &cancel), 130);
-    }
-
-    #[test]
-    fn a_document_that_brings_the_choice_down_goes_to_the_python_core() {
-        let endless = || loop {
-            std::thread::park();
-        };
-        let cancel = CancellationToken::new();
-        assert_eq!(chosen(|| panic!("một PDF lạ"), &cancel), Some(Engine::Python));
-        assert_eq!(chosen(|| Engine::Rust, &cancel), Some(Engine::Rust));
-        cancel.cancel();
-        assert_eq!(chosen(endless, &cancel), None);
     }
 }
