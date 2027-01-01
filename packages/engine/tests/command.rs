@@ -104,7 +104,8 @@ fn the_python_core_ends_when_the_engine_is_killed_or_its_stdin_closed() {
     for kill in [true, false] {
         let folder = tempfile::tempdir().unwrap();
         let (pdf, out) = (format!("{REPOSITORY}/tools/golden/fixtures/text.pdf"), folder.path().join("out"));
-        let args = ["translate", &pdf, "--out", out.to_str().unwrap(), "--model", "openai/stub", "--api-base", &base, "--progress-json"];
+        let mut args = vec!["translate", &pdf, "--out", out.to_str().unwrap(), "--model", "openai/stub", "--api-base", &base];
+        args.extend(["--progress-json", "--cancel-on-stdin-eof"]);
         let mut engine = twinlex(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
         let mut stdout = BufReader::new(engine.stdout.take().unwrap());
         let mut first = String::new();

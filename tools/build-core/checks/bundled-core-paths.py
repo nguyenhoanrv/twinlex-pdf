@@ -8,7 +8,7 @@ not run on its own.
 The core's environment has only a minimal PATH, an empty user directory (no caches at all), a fake key and a proxy pointing at a closed
 port: every outbound connection other than the local fake LLM fails, so a route that needs to download something fails here instead of on
 the user's machine. The models the core does download are copied from `--models` after the first check, which needs them missing.
-Standard library only, so it runs with the core's own python, on macOS and Windows.
+Standard library only, so it runs with the core's own python, on every system.
 
 Every route starts the engine, `<core>/bin/twinlex`, as the app does; the engine hands most commands to the Python core beside it.
 In --trace mode the routes that show which Python packages are needed skip the engine and go through bundled-trace-launch.py (same
@@ -96,6 +96,22 @@ MODEL_FILES = (
     "twinlex/rapidocr/PP-OCRv6_det_small.onnx",
     "twinlex/rapidocr/PP-OCRv6_rec_small.onnx",
 )
+EMBEDDING_FILES = (
+    "twinlex/embed/models-e5-small-v1/model-int8.onnx",
+    "twinlex/embed/models-e5-small-v1/tokenizer.json",
+)
+
+
+def put_models(names: tuple[str, ...], models: Path, env: dict) -> None:
+    """Copies files to where the core would have downloaded them."""
+    for name in names:
+        target = Path(env["HOME"]) / ".cache" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not (models / name).is_file():
+            sys.exit(
+                f"Lỗi: không thấy {models / name}; chạy tools/build-core/build-core.py trước, hoặc đặt --models"
+            )
+        shutil.copyfile(models / name, target)
 
 
 def leave_links_of_an_old_version(work: Path, cache: Path) -> None:
@@ -166,37 +182,6 @@ def first_run_without_network(
     )
 
 
-# Whole-book search in the bundled core: tokenizers declares huggingface_hub, which build-core prunes, so Tokenizer.from_file must work
-# without it; then a small index over text.pdf (a random stand-in for the embedding model, which is downloaded on first use and not bundled)
-# runs PyMuPDF chunking, the BM25 rank and the float16 vector file.
-BOOK_SEARCH_CHECK = """
-import importlib.util, os, sys
-from pathlib import Path
-assert importlib.util.find_spec("huggingface_hub") is None, "huggingface_hub is still bundled"
-import numpy as np
-from tokenizers import Tokenizer, models, pre_tokenizers
-from twinlex import book_index, embed_model
-work, pdf = Path(sys.argv[1]), Path(sys.argv[2])
-tok = Tokenizer(models.WordLevel({"[UNK]": 0, "rate": 1, "limiter": 2}, unk_token="[UNK]"))
-tok.pre_tokenizer = pre_tokenizers.Whitespace()
-tok.save(str(work / "tokenizer.json"))
-ids = Tokenizer.from_file(str(work / "tokenizer.json")).encode("rate limiter").ids
-assert ids == [1, 2], ids
-class Embedder:
-    model_id = "stand-in"
-    def embed(self, texts, kind):
-        v = np.random.default_rng(len(texts)).normal(size=(len(texts), 8)).astype(np.float32)
-        return v / np.linalg.norm(v, axis=1, keepdims=True)
-out = work / "book-index-out"
-out.mkdir(exist_ok=True)
-index = book_index.build(pdf, out, Embedder())
-assert book_index.load(out, Embedder()) is not None
-hits = index.search("attention", ["transformer"]).hits
-assert hits, "no hit"
-print("ok", len(index.chunks), "chunks")
-"""
-
-
 def report(ok: bool, what: str, started: float, detail: str = "") -> None:
     print(f"  {'ok  ' if ok else 'LỖI'} {what} ({time.monotonic() - started:.0f}s){' ' + detail if detail else ''}", flush=True)
     if not ok:
@@ -263,14 +248,7 @@ def main() -> None:
     report(
         ok, "lần đầu chưa có model và mất mạng, sau khi cập nhật từ bản cũ", t, detail
     )
-    for name in MODEL_FILES:
-        target = Path(env["HOME"]) / ".cache" / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if not (models / name).is_file():
-            sys.exit(
-                f"Lỗi: không thấy {models / name}; chạy tools/build-core/build-core.py trước, hoặc đặt --models"
-            )
-        shutil.copyfile(models / name, target)
+    put_models(MODEL_FILES, models, env)
 
     translated: dict[str, Path] = {}
     # Each file must take its own route: the scan through OCR (result.json has "ocr"), the slides through the image-page route (has
@@ -345,13 +323,8 @@ def main() -> None:
         report(False, "annotate", t, "không có paragraphs.json của translate text")
 
     t = time.monotonic()
-    ok, detail = assist(cli, env, base, text_out, paragraphs[0] if paragraphs else None, work)
-    report(ok, "assist explain và chat", t, detail)
-
-    t = time.monotonic()
-    rc, out = run_bounded([str(core_python(core)), "-B", "-c", BOOK_SEARCH_CHECK, str(work), str(text_pdf)],
-                          {**env, "PYTHONPATH": str(core / "site-packages")}, 120, work, work / "book-search.log")
-    report(rc == 0, "tìm cả sách: tokenizers không cần huggingface_hub, lập và tìm chỉ mục", t, f"rc={rc}, xem book-search.log")
+    ok, detail = assist(engine, env, base, text_out, paragraphs[0] if paragraphs else None, work, text_pdf, models)
+    report(ok, "assist explain, chat và hỏi cả sách", t, detail)
 
     t = time.monotonic()
     env_file = work / "check.env"
@@ -422,9 +395,10 @@ def cancel_by_closing_stdin(cli: list[str], env: dict, work: Path, pdf: Path, ll
     return ok, f"rc={rc} sự kiện cuối={last.get('type')} cancelled={last.get('cancelled')}"
 
 
-def assist(cli: list[str], env: dict, base: str, out_dir: Path, paragraph: dict | None, work: Path) -> tuple[bool, str]:
-    """One Explain and one chat question through `assist --stdio`; each must give text (AG-UI `TEXT_MESSAGE_CONTENT`) then
-    `RUN_FINISHED`. Closing stdin must make it exit."""
+def assist(cli: list[str], env: dict, base: str, out_dir: Path, paragraph: dict | None, work: Path, pdf: Path, models: Path) -> tuple[bool, str]:
+    """One Explain and one chat question through `assist --stdio`, and one about the whole book; each must give text (AG-UI
+    `TEXT_MESSAGE_CONTENT`) then `RUN_FINISHED`. The last one is asked twice: first without the embedding model, which cannot be downloaded
+    here, then with it, when ONNX Runtime has to run it. Closing stdin must make it exit."""
     if paragraph is None:
         return False, "không có đoạn để hỏi"
     log = open(work / "assist.log", "w", encoding="utf-8")
@@ -449,15 +423,20 @@ def assist(cli: list[str], env: dict, base: str, out_dir: Path, paragraph: dict 
                 return seen
         raise TimeoutError(f"hết giờ, đã nhận {seen[-3:]}")
 
+    def ask(rid: str, timeout: float = 60.0, **question) -> list[dict]:
+        proc.stdin.write(json.dumps({"id": rid, "type": "ask", "model": "openai/stub", "out_dir": str(out_dir), **question}) + "\n")
+        proc.stdin.flush()
+        return wait(lambda e: e.get("id") == rid and e.get("type") in ("RUN_FINISHED", "RUN_ERROR"), timeout)
+
     try:
         wait(lambda e: e.get("type") == "ready")
-        common = {"type": "ask", "model": "openai/stub", "out_dir": str(out_dir), "paragraph_id": paragraph["id"], "side": "src"}
-        proc.stdin.write(json.dumps({"id": "e1", "mode": "explain", "selection": paragraph["src_text"][:30], "messages": [], **common}) + "\n")
-        proc.stdin.flush()
-        explain = wait(lambda e: e.get("id") == "e1" and e.get("type") in ("RUN_FINISHED", "RUN_ERROR"))
-        proc.stdin.write(json.dumps({"id": "c1", "mode": "chat", "messages": [{"role": "user", "content": "Đoạn này nói gì?"}], **common}) + "\n")
-        proc.stdin.flush()
-        chat = wait(lambda e: e.get("id") == "c1" and e.get("type") in ("RUN_FINISHED", "RUN_ERROR"))
+        passage = {"paragraph_id": paragraph["id"], "side": "src"}
+        explain = ask("e1", mode="explain", selection=paragraph["src_text"][:30], messages=[], **passage)
+        chat = ask("c1", mode="chat", messages=[{"role": "user", "content": "Đoạn này nói gì?"}], **passage)
+        whole_book = {"mode": "chat", "scope": "book", "pdf": str(pdf), "messages": [{"role": "user", "content": "attention transformer"}]}
+        offline = ask("b1", 120.0, **whole_book)
+        put_models(EMBEDDING_FILES, models, env)
+        book = ask("b2", 120.0, **whole_book)
         proc.stdin.close()
         proc.wait(timeout=15)
     except Exception as e:  # noqa: BLE001  any error means the assist route is broken, without stopping the whole test
@@ -466,8 +445,13 @@ def assist(cli: list[str], env: dict, base: str, out_dir: Path, paragraph: dict 
         if proc.poll() is None:
             kill_tree(proc)
         log.close()
-    good = all(any(e.get("type") == "TEXT_MESSAGE_CONTENT" for e in evs) and evs[-1].get("type") == "RUN_FINISHED" for evs in (explain, chat))
-    return good and proc.returncode == 0, f"rc={proc.returncode} explain={explain[-1].get('type')} chat={chat[-1].get('type')}"
+    good = all(any(e.get("type") == "TEXT_MESSAGE_CONTENT" for e in evs) and evs[-1].get("type") == "RUN_FINISHED"
+               for evs in (explain, chat, book))
+    found = [json.loads(e["content"])["passages"] for e in book if e.get("type") == "TOOL_CALL_RESULT"]
+    good = good and offline[-1].get("code") == "book_index" and bool(found and found[0]) and proc.returncode == 0
+    ends = " ".join(f"{name}={evs[-1].get('type')}" for name, evs in (("explain", explain), ("chat", chat), ("sách", book)))
+    return good, (f"rc={proc.returncode} {ends} đoạn tìm được={len(found[0]) if found else 0} "
+                  f"chưa có model={offline[-1].get('code')} {book[-1].get('message') or ''}")
 
 
 if __name__ == "__main__":

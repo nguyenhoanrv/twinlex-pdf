@@ -63,8 +63,7 @@ ONNXRUNTIME_LINUX = {
 # - websockets: comes with gradio_client; the openai package only loads it for its realtime connections
 # - pdf2zh_next's other translators (the core always calls OpenAI-compatible through the review proxy): azure deepl ollama
 #   xinference_client tencentcloud
-# - Hugging Face Hub: tokenizers declares the dependency, but whole-book search only calls Tokenizer.from_file, which runs without it
-#   (bundled-core-paths.py checks)
+# - Hugging Face Hub: tokenizers declares the dependency, but the Python core only calls Tokenizer.from_file, which runs without it
 # - joblib: pdf2zh_next only loads it on Windows, inside try/except, to stop a PowerShell window popping up under pythonw.exe (the core runs
 #   python.exe); PyObjCTest: PyObjC's test data; bin: the packages' commands, which the core never calls
 PRUNE_PACKAGES = """gradio gradio_client gradio_pdf gradio_i18n langcodes language_data marisa_trie pandas pytz narwhals sklearn
@@ -228,9 +227,11 @@ def fetch_assets(layout: Layout, out: Path, sp: Path) -> None:
     stage.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "HOME": str(stage), "USERPROFILE": str(stage), "PYTHONPATH": str(sp)}
     run([layout.exe, "-c", "from twinlex import downloads\n"
+                           "from twinlex.embed_model import package\n"
                            "from babeldoc.assets.assets import warmup\n"
                            "downloads.ensure(downloads.OCR_MODELS)\n"
                            "downloads.ensure(downloads.LAYOUT_MODEL)\n"
+                           "downloads.ensure(package())\n"
                            "warmup()  # font, cmap, tiktoken vào ~/.cache/babeldoc\n"], env=env)
     babeldoc = out / "models" / "babeldoc"
     for name in ("fonts", "cmap", "tiktoken"):

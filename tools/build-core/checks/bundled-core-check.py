@@ -12,8 +12,8 @@ app explains. The user directory also starts with what version 0.4.10 left there
 
 The default sample PDFs are three real files in samples/ when all are present (bert, the scanned attention paper, dark-deck);
 without them (the CI build machine) three synthetic PDFs are built with packages/core/tests/support/make-ci-samples.py.
-Routes: translate (PDF with text, scanned PDF with --ocr force, image slides), glossary, ocr, annotate, assist (explain and chat), whole-book
-search (tokenizers without huggingface_hub, a small index), check, catalog (the model gateway).
+Routes: translate (PDF with text, scanned PDF with --ocr force, image slides), glossary, ocr, annotate, assist (explain, chat, and a question
+about the whole book with the real embedding model), check, catalog (the model gateway).
 Rerun after every change to build-core.py or upgrade of pdf2zh_next, BabelDOC: the list of pruned packages relies
 on this check.
 """
