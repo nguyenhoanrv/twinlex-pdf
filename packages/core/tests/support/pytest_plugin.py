@@ -38,7 +38,7 @@ Model calls go through the real gateway (packages/gateway), which has to be buil
 It keeps its accounts in a file of the test session, never in the user's own.
 On macOS the session also puts support/cpu-provider on PYTHONPATH, so spawned CLI processes run the layout model on
 onnxruntime's CPU provider like Linux (set TWINLEX_TEST_COREML=1 to keep CoreML).
-TWINLEX_TEST_CLI=<executable of packages/engine> runs the tests that start `twinlex` as a program with the Rust engine (see support/paths.py).
+With TWINLEX_TEST_ENGINE=rust the tests that start `twinlex` as a program start the engine of packages/engine.
 """
 
 from __future__ import annotations
