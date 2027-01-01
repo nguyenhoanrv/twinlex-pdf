@@ -538,6 +538,7 @@ class GlossaryJob:
         max_terms = 30 * self.chunk_tokens // BASE_CHUNK_TOKENS
         resume, progress = self.resume, self.progress
         done_chunks = 0
+        stopped = False  # a chunk failed: the calls still in flight finish later and must not report progress after the run's last event
         done_lock = threading.Lock()
 
         def extract(chunk: str):
@@ -560,13 +561,16 @@ class GlossaryJob:
             if progress:
                 with done_lock:
                     done_chunks += 1
-                    progress(done_chunks, len(chunks))
+                    if not stopped:
+                        progress(done_chunks, len(chunks))
             return pairs
 
         pool = ThreadPoolExecutor(max_workers=self.workers)
         try:
             raw = [p for lst in pool.map(extract, chunks) for p in lst]
         except BaseException:  # cancel (KeyboardInterrupt) or error: drop unstarted chunks instead of waiting for all of them to finish
+            with done_lock:
+                stopped = True
             pool.shutdown(wait=False, cancel_futures=True)
             raise
         pool.shutdown()

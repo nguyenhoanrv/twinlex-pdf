@@ -35,6 +35,14 @@ pub fn listen(token: &CancellationToken) -> io::Result<()> {
     Ok(())
 }
 
+/// As [`listen`], for the rest of the life of this process, on a thread of its own.
+pub fn listen_in_background(token: &CancellationToken) -> io::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    runtime.block_on(async { listen(token) })?; // from here on a signal no longer ends the process
+    std::thread::Builder::new().name("signals".into()).spawn(move || runtime.block_on(std::future::pending::<()>()))?;
+    Ok(())
+}
+
 /// Cancels `token` when this process gets the signal. Must run inside a Tokio runtime.
 #[cfg(unix)]
 pub fn on_signal(kind: tokio::signal::unix::SignalKind, token: &CancellationToken) -> io::Result<()> {

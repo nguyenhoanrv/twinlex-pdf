@@ -1,0 +1,1275 @@
+---
+source: tests/runs/golden.rs
+---
+==== events
+[
+ {
+  "type": "stage",
+  "stage": "glossary",
+  "message": "Rút và soát bảng thuật ngữ"
+ },
+ {
+  "type": "stage",
+  "stage": "translate",
+  "message": "Dịch và dựng lại PDF"
+ },
+ {
+  "type": "done",
+  "result": {
+   "version": "0.1.0",
+   "status": "ok",
+   "input": "<fixtures>/text.pdf",
+   "out_dir": ".",
+   "pages": null,
+   "model": "openai/stub",
+   "review_model": "openai/stub",
+   "qps": 8.0,
+   "workers": 16,
+   "source_lang": "en",
+   "run_id": "<str>",
+   "run_ids": [
+    "<str>",
+    "<str>"
+   ],
+   "total_pages": 2,
+   "image_mode": "auto",
+   "timing": {
+    "glossary_s": "<float>",
+    "translate_s": "<float>",
+    "toc_s": "<float>",
+    "map_s": "<float>",
+    "retouch_s": "<float>"
+   },
+   "glossary_report": "text.glossary.report.json",
+   "glossary_usage": {
+    "prompt_tokens": 2199,
+    "completion_tokens": 63,
+    "calls": 3,
+    "cost_usd": 0.000642,
+    "billing": "api"
+   },
+   "glossary": "text.glossary.csv",
+   "proxy_stats": {
+    "requests": 1,
+    "reviewed": 1,
+    "changed": 0,
+    "rejected": 0,
+    "passthrough": 0,
+    "errors": 0,
+    "override": 0,
+    "memory": 0,
+    "resume": 0,
+    "llm_items": 3,
+    "reviewed_items": 3,
+    "changed_items": 0
+   },
+   "toc": {
+    "pages": [],
+    "skipped": [],
+    "scanned": false
+   },
+   "outputs": [
+    "text.vi.mono.pdf"
+   ],
+   "paragraph_map_llm_items": 0,
+   "paragraph_map": "paragraphs.json",
+   "paragraph_count": 3,
+   "title": "Sparse Routing for Efficient Document Translation",
+   "title_vi": "[VI] Sparse Routing for Efficient Document Translation",
+   "usage": {
+    "glossary": {
+     "prompt_tokens": 2199,
+     "completion_tokens": 63,
+     "calls": 3,
+     "cost_usd": 0.000642,
+     "billing": "api"
+    },
+    "draft": {
+     "prompt_tokens": 1249,
+     "completion_tokens": 190,
+     "calls": 1,
+     "cost_usd": 0.00043,
+     "billing": "api"
+    },
+    "review": {
+     "prompt_tokens": 1898,
+     "completion_tokens": 197,
+     "calls": 1,
+     "cost_usd": 0.000614,
+     "billing": "api"
+    }
+   },
+   "cost_usd": 0.001686,
+   "billing": "api",
+   "finished_at": "<str>",
+   "elapsed_s": "<int>",
+   "segments": [
+    {
+     "pages": "1",
+     "model": "openai/stub",
+     "finished_at": "<str>",
+     "translate_s": "<float>",
+     "setup_s": "<float>",
+     "glossary_usd": 0.000746,
+     "translate_usd": 0.00317
+    },
+    {
+     "pages": "2",
+     "model": "openai/stub",
+     "finished_at": "<str>",
+     "translate_s": "<float>",
+     "setup_s": "<float>",
+     "glossary_usd": 0.000642,
+     "translate_usd": 0.001044
+    }
+   ],
+   "appended": "2",
+   "source_sha256": "2d5120e50e31801cda18812090fab54a02c964ec5cc343d7194906b188d45949",
+   "book_rev": 1,
+   "first_run": {
+    "model": "openai/stub",
+    "review_model": "openai/stub",
+    "glossary_report": "text.glossary.report.json",
+    "glossary_usage": {
+     "prompt_tokens": 2515,
+     "completion_tokens": 97,
+     "calls": 3,
+     "cost_usd": 0.000746,
+     "billing": "api"
+    },
+    "usage": {
+     "glossary": {
+      "prompt_tokens": 2515,
+      "completion_tokens": 97,
+      "calls": 3,
+      "cost_usd": 0.000746,
+      "billing": "api"
+     },
+     "draft": {
+      "prompt_tokens": 3858,
+      "completion_tokens": 545,
+      "calls": 3,
+      "cost_usd": 0.00131,
+      "billing": "api"
+     },
+     "review": {
+      "prompt_tokens": 5785,
+      "completion_tokens": 570,
+      "calls": 3,
+      "cost_usd": 0.00186,
+      "billing": "api"
+     }
+    },
+    "cost_usd": 0.003916,
+    "billing": "api",
+    "elapsed_s": "<int>",
+    "finished_at": "<str>",
+    "proxy_stats": {
+     "requests": 6,
+     "reviewed": 3,
+     "changed": 0,
+     "rejected": 0,
+     "passthrough": 0,
+     "errors": 0,
+     "override": 0,
+     "memory": 0,
+     "resume": 3,
+     "llm_items": 12,
+     "reviewed_items": 12,
+     "changed_items": 0
+    },
+    "timing": {
+     "glossary_s": "<float>",
+     "translate_s": "<float>",
+     "toc_s": "<float>",
+     "map_s": "<float>",
+     "retouch_s": "<float>"
+    }
+   }
+  }
+ }
+]
+
+==== requests
+[
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Input paragraphs may be **sliced pieces of the same original paragraph**.  \n   → You MUST treat each input paragraph **as an independent, fixed unit**.  \n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.  \n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n\n## Output Format\nReturn a JSON array of the same length.  \nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"{v1}<style id='2'>hello</style>, world!\",\n    \"layout_label\": \"text\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"{v1}<style id='2'>你好</style>，世界！\"\n    }\n]\n\n\n\n## Glossary Tables\n\n### Glossary: text.glossary\n\n| Source Term | Target Term |\n|-------------|-------------|\n| router | vi router |\n| routing | vi routing |\n\n\n## Here is the input:\n\n[\n  {\n    \"id\": 0,\n    \"input\": \"The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.\",\n    \"layout_label\": \"plain text\"\n  },\n  {\n    \"id\": 1,\n    \"input\": \"We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.\",\n    \"layout_label\": \"plain text\"\n  },\n  {\n    \"id\": 2,\n    \"input\": \"Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.\",\n    \"layout_label\": \"plain text\"\n  }\n]"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên tập viên bản dịch kỹ thuật Anh→Việt. Dưới đây là yêu cầu dịch gốc (luật, glossary, và mảng JSON các đoạn nguồn) và bản dịch nháp dạng mảng JSON cùng id.\n\nSoát từng đoạn theo thứ tự ưu tiên:\n1. Lỗi nghĩa và lỗi chính tả làm đổi nghĩa (ví dụ \"dịch máy\" thành \"dịch máu\", số liệu sai, phủ định bị mất, câu bị bỏ sót hoặc thêm vào). Đối chiếu từng câu với đoạn nguồn; nếu bản nháp thiếu câu nào so với nguồn thì dịch bổ sung câu đó vào đúng vị trí, nếu thừa câu thì bỏ cùng id.\n2. Thuật ngữ phải đúng glossary trong yêu cầu và nhất quán. Mục tham khảo (bắt đầu bằng [số] hoặc tác giả và năm) mà bị dịch sang tiếng Việt cũng là lỗi loại này: trả nó về nguyên văn tiếng Anh của nguồn giữa các đoạn.\n3. KHÔNG sửa văn phong, không đổi cách diễn đạt, không thay từ đồng nghĩa. Chỉ sửa khi có lỗi loại 1 hoặc 2. Nếu không có lỗi loại 1 hoặc 2, chép lại nguyên văn bản nháp.\n\nLuật về tiếng Anh và tiếng Việt:\n- CHỈ giữ tiếng Anh với tên riêng, tên mô hình và hệ thống, từ viết tắt, tên tập dữ liệu, tên hội nghị, tên thư viện. Mọi cụm từ thường, kể cả tiêu đề mục (layout_label là title hoặc section header; \"Model Variations\" phải là \"Biến thể mô hình\"), chú thích hình và bảng, đều ở tiếng Việt. Không đổi một tiêu đề hay cụm từ đã dịch đúng về tiếng Anh.\n- Mục trong danh sách tham khảo (tác giả, năm, tên bài, tên tạp chí hoặc hội nghị, số trang, arXiv) giữ nguyên tiếng Anh toàn bộ; không dịch tên bài báo.\nTuyệt đối giữ nguyên mọi placeholder, tag, công thức, trích dẫn, số và dấu chú thích đúng như bản nháp. Không gộp, không tách, không đổi thứ tự đoạn.\n\nTrả về MỘT mảng JSON cùng độ dài và cùng \"id\", mỗi phần tử {\"id\": ..., \"output\": \"bản dịch cuối\"}. Đoạn nào đã đúng thì chép nguyên văn nháp. Không giải thích, không ghi chú, không ```json.\n\n=== YÊU CẦU DỊCH GỐC ===\nBạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Input paragraphs may be **sliced pieces of the same original paragraph**.  \n   → You MUST treat each input paragraph **as an independent, fixed unit**.  \n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.  \n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n\n## Output Format\nReturn a JSON array of the same length.  \nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"{v1}<style id='2'>hello</style>, world!\",\n    \"layout_label\": \"text\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"{v1}<style id='2'>你好</style>，世界！\"\n    }\n]\n\n\n\n## Glossary Tables\n\n### Glossary: text.glossary\n\n| Source Term | Target Term |\n|-------------|-------------|\n| router | vi router |\n| routing | vi routing |\n\n\n## Here is the input:\n\n[\n  {\n    \"id\": 0,\n    \"input\": \"The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.\",\n    \"layout_label\": \"plain text\"\n  },\n  {\n    \"id\": 1,\n    \"input\": \"We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.\",\n    \"layout_label\": \"plain text\"\n  },\n  {\n    \"id\": 2,\n    \"input\": \"Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.\",\n    \"layout_label\": \"plain text\"\n  }\n]\n\n=== BẢN NHÁP (JSON) ===\n[\n {\n  \"id\": 0,\n  \"output\": \"[VI] The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.\"\n },\n {\n  \"id\": 1,\n  \"output\": \"[VI] We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.\"\n },\n {\n  \"id\": 2,\n  \"output\": \"[VI] Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.\"\n }\n]\n"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là chuyên gia thuật ngữ ngành thử nghiệm, đang soát bảng thuật ngữ Anh→Việt rút tự động từ tài liệu sau: Tài liệu thử nghiệm.\n\nVới MỖI mục trong bảng, quyết định một trong ba hành động:\n- \"keep\": bản dịch đúng, giữ nguyên.\n- \"fix\": bản dịch sai hoặc không chuẩn, cho bản dịch đúng trong trường \"tgt\".\n- \"drop\": mục không phải thuật ngữ (một câu, một mảnh câu, biến toán học, từ phổ thông) hoặc không nên ghim.\n\nLuật:\n1. CHỈ giữ nguyên tiếng Anh (tgt = src) với: tên riêng, tên mô hình và hệ thống cụ thể (BERT, ELMo, OpenAI GPT), từ viết tắt đứng một mình (NSP, NLI, GLUE), tên tập dữ liệu, tên hội nghị, tên bài báo, tên thư viện. Không dịch tên hội nghị hay địa danh trong phần ghi chú xuất bản.\n2. Cụm danh từ thường của ngành (input embedding, downstream task, NLP task, position embedding, masking procedure, left-to-right, hyperparameter, computational linguistics) PHẢI dịch sang tiếng Việt, giữ từ viết tắt bên trong nếu có (ví dụ \"tác vụ NLP\", \"embedding vị trí\"). Không được \"sửa\" bằng cách đổi bản dịch tiếng Việt thành tiếng Anh.\n3. Dùng bản dịch đã thông dụng trong sách và giáo trình tiếng Việt của ngành. Nếu tiếng Việt chưa có từ ổn định thì giữ tiếng Anh kèm nghĩa trong ngoặc.\n4. Nhất quán: cùng một gốc phải dịch cùng một kiểu (recurrent luôn là \"hồi tiếp\"; task luôn là \"tác vụ\"; layer luôn là \"lớp\").\n5. Bỏ (\"drop\") các mục là tiêu đề cột bảng, tiêu đề mục, từ phổ thông đứng một mình (System, Test, Dev, Human, Average, Tasks, parameters), mảnh câu, hoặc biến toán học. Không sửa chính tả của src.\n6. Bảng ngành dưới đây là chuẩn, không được sửa khác đi:\n- recurrent neural networks → mạng nơ-ron hồi tiếp (RNN)\n- recurrent neural network → mạng nơ-ron hồi tiếp (RNN)\n- recurrent → hồi tiếp\n- recurrence → tính hồi tiếp\n- convolutional neural networks → mạng nơ-ron tích chập (CNN)\n- convolutional neural network → mạng nơ-ron tích chập (CNN)\n- convolutional → tích chập\n- convolutions → phép tích chập\n- attention mechanisms → cơ chế chú ý\n- attention mechanism → cơ chế chú ý\n- attention function → hàm chú ý\n- attention layers → lớp chú ý\n- attention layer → lớp chú ý\n- attention head → đầu chú ý\n- attention heads → đầu chú ý\n- self-attention heads → đầu tự chú ý\n- self-attention head → đầu tự chú ý\n- self-attention → tự chú ý\n- multi-head attention → chú ý đa đầu\n- multi-head self-attention → tự chú ý đa đầu\n- encoder-decoder attention → chú ý mã hóa-giải mã\n- scaled dot-product attention → chú ý tích vô hướng có tỷ lệ\n- encoder → bộ mã hóa\n- decoder → bộ giải mã\n- embeddings → embedding\n- embedding → embedding\n- tokens → token\n- token → token\n- pre-training → tiền huấn luyện\n- pre-trained → đã tiền huấn luyện\n- pretrained → đã tiền huấn luyện\n- fine-tuning → tinh chỉnh\n- fine-tune → tinh chỉnh\n- downstream tasks → tác vụ hạ nguồn\n- downstream task → tác vụ hạ nguồn\n- feature-based → dựa trên đặc trưng\n- bidirectional → hai chiều\n- unidirectional → một chiều\n- ensembles → mô hình kết hợp (ensemble)\n- ensemble → mô hình kết hợp (ensemble)\n- state of the art → tốt nhất hiện nay\n- state-of-the-art → tốt nhất hiện nay\n- residual connection → kết nối phần dư\n- layer normalization → chuẩn hóa lớp\n- feed-forward network → mạng truyền thẳng\n- feed-forward → truyền thẳng\n- sequence transduction → chuyển đổi chuỗi\n- parallelizable → có thể song song hóa\n- representation → biểu diễn\n- hidden state → trạng thái ẩn\n- sub-layer → lớp con\n- sub-layers → lớp con\n- stack of → chồng\n- Transformer → Transformer\n- Attention Is All You Need → Attention Is All You Need\n- BERT → BERT\n\nBảng cần soát (JSON):\n[{\"src\": \"router\", \"tgt\": \"vi router\"}, {\"src\": \"routing\", \"tgt\": \"vi routing\"}]\n\nTrả về ONLY một JSON array, mỗi phần tử {\"src\": \"...\", \"tgt\": \"...\", \"action\": \"keep|fix|drop\", \"note\": \"lý do ngắn nếu fix hoặc drop\"}. Giữ đúng src như đầu vào, không thêm mục mới, không bỏ sót mục nào.\n"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "You are an expert terminologist for the field: thử nghiệm. Extract key terms from the text below and translate them into Vietnamese.\n\nExtraction rules:\n1. Include only named entities (people, organizations, datasets, conferences, model and system names, theorem/algorithm names) and domain-specific nouns or noun phrases essential to meaning.\n2. No full sentences, no function words, no generic academic nouns (model, case, property, result) unless part of a standard term. Minimal noun phrases, at most 5 words unless a named entity.\n3. No mathematical items: variables, symbols, formula fragments.\n4. No table headers, column labels, section titles, or single everyday English words (System, Test, Dev, Human, Average, Tasks, parameters). They are not terminology.\n5. Each term once, in order of first appearance. Use the singular form. At most 30 terms per text.\n\nTranslation rules:\n1. Keep unchanged in Vietnamese (tgt = src): proper names, model and system names, acronyms, dataset and conference names, paper titles, library names.\n2. If the term is in the reference glossary, use its translation exactly.\n3. Otherwise use the established Vietnamese technical term of this field; stay consistent.\n\nDocument summary (for context): Tài liệu thử nghiệm.\n\n\nOutput ONLY a valid JSON array of objects {\"src\": \"...\", \"tgt\": \"...\"}. No comments, no backticks. If no terms: [].\n\nText:\n```\nThe router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost. We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system. Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation. 2\n```\n"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Đọc phần đầu của một tài liệu dưới đây. Trả về JSON với hai trường:\n- \"domain\": ngành của tài liệu, ngắn gọn bằng tiếng Việt (ví dụ \"trí tuệ nhân tạo / xử lý ngôn ngữ tự nhiên\").\n- \"summary\": tóm tắt tài liệu trong 3 câu tiếng Việt, nêu rõ chủ đề và loại tài liệu (bài báo, sách, giáo trình...).\nChỉ trả JSON.\n\nPhần đầu tài liệu:\n```\nSparse Routing for Efficient Document Translation Anonymous Authors We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute. 1 Introduction Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text. Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page. 2 Method Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model: k* = argmax_k ( W_k · x + b_k ), Σ_k p(k | x) = 1 Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves. 3 Results The router keeps latency ≤ 2 s per page, uses α = 0.5 and β ≈ 0.01, and every route k ∈ K is checked → logged. Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model. 1 The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost. We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system. Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation. 2\n```\n"
+   }
+  ],
+  "temperature": 0.0
+ }
+]
+
+==== glossary-user.applied.json
+{}
+
+==== paragraphs.json
+{
+ "version": 1,
+ "source_pdf": "text.pdf",
+ "run_started_at": "<str>",
+ "generator": "twinlex-engine 0.1.0",
+ "paragraphs": [
+  {
+   "id": "p1-01-e604c2",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1966,
+    0.0814,
+    0.8039,
+    0.1028
+   ],
+   "dst_boxes": [
+    [
+     0.1956,
+     0.0771,
+     0.7501,
+     0.1277
+    ]
+   ],
+   "src_text": "Sparse Routing for Efficient Document Translation",
+   "dst_text": "[VI] Sparse Routing for Efficient Document Translation",
+   "source_key": "e604c212afd2e032",
+   "src_raw": "Sparse Routing for Efficient Document Translation",
+   "dst_raw": "[VI] Sparse Routing for Efficient Document Translation"
+  },
+  {
+   "id": "p1-02-2e30d4",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.4251,
+    0.13,
+    0.5744,
+    0.1439
+   ],
+   "dst_boxes": [
+    [
+     0.4251,
+     0.13,
+     0.5743,
+     0.1422
+    ]
+   ],
+   "src_text": "Anonymous Authors",
+   "dst_text": "[VI] Anonymous Authors",
+   "source_key": "2e30d4a44a5a4da0",
+   "src_raw": "Anonymous Authors",
+   "dst_raw": "[VI] Anonymous Authors"
+  },
+  {
+   "id": "p1-03-609566",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1798,
+    0.1674,
+    0.821,
+    0.2468
+   ],
+   "dst_boxes": [
+    [
+     0.1798,
+     0.1674,
+     0.8201,
+     0.2409
+    ]
+   ],
+   "src_text": "We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute.",
+   "dst_text": "[VI] We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute.",
+   "source_key": "609566c2678b0b4d",
+   "src_raw": "We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute.",
+   "dst_raw": "[VI] We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute."
+  },
+  {
+   "id": "p1-04-327bb5",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1188,
+    0.3003,
+    0.2287,
+    0.3142
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.2964,
+     0.2885,
+     0.3153
+    ]
+   ],
+   "src_text": "1 Introduction",
+   "dst_text": "[VI] 1 Introduction",
+   "source_key": "327bb53386a1405d",
+   "src_raw": "1 Introduction",
+   "dst_raw": "[VI] 1 Introduction"
+  },
+  {
+   "id": "p1-05-13dccf",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1178,
+    0.3422,
+    0.4899,
+    0.4463
+   ],
+   "dst_boxes": [
+    [
+     0.1178,
+     0.3422,
+     0.486,
+     0.4451
+    ]
+   ],
+   "src_text": "Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text.",
+   "dst_text": "[VI] Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text.",
+   "source_key": "13dccf0d175269dc",
+   "src_raw": "Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text.",
+   "dst_raw": "[VI] Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text."
+  },
+  {
+   "id": "p1-06-f13b5e",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1177,
+    0.4628,
+    0.4902,
+    0.5314
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.4628,
+     0.4847,
+     0.5181
+    ]
+   ],
+   "src_text": "Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page.",
+   "dst_text": "[VI] Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page.",
+   "source_key": "f13b5e1900b0fa63",
+   "src_raw": "Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page.",
+   "dst_raw": "[VI] Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page."
+  },
+  {
+   "id": "p1-07-1f67d2",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.118,
+    0.5548,
+    0.1906,
+    0.5687
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.5508,
+     0.2412,
+     0.5697
+    ]
+   ],
+   "src_text": "2 Method",
+   "dst_text": "[VI] 2 Method",
+   "source_key": "1f67d2dc5e23b309",
+   "src_raw": "2 Method",
+   "dst_raw": "[VI] 2 Method"
+  },
+  {
+   "id": "p1-08-20f4ea",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1177,
+    0.5994,
+    0.4902,
+    0.6652
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.5994,
+     0.4732,
+     0.6644
+    ]
+   ],
+   "src_text": "Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:",
+   "dst_text": "[VI] Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:",
+   "source_key": "20f4eabd7607a610",
+   "src_raw": "Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:",
+   "dst_raw": "[VI] Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:"
+  },
+  {
+   "id": "p1-09-082a99",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1177,
+    0.7273,
+    0.4902,
+    0.8136
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.7273,
+     0.4894,
+     0.8088
+    ]
+   ],
+   "src_text": "Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves.",
+   "dst_text": "[VI] Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves.",
+   "source_key": "082a99216cf1ea10",
+   "src_raw": "Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves.",
+   "dst_raw": "[VI] Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves."
+  },
+  {
+   "id": "p1-10-d0caf5",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1179,
+    0.8351,
+    0.1865,
+    0.849
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.8311,
+     0.2378,
+     0.85
+    ]
+   ],
+   "src_text": "3 Results",
+   "dst_text": "[VI] 3 Results",
+   "source_key": "d0caf50ebe4f5094",
+   "src_raw": "3 Results",
+   "dst_raw": "[VI] 3 Results"
+  },
+  {
+   "id": "p1-11-c3cd6c",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.51,
+    0.3003,
+    0.8728,
+    0.3477
+   ],
+   "dst_boxes": [
+    [
+     0.51,
+     0.3003,
+     0.866,
+     0.3489
+    ]
+   ],
+   "src_text": "The router keeps latency ≤ 2 s per page, uses α = 0.5 and β ≈ 0.01, and every route k ∈ K is checked → logged.",
+   "dst_text": "[VI] The router keeps latency ≤ 2s per page, uses α =0.5 and β ≈ 0.01, and every route k ∈K is checked →logged.",
+   "source_key": "2d7b0625e2605c71",
+   "src_raw": "The router keeps latency {v1}s per page, uses {v2}0.5 and {v3}.01, and every route k {v4}K is checked {v5}logged.",
+   "dst_raw": "[VI] The router keeps latency {v1}s per page, uses {v2}0.5 and {v3}.01, and every route k {v4}K is checked {v5}logged."
+  },
+  {
+   "id": "p1-12-733975",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.51,
+    0.3734,
+    0.8822,
+    0.4569
+   ],
+   "dst_boxes": [
+    [
+     0.51,
+     0.3734,
+     0.8637,
+     0.4565
+    ]
+   ],
+   "src_text": "Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model.",
+   "dst_text": "[VI] Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model.",
+   "source_key": "733975cd0865f19f",
+   "src_raw": "Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model.",
+   "dst_raw": "[VI] Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model."
+  },
+  {
+   "id": "p2-01-d64f24",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1178,
+    0.1143,
+    0.8819,
+    0.1474
+   ],
+   "dst_boxes": [
+    [
+     0.1178,
+     0.1143,
+     0.8812,
+     0.1417
+    ]
+   ],
+   "src_text": "The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.",
+   "dst_text": "[VI] The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.",
+   "source_key": "d64f2420044f0855",
+   "src_raw": "The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.",
+   "dst_raw": "[VI] The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost."
+  },
+  {
+   "id": "p2-02-b09b68",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1177,
+    0.2021,
+    0.8822,
+    0.2352
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.2021,
+     0.8809,
+     0.231
+    ]
+   ],
+   "src_text": "We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.",
+   "dst_text": "[VI] We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.",
+   "source_key": "b09b681698e397f0",
+   "src_raw": "We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.",
+   "dst_raw": "[VI] We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system."
+  },
+  {
+   "id": "p2-03-73fa87",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1177,
+    0.2898,
+    0.882,
+    0.3407
+   ],
+   "dst_boxes": [
+    [
+     0.1177,
+     0.2898,
+     0.8816,
+     0.3384
+    ]
+   ],
+   "src_text": "Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.",
+   "dst_text": "[VI] Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.",
+   "source_key": "73fa873569f58b75",
+   "src_raw": "Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.",
+   "dst_raw": "[VI] Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation."
+  }
+ ],
+ "book_rev": 1
+}
+
+==== result.json
+{
+ "version": "0.1.0",
+ "status": "ok",
+ "input": "<fixtures>/text.pdf",
+ "out_dir": ".",
+ "pages": null,
+ "model": "openai/stub",
+ "review_model": "openai/stub",
+ "qps": 8.0,
+ "workers": 16,
+ "source_lang": "en",
+ "run_id": "<str>",
+ "run_ids": [
+  "<str>",
+  "<str>"
+ ],
+ "total_pages": 2,
+ "image_mode": "auto",
+ "timing": {
+  "glossary_s": "<float>",
+  "translate_s": "<float>",
+  "toc_s": "<float>",
+  "map_s": "<float>",
+  "retouch_s": "<float>"
+ },
+ "glossary_report": "text.glossary.report.json",
+ "glossary_usage": {
+  "prompt_tokens": 2199,
+  "completion_tokens": 63,
+  "calls": 3,
+  "cost_usd": 0.000642,
+  "billing": "api"
+ },
+ "glossary": "text.glossary.csv",
+ "proxy_stats": {
+  "requests": 1,
+  "reviewed": 1,
+  "changed": 0,
+  "rejected": 0,
+  "passthrough": 0,
+  "errors": 0,
+  "override": 0,
+  "memory": 0,
+  "resume": 0,
+  "llm_items": 3,
+  "reviewed_items": 3,
+  "changed_items": 0
+ },
+ "toc": {
+  "pages": [],
+  "skipped": [],
+  "scanned": false
+ },
+ "outputs": [
+  "text.vi.mono.pdf"
+ ],
+ "paragraph_map_llm_items": 0,
+ "paragraph_map": "paragraphs.json",
+ "paragraph_count": 3,
+ "title": "Sparse Routing for Efficient Document Translation",
+ "title_vi": "[VI] Sparse Routing for Efficient Document Translation",
+ "usage": {
+  "glossary": {
+   "prompt_tokens": 2199,
+   "completion_tokens": 63,
+   "calls": 3,
+   "cost_usd": 0.000642,
+   "billing": "api"
+  },
+  "draft": {
+   "prompt_tokens": 1249,
+   "completion_tokens": 190,
+   "calls": 1,
+   "cost_usd": 0.00043,
+   "billing": "api"
+  },
+  "review": {
+   "prompt_tokens": 1898,
+   "completion_tokens": 197,
+   "calls": 1,
+   "cost_usd": 0.000614,
+   "billing": "api"
+  }
+ },
+ "cost_usd": 0.001686,
+ "billing": "api",
+ "finished_at": "<str>",
+ "elapsed_s": "<int>",
+ "segments": [
+  {
+   "pages": "1",
+   "model": "openai/stub",
+   "finished_at": "<str>",
+   "translate_s": "<float>",
+   "setup_s": "<float>",
+   "glossary_usd": 0.000746,
+   "translate_usd": 0.00317
+  },
+  {
+   "pages": "2",
+   "model": "openai/stub",
+   "finished_at": "<str>",
+   "translate_s": "<float>",
+   "setup_s": "<float>",
+   "glossary_usd": 0.000642,
+   "translate_usd": 0.001044
+  }
+ ],
+ "appended": "2",
+ "source_sha256": "2d5120e50e31801cda18812090fab54a02c964ec5cc343d7194906b188d45949",
+ "book_rev": 1,
+ "first_run": {
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "glossary_report": "text.glossary.report.json",
+  "glossary_usage": {
+   "prompt_tokens": 2515,
+   "completion_tokens": 97,
+   "calls": 3,
+   "cost_usd": 0.000746,
+   "billing": "api"
+  },
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 2515,
+    "completion_tokens": 97,
+    "calls": 3,
+    "cost_usd": 0.000746,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 3858,
+    "completion_tokens": 545,
+    "calls": 3,
+    "cost_usd": 0.00131,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 5785,
+    "completion_tokens": 570,
+    "calls": 3,
+    "cost_usd": 0.00186,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.003916,
+  "billing": "api",
+  "elapsed_s": "<int>",
+  "finished_at": "<str>",
+  "proxy_stats": {
+   "requests": 6,
+   "reviewed": 3,
+   "changed": 0,
+   "rejected": 0,
+   "passthrough": 0,
+   "errors": 0,
+   "override": 0,
+   "memory": 0,
+   "resume": 3,
+   "llm_items": 12,
+   "reviewed_items": 12,
+   "changed_items": 0
+  },
+  "timing": {
+   "glossary_s": "<float>",
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>"
+  }
+ }
+}
+
+==== review.jsonl
+[
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 219,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 113,
+    "has_digit": true,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 227,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 209,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 237,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 49,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 17,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 425,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 14,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 311,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 207,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 8,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 174,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 9,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 277,
+    "has_digit": true,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ }
+]
+
+==== runs.jsonl
+[
+ {
+  "run_id": "<str>",
+  "kind": "translate",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1",
+  "page_count": 1,
+  "chars": 1885,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 2515,
+    "completion_tokens": 97,
+    "calls": 3,
+    "cost_usd": 0.000746,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 3858,
+    "completion_tokens": 545,
+    "calls": 3,
+    "cost_usd": 0.00131,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 5785,
+    "completion_tokens": 570,
+    "calls": 3,
+    "cost_usd": 0.00186,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.003916,
+  "billing": "api",
+  "timing": {
+   "glossary_s": "<float>",
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>",
+   "ocr_s": null
+  },
+  "reviewed_items": 12,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "append",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "2",
+  "page_count": 1,
+  "chars": 677,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 2199,
+    "completion_tokens": 63,
+    "calls": 3,
+    "cost_usd": 0.000642,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 1249,
+    "completion_tokens": 190,
+    "calls": 1,
+    "cost_usd": 0.00043,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 1898,
+    "completion_tokens": 197,
+    "calls": 1,
+    "cost_usd": 0.000614,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.001686,
+  "billing": "api",
+  "timing": {
+   "glossary_s": "<float>",
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>",
+   "ocr_s": null
+  },
+  "reviewed_items": 3,
+  "changed_items": 0
+ }
+]
+
+==== text.glossary.csv
+source,target,tgt_lng
+recurrent neural networks,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent neural network,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent,hồi tiếp,vi
+recurrence,tính hồi tiếp,vi
+convolutional neural networks,mạng nơ-ron tích chập (CNN),vi
+convolutional neural network,mạng nơ-ron tích chập (CNN),vi
+convolutional,tích chập,vi
+convolutions,phép tích chập,vi
+attention mechanisms,cơ chế chú ý,vi
+attention mechanism,cơ chế chú ý,vi
+attention function,hàm chú ý,vi
+attention layers,lớp chú ý,vi
+attention layer,lớp chú ý,vi
+attention head,đầu chú ý,vi
+attention heads,đầu chú ý,vi
+self-attention heads,đầu tự chú ý,vi
+self-attention head,đầu tự chú ý,vi
+self-attention,tự chú ý,vi
+multi-head attention,chú ý đa đầu,vi
+multi-head self-attention,tự chú ý đa đầu,vi
+encoder-decoder attention,chú ý mã hóa-giải mã,vi
+scaled dot-product attention,chú ý tích vô hướng có tỷ lệ,vi
+encoder,bộ mã hóa,vi
+decoder,bộ giải mã,vi
+embeddings,embedding,vi
+embedding,embedding,vi
+tokens,token,vi
+token,token,vi
+pre-training,tiền huấn luyện,vi
+pre-trained,đã tiền huấn luyện,vi
+pretrained,đã tiền huấn luyện,vi
+fine-tuning,tinh chỉnh,vi
+fine-tune,tinh chỉnh,vi
+downstream tasks,tác vụ hạ nguồn,vi
+downstream task,tác vụ hạ nguồn,vi
+feature-based,dựa trên đặc trưng,vi
+bidirectional,hai chiều,vi
+unidirectional,một chiều,vi
+ensembles,mô hình kết hợp (ensemble),vi
+ensemble,mô hình kết hợp (ensemble),vi
+state of the art,tốt nhất hiện nay,vi
+state-of-the-art,tốt nhất hiện nay,vi
+residual connection,kết nối phần dư,vi
+layer normalization,chuẩn hóa lớp,vi
+feed-forward network,mạng truyền thẳng,vi
+feed-forward,truyền thẳng,vi
+sequence transduction,chuyển đổi chuỗi,vi
+parallelizable,có thể song song hóa,vi
+representation,biểu diễn,vi
+hidden state,trạng thái ẩn,vi
+sub-layer,lớp con,vi
+sub-layers,lớp con,vi
+stack of,chồng,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+router,vi router,vi
+routing,vi routing,vi
+translation model,vi translation model,vi
+
+==== text.glossary.report.json
+{
+ "pdf": "<fixtures>/text.pdf",
+ "model": "openai/stub",
+ "domain": "thử nghiệm",
+ "summary": "Tài liệu thử nghiệm.",
+ "chunks": 1,
+ "raw_pairs": 3,
+ "merged": 3,
+ "dropped_absent": 0,
+ "core_overrides": 0,
+ "review_changes": [],
+ "entries": [
+  {
+   "src": "router",
+   "tgt": "vi router",
+   "count": 5,
+   "origin": "doc",
+   "votes": 1,
+   "alternatives": 1
+  },
+  {
+   "src": "routing",
+   "tgt": "vi routing",
+   "count": 2,
+   "origin": "doc",
+   "votes": 1,
+   "alternatives": 1
+  },
+  {
+   "src": "translation model",
+   "tgt": "vi translation model",
+   "count": 1,
+   "origin": "doc",
+   "votes": 1,
+   "alternatives": 1
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 2515,
+  "completion_tokens": 97,
+  "calls": 3,
+  "cost_usd": 0.000746,
+  "billing": "api"
+ },
+ "references_removed_chars": 0,
+ "chunk_tokens": 600,
+ "failed_calls": 0,
+ "fingerprint": {
+  "pdf_sha256": "2d5120e50e31801cda18812090fab54a02c964ec5cc343d7194906b188d45949",
+  "pages": null,
+  "core_sha256": "5db4eec4b4267fe97d6662bc37578c8ea83a269d1ec31bd1cef496e5c68aee82",
+  "model": "openai/stub",
+  "review": true,
+  "chunk_tokens": 600,
+  "version": "0.1.0"
+ },
+ "appended": [
+  {
+   "pages": "2",
+   "model": "openai/stub",
+   "domain": "thử nghiệm",
+   "usage": {
+    "prompt_tokens": 2199,
+    "completion_tokens": 63,
+    "calls": 3,
+    "cost_usd": 0.000642,
+    "billing": "api"
+   },
+   "failed_calls": 0
+  }
+ ]
+}
+
+==== text.vi.mono.pdf
+-- page 1
+[VI] Anonymous Authors
+[VI] We describe a routing method that sends each paragraph of a long document to one of
+several small translation models. The router is trained on layout features and on a short
+summary of the surrounding text, so that tables, captions and body text reach the model
+that handles them best. On a set of technical reports the method keeps translation quality
+close to a single large model while using less than half of the compute.
+[VI] Long technical documents mix several kinds of
+text. Body paragraphs carry the argument, captions
+describe figures, and tables hold short phrases that
+make little sense without their headers. A single
+model translates all of them in the same way, which
+wastes effort on easy text and loses accuracy on
+hard text.
+[VI] Our approach first groups the page into blocks,
+then predicts for every block which model should
+translate it. The prediction uses the position of the
+block, its font size and a summary of the previous page.
+[VI] Let x be the feature vector of a block and
+let W be the router weights. The router picks
+the model k that maximises the score below,
+where b is a learned bias for each model:
+k* = argmax_k ( W_k · x + b_k ),   Σ_k p(k | x) = 1
+[VI] Training minimises the expected cost of the
+chosen model plus a penalty when its output
+differs from a reference translation. We update
+W with plain gradient descent and stop when
+the validation cost no longer improves.
+[VI] The router keeps latency ≤ 2 s per page,
+uses α =0.5 and β ≈ 0.01, and every route k ∈
+K is checked → logged.
+[VI] Across forty reports the routed system reached a
+quality score of 0.91 against 0.92 for the large model,
+while the average time per page dropped from 3.1
+seconds to 1.4 seconds. Most of the saving came from
+captions and table cells, which the router sent to the
+smallest model.
+1
+[VI] Sparse Routing for Efficient Document
+Translation
+[VI] 1 Introduction
+[VI] 2 Method
+[VI] 3 Results
+-- page 2
+[VI] The router makes mistakes when a block mixes a caption with body text, because the layout features of the two
+kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.
+[VI] We only tested reports written in English and translated into one target language. Documents with many
+scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.
+[VI] Routing each paragraph to a suitable model keeps translation quality high while cutting the
+compute of long documents. Future work will train the router on more document types and add a
+cheap check of the chosen model before translation.
+2
+
+==== translations.json
+{
+ "version": 1,
+ "model": "openai/stub",
+ "source_lang": "en",
+ "glossary_sha256": "632f2f9a8cefb58ef46d10e9b18483488e879f992fe9aa39c2ed8c7f4f625dc7",
+ "items": {
+  "082a99216cf1ea10": {
+   "src": "Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves.",
+   "out": "[VI] Training minimises the expected cost of the chosen model plus a penalty when its output differs from a reference translation. We update W with plain gradient descent and stop when the validation cost no longer improves."
+  },
+  "13dccf0d175269dc": {
+   "src": "Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text.",
+   "out": "[VI] Long technical documents mix several kinds of text. Body paragraphs carry the argument, captions describe figures, and tables hold short phrases that make little sense without their headers. A single model translates all of them in the same way, which wastes effort on easy text and loses accuracy on hard text."
+  },
+  "1f67d2dc5e23b309": {
+   "src": "2 Method",
+   "out": "[VI] 2 Method"
+  },
+  "20f4eabd7607a610": {
+   "src": "Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:",
+   "out": "[VI] Let x be the feature vector of a block and let W be the router weights. The router picks the model k that maximises the score below, where b is a learned bias for each model:"
+  },
+  "2d7b0625e2605c71": {
+   "src": "The router keeps latency {v1}s per page, uses {v2}0.5 and {v3}.01, and every route k {v4}K is checked {v5}logged.",
+   "out": "[VI] The router keeps latency {v1}s per page, uses {v2}0.5 and {v3}.01, and every route k {v4}K is checked {v5}logged."
+  },
+  "2e30d4a44a5a4da0": {
+   "src": "Anonymous Authors",
+   "out": "[VI] Anonymous Authors"
+  },
+  "327bb53386a1405d": {
+   "src": "1 Introduction",
+   "out": "[VI] 1 Introduction"
+  },
+  "609566c2678b0b4d": {
+   "src": "We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute.",
+   "out": "[VI] We describe a routing method that sends each paragraph of a long document to one of several small translation models. The router is trained on layout features and on a short summary of the surrounding text, so that tables, captions and body text reach the model that handles them best. On a set of technical reports the method keeps translation quality close to a single large model while using less than half of the compute."
+  },
+  "733975cd0865f19f": {
+   "src": "Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model.",
+   "out": "[VI] Across forty reports the routed system reached a quality score of 0.91 against 0.92 for the large model, while the average time per page dropped from 3.1 seconds to 1.4 seconds. Most of the saving came from captions and table cells, which the router sent to the smallest model."
+  },
+  "73fa873569f58b75": {
+   "src": "Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation.",
+   "out": "[VI] Routing each paragraph to a suitable model keeps translation quality high while cutting the compute of long documents. Future work will train the router on more document types and add a cheap check of the chosen model before translation."
+  },
+  "b09b681698e397f0": {
+   "src": "We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system.",
+   "out": "[VI] We only tested reports written in English and translated into one target language. Documents with many scanned pages need an OCR step first, and the quality of that step bounds the quality of the whole system."
+  },
+  "d0caf50ebe4f5094": {
+   "src": "3 Results",
+   "out": "[VI] 3 Results"
+  },
+  "d64f2420044f0855": {
+   "src": "The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost.",
+   "out": "[VI] The router makes mistakes when a block mixes a caption with body text, because the layout features of the two kinds look alike. A second pass that rereads the neighbouring blocks fixes most of these cases at a small extra cost."
+  },
+  "e604c212afd2e032": {
+   "src": "Sparse Routing for Efficient Document Translation",
+   "out": "[VI] Sparse Routing for Efficient Document Translation"
+  },
+  "f13b5e1900b0fa63": {
+   "src": "Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page.",
+   "out": "[VI] Our approach first groups the page into blocks, then predicts for every block which model should translate it. The prediction uses the position of the block, its font size and a summary of the previous page."
+  }
+ }
+}

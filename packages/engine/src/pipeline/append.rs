@@ -9,8 +9,7 @@ use serde_json::Value;
 use super::book::{Job, Task, book_rev};
 use super::{Retranslate, is_good};
 use crate::edits;
-use crate::glossary::{report_path, sha256_of};
-use crate::out_dir::{read_map, read_object};
+use crate::out_dir::read_map;
 use crate::pages::{self, canonical, to_spec};
 use crate::resume::Resume;
 
@@ -38,6 +37,7 @@ impl Job<'_> {
              đang ghi: hãy dựng lại bản dịch trước",
             book_rev(&self.old)
         );
+        self.ensure_whole(&again)?;
 
         let parts = [("dịch thêm trang", &new), ("dịch lại trang", &again)];
         let parts: Vec<String> = parts.iter().filter(|(_, pages)| !pages.is_empty()).map(|(what, pages)| format!("{what} {}", to_spec(pages))).collect();
@@ -53,6 +53,16 @@ impl Job<'_> {
             Task::Append { again, .. } if !again.is_empty() => job.forget(again, &chosen, retranslate == Some(Retranslate::Fresh), work),
             _ => Ok(()),
         })
+    }
+
+    /// Refuses, before anything is paid for, a book with paragraphs on pages other than `again` that nothing could lay out again later.
+    fn ensure_whole(&self, again: &BTreeSet<usize>) -> anyhow::Result<()> {
+        let (Some(map), Some(memory)) = (read_map(&self.home), self.memory(&self.home)) else { return Ok(()) };
+        let mut records = map.get("paragraphs").and_then(Value::as_array).cloned().unwrap_or_default();
+        records.retain(|record| !record["page"].as_u64().is_some_and(|page| again.contains(&(page as usize).wrapping_sub(1))));
+        let lost = edits::lost_keys(&self.home, &records, &memory).len();
+        anyhow::ensure!(lost == 0, "{lost} đoạn đã bỏ chỗ sửa tay mà chưa có bản máy dịch: hãy dựng lại bản dịch trước rồi dịch thêm");
+        Ok(())
     }
 
     /// Checks that pages can be added, and returns those the user asks for.
@@ -78,18 +88,7 @@ impl Job<'_> {
             let is_same = dunce::canonicalize(input).unwrap_or_else(|_| input.to_owned()) == self.pdf;
             anyhow::ensure!(is_same, "{pdf} không phải cuốn sách của bản dịch này (bản dịch làm từ {})", input.display());
         }
-        anyhow::ensure!(
-            self.total() == self.text.len(),
-            "{pdf} có {} trang, bản dịch làm từ file {} trang: không phải cùng một cuốn",
-            self.text.len(),
-            self.total()
-        );
-        let report = || Some(read_object(&report_path(&table))?.get("fingerprint")?.get("pdf_sha256")?.as_str()?.to_owned());
-        let known = self.old("source_sha256").as_str().filter(|sha| !sha.is_empty()).map(str::to_owned).or_else(report);
-        if let Some(known) = known {
-            let is_same = known == sha256_of(&self.pdf)?;
-            anyhow::ensure!(is_same, "{pdf} đã đổi nội dung so với lúc dịch (khác sha256): không dịch thêm vào bản dịch cũ được");
-        }
+        self.ensure_same_book("dịch thêm vào bản dịch cũ")?;
         let chosen = pages::parse(Some(spec), self.total()).map_err(|e| anyhow::anyhow!("--pages sai: {e}"))?.unwrap_or_default();
         anyhow::ensure!(!chosen.is_empty(), "--pages \"{spec}\" không có trang nào trong tài liệu ({} trang)", self.total());
         Ok(chosen)

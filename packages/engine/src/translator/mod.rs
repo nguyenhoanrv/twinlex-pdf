@@ -55,12 +55,24 @@ pub const COUNTERS: [&str; 12] = [
     "changed_items",
 ];
 
+/// A translation that is there already. A paragraph it has must not go back to the source language: where the provider refuses it or cannot
+/// answer it in full, the old translation stays.
+pub struct Former {
+    pub memory: Memory,
+    /// The keys of its paragraphs, those the user edited too.
+    pub translated: HashSet<String>,
+    /// Its pages are only laid out again, so most runs ask the model for nothing.
+    pub is_rebuild: bool,
+}
+
 /// What the translation works with. Without a `review` model there is no review.
 pub struct Setup {
     pub draft: Model,
     pub review: Option<Model>,
     pub source_lang: String,
     pub memory: Arc<Memory>,
+    /// The translation that this run changes.
+    pub former: Option<Former>,
     pub overrides: Overrides,
     /// The memory answers, as in a rebuild.
     pub replay: bool,
@@ -83,6 +95,7 @@ impl Setup {
             review,
             source_lang: "en".into(),
             memory: Arc::new(Memory::new(None, "en")),
+            former: None,
             overrides: Overrides::new(),
             replay: false,
             resume: None,
@@ -106,6 +119,8 @@ struct State {
     answered: bool,
     /// The paragraphs whose request failed, by key, the newest error last.
     unanswered: IndexMap<String, (String, LlmError)>,
+    /// Why a paragraph kept its old translation, unless the model works and only ran into its limit.
+    kept_because: Option<LlmError>,
     /// Why an edit of the user was not used, by key.
     rejected: IndexMap<String, &'static str>,
     /// Review lines of paragraphs that are not finished yet.
@@ -255,17 +270,37 @@ impl Translator {
     /// The error of a run that leaves paragraphs untranslated because requests failed.
     ///
     /// A paragraph that a later request translated does not count, nor one the provider refused for its content or could answer only in part:
-    /// asking again would end the same way, and the document could never be finished. But when nothing at all was translated, now or by an
-    /// earlier run, the fault lies with the model and not with the content.
+    /// asking again would end the same way, and the document could never be finished. But it does count when it was translated before. And
+    /// when nothing at all was translated, now or by an earlier run, the fault lies with the model and not with the content; a rebuild only
+    /// says so when it wanted a new translation of something.
     pub fn failure(&self) -> Option<LlmError> {
         let failed: Vec<(String, (String, LlmError))> = self.state().unanswered.clone().into_iter().collect();
         let is_left = |(key, (source, _)): &(String, (String, LlmError))| self.setup.memory.get(key).is_none() && self.known(source).is_none();
-        let left: Vec<LlmError> = failed.into_iter().filter(is_left).map(|(_, (_, error))| error).collect();
         let nothing = !self.state().answered && self.setup.resume.as_ref().is_none_or(|resume| resume.is_empty());
-        let counted: Vec<LlmError> = left.into_iter().filter(|error| nothing || !error.refuses_content()).collect();
+        let former = self.setup.former.as_ref();
+        let was_translated = |key: &str| former.is_some_and(|former| former.translated.contains(key));
+        let is_rebuild = former.is_some_and(|former| former.is_rebuild);
+        let is_counted = |(key, (_, error)): &(String, (String, LlmError))| !error.refuses_content() || was_translated(key) || nothing && !is_rebuild;
+        let counted = failed.into_iter().filter(|one| is_left(one) && is_counted(one)).map(|(_, (_, error))| error);
+        let counted: Vec<LlmError> = counted.chain(self.state().kept_because.clone().filter(|_| nothing)).collect();
         let last = counted.last()?;
         let message = format!("{} đoạn chưa dịch được vì request tới nhà cung cấp bị lỗi: {last}", counted.len());
         Some(LlmError { message, code: Some(last.code.clone().unwrap_or_else(|| "internal".into())), retry_after: None })
+    }
+
+    /// The translations `sources` had before this run, when `error` is one that asking again would repeat and all of them had one. They are
+    /// not partial work: the next run asks again.
+    fn take_former(&self, sources: &[&str], error: &LlmError) -> Option<Vec<String>> {
+        let memory = &self.setup.former.as_ref().filter(|_| error.refuses_content())?.memory;
+        let found: Vec<String> = sources.iter().map(|source| memory.get(&source_key(source))).collect::<Option<_>>()?;
+        for (source, translation) in sources.iter().zip(&found) {
+            self.setup.memory.put(&source_key(source), strip(source), translation);
+        }
+        if error.code.as_deref() != Some(TRUNCATED) {
+            self.state().kept_because = Some(error.clone());
+        }
+        self.count("former", sources.len());
+        Some(found)
     }
 
     /// Writes what is translated so far.
@@ -323,7 +358,10 @@ impl Translator {
         }
         self.count("llm_items", 1);
         let slot = self.setup.merger.as_ref().map(|merger| merger.slots.take()); // BabelDOC has more requests waiting than calls may run
-        let translation = self.translate(request, Kind::Single)?;
+        let translation = match self.translate(request, Kind::Single) {
+            Ok(translation) => translation,
+            Err(error) => return self.take_former(&[source], &error).map(|former| former.concat()).ok_or(error),
+        };
         drop(slot);
         self.remember(source, &translation);
         Ok(translation)

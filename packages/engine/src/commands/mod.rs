@@ -9,11 +9,14 @@ pub mod translate;
 use std::ffi::OsString;
 use std::io::{self, Write};
 
+use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 
+use crate::cancel::CancellationToken;
 use crate::env::Env;
 use crate::json::line;
 use crate::redact::log;
+use crate::{Engine, engine_for};
 
 // What argparse, which reads the arguments of the other commands, allows too: a shortened option, and one given twice.
 #[derive(Parser)]
@@ -46,10 +49,33 @@ fn with_name(args: &[OsString]) -> impl Iterator<Item = OsString> {
     std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned())
 }
 
-/// Whether this engine does the translation these arguments ask for; `all` gives it every document. Arguments it cannot read are for the
-/// Python core to judge.
+/// Whether this engine does the translation these arguments ask for; `all` gives it every document. The help is its own; other arguments it
+/// cannot read are for the Python core to judge.
 pub fn can_translate(args: &[OsString], all: bool) -> bool {
-    matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if all || translate::is_ours(&args))
+    match Cli::try_parse_from(with_name(args)) {
+        Ok(Cli { command: Command::Translate(args) }) => all || translate::is_ours(&args),
+        Ok(_) => false,
+        Err(e) => e.kind() == ErrorKind::DisplayHelp,
+    }
+}
+
+/// The engine for these arguments, or `None` when `cancel` is cancelled first: reading a long document takes seconds. When this engine panics
+/// over it, the Python core may still translate it.
+pub fn choose(args: &[OsString], variables: Env, cancel: &CancellationToken) -> Option<Engine> {
+    let args = args.to_vec();
+    chosen(move || engine_for(&args, &variables), cancel)
+}
+
+fn chosen(choose: impl FnOnce() -> Engine + Send + 'static, cancel: &CancellationToken) -> Option<Engine> {
+    let (done, chosen) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = done.send(choose()); // nobody waits any more after a cancellation
+    });
+    let chosen = async { chosen.await.unwrap_or(Engine::Python) };
+    match runtime() {
+        Ok(runtime) => runtime.block_on(cancel.run_until_cancelled(chosen)),
+        Err(_) => Some(Engine::Python),
+    }
 }
 
 /// The assistant writes its lines itself.
@@ -70,7 +96,7 @@ fn assistant(args: &assist::Args, variables: Env) -> i32 {
 }
 
 /// Runs the command and returns the exit code. Wrong arguments, `--help` and `--version` end the process here (2, 0 and 0).
-pub fn run(args: &[OsString]) -> i32 {
+pub fn run(args: &[OsString], cancel: &CancellationToken) -> i32 {
     let cli = Cli::parse_from(with_name(args));
     log(format!("lõi Rust chạy lệnh {}", args[0].to_string_lossy()));
     let variables = Env::of_this_process();
@@ -81,7 +107,7 @@ pub fn run(args: &[OsString]) -> i32 {
             Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
             Err(e) => (Err(e.to_string()), false),
         },
-        Command::Translate(args) => return translate::run(args, variables),
+        Command::Translate(args) => return translate::run(args, variables, cancel),
         Command::Check(args) => match runtime() {
             Ok(runtime) => {
                 let report = runtime.block_on(check::run(args, variables));
@@ -97,5 +123,22 @@ pub fn run(args: &[OsString]) -> i32 {
             log(format!("lỗi: {message}"));
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_document_that_brings_the_choice_down_goes_to_the_python_core() {
+        let endless = || loop {
+            std::thread::park();
+        };
+        let cancel = CancellationToken::new();
+        assert_eq!(chosen(|| panic!("một PDF lạ"), &cancel), Some(Engine::Python));
+        assert_eq!(chosen(|| Engine::Rust, &cancel), Some(Engine::Rust));
+        cancel.cancel();
+        assert_eq!(chosen(endless, &cancel), None);
     }
 }

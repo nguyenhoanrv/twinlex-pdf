@@ -60,6 +60,13 @@ const VIETNAMESE: [(&str, &str); 14] = [
 ];
 const LONG: &str = "Wrapped: a very long entry title that does not fit on a single line of the contents page";
 
+/// Leaders whose dashes are too short to see: their dots would be without end.
+#[test]
+fn dashes_too_short_to_see_are_no_leader() {
+    let page = parsed(&contents(Kind::EndlessDashes)).unwrap();
+    assert!(page.entries.iter().all(|entry| entry.leader.is_none()));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     /// Page numbers right after the titles.
@@ -76,11 +83,12 @@ enum Kind {
     DotsInTitle,
     DrawnDots,
     DashedLine,
+    EndlessDashes,
 }
 
 impl Kind {
     fn has_leader(self) -> bool {
-        matches!(self, Self::Dots | Self::DotsInTitle | Self::DrawnDots | Self::DashedLine)
+        matches!(self, Self::Dots | Self::DotsInTitle | Self::DrawnDots | Self::DashedLine | Self::EndlessDashes)
     }
 }
 
@@ -126,12 +134,12 @@ fn contents(kind: Kind) -> PdfDocument {
                     }
                     shape.finish(&FinishOptions { fill: Some(PdfColor::gray(0.0)), color: None, ..Default::default() }).unwrap();
                 }),
-                Kind::DashedLine => page.shape(|shape| {
+                Kind::DashedLine | Kind::EndlessDashes => page.shape(|shape| {
                     shape.draw_line(Point::new(start, y - 1.2), Point::new(stop, y - 1.2)).unwrap();
                     let line = FinishOptions {
                         color: Some(PdfColor::gray(0.0)),
                         width: 1.4,
-                        dashes: Some("[0.1 3.3] 0".into()),
+                        dashes: Some(if kind == Kind::DashedLine { "[0.1 3.3] 0" } else { "[0.000001] 0" }.into()),
                         line_cap: Some(1),
                         ..Default::default()
                     };

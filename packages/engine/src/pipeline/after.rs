@@ -16,6 +16,8 @@ use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
 use crate::file_errors::open_pdf;
 use crate::llm::LlmError;
+use crate::out_dir::{read_map, read_result};
+use crate::pages::covered;
 use crate::paragraphs::{DrawnText, drawn_records};
 use crate::retouch;
 use crate::source_lang::system_prompt;
@@ -45,6 +47,7 @@ impl Job<'_> {
         }
         let records = match without_panic(|| self.redraw_contents(prepared, translator, &translated.pdf)) {
             Ok((pages, skipped, texts)) => {
+                self.ensure_no_prose(&skipped)?;
                 if !pages.is_empty() {
                     self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
                 }
@@ -62,6 +65,30 @@ impl Job<'_> {
         Ok(records)
     }
 
+    /// What the translation has on the pages that are not in this run, and all pages that are translated, those of this run included.
+    fn other_pages(&self) -> anyhow::Result<(Vec<Value>, BTreeSet<usize>)> {
+        let total = self.input.text.len();
+        let own = self.input.selected.clone().unwrap_or_else(|| (0..total).collect());
+        let Some(part) = &self.input.part else { return Ok((Vec::new(), own)) };
+        let translated = covered(read_result(&part.home).get("pages").and_then(Value::as_str), total)?;
+        let Some(Value::Array(mut records)) = read_map(&part.home).and_then(|mut map| map.remove("paragraphs")) else {
+            return Ok((Vec::new(), own));
+        };
+        records.retain(|record| record["page"].as_u64().is_some_and(|page| !own.contains(&(page as usize).wrapping_sub(1))));
+        Ok((records, &translated | &own))
+    }
+
+    /// Refuses to put the prose that BabelDOC makes of a contents page in the place of one that was drawn before. `skipped` from 1.
+    pub(super) fn ensure_no_prose(&self, skipped: &[usize]) -> anyhow::Result<()> {
+        let Some(part) = self.input.part.as_ref().filter(|_| !skipped.is_empty()) else { return Ok(()) };
+        let map = read_map(&part.home).unwrap_or_default();
+        let drawn = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().filter(|record| record["kind"] == "toc");
+        let drawn: BTreeSet<usize> = drawn.filter_map(|record| Some(record["page"].as_u64()? as usize)).collect();
+        let lost: BTreeSet<usize> = skipped.iter().copied().filter(|page| drawn.contains(page)).collect();
+        anyhow::ensure!(lost.is_empty(), "chưa dịch được tên mục của trang mục lục {}: giữ nguyên bản dịch cũ, hãy thử lại", listed(lost));
+        Ok(())
+    }
+
     /// Repairs headings, references and lists. `records` get their new places.
     pub(super) fn retouch(&mut self, translated: &Path, records: &mut [Value], edited: HashSet<String>) -> anyhow::Result<()> {
         let since = Instant::now();
@@ -69,7 +96,8 @@ impl Job<'_> {
             let (text, part) = (format!("Chỉnh tiêu đề và tài liệu tham khảo ({done}/{total} trang)"), done as f64 / total as f64);
             finishing(self.progress, &text, 0.6 + 0.4 * part);
         };
-        let options = retouch::Options { edited: &edited, cancel: &self.blocking.cancel, progress: &progress };
+        let (others, known) = self.other_pages()?;
+        let options = retouch::Options { edited: &edited, others: &others, known: &known, cancel: &self.blocking.cancel, progress: &progress };
         match without_panic(|| retouch::retouch(&self.input.pdf, translated, records, &options)) {
             Ok(Some(report)) => {
                 for (pages, what) in [

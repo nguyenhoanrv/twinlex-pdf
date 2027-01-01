@@ -26,7 +26,6 @@ use crate::image_page::render::Rendering;
 use crate::image_page::slanted::{self, Texts};
 use crate::image_page::translate::{CACHE_FILE, Context, PageTranslator, Translated as Answers};
 use crate::json::round;
-use crate::llm::LlmError;
 use crate::ocr::{Line, Reading};
 use crate::out_dir::read_map;
 use crate::page_text::{self, MIN_CHARS, count_chars};
@@ -494,10 +493,5 @@ impl Job<'_> {
             self.log(format!("   đã vẽ lại nhãn dịch trong {count} hình (trang {})", to_spec(&drawn_on)));
         }
         Ok((report, all_texts))
-    }
-
-    /// Ends the run when requests of the steps after BabelDOC left something untranslated; the next run fills it.
-    pub(super) fn check_all_translated(&self, translator: &Translator) -> Result<(), LlmError> {
-        translator.failure().map_or(Ok(()), Err)
     }
 }

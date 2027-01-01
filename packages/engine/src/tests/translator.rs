@@ -9,7 +9,7 @@ use crate::memory::Memory;
 use crate::merge::Merger;
 use crate::resume::Resume;
 use crate::review::requests::{split_batch, with_items};
-use crate::translator::{Setup, Translator};
+use crate::translator::{Former, Setup, Translator};
 
 fn edit(source: &str, translation: &str) -> Overrides {
     Overrides::from([(key(source), translation.to_owned())])
@@ -171,4 +171,56 @@ fn work_an_unfinished_run_paid_for_is_newer_than_the_memory() {
     let translator = Translator::new(Setup { memory: memory.clone(), resume: Some(resume), replay: true, ..Setup::new(model, None) });
     assert_eq!(translator.answer(&single("alpha")).unwrap(), "MỚI");
     assert!(memory.get(&key("alpha")).as_deref() == Some("MỚI") && prompts.lock().unwrap().is_empty());
+}
+
+/// A book with a translation of "alpha", and of "edited" only by the user, is changed.
+fn changed(is_rebuild: bool, answers: impl IntoIterator<Item = Result<String, crate::llm::LlmError>>) -> Translator {
+    let memory = Memory::new(None, "en");
+    memory.put(&key("alpha"), "alpha", "CŨ");
+    let former = Former { memory, translated: [key("alpha"), key("edited")].into(), is_rebuild };
+    Translator::new(Setup { former: Some(former), ..Setup::new(Script::new(answers).model(), None) })
+}
+
+/// A paragraph that is translated again, and refused now, keeps the translation it had.
+#[test]
+fn what_the_provider_refuses_keeps_its_former_translation() {
+    for (code, kept) in [("bad_request", true), ("truncated", true), ("network", false)] {
+        let refused = || Err(error("không", code));
+        let translator = changed(false, [Ok("một câu".into()), refused(), refused(), refused()]);
+        translator.answer(&single("something else")).unwrap();
+        assert_eq!(translator.answer(&single("alpha")).ok(), kept.then(|| "CŨ".to_owned()), "{code}");
+        assert_eq!(translator.memory().get(&key("alpha")).is_some(), kept);
+        assert_eq!(translator.failure().is_none(), kept, "{code}: a run without it can be repeated");
+        assert!(translator.answer(&single("never translated")).is_err());
+        assert_eq!(translator.translate_lines(&["alpha"], "titles").unwrap(), kept.then(|| vec!["CŨ".to_owned()]), "{code}");
+        assert_eq!(translator.failure().is_none(), kept);
+    }
+}
+
+/// Whether a run ends well whose only answer is that the provider cannot translate `source`.
+fn ends_well(is_rebuild: bool, source: &str, code: &str) -> bool {
+    let translator = changed(is_rebuild, [Err(error("không", code))]);
+    let _ = translator.answer(&single(source));
+    translator.failure().is_none()
+}
+
+#[test]
+fn a_refused_paragraph_does_not_stand_in_the_way_of_other_changes() {
+    for code in ["bad_request", "truncated"] {
+        assert!(ends_well(true, "never translated", code), "a rebuild for an edit beside it");
+        assert!(!ends_well(false, "never translated", code), "pages are added and nothing at all came back");
+        assert!(!ends_well(true, "edited", code), "the page shows a translation, which would be lost");
+    }
+    assert!(ends_well(true, "alpha", "truncated"));
+    assert!(!ends_well(true, "alpha", "bad_request"), "a term was changed, and the model does nothing: it may be the wrong one");
+}
+
+/// As when the provider is down while the titles of a contents page are asked for.
+#[test]
+fn titles_without_an_answer_are_gaps() {
+    let translator = Translator::new(Setup::new(Script::new([Ok("một câu".into()), Err(error("sập", "internal"))]).model(), None));
+    translator.answer(&single("something else")).unwrap();
+    assert_eq!(translator.translate_lines(&["Introduction", "Methods"], "titles").unwrap(), None);
+    let failure = translator.failure().unwrap();
+    assert!(failure.message.starts_with("2 đoạn chưa dịch được") && failure.code.as_deref() == Some("internal"), "{failure}");
 }

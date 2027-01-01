@@ -207,7 +207,7 @@ fn what_is_unticked_is_taken_back(cx: &mut TestAppContext) {
         reader.rebuild_summary(&changes.iter().collect::<Vec<_>>(), cx)
     });
     assert_eq!((summary.paragraphs, summary.applied, summary.asked), (3, 2, 1));
-    assert!(summary.line().contains("1 đoạn chứa thuật ngữ đã đổi gọi lại AI"), "{}", summary.line());
+    assert!(summary.line().contains("1 đoạn phải dịch lại bằng AI"), "{}", summary.line());
     ui.click(("change", 0usize));
     ui.click(("change", 1usize));
     ui.click("rebuild-go");

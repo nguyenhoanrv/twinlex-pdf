@@ -16,6 +16,7 @@ packages/desktop-core/target/
 packages/engine/target/
 # downloads that tools/build-core keeps between builds
 packages/core/.build-cache/
+packages/engine/.build-cache/
 # cargo-typify installed by packages/contracts/scripts/gen.mjs
 packages/contracts/.tools/
 
@@ -29,3 +30,6 @@ brag-output/
 # Rust tools: build output and the pinned PDFium download
 tools/pdf-engine-bench/target/
 tools/pdf-engine-bench/.pdfium/
+
+# What a golden test of packages/engine got instead of the recorded file
+*.snap.new

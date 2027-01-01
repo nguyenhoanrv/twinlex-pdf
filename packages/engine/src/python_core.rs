@@ -12,14 +12,16 @@ use crate::install;
 
 /// The bundled core next to this executable, or the repository's own when this executable was built in it.
 fn command() -> io::Result<Command> {
+    let missing = |message| io::Error::new(io::ErrorKind::NotFound, message);
     if let Some(bundle) = install::bundle() {
+        let launcher = bundle.launcher().ok_or_else(|| missing("bản twinlex này không có lõi Python, nên không chạy được lệnh với các tham số này"))?;
         let mut command = Command::new(bundle.python());
         // -B: launch.py starts a second Python that writes its bytecode into the user's cache, never into the app. -s: no packages of the user.
-        command.args(["-B", "-s"]).arg(bundle.launcher());
+        command.args(["-B", "-s"]).arg(launcher);
         return Ok(command);
     }
     let Some(repository) = install::repository() else {
-        return Err(io::Error::new(io::ErrorKind::NotFound, "không tìm thấy lõi Python cạnh lệnh twinlex: hãy cài lại ứng dụng"));
+        return Err(missing("không tìm thấy lõi Python cạnh lệnh twinlex: hãy cài lại ứng dụng"));
     };
     let mut command = Command::new("uv");
     command.args(["run", "--project"]).arg(repository).args(["--package", "twinlex", "twinlex"]);

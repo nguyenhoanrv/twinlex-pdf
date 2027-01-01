@@ -48,6 +48,9 @@ impl Translator {
             Ok(draft) => draft,
             Err(error) if error.stops_run() => return Err(error),
             Err(error) => {
+                if let Some(former) = self.take_former(sources, &error) {
+                    return Ok(Some(former.iter().map(|line| one_line(line)).collect()));
+                }
                 self.fail(sources.iter().map(|source| (*source).to_owned()), &error);
                 return Ok(None);
             }

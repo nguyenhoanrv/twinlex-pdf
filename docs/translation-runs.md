@@ -61,7 +61,13 @@ splicing is in `packages/core/src/twinlex/book.py` and `splice.py`.
   translation made before those two files existed is refused, with a message to translate again); the PDF must be the
   same book (same path, page count and `source_sha256`); `paragraphs.json` and `result.json` must have the same
   `book_rev`; and at least one new page must remain. Temporary directories `.<out>.append-*` or `.<out>.rebuild-*` left
-  over from a hard kill are cleaned up at the start.
+  over from a hard kill are cleaned up at the start. The Rust engine also refuses, before any LLM call, when a paragraph
+  whose hand edit was taken back has no machine translation yet: rebuild first. A rebuild checks the page count and
+  `source_sha256` too.
+- **Answers that do not come** are handled as in a first translation (Rust engine): a failed request that a later one made
+  up for does not count; a paragraph the model finally refuses or cuts off keeps its former translation, or its source
+  text when it is new, and is reported; a paragraph or a contents page without an answer because the provider failed ends
+  the run with an error, and the old translation stays as it was.
 - **`result.json` of a book**: `pages` is the normalised string of every translated page (`"21-62"`; `null` is the
   whole book), `segments` lists the parts `{pages, model, finished_at, translate_s, setup_s, glossary_usd,
   translate_usd}` (USD is `null` when the price is unknown or a plan paid; the app uses them for estimates), `source_sha256`,

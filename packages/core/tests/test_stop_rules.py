@@ -9,14 +9,17 @@
 - a failed retranslation leaves the PDF of the good translation as it was;
 - after the first such error, in the draft or in the review pass, the proxy calls no model again and answers a status that is not retried;
 - an error of one request does not stop the others;
+- an answer of the glossary pass that comes after such an error reports no progress: the error is the last event of the run;
 - the translate step ends with the first error even when the translation itself never finishes.
 """
 
 import asyncio
 import json
+import threading
 
 import pytest
 
+from twinlex.glossary import GlossaryJob
 from twinlex.llm import LLMError
 from twinlex.pipeline.steps.translate import run_until_stopped
 from twinlex.resume import ResumeStore
@@ -234,3 +237,23 @@ def test_failed_retranslation_keeps_the_good_pdf(check, tmp_path, monkeypatch, g
     status = json.loads((out / "result.json").read_text(encoding="utf-8"))
     check(status["status"] == "ok" and (out / "last-run.json").exists() is not good, "result.json vẫn mô tả bản dịch đang có")
     check(sorted(p.name for p in out.glob("*.pdf")) + [p.name for p in out.glob(".*.pdf")] == [translated.name], "không để lại bản sao")
+
+
+def test_a_late_answer_reports_no_progress_after_the_glossary_pass_stopped(check, tmp_path):
+    release, reported = threading.Event(), []
+
+    class OneFails:
+        def ask(self, prompt: str) -> str:
+            if "khối hỏng" in prompt:
+                raise LLMError("hết tiền", "billing")
+            release.wait(10)
+            return "[]"
+
+    job = GlossaryJob(tmp_path / "a.pdf", tmp_path / "a.csv", OneFails(), progress=lambda *done: reported.append(done))  # type: ignore[arg-type]
+    before = set(threading.enumerate())
+    with pytest.raises(LLMError):
+        job._extract_all(["khối hỏng", "khối chậm"], {}, "", "")
+    release.set()
+    for thread in set(threading.enumerate()) - before:
+        thread.join(10)
+    check(reported == [], f"không có sự kiện tiến độ sau lỗi ({reported})")

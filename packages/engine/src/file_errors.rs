@@ -21,6 +21,12 @@ const NO_SPACE_TEXTS: [&str; 2] = ["No space left on device", "not enough space 
 /// ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION of Windows: another program holds the file.
 const WINDOWS_IN_USE: [i32; 2] = [32, 33];
 
+/// Whether another program may be the reason: Windows refuses to replace or delete a file that is open, with one of two errors.
+pub fn is_held(error: &io::Error) -> bool {
+    let is_in_use = error.raw_os_error().is_some_and(|code| WINDOWS_IN_USE.contains(&code));
+    cfg!(windows) && (is_in_use || error.kind() == io::ErrorKind::PermissionDenied)
+}
+
 /// The input PDF cannot be translated as it is. `code`: pdf_password, pdf_broken or pdf_translated.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{message}")]
@@ -60,7 +66,7 @@ fn file_code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
             match error.kind() {
                 io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => return Some("disk_full"),
                 io::ErrorKind::PermissionDenied => return Some("file_access"),
-                _ if cfg!(windows) && error.raw_os_error().is_some_and(|code| WINDOWS_IN_USE.contains(&code)) => return Some("file_access"),
+                _ if is_held(error) => return Some("file_access"),
                 _ => {}
             }
         }

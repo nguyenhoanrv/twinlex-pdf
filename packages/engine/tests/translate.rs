@@ -40,7 +40,8 @@ fn a_translation_goes_to_the_engine_for_its_document() {
     for fixture in ["scan", "slides", "ja"] {
         assert_eq!((engine(None, fixture, &[]), engine(rust, fixture, &[])), (Engine::Python, Engine::Rust), "{fixture}");
     }
-    let unreadable: [&[&str]; 4] = [&["--", "--x"], &["--help"], &["--khong-co"], &["--ocr-lang", "vie"]];
+    assert_eq!((engine(None, "text", &["--help"]), engine(Some("python"), "text", &["--help"])), (Engine::Rust, Engine::Python));
+    let unreadable: [&[&str]; 3] = [&["--", "--x"], &["--khong-co"], &["--ocr-lang", "vie"]];
     for more in unreadable {
         assert_eq!(engine(rust, "text", more), Engine::Python, "{more:?}");
     }

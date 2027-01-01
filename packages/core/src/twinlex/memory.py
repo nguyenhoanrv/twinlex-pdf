@@ -45,6 +45,8 @@ class TranslationMemory:
         self.path = path
         self.source_lang = source_lang  # source language; a file in another language is not loaded (a file without the key is English)
         self.model: str | None = None  # the model that produced the translations (plain translation); rebuild ignores the model
+        # the table of terms the translations were made with, known to the Rust engine only: kept as it is, dropped by a new translation
+        self.glossary_sha256: str | None = None
         self._items: dict[str, dict[str, str]] = {}
         self._lock = threading.Lock()
         self._io_lock = threading.Lock()  # serialises both snapshot and write: an old snapshot must not overwrite a newer one
@@ -121,6 +123,7 @@ class TranslationMemory:
         with self._lock:
             self._items = items
             self.model = data.get("model") if isinstance(data.get("model"), str) else None
+            self.glossary_sha256 = data.get("glossary_sha256") if isinstance(data.get("glossary_sha256"), str) else None
             self._dirty = False
         return True
 
@@ -136,6 +139,7 @@ class TranslationMemory:
                     "version": VERSION,
                     "model": self.model,
                     "source_lang": self.source_lang,
+                    **({"glossary_sha256": self.glossary_sha256} if self.glossary_sha256 else {}),
                     "items": dict(self._items),
                 }  # entries are never modified in place, only replaced
                 self._dirty = False

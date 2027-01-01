@@ -213,9 +213,24 @@ jobs:
       - name: Lint the app and the engine
         run: npx turbo run lint --filter=@twinlex/desktop --filter=@twinlex/engine --concurrency=1 --log-order=stream
 
+      # What a translation needs (105 MB) and the engine's tests do not get from the app: its fonts, and the layout model, which the first
+      # test that translates downloads when it is not here.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/babeldoc/fonts
+            ~/.cache/babeldoc/models
+          key: engine-files-${{ runner.os }}-${{ hashFiles('packages/engine/src/pipeline/fonts.json', 'packages/engine/src/downloads.rs') }}
+
+      - name: Get the fonts of the translations
+        run: bun tools/build-core/fonts.ts
+
       # One after another: the tests of the app, of packages/desktop-core and of the engine each compile a lot.
       - name: Test the app, the engine and the contracts
         run: npx turbo run test --filter=@twinlex/engine --filter=@twinlex/desktop --filter=@twinlex/desktop-core --filter=@twinlex/contracts --concurrency=1 --log-order=stream
+
+      - name: Test the tool that builds the core
+        run: bun test tools/build-core
 
       - name: Test the tool that writes the list of updates
         run: uv run pytest -q tools/test_make_update_list.py

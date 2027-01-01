@@ -156,7 +156,8 @@ def test_paid_work_of_an_unfinished_run_wins_over_the_older_translation(check, s
     code, _, _ = translate(book.pdf, out, broke.url, model, "--ignore-cache")
     kept = {k: v["out"] for k, v in read(out / ".resume.json").get("items", {}).items()}
     old = read(out / "translations.json")["items"]
-    check.require(code != 0 and any(k in old and old[k]["out"] != v for k, v in kept.items()), f"dở dang, có đoạn đã dịch lại ({len(kept)})")
+    redone = [k for k, v in kept.items() if k in old and old[k]["out"] != v]
+    check.require(code != 0 and bool(redone), f"dở dang, có đoạn đã dịch lại ({len(redone)}/{len(kept)})")
 
     tag.write_text("balan", encoding="utf-8")
     code, _, err = translate(book.pdf, out, stub_llm(terms=terms, tag_file=tag).url, model)
