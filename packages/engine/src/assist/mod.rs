@@ -34,6 +34,7 @@ use crate::gateway::{GatewayError, Gateways};
 use crate::json::round;
 use crate::llm::{Billing, CallUsage, Llm, LlmError, Options};
 use crate::out_dir::source_lang;
+use crate::panics::{Panicked, caught};
 use crate::redact::log;
 use crate::settings;
 
@@ -85,6 +86,12 @@ impl From<JoinError> for Failure {
     }
 }
 
+impl From<Panicked> for Failure {
+    fn from(error: Panicked) -> Self {
+        Self::new(INTERNAL, error)
+    }
+}
+
 impl From<BookError> for Failure {
     fn from(error: BookError) -> Self {
         match error {
@@ -95,25 +102,25 @@ impl From<BookError> for Failure {
     }
 }
 
+/// Of a call that was sent and did not say what it used: the provider may ask money for it all the same.
+const UNKNOWN_USAGE: CallUsage = CallUsage { prompt_tokens: 0, completion_tokens: 0, cost_usd: None, billing: Billing::Api };
+
 /// What the calls of a question used together; the cost is unknown when that of one of them is.
-fn add_usage(a: Option<CallUsage>, b: Option<CallUsage>) -> Option<CallUsage> {
-    let (Some(a), Some(b)) = (a, b) else { return a.or(b) };
-    Some(CallUsage {
+fn add_usage(a: CallUsage, b: CallUsage) -> CallUsage {
+    CallUsage {
         prompt_tokens: a.prompt_tokens + b.prompt_tokens,
         completion_tokens: a.completion_tokens + b.completion_tokens,
         cost_usd: a.cost_usd.zip(b.cost_usd).map(|(a, b)| round(a + b, 6)),
         billing: if a.billing == Billing::Plan { a.billing } else { b.billing },
-    })
+    }
 }
 
-fn usage_json(usage: Option<CallUsage>) -> Value {
-    usage.map_or(Value::Null, |usage| {
-        json!({
-            "prompt_tokens": usage.prompt_tokens,
-            "completion_tokens": usage.completion_tokens,
-            "cost_usd": usage.cost_usd,
-            "billing": usage.billing.name(),
-        })
+fn usage_json(usage: CallUsage) -> Value {
+    json!({
+        "prompt_tokens": usage.prompt_tokens,
+        "completion_tokens": usage.completion_tokens,
+        "cost_usd": usage.cost_usd,
+        "billing": usage.billing.name(),
     })
 }
 
@@ -243,7 +250,7 @@ impl Shared {
         let outcome = tokio::select! {
             biased;
             () = cancel.cancelled() => Err(Failure::new(CANCELLED, "Đã dừng theo yêu cầu")),
-            outcome = self.answer(&answer, request) => outcome,
+            outcome = caught(self.answer(&answer, request)) => outcome.unwrap_or_else(|e| Err(e.into())),
         };
         match outcome {
             Ok(usage) => {
@@ -255,7 +262,7 @@ impl Shared {
         lock(&self.running).remove(&id);
     }
 
-    async fn answer(&self, answer: &Answer<'_>, request: Value) -> Result<Option<CallUsage>, Failure> {
+    async fn answer(&self, answer: &Answer<'_>, request: Value) -> Result<CallUsage, Failure> {
         let (ask, model) = (request::parse(&request)?, request::model(&request, self.gateways.variables())?);
         let (ask, llm) = (Arc::new(ask), self.llm(&model).await?);
         if let Some(pdf) = ask.book.as_deref() {
@@ -263,7 +270,7 @@ impl Shared {
         }
         let maps = self.maps.clone();
         let messages = spawn_blocking(move || passage_messages(&ask, &maps)).await?; // a paragraph map can have tens of MB
-        Ok(Some(timeout(ANSWER_TIMEOUT, stream(answer, &llm, &messages)).await??))
+        Ok(timeout(ANSWER_TIMEOUT, stream(answer, &llm, &messages)).await??)
     }
 
     async fn llm(&self, model: &str) -> Result<Arc<Llm>, Failure> {
@@ -279,7 +286,7 @@ impl Shared {
     }
 
     /// The search tool (index, query, search), then the answer from what it found.
-    async fn answer_from_book(&self, answer: &Answer<'_>, ask: &Arc<Ask>, pdf: &Path, llm: &Llm) -> Result<Option<CallUsage>, Failure> {
+    async fn answer_from_book(&self, answer: &Answer<'_>, ask: &Arc<Ask>, pdf: &Path, llm: &Llm) -> Result<CallUsage, Failure> {
         answer.send(answer.run.search_started());
         let index = self.index(answer, ask, pdf).await?;
         let deadline = Instant::now() + ANSWER_TIMEOUT;
@@ -287,7 +294,7 @@ impl Shared {
         let (ask, maps) = (ask.clone(), self.maps.clone());
         let messages = spawn_blocking(move || search.messages(&ask, &maps)).await?;
         let answered = timeout_at(deadline, stream(answer, llm, &messages)).await??;
-        Ok(add_usage(usage, Some(answered)))
+        Ok(add_usage(usage, answered))
     }
 
     /// The index of the book. The step `index` shows only when something has to be built or downloaded.
@@ -318,7 +325,7 @@ impl Shared {
 }
 
 /// The end of the search tool's call, which began before the step `index`: its arguments, the search and its result.
-async fn search(answer: &Answer<'_>, ask: &Ask, llm: &Llm, index: Arc<BookIndex>) -> Result<(BookSearch, Option<CallUsage>), Failure> {
+async fn search(answer: &Answer<'_>, ask: &Ask, llm: &Llm, index: Arc<BookIndex>) -> Result<(BookSearch, CallUsage), Failure> {
     let (query, usage) = rewrite(answer, ask, llm).await?;
     answer.send(answer.run.search_arguments(&query.arguments()));
     answer.send(answer.run.search_ended());
@@ -331,7 +338,7 @@ async fn search(answer: &Answer<'_>, ask: &Ask, llm: &Llm, index: Arc<BookIndex>
 
 /// Turns the question into a query with one short call. When that fails, the question itself is the query, unless the answer would fail
 /// for the same reason.
-async fn rewrite(answer: &Answer<'_>, ask: &Ask, llm: &Llm) -> Result<(Query, Option<CallUsage>), Failure> {
+async fn rewrite(answer: &Answer<'_>, ask: &Ask, llm: &Llm) -> Result<(Query, CallUsage), Failure> {
     answer.send(answer.run.step_started("rewrite"));
     let questions = Questions::of(&ask.history);
     let messages = questions.rewrite_messages(source_lang(&ask.out_dir));
@@ -343,10 +350,10 @@ async fn rewrite(answer: &Answer<'_>, ask: &Ask, llm: &Llm) -> Result<(Query, Op
         }
     });
     let (usage, reason) = match timeout(REWRITE_TIMEOUT, call).await {
-        Ok(Ok(usage)) => (Some(usage), None),
+        Ok(Ok(usage)) => (usage, None),
         Ok(Err(error)) if error.stops_run() => return Err(error.into()),
-        Ok(Err(error)) => (None, Some(error.to_string())),
-        Err(_) => (None, Some(format!("quá {} giây", REWRITE_TIMEOUT.as_secs()))),
+        Ok(Err(error)) => (UNKNOWN_USAGE, Some(error.to_string())),
+        Err(_) => (UNKNOWN_USAGE, Some(format!("quá {} giây", REWRITE_TIMEOUT.as_secs()))),
     };
     if let Some(reason) = reason {
         log(format!("assist: viết lại câu hỏi lỗi, tìm bằng câu hỏi gốc: {reason}"));

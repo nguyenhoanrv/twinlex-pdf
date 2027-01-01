@@ -19,6 +19,7 @@ use super::{BookError, Progress, Stage};
 use crate::cancel::CancellationToken;
 use crate::embed_model::{self, EmbedError, Embedder};
 use crate::out_dir::RESULT_FILE;
+use crate::panics::caught;
 use crate::paragraphs;
 
 /// Someone who waits hears of the progress at least this often: the app takes a long silence for a process that hangs.
@@ -149,7 +150,7 @@ impl BookIndexes {
         let waiting = Waiting::new(&job);
         let (shared, key, pdf, out_dir) = (self.0.clone(), key.to_owned(), pdf.to_owned(), out_dir.to_owned());
         tokio::spawn(async move {
-            let outcome = shared.run(pdf, out_dir, &job).await;
+            let outcome = caught(shared.run(pdf, out_dir, &job)).await.unwrap_or_else(|e| Err(BookError::Internal(e.to_string())));
             shared.finish(key, &job, outcome);
         });
         Entry::Building(waiting)

@@ -58,6 +58,10 @@ impl Embedder for FakeEmbedder {
         self.model.unwrap_or("fake-v1")
     }
 
+    fn width(&self) -> usize {
+        WIDTH as usize
+    }
+
     fn embed(&self, texts: &[&str], kind: Kind) -> Result<Vec<Vec<f32>>, EmbedError> {
         if kind == Kind::Passage {
             let count = {

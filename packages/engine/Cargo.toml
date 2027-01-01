@@ -28,6 +28,7 @@ clap = { version = "4", features = ["derive"] }
 csv = "1"
 dunce = "1"
 fancy-regex = "0.19"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 half = "2"
 indexmap = "2"
 log = "0.4"

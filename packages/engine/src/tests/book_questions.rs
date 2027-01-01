@@ -3,14 +3,13 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::Duration;
 
-use regex::Regex;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::assist::{TEXT, Written};
+use super::assist::{TEXT, Written, outside_marks};
 use super::books::{FakeEmbedder, Page, WHOLE, write_pdf};
 use super::support::{FakeServer, Reply, Request, variables};
 use crate::assist::Assistant;
@@ -161,28 +160,6 @@ fn contents(messages: &Value) -> String {
     messages.as_array().unwrap().iter().map(|message| message["content"].as_str().unwrap()).collect::<Vec<_>>().join("\n")
 }
 
-/// The text outside the marks around the document's text.
-fn outside_marks(text: &str) -> String {
-    static MARKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<<<(HET_)?DU_LIEU:(\w+)>>>").unwrap());
-    let (mut outside, mut open, mut from) = (String::new(), None, 0);
-    for mark in MARKS.captures_iter(text) {
-        let (place, code) = (mark.get(0).unwrap(), mark[2].to_owned());
-        match (&open, mark.get(1).is_some()) {
-            (None, false) => {
-                outside += &text[from..place.start()];
-                open = Some(code);
-            }
-            (Some(known), true) if *known == code => {
-                open = None;
-                from = place.end();
-            }
-            _ => {}
-        }
-    }
-    assert!(open.is_none());
-    outside + &text[from..]
-}
-
 #[tokio::test]
 async fn the_prompt_holds_only_the_passages_found_and_a_hidden_instruction_stays_data() {
     let setup = Setup::new();
@@ -279,6 +256,9 @@ async fn a_query_that_cannot_be_had_is_the_question_itself() {
         let arguments = run.iter().find(|event| event["type"] == "TOOL_CALL_ARGS").unwrap();
         assert_eq!(arguments["delta"], r#"{"query": "garbage collection heap pause", "keywords": []}"#);
         assert_eq!((&found(&run)["passages"][0]["page"], &run.last().unwrap()["type"]), (&json!(2), &json!("RUN_FINISHED")));
+        // What the first call cost is not known: the price of the answer alone would be too low.
+        let usage = json!({"prompt_tokens": 100, "completion_tokens": 10, "cost_usd": null, "billing": "api"});
+        assert_eq!(run.last().unwrap()["result"]["usage"], usage);
     }
     // A key that is refused would fail the answer too.
     let refusing = |_: &Request| Reply::json(401, &json!({"error": {"code": "auth", "message": "key bị từ chối"}}));
