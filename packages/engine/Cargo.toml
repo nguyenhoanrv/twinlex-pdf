@@ -75,6 +75,10 @@ lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "82478d8be2d22
 [profile.dev]
 debug = 0
 
+# The tests translate real documents: reading and drawing pages is several times slower without this.
+[profile.dev.package."*"]
+opt-level = 1
+
 [profile.release]
 lto = "thin"
 strip = true
@@ -85,3 +89,5 @@ strip = true
 [dev-dependencies]
 rcgen = "0.14.12"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# The command lines of the processes of a run: no key may stand in one.
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
