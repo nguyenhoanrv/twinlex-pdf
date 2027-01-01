@@ -30,8 +30,9 @@ pub const BOOK: &str = include_str!("../../../core/src/twinlex/prompts/book-vi.t
 pub const BOOK_QUERY: &str = include_str!("../../../core/src/twinlex/prompts/book-query.txt");
 const OF_JAPANESE: &str = "\n\nBản gốc là tiếng Nhật: tên người viết theo romaji; khi nhắc một thuật ngữ tiếng Nhật thì kèm chữ gốc trong ngoặc ở lần đầu.";
 
-/// The quote the app puts before a question.
-static QUOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?s)\\ATrích đoạn: \"(.*?)\"\n\n").expect("a valid pattern"));
+/// The quote the app puts before a question. The app leaves no blank line inside it, so the first one after a `"` is its end. Without an end,
+/// because the message was cut, all of it is the quote.
+static QUOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?s)\\ATrích đoạn: \"(.*?)(?:\"\n\n|\\z)").expect("a valid pattern"));
 
 const MAX_SELECTION: usize = 4000;
 pub const MAX_PARAGRAPH: usize = 6000;

@@ -257,6 +257,8 @@ Errors go to stderr with exit code 1; keys are redacted.
 - The context sent to the LLM holds the source paragraph and its translation (from `paragraphs.json`), the glossary
   terms found in the paragraph, and the document's summary and domain. Text taken from the document, also what the reader
   quotes in this question and in earlier ones, is wrapped in delimiters with a random code, and the prompt states that it is data, not instructions.
+  Such a message starts with `Trích đoạn: "`; the quote ends at the first `"` followed by a blank line, so the app removes
+  blank lines inside it. A message without that end is a quote as a whole.
 - A `book` question adds, before the answer text, one tool call `search_book` (`toolCallId` `<id>.search`, parent
   `<id>.answer`) that the core runs itself:
   - the book index (small embedding model on the machine plus BM25, built once per output folder and extended when
