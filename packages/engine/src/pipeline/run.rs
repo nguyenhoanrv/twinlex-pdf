@@ -409,7 +409,7 @@ impl Job<'_> {
         let model = &self.settings.glossary_model;
         let new_pages = part.map(|part| &part.new_pages);
         let spec = new_pages.map(to_spec).or_else(|| self.options.pages.clone());
-        let fingerprint = fingerprint(&sha256_of(&self.input.pdf)?, spec.as_deref(), &self.core, model, self.input.lang);
+        let fingerprint = fingerprint(&sha256_of(&self.input.pdf)?, spec.as_deref(), &self.core, model, true, self.input.lang);
         self.run.result["glossary_report"] = glossary::report_path(&path).to_string_lossy().into();
         if !self.options.ignore_cache && part.is_none() && is_reusable(&path, &fingerprint, &self.resume.earlier_models()) {
             self.log(format!(
@@ -433,6 +433,7 @@ impl Job<'_> {
                 out: &path,
                 model: &self.models.glossary,
                 workers: self.settings.workers,
+                review: true,
                 source_lang: self.input.lang,
                 resume: Some(&self.resume),
                 fingerprint,
