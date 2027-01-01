@@ -9,6 +9,7 @@ use crate::downloads::{DownloadError, EnsureError};
 use crate::file_errors::{check_input, code_of};
 use crate::llm::LlmError;
 
+/// Each in a file of its own: on Windows a file that another program still looks at, such as a virus scanner, cannot be replaced.
 fn pdf(folder: &Path, producer: Option<&str>, user_password: Option<&str>) -> PathBuf {
     let mut document = PdfDocument::new();
     document.new_page(Size::new(200.0, 200.0)).unwrap();
@@ -21,7 +22,7 @@ fn pdf(folder: &Path, producer: Option<&str>, user_password: Option<&str>) -> Pa
     if let Some(password) = user_password {
         options.set_encryption(Encryption::Aes256).set_owner_password("owner").set_user_password(password);
     }
-    let path = folder.join("in.pdf");
+    let path = tempfile::Builder::new().suffix(".pdf").tempfile_in(folder).unwrap().path().to_owned();
     document.save_with_options(path.to_str().unwrap(), options).unwrap();
     path
 }
