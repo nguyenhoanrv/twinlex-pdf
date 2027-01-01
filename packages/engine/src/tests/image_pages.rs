@@ -278,6 +278,28 @@ fn what_the_model_leaves_out_is_asked_for_once_more() {
     assert_eq!(error.code.as_deref(), Some("billing"), "{error}");
 }
 
+/// The figure or page is left as it is, and the run ends: the next one fills the gap.
+#[test]
+fn a_request_that_fails_at_the_provider_leaves_the_translation_unfinished() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("cache.json");
+    let (done, label) = ([block(0, Kind::Text, "Encoder")], [block(0, Kind::Text, "Decoder")]);
+    for hint in [None, Some("Labels of a figure")] {
+        let down = Err(error("HTTP 500", "unavailable"));
+        let script = Script::new([Ok(json!([{"id": 0, "output": "Bộ mã hóa"}]).to_string()), down, Ok(json!([{"id": 0, "output": "Bộ giải mã"}]).to_string())]);
+        let translator = Translator::new(Setup::new(script.model(), None));
+        let pages = page_translator(&translator, &file, true);
+        pages.translate(0, 2, &done.each_ref(), hint).unwrap();
+        assert!(translator.failure().is_none());
+        let failed = pages.translate(1, 2, &label.each_ref(), hint).unwrap_err();
+        assert!(!failed.stops_run() && failed.message.contains("trang 2"), "{failed}");
+        let failure = translator.failure().expect("the run does not end well");
+        assert_eq!(failure.code.as_deref(), Some("unavailable"), "{failure}");
+        pages.translate(1, 2, &label.each_ref(), hint).unwrap();
+        assert!(translator.failure().is_none(), "a later request translated it");
+    }
+}
+
 #[test]
 fn the_kept_pages_of_a_book_are_joined() {
     let folder = tempfile::tempdir().unwrap();
