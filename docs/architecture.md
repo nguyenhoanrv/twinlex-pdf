@@ -131,7 +131,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
    formula then stays where it was; a formula it only partly recognises can still come out broken.
 
-After BabelDOC, `text_runs.py` joins the characters it writes one by one into runs (the reader draws such a page several times faster),
+After BabelDOC, `word_breaks.py` puts back together the words it cuts in two at a line end, `text_runs.py` joins the characters it writes
+one by one into runs (the reader draws such a page several times faster), `turned_text.py` draws the original's turned text again
+(BabelDOC keeps only level text and text read upwards, so a title down the margin or a slanted watermark was lost),
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
 ([file-formats.md](file-formats.md#how-the-paragraph-map-is-built)); just before it is written, `paragraph_retouch.py`

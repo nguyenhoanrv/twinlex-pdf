@@ -8,11 +8,14 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 - Bộ cài nhỏ hơn khoảng 40%: macOS còn khoảng 200 MB thay vì 335 MB.
 - Lần dịch đầu tiên sau khi cập nhật cần mạng để tải thêm 75 đến 106 MB, có hiện tiến độ và chỉ tải một lần. Sách tiếng Nhật tải thêm 27 MB font.
+- Từ ở cuối dòng không còn bị cắt làm đôi (ví dụ "liê" ở dòng trên, "n quan" ở dòng dưới).
+- Chữ xoay dọc ở lề và chữ chìm nằm nghiêng của bản gốc không còn bị mất trong bản dịch. Chúng được giữ nguyên, không dịch.
 
 ### Chi tiết
 
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
 - App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
+- Tài liệu đã dịch từ trước không tự sửa: hãy dịch lại các trang cần sửa.
 
 ## [0.4.10] - 2026-12-28
 

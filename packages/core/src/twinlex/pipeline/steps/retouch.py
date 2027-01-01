@@ -31,7 +31,7 @@ def run(ctx: RunContext, records: list[dict]) -> list[dict]:
             ("references", "đoạn tài liệu tham khảo giữ bản gốc"),
             ("skipped", "đoạn để nguyên vì sửa sẽ đè hoặc xóa chữ bên cạnh"),
         ):
-            if report[key]:
+            if report.get(key):
                 log(f"== {len(report[key])} {what} (trang {', '.join(map(str, sorted(set(report[key]))))})")
     except Exception as e:  # noqa: BLE001 - a failure in this step must not lose the BabelDOC translation already made
         log(f"   bỏ qua bước sửa tiêu đề và tài liệu tham khảo: {e}")
