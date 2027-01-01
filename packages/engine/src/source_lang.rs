@@ -71,6 +71,10 @@ pub fn name(lang: &str) -> &'static str {
     if lang == JAPANESE { "tiếng Nhật" } else { "tiếng Anh" }
 }
 
+pub fn english_name(lang: &str) -> &'static str {
+    if lang == JAPANESE { "Japanese" } else { "English" }
+}
+
 /// The first lines of BabelDOC's prompts.
 pub fn system_prompt(lang: &str) -> &'static str {
     if lang == JAPANESE {

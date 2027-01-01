@@ -4,10 +4,14 @@ use std::io::{self, Read, Write};
 use std::path::PathBuf;
 
 use serde_json::Value;
+#[cfg(unix)]
+use tokio::signal::unix::SignalKind;
 use tokio::sync::mpsc;
 
 use crate::assist::{Assistant, events};
 use crate::book::cache::BookIndexes;
+#[cfg(unix)]
+use crate::cancel::on_signal;
 use crate::cancel::{CancellationToken, take_stdin};
 use crate::downloads;
 use crate::env::Env;
@@ -71,25 +75,6 @@ pub fn read_lines(mut input: impl Read, mut hand_on: impl FnMut(Input)) {
     }
 }
 
-/// Ends the process on the signals of the app and of a terminal. Windows has none: there the app closes stdin, or ends the process.
-#[cfg(unix)]
-fn listen(stop: &CancellationToken) -> io::Result<()> {
-    use tokio::signal::unix::{SignalKind, signal};
-    for kind in [SignalKind::terminate(), SignalKind::interrupt()] {
-        let (mut asked, stop) = (signal(kind)?, stop.clone());
-        tokio::spawn(async move {
-            asked.recv().await;
-            stop.cancel();
-        });
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-fn listen(_stop: &CancellationToken) -> io::Result<()> {
-    Ok(())
-}
-
 pub async fn run(args: &Args, mut variables: Env) -> Result<(), String> {
     if args.env_file.is_file() {
         variables.load_file(&args.env_file).map_err(|e| format!("không đọc được file cấu hình {}: {e}", args.env_file.display()))?;
@@ -102,7 +87,11 @@ pub async fn run(args: &Args, mut variables: Env) -> Result<(), String> {
     let home = downloads::home().map_err(|e| e.to_string())?;
 
     let stop = CancellationToken::new();
-    listen(&stop).map_err(|e| e.to_string())?;
+    // The app and a terminal send these. Windows has none: there the app closes stdin, or ends the process.
+    #[cfg(unix)]
+    for kind in [SignalKind::terminate(), SignalKind::interrupt()] {
+        on_signal(kind, &stop).map_err(|e| e.to_string())?;
+    }
     let closed = stop.clone();
     let emit = move |event: &Value| {
         // Errors were redacted when they were made; an answer that explains `sk-...` must stay as it is.

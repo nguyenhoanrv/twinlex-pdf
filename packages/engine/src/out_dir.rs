@@ -6,8 +6,10 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::paragraphs;
+use crate::source_lang::{ENGLISH, JAPANESE};
+
 pub const RESULT_FILE: &str = "result.json";
-pub const MAP_FILE: &str = "paragraphs.json";
 
 /// The JSON object in a file.
 pub fn read_object(path: &Path) -> Option<Map<String, Value>> {
@@ -23,35 +25,10 @@ pub fn read_result(out_dir: &Path) -> Map<String, Value> {
 
 /// The paragraph map, when it has version 1 and a list of paragraphs. Whoever uses a field of a paragraph checks that field.
 pub fn read_map(out_dir: &Path) -> Option<Map<String, Value>> {
-    read_object(&out_dir.join(MAP_FILE)).filter(|map| map.get("version").and_then(Value::as_f64) == Some(1.0) && map.get("paragraphs").is_some_and(Value::is_array))
+    read_object(&out_dir.join(paragraphs::FILE_NAME)).filter(|map| map.get("version").and_then(Value::as_f64) == Some(1.0) && map.get("paragraphs").is_some_and(Value::is_array))
 }
 
-/// The language a document is translated from.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SourceLang {
-    #[default]
-    English,
-    Japanese,
-}
-
-impl SourceLang {
-    /// Of the translation in `out_dir`; not named there means English.
-    pub fn of(out_dir: &Path) -> Self {
-        if read_result(out_dir).get("source_lang").and_then(Value::as_str) == Some("ja") { Self::Japanese } else { Self::English }
-    }
-
-    /// For a Vietnamese text.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::English => "tiếng Anh",
-            Self::Japanese => "tiếng Nhật",
-        }
-    }
-
-    pub fn english_name(self) -> &'static str {
-        match self {
-            Self::English => "English",
-            Self::Japanese => "Japanese",
-        }
-    }
+/// The language the document in `out_dir` was translated from; not named there means English.
+pub fn source_lang(out_dir: &Path) -> &'static str {
+    if read_result(out_dir).get("source_lang").and_then(Value::as_str) == Some(JAPANESE) { JAPANESE } else { ENGLISH }
 }

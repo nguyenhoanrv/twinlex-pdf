@@ -24,6 +24,7 @@ use crate::events::Progress;
 use crate::file_errors::check_input;
 use crate::gateway::Gateways;
 use crate::json::truthy;
+use crate::out_dir::{RESULT_FILE, read_object};
 use crate::page_text;
 use crate::pages::{self, canonical, covered, to_spec};
 use crate::runs::Run;
@@ -69,8 +70,7 @@ impl Options {
 
 /// The result of an earlier run in `out_dir`.
 pub(crate) fn read_result(out_dir: &Path) -> Option<Value> {
-    let result: Value = serde_json::from_str(&std::fs::read_to_string(out_dir.join("result.json")).ok()?).ok()?;
-    result.is_object().then_some(result)
+    read_object(&out_dir.join(RESULT_FILE)).map(Value::Object)
 }
 
 /// Whether the result is that of a finished translation. An old file without `status` is not good.

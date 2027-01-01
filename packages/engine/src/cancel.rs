@@ -20,20 +20,25 @@ pub fn check(cancel: &CancellationToken) -> Result<(), Cancelled> {
 pub fn listen(token: &CancellationToken) -> io::Result<()> {
     #[cfg(unix)]
     {
-        use tokio::signal::unix::{SignalKind, signal};
-        let (mut terminate, token) = (signal(SignalKind::terminate())?, token.clone());
-        tokio::spawn(async move {
-            if terminate.recv().await.is_some() {
-                token.cancel();
-            }
-        });
-        Ok(())
+        on_signal(tokio::signal::unix::SignalKind::terminate(), token)
     }
     #[cfg(windows)]
     {
         on_eof(take_stdin()?, token);
         Ok(())
     }
+}
+
+/// Cancels `token` when this process gets the signal. Must run inside a Tokio runtime.
+#[cfg(unix)]
+pub fn on_signal(kind: tokio::signal::unix::SignalKind, token: &CancellationToken) -> io::Result<()> {
+    let (mut asked, token) = (tokio::signal::unix::signal(kind)?, token.clone());
+    tokio::spawn(async move {
+        if asked.recv().await.is_some() {
+            token.cancel();
+        }
+    });
+    Ok(())
 }
 
 /// Cancels `token` when `input` ends. An input that cannot be read is not watched.

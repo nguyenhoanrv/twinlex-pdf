@@ -18,7 +18,8 @@ use super::store::{self, Work};
 use super::{BookError, Progress, Stage};
 use crate::cancel::CancellationToken;
 use crate::embed_model::{self, EmbedError, Embedder};
-use crate::out_dir::{MAP_FILE, RESULT_FILE};
+use crate::out_dir::RESULT_FILE;
+use crate::paragraphs;
 
 /// Someone who waits hears of the progress at least this often: the app takes a long silence for a process that hangs.
 const HEARTBEAT: Duration = if cfg!(test) { Duration::from_millis(50) } else { Duration::from_secs(10) };
@@ -41,7 +42,7 @@ fn file_stamp(path: &Path) -> FileStamp {
 type Stamp = ([FileStamp; 2], FileStamp);
 
 fn book_stamp(out_dir: &Path) -> [FileStamp; 2] {
-    [RESULT_FILE, MAP_FILE].map(|file| file_stamp(&out_dir.join(file)))
+    [RESULT_FILE, paragraphs::FILE_NAME].map(|file| file_stamp(&out_dir.join(file)))
 }
 
 fn index_stamp(out_dir: &Path) -> FileStamp {

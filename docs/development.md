@@ -16,7 +16,10 @@ Needs:
 - [Bun](https://bun.com/), the version in `packages/gateway/.bun-version`: it compiles the model gateway;
 - the latest Rust through [rustup](https://rustup.rs);
 - on macOS, the Xcode Command Line Tools (`xcode-select --install`);
-- on Linux, the packages that the `desktop` job of `.github/workflows/ci.yml` installs.
+- on Linux, the packages that the `desktop` job of `.github/workflows/ci.yml` installs;
+- on Windows, the Visual Studio Build Tools with C++. Run Cargo from inside the repository: `.cargo/config.toml` there tells the compiler
+  where the headers of zlib are, which `freetype-sys` does not find by itself. After an update of `libz-sys` a test of the engine asks for
+  the new version in that file. If you set `CFLAGS_x86_64_pc_windows_msvc` yourself, add what that file says.
 
 ```bash
 npm install      # once, at the root

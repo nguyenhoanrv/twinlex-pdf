@@ -38,7 +38,6 @@ pub mod page_text;
 pub mod pages;
 pub mod paragraphs;
 pub mod parallel;
-pub mod pdf_text;
 pub mod pipeline;
 pub mod polish;
 pub mod python_core;
@@ -50,6 +49,7 @@ pub mod settings;
 pub mod source;
 pub mod source_lang;
 pub mod text;
+pub mod text_blocks;
 pub mod translator;
 #[cfg(test)]
 mod tests;

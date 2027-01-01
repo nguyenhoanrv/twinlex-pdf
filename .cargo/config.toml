@@ -1,0 +1,7 @@
+# For every Cargo command run anywhere in this repository.
+
+[env]
+# `freetype-sys` (in packages/engine) compiles libpng, which needs zlib.h. Windows has none, and the copy of zlib that crate looks for is not
+# in its package; `libz-sys`, which it depends on, has it. Build scripts run in the folder of their crate, and Cargo unpacks all crates
+# side by side. The version is that of packages/engine/Cargo.lock; a test of the engine compares them.
+CFLAGS_x86_64_pc_windows_msvc = "-I../libz-sys-1.1.31/src/zlib"

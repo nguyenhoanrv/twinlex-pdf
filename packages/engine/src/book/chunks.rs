@@ -11,8 +11,8 @@ use super::BookError;
 use super::state::{BookState, Box4, Paragraph};
 use crate::file_errors::open_pdf;
 use crate::json::round;
-use crate::pdf_text;
 use crate::text::{one_line, strip};
+use crate::text_blocks;
 
 const MIN_CHARS: usize = 200;
 pub const MAX_CHARS: usize = 1400;
@@ -155,7 +155,7 @@ pub fn extract(pdf: &Path, state: &BookState) -> Result<Extracted, BookError> {
 }
 
 fn text_pieces(document: &PdfDocument, index: i32) -> Result<Vec<(String, Box4)>, mupdf::Error> {
-    let page = pdf_text::read(&mut document.load_pdf_page(index)?)?;
+    let page = text_blocks::read(&mut document.load_pdf_page(index)?)?;
     let (width, height) = (f64::from(page.width), f64::from(page.height));
     if width <= 0.0 || height <= 0.0 {
         return Ok(Vec::new());

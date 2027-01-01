@@ -13,8 +13,9 @@ use crate::book::bm25::words;
 use crate::book::store;
 use crate::embed_model::{EmbedError, Embedder, Kind};
 use crate::json::round;
-use crate::out_dir::{MAP_FILE, RESULT_FILE, read_map};
+use crate::out_dir::{RESULT_FILE, read_map};
 use crate::pages::covered;
+use crate::paragraphs;
 
 const WIDTH: u64 = 512;
 
@@ -226,7 +227,7 @@ impl Book {
                 add(&format!("p{page}"), SCAN_BOX); // what was read from the scan when it was translated
             }
         }
-        self.write(MAP_FILE, &json!({"version": 1, "book_rev": rev, "paragraphs": paragraphs}));
+        self.write(paragraphs::FILE_NAME, &json!({"version": 1, "book_rev": rev, "paragraphs": paragraphs}));
         let result = json!({"status": "ok", "pages": translated, "total_pages": 5, "book_rev": rev, "source_sha256": self.sha256()});
         self.write(RESULT_FILE, &result);
     }

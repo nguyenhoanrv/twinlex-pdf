@@ -12,7 +12,8 @@ use crate::book::BookError;
 use crate::book::index::{Attached, BookIndex, PER_PAGE, TOP_K, attach_paragraphs};
 use crate::book::state::BookState;
 use crate::json::line;
-use crate::out_dir::SourceLang;
+use crate::out_dir::source_lang;
+use crate::source_lang::{english_name, name};
 use crate::text::{clip, first, one_line, strip};
 
 /// Passages that are sent when even the best match is below the threshold.
@@ -69,10 +70,10 @@ impl Questions {
     }
 
     /// Asks for a query in the language of the book. It holds only the reader's questions, never text of the book.
-    pub fn rewrite_messages(&self, lang: SourceLang) -> Vec<Value> {
+    pub fn rewrite_messages(&self, lang: &str) -> Vec<Value> {
         let previous = self.previous.as_ref().map(|question| format!("Previous question: {question}\n"));
         vec![
-            message("system", strip(BOOK_QUERY).replace("{book_language}", lang.english_name())),
+            message("system", strip(BOOK_QUERY).replace("{book_language}", english_name(lang))),
             message("user", format!("{}Question: {}", previous.unwrap_or_default(), self.current)),
         ]
     }
@@ -144,7 +145,7 @@ impl BookSearch {
 
     /// The messages that ask for the answer: the passages of this question, and nothing else of the book.
     pub fn messages(&self, ask: &Ask, maps: &Maps) -> Vec<Value> {
-        let (fence, lang) = (Fence::with_new_code(), SourceLang::of(&ask.out_dir));
+        let (fence, lang) = (Fence::with_new_code(), source_lang(&ask.out_dir));
         let mut system = system_prompt(BOOK, lang);
         if self.below_threshold {
             system += &low_match_note();
@@ -156,7 +157,7 @@ impl BookSearch {
         for (at, found) in self.passages.iter().enumerate() {
             let state = if found.translated { "đã dịch" } else { "chưa dịch" };
             let source = fence.around(&clip(&found.chunk.text, MAX_PARAGRAPH));
-            let mut part = format!("[{}] Trang {} ({state}), bản gốc {}:\n{source}", at + 1, found.chunk.page, lang.name());
+            let mut part = format!("[{}] Trang {} ({state}), bản gốc {}:\n{source}", at + 1, found.chunk.page, name(lang));
             if let Some(translation) = found.dst_text.as_ref().filter(|text| !text.is_empty()) {
                 part += &format!("\nBản dịch tiếng Việt của đoạn tương ứng:\n{}", fence.around(&clip(translation, MAX_PARAGRAPH)));
             }

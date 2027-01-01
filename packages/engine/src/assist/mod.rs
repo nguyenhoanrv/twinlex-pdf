@@ -33,7 +33,7 @@ use crate::cancel::CancellationToken;
 use crate::gateway::{GatewayError, Gateways};
 use crate::json::round;
 use crate::llm::{Billing, CallUsage, Llm, LlmError, Options};
-use crate::out_dir::SourceLang;
+use crate::out_dir::source_lang;
 use crate::redact::log;
 use crate::settings;
 
@@ -334,7 +334,7 @@ async fn search(answer: &Answer<'_>, ask: &Ask, llm: &Llm, index: Arc<BookIndex>
 async fn rewrite(answer: &Answer<'_>, ask: &Ask, llm: &Llm) -> Result<(Query, Option<CallUsage>), Failure> {
     answer.send(answer.run.step_started("rewrite"));
     let questions = Questions::of(&ask.history);
-    let messages = questions.rewrite_messages(SourceLang::of(&ask.out_dir));
+    let messages = questions.rewrite_messages(source_lang(&ask.out_dir));
     let options = Options { max_tokens: Some(REWRITE_TOKENS), ..Options::default() };
     let mut text = String::new();
     let call = llm.stream(&messages, options, |piece| {

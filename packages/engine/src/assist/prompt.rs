@@ -15,7 +15,11 @@ use twinlex_contracts::term_match::{occurrence, searchable};
 
 use super::request::{Ask, Message};
 use crate::json::{text, truthy};
-use crate::out_dir::{MAP_FILE, SourceLang, read_map, read_object, read_result};
+use crate::glossary::report_path;
+use crate::glossary::table::read_rows;
+use crate::out_dir::{read_map, read_object, read_result, source_lang};
+use crate::paragraphs;
+use crate::source_lang::{JAPANESE, name};
 use crate::text::{clip, strip};
 
 // The Python core sends the same prompts: both engines take them from its folder, so that there is one copy.
@@ -23,7 +27,7 @@ const EXPLAIN: &str = include_str!("../../../core/src/twinlex/prompts/explain-vi
 const CHAT: &str = include_str!("../../../core/src/twinlex/prompts/chat-vi.txt");
 pub const BOOK: &str = include_str!("../../../core/src/twinlex/prompts/book-vi.txt");
 pub const BOOK_QUERY: &str = include_str!("../../../core/src/twinlex/prompts/book-query.txt");
-const JAPANESE: &str = "\n\nBản gốc là tiếng Nhật: tên người viết theo romaji; khi nhắc một thuật ngữ tiếng Nhật thì kèm chữ gốc trong ngoặc ở lần đầu.";
+const OF_JAPANESE: &str = "\n\nBản gốc là tiếng Nhật: tên người viết theo romaji; khi nhắc một thuật ngữ tiếng Nhật thì kèm chữ gốc trong ngoặc ở lần đầu.";
 
 const MAX_SELECTION: usize = 4000;
 pub const MAX_PARAGRAPH: usize = 6000;
@@ -48,9 +52,9 @@ impl Fence {
     }
 }
 
-pub fn system_prompt(prompt: &str, lang: SourceLang) -> String {
-    let prompt = strip(prompt).replace("{source_name}", lang.name());
-    if lang == SourceLang::Japanese { prompt + JAPANESE } else { prompt }
+pub fn system_prompt(prompt: &str, lang: &str) -> String {
+    let prompt = strip(prompt).replace("{source_name}", name(lang));
+    if lang == JAPANESE { prompt + OF_JAPANESE } else { prompt }
 }
 
 pub fn message(role: &str, content: impl Into<String>) -> Value {
@@ -72,10 +76,14 @@ impl Glossary {
         let result = read_result(out_dir);
         let Some(path) = result.get("glossary").and_then(Value::as_str).map(Path::new) else { return Self::default() };
         let plain = searchable(found_in);
-        let terms: BTreeSet<_> = rows(path).into_iter().filter(|(source, _)| occurrence(source, &plain).is_some()).collect();
+        let terms: BTreeSet<_> = read_rows(path)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(source, target)| !source.is_empty() && !target.is_empty() && occurrence(source, &plain).is_some())
+            .collect();
         Self {
             terms: terms.into_iter().take(MAX_GLOSSARY_TERMS).collect(),
-            report: read_object(&path.with_extension("report.json")).unwrap_or_default(),
+            report: read_object(&report_path(path)).unwrap_or_default(),
         }
     }
 
@@ -87,22 +95,12 @@ impl Glossary {
     /// The name of the document, its field and its summary.
     pub fn document_parts(&self, map: Option<&Map<String, Value>>, fence: &Fence) -> Vec<String> {
         let given = |object: Option<&Map<String, Value>>, key| object?.get(key).filter(|value| truthy(value)).map(text);
-        let name = given(map, "source_pdf").map(|name| format!("Tên tài liệu:\n{}", fence.around(&name)));
+        let title = given(map, "source_pdf").map(|name| format!("Tên tài liệu:\n{}", fence.around(&name)));
         let about: Vec<String> = ["domain", "summary"].into_iter().filter_map(|key| given(Some(&self.report), key)).collect();
         let about = (!about.is_empty())
             .then(|| format!("Ngành và tóm tắt tài liệu:\n{}", fence.around(&clip(&about.join(" — "), MAX_SUMMARY))));
-        name.into_iter().chain(about).collect()
+        title.into_iter().chain(about).collect()
     }
-}
-
-/// Source and translation of every row that has both.
-fn rows(path: &Path) -> Vec<(String, String)> {
-    let Ok(mut reader) = csv::ReaderBuilder::new().flexible(true).from_path(path) else { return Vec::new() };
-    let Ok(header) = reader.headers().cloned() else { return Vec::new() };
-    let column = |name| header.iter().position(|title| title == name);
-    let (Some(source), Some(target)) = (column("source"), column("target")) else { return Vec::new() };
-    let field = |row: &csv::StringRecord, at| row.get(at).map(strip).filter(|text| !text.is_empty()).map(str::to_owned);
-    reader.records().map_while(Result::ok).filter_map(|row| Some((field(&row, source)?, field(&row, target)?))).collect()
 }
 
 /// The paragraph maps of the last documents. They can be large, and the same one is needed for question after question.
@@ -114,7 +112,7 @@ const MAX_MAPS: usize = 8;
 
 impl Maps {
     pub fn of(&self, out_dir: &Path) -> Option<Arc<Map<String, Value>>> {
-        let path = out_dir.join(MAP_FILE);
+        let path = out_dir.join(paragraphs::FILE_NAME);
         let found = std::fs::metadata(&path).ok()?;
         let stamp = (found.modified().ok()?, found.len());
         if let Some((known, map)) = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&path)
@@ -138,7 +136,7 @@ pub fn selection_part(ask: &Ask, label: &str, fence: &Fence) -> Option<String> {
 }
 
 /// Name, field and summary of the document, the open paragraph and its translation, the terms in them, and the selection.
-fn context(ask: &Ask, maps: &Maps, lang: SourceLang, fence: &Fence) -> String {
+fn context(ask: &Ask, maps: &Maps, lang: &str, fence: &Fence) -> String {
     let map = maps.of(&ask.out_dir);
     let paragraphs = map.as_ref().and_then(|map| map.get("paragraphs")).and_then(Value::as_array);
     let paragraph = ask.paragraph_id.as_ref().filter(|id| !id.is_empty()).and_then(|id| paragraphs?.iter().find(|paragraph| paragraph["id"] == **id));
@@ -148,7 +146,7 @@ fn context(ask: &Ask, maps: &Maps, lang: SourceLang, fence: &Fence) -> String {
     let glossary = Glossary::about(&ask.out_dir, &all.map(String::as_str).collect::<Vec<_>>().join(" "));
     let mut parts = glossary.document_parts(map.as_deref(), fence);
     if let (Some(source), Some(target)) = (&source, &target) {
-        parts.push(format!("Đoạn đang xem, bản gốc {}:\n{}", lang.name(), fence.around(&clip(source, MAX_PARAGRAPH))));
+        parts.push(format!("Đoạn đang xem, bản gốc {}:\n{}", name(lang), fence.around(&clip(source, MAX_PARAGRAPH))));
         parts.push(format!("Đoạn đang xem, bản dịch tiếng Việt:\n{}", fence.around(&clip(target, MAX_PARAGRAPH))));
     }
     parts.extend(glossary.terms_part("Thuật ngữ trong đoạn", fence));
@@ -159,7 +157,7 @@ fn context(ask: &Ask, maps: &Maps, lang: SourceLang, fence: &Fence) -> String {
 
 /// The messages of a question about the open passage.
 pub fn passage_messages(ask: &Ask, maps: &Maps) -> Vec<Value> {
-    let (fence, lang) = (Fence::with_new_code(), SourceLang::of(&ask.out_dir));
+    let (fence, lang) = (Fence::with_new_code(), source_lang(&ask.out_dir));
     let explain = ask.mode == AskRequestMode::Explain;
     let prompt = system_prompt(if explain { EXPLAIN } else { CHAT }, lang);
     let system = format!("{prompt}\n\nNgữ cảnh (dấu phân cách có mã {}):\n\n{}", fence.code, context(ask, maps, lang, &fence));

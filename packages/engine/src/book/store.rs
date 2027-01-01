@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::SystemTime;
@@ -13,9 +13,7 @@ use std::time::SystemTime;
 use half::f16;
 use npyz::WriterBuilder;
 use regex::Regex;
-use serde::Serialize;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::chunks::{self, Chunk, Extracted, Source};
 use super::index::{BookIndex, Meta, Vectors};
@@ -24,7 +22,9 @@ use super::{BookError, Progress, Stage};
 use crate::cancel::{self, CancellationToken};
 use crate::downloads::{EnsureError, FolderLock};
 use crate::embed_model::{Embedder, Kind};
-use crate::json::line;
+use crate::files::write_atomic;
+use crate::glossary::{report_path, sha256_of};
+use crate::json::{indented, line};
 use crate::out_dir::{read_object, read_result};
 
 const FORMAT_VERSION: u64 = 1;
@@ -121,7 +121,7 @@ pub fn source_sha256(pdf: &Path, out_dir: &Path) -> Result<String, BookError> {
     if let Some(hash) = valid(result.get("source_sha256")) {
         return Ok(hash);
     }
-    let of_glossary = result.get("glossary").and_then(Value::as_str).map(|glossary| Path::new(glossary).with_extension("report.json"));
+    let of_glossary = result.get("glossary").and_then(Value::as_str).map(|glossary| report_path(Path::new(glossary)));
     let beside = out_dir.join(format!("{}.glossary.report.json", pdf.file_stem().unwrap_or_default().to_string_lossy()));
     for report in of_glossary.into_iter().chain([beside]) {
         let report = read_object(&report).unwrap_or_default();
@@ -135,9 +135,7 @@ pub fn source_sha256(pdf: &Path, out_dir: &Path) -> Result<String, BookError> {
         if let Some(hash) = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
             return Ok(hash.clone());
         }
-        let mut hasher = Sha256::new();
-        io::copy(&mut File::open(pdf)?, &mut hasher)?;
-        let hash: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+        let hash = sha256_of(pdf)?;
         KNOWN.lock().unwrap_or_else(PoisonError::into_inner).insert(key, hash.clone());
         Ok(hash)
     };
@@ -162,9 +160,7 @@ fn commit(meta: &Meta, chunks: &[Chunk], vectors: &Vectors, work: &Work<'_>) -> 
         let _ = fs::remove_dir_all(&temp);
         return Err(e.into());
     }
-    let mut pointer = tempfile::Builder::new().prefix(POINTER).suffix(".tmp").tempfile_in(&root)?;
-    pointer.write_all(line(&json!({"format_version": FORMAT_VERSION, "dir": name})).as_bytes())?;
-    pointer.persist(root.join(POINTER)).map_err(|e| e.error)?;
+    write_atomic(&root.join(POINTER), &line(&json!({"format_version": FORMAT_VERSION, "dir": name})))?;
     // Older versions, and what a process killed while writing left.
     for entry in fs::read_dir(&root)?.flatten() {
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) && entry.file_name() != name.as_str() {
@@ -197,9 +193,7 @@ fn write_version(folder: &Path, model: &str, meta: &Meta, chunks: &[Chunk], vect
         "chunk_count": chunks.len(),
         "created_at": chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
     });
-    let mut text = Vec::new();
-    about.serialize(&mut serde_json::Serializer::with_formatter(&mut text, serde_json::ser::PrettyFormatter::with_indent(b" ")))?;
-    fs::write(folder.join("meta.json"), text)
+    fs::write(folder.join("meta.json"), indented(&about, 1))
 }
 
 /// The current index. Nothing when there is none, when it was made with another format or model, or when it cannot be read: then it is built
