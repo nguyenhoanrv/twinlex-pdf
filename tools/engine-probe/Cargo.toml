@@ -7,6 +7,10 @@ description = "Throwaway: can Twinlex's Python core be replaced by Rust on Babel
 
 [workspace]
 
+[features]
+# take ONNX Runtime from a library beside the program (ORT_DYLIB_PATH): the one `ort` links needs glibc 2.38
+dynamic = ["ort/load-dynamic"]
+
 [dependencies]
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }

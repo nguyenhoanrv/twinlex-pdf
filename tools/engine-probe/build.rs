@@ -6,6 +6,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src/shim.c");
     let run = Command::new(env::var("CARGO").unwrap())
         .args(["metadata", "--format-version", "1", "--offline", "--manifest-path", "Cargo.toml"])
+        // the packages of other platforms are not downloaded
+        .args(["--filter-platform", &env::var("TARGET").unwrap()])
         .output()
         .expect("cargo metadata");
     let text = String::from_utf8(run.stdout).unwrap();
