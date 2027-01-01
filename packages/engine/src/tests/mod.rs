@@ -27,5 +27,5 @@ mod resume;
 mod review_log;
 mod source;
 mod stop_rules;
-mod support;
+pub(crate) mod support;
 mod translator;

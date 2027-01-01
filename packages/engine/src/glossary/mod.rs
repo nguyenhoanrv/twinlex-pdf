@@ -54,6 +54,16 @@ pub enum GlossaryError {
     File(#[from] io::Error),
 }
 
+impl GlossaryError {
+    /// What went wrong, as the error it was: its code and whether it ends the run are found by its type.
+    pub fn cause(self) -> anyhow::Error {
+        match self {
+            Self::Model(error) => error.into(),
+            Self::File(error) => error.into(),
+        }
+    }
+}
+
 /// The list `answer` holds; a single value counts as a list of one.
 fn values(answer: &str) -> Vec<Value> {
     match parse_json(answer) {

@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,7 +28,7 @@ use crate::file_errors::{code_of, open_pdf};
 use crate::files::{remove_if_there, write_atomic};
 use crate::gateway::Gateways;
 use crate::glossary::table::{Terms, for_babeldoc};
-use crate::glossary::{self, fingerprint, is_reusable, rows_for_requests, sha256_hex, sha256_of};
+use crate::glossary::{self, GlossaryError, fingerprint, is_reusable, rows_for_requests, sha256_hex, sha256_of};
 use crate::install;
 use crate::json::{indented, round};
 use crate::llm::LlmError;
@@ -62,7 +63,7 @@ pub struct Input {
 }
 
 /// A run in progress.
-struct Job<'a> {
+pub(super) struct Job<'a> {
     input: Input,
     options: &'a Options,
     settings: &'a Settings,
@@ -118,6 +119,28 @@ pub fn run(
     blocking: &Blocking,
     run: &mut Run,
 ) -> anyhow::Result<Arc<Resume>> {
+    run_steps(input, options, settings, gateways, progress, blocking, run, |job| job.steps())
+}
+
+/// What `work` returns. A panic in it is an error like any other, so that the money spent is counted and the finished part is kept.
+fn without_panic<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let text = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
+        Err(anyhow::anyhow!("lỗi bên trong chương trình: {}", text.unwrap_or("không rõ")))
+    })
+}
+
+#[allow(clippy::too_many_arguments)] // those of `run`, and the steps
+pub(super) fn run_steps(
+    input: Input,
+    options: &Options,
+    settings: &Settings,
+    gateways: &Arc<Gateways>,
+    progress: &Progress,
+    blocking: &Blocking,
+    run: &mut Run,
+    steps: impl FnOnce(Job<'_>) -> anyhow::Result<()>,
+) -> anyhow::Result<Arc<Resume>> {
     let clock = Instant::now();
     std::fs::create_dir_all(&input.out_dir)?;
     run.started = true;
@@ -167,7 +190,7 @@ pub fn run(
                 let job = Job {
                     input, options, settings, progress, blocking, run, models, resume, generator, run_log, name, core, home, clock, started_at,
                 };
-                job.steps()
+                without_panic(|| steps(job))
             });
             (finished, Some(kept), Some(used))
         }
@@ -377,7 +400,7 @@ impl Job<'_> {
                 log: &log,
                 progress: &|done, total| progress.units("glossary", done, total),
             };
-            let usage = job.run()?;
+            let usage = job.run().map_err(GlossaryError::cause)?;
             self.run.result["glossary_usage"] = usage.to_json();
         }
         self.time("glossary_s", since);
