@@ -22,6 +22,7 @@ mod merge;
 mod models;
 mod npz;
 mod number_check;
+mod outside_fonts;
 mod paragraphs;
 mod picture;
 mod progress;

@@ -11,6 +11,7 @@ Rust libraries it is built from are listed, with their versions, in `Cargo.lock`
 | The models `PP-OCRv6_det_small` and `PP-OCRv6_rec_small`, downloaded from RapidOCR's model store | PaddleOCR, PaddlePaddle Authors, https://github.com/PaddlePaddle/PaddleOCR | Apache License 2.0 |
 | BabelDOC, linked as the crate `babeldoc-engine` | funstory.ai and contributors, https://github.com/funstory-ai/BabelDOC | AGPL-3.0 |
 | MuPDF, linked as the crate `mupdf` | Artifex Software, https://mupdf.com | AGPL-3.0 |
+| Droid Sans Fallback, linked as the crate `mupdf-fonts-droid`: reads and draws Chinese, Japanese and Korean fonts that are not in the PDF | The Android Open Source Project, Copyright (c) 2005-2008 | Apache License 2.0 |
 | ONNX Runtime | Microsoft, https://github.com/microsoft/onnxruntime | MIT |
 | Noto Sans and Noto Serif, which draw the translation | The Noto Project Authors, https://github.com/notofonts | SIL Open Font License 1.1 |
 
