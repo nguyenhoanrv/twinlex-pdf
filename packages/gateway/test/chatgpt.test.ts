@@ -207,7 +207,8 @@ describe("signing in", () => {
       expect(failed.page.html).toContain("Chưa đăng nhập được");
       expect(saved().accounts).toEqual({});
       expect(saved().registrations ?? {}).toEqual({});
-      expect(failed.output + failed.page.html).not.toMatch(/access-1|refresh-1|eyJ/);
+      // A JWT up to its first dot: the random `state` in the address may hold the letters `eyJ` too.
+      expect(failed.output + failed.page.html).not.toMatch(/access-1|refresh-1|eyJ[\w-]+\./);
     },
     20_000,
   );
