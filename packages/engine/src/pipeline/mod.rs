@@ -31,9 +31,10 @@ use crate::downloads::{self, OCR_MODELS};
 use crate::file_errors::check_input;
 use crate::gateway::Gateways;
 use crate::image_page;
+use crate::image_pages;
 use crate::json::truthy;
 use crate::out_dir::{RESULT_FILE, read_object};
-use crate::page_text;
+use crate::page_text::{self, count_chars};
 use crate::pages::{self, canonical, covered, to_spec};
 use crate::runs::Run;
 use crate::scan;
@@ -183,17 +184,27 @@ pub fn translate(
     let text = page_text::read(&pdf)?;
     let selected = pages::parse(options.pages.as_deref(), text.len())?;
     let lang = if options.work == Work::Translate {
-        let read_pictures = |pages: &[usize]| {
+        let read_pictures = |pages: &[usize], others_have_text: bool| {
+            let mut pages = pages.to_vec();
+            if others_have_text {
+                // an empty page has nothing to read; in a document without any text the letters may be drawn as shapes
+                let pictures = image_pages::find(&pdf, &count_chars(&text))?;
+                pages.retain(|page| pictures.iter().any(|picture| picture.index == *page));
+            }
+            if pages.is_empty() {
+                return Ok(None);
+            }
             progress.log("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan");
             let home = downloads::home()?;
             if !assets::get(&OCR_MODELS, &home, progress, blocking).map_err(|(e, _)| e)?.is_zero() {
                 progress.stage(OCR, "Nhận ngôn ngữ của bản scan"); // or the app would go on showing a finished download
             }
             let readers = scan::Readers::new(&home, 1);
-            source_lang::detect_pictures(pages, |page| {
+            let read = |page| {
                 blocking.check()?;
                 scan::quick_text(&pdf, page, &readers)
-            })
+            };
+            source_lang::detect_pictures(&pages, read).map(Some)
         };
         let read_pictures = (options.ocr != OcrMode::Skip).then_some(read_pictures);
         let (lang, how) = source_lang::resolve(options.source_lang, &text, selected.as_ref(), |line| progress.log(line), read_pictures)?;

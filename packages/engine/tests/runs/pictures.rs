@@ -62,6 +62,21 @@ fn run(folder: &Folder, provider: &Provider) -> Translate {
     Translate::with(folder, provider).args(&["--source-lang", "en"]).variables(&READER)
 }
 
+/// An empty page has nothing to read: a letter with one is no scan whose language nobody can tell.
+#[test]
+fn an_empty_page_in_a_short_document_is_no_scan() {
+    let mut document = PdfDocument::new();
+    document.new_page(PAPER).unwrap();
+    draw_on_last(&mut document, |canvas| {
+        canvas.text(&Run::new("The meeting is on Monday morning. Please bring your notes.", Point::new(72.0, 90.0), 12.0, SANS, [0.0; 3])).unwrap();
+    });
+    document.new_page(PAPER).unwrap();
+    let (folder, provider) = (Folder::of("letter", &document), Stub::default().start());
+    Translate::with(&folder, &provider).variables(&READER).succeed();
+    assert!(folder.results().text().contains("[VI] The meeting"));
+    assert!(folder.results().result()["unread_pages"].is_null());
+}
+
 /// The user's text counts as long as it is there. Without it the translation of the model is back, and nobody has to pay for it again.
 #[test]
 fn an_edit_of_a_slide_is_never_taken_for_the_models_translation() {
