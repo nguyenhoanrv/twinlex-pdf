@@ -1,0 +1,87 @@
+[package]
+name = "app"  # the executable keeps the name it had up to 0.4, which shortcuts and the installer point at
+version = "0.5.0"
+description = "Twinlex PDF: read a PDF side by side with its Vietnamese translation"
+license = "AGPL-3.0-or-later"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+name = "twinlex_pdf"
+
+[[bin]]
+name = "app"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+cargo-packager-resource-resolver = { version = "0.1", features = ["auto-detect-format"] }
+dirs = "7"
+desktop-core = { path = "../../packages/desktop-core" }
+gpui-kit = { version = "~1.2", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+# What GPUI Kit reads Markdown with: the text of the assistant is changed the way it will be read.
+markdown = "1"
+image = { version = "0.25", default-features = false }
+minisign-verify = "0.3"
+moka = { version = "0.12", features = ["sync"] }
+# PDF only: no tesseract, JavaScript or other document formats.
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "system-fonts"] }
+# The message box shown when the window cannot open. GPUI Kit already draws every other dialog.
+rfd = "0.18"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+flate2 = "1"
+rustix = { version = "1", features = ["fs"] }
+tar = "0.4"
+
+[dev-dependencies]
+gpui-kit = { version = "~1.2", default-features = false, features = ["test-support"] }
+memory-stats = "1.2"
+minisign = "0.7"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[package.metadata.packager]
+product-name = "Twinlex PDF"
+identifier = "com.twinlex.pdf"
+category = "Productivity"
+description = "Read a PDF side by side with its Vietnamese translation"  # no accents: dpkg shows them broken
+publisher = "twinlex"  # the Windows registry key of the versions up to 0.4 (second part of the identifier): the installer must find and replace that one
+icons = ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+resources = [
+    { src = "../../packages/core/dist/core", target = "core" },
+    { src = "THIRD-PARTY-NOTICES.md", target = "licenses/THIRD-PARTY-NOTICES.md" },
+    { src = "assets/fonts/Geist-OFL.txt", target = "licenses/Geist-OFL.txt" },
+    { src = "assets/fonts/SourceSerif4-OFL.txt", target = "licenses/SourceSerif4-OFL.txt" },
+]
+# For each package and not once for all: the app learns here which kind of package it is in, and so where its core is and how it is updated.
+before-each-package-command = "cargo build --release --locked"
+out-dir = "installers"
+
+[package.metadata.packager.deb]
+depends = ["libc6", "libfontconfig1", "libfreetype6", "libvulkan1", "libwayland-client0", "libxcb1", "libxkbcommon0", "libxkbcommon-x11-0"]
+desktop-template = "twinlex.desktop"
+
+[package.metadata.packager.macos]
+minimum-system-version = "15.0"
+signing-identity = "-"
+entitlements = "entitlements.plist"

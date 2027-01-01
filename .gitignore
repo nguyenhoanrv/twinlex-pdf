@@ -11,12 +11,9 @@ __pycache__/
 dist/
 node_modules/
 .turbo/
-apps/desktop/dist/
-apps/desktop/src-tauri/target/
-apps/desktop/src-tauri/gen/
-apps/desktop/src-tauri/resources/core/*
-!apps/desktop/src-tauri/resources/core/.gitkeep
-apps/desktop/.build-cache/
+packages/desktop-core/target/
+# downloads that tools/build-core keeps between builds
+packages/core/.build-cache/
 # cargo-typify installed by packages/contracts/scripts/gen.mjs
 packages/contracts/.tools/
 
@@ -26,3 +23,7 @@ plans/
 # Local agent files and the working files of the launch film
 .claude/
 brag-output/
+
+# Rust tools: build output and the pinned PDFium download
+tools/pdf-engine-bench/target/
+tools/pdf-engine-bench/.pdfium/

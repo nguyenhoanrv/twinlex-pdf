@@ -29,11 +29,12 @@ from babeldoc.assets import assets
 from babeldoc.assets.embedding_assets_metadata import ALL_FONT_FAMILY, EMBEDDING_FONT_METADATA, get_font_family
 
 from support.paths import CORE
-from twinlex.babeldoc_fonts import KEEP_FONTS, SYMBOL_FONT
+from twinlex import downloads
+from twinlex.babeldoc_fonts import BASE_FONTS, JA_FONTS, KEEP_FONTS, ONLY_IN_JA_FONTS, SYMBOL_FONT, trim_font_tables
 
 # Symbols common in technical papers and slides; ✔ ✗ ✘ ► are in no Source Han font, so they were already missing before the trimming.
 SYMBOLS = "→←↑↓↔⇒⇐⇔≤≥≠≈≡∈∉⊂⊆∪∩∑∏√∞±×÷∀∃∂∇∫✓●○■□▲△▶★☆①②③④⑤•…‰°℃™©®"
-INJECTED = "→≤∈≈✓●"
+INJECTED = "→≤∈≈✓●⋮∙"
 
 
 def vietnamese_letters() -> list[str]:
@@ -52,6 +53,7 @@ def make_cjk_pdf(path: Path) -> None:
     )
     page.insert_textbox(pymupdf.Rect(72, 72, 520, 200), text, fontsize=11, fontname="helv")
     page.insert_text((72, 230), "Tanaka 田中太郎 and Suzuki 鈴木一郎 (2019), 東京大学.", fontsize=11, fontname="china-s")
+    page.insert_text((72, 245), "Kim 김민준 (2020), 서울대학교, reported the same.", fontsize=11, fontname="korea")
     page.insert_textbox(pymupdf.Rect(72, 260, 520, 400), text, fontsize=11, fontname="helv")
     doc.save(path)
 
@@ -125,6 +127,52 @@ def test_japanese_fonts(check, tmp_path: Path) -> None:
     check(names == {"Source Han Sans JP Regular", "Source Han Sans JP Bold"}, f"PDF nhúng đúng hai font JP ({sorted(names)})")
 
 
+def test_table_without_the_japanese_fonts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Until a Japanese document is translated the three fonts are not on the machine: a table that lists them would make BabelDOC download
+    them before every translation. A copy of the original module is trimmed, since the one in memory already is."""
+    import importlib.util
+
+    def fresh():
+        spec = importlib.util.find_spec("babeldoc.assets.embedding_assets_metadata")
+        module = importlib.util.module_from_spec(importlib.util.spec_from_file_location("untrimmed_metadata", spec.origin))
+        module.__spec__.loader.exec_module(module)
+        return module
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    module = fresh()
+    trim_font_tables(module)
+    trim_font_tables(module)  # repeatable, also on a table that no longer has the Japanese fonts
+    assert set(module.EMBEDDING_FONT_METADATA) == set(BASE_FONTS)
+    listed = {n for family in module.ALL_FONT_FAMILY.values() for names in family.values() for n in names}
+    assert listed <= set(BASE_FONTS)
+    assert module.get_font_family("vi")["fallback"] == ["GoNotoKurrent-Regular.ttf", SYMBOL_FONT]
+
+    folder = downloads.JAPANESE_FONTS.folder()
+    folder.mkdir(parents=True)
+    for file in downloads.JAPANESE_FONTS.files:
+        with open(folder / file.name, "wb") as f:
+            f.truncate(file.size)
+    trim_font_tables(module)
+    assert set(module.EMBEDDING_FONT_METADATA) == set(BASE_FONTS)
+    module = fresh()
+    trim_font_tables(module)
+    assert set(module.EMBEDDING_FONT_METADATA) == set(KEEP_FONTS)
+
+
+def test_characters_only_the_japanese_fonts_have() -> None:
+    """BabelDOC drops a character no font has, without a word. The pattern that makes the pipeline download the Japanese fonts for an
+    English document must cover everything the shipped fonts lack, private-use codes aside."""
+
+    def characters(names) -> set[int]:
+        return {c for n in names for c in pymupdf.Font(fontfile=str(assets.get_font_and_metadata(n)[0])).valid_codepoints()}
+
+    lost = characters(JA_FONTS) - characters(BASE_FONTS)
+    uncovered = [chr(c) for c in sorted(lost) if unicodedata.category(chr(c)) != "Co" and not ONLY_IN_JA_FONTS.search(chr(c))]
+    assert not uncovered, uncovered[:40]
+    assert all(ONLY_IN_JA_FONTS.search(name) for name in ("𠮷田", "山﨑")) and not ONLY_IN_JA_FONTS.search("山崎 髙橋 → \ue000")
+
+
 def test_symbols(check) -> None:
     vi = get_font_family("vi")
     print("== ký hiệu")
@@ -149,12 +197,15 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
     tmp = tmp_path
     bundle = tmp / "babeldoc-assets"
     (bundle / "fonts").mkdir(parents=True)
-    for name in KEEP_FONTS:
+    for name in BASE_FONTS:
         path, _ = assets.get_font_and_metadata(name)
         (bundle / "fonts" / name).symlink_to(path)
     real_cache = Path.home() / ".cache" / "babeldoc"
-    for sub in ("models", "cmap", "tiktoken"):
+    for sub in ("cmap", "tiktoken"):
         (bundle / sub).symlink_to(real_cache / sub, target_is_directory=True)
+    models = tmp / "home" / ".cache" / "babeldoc" / "models"  # downloaded on first use, not part of the bundle
+    models.parent.mkdir(parents=True)
+    models.symlink_to(real_cache / "models", target_is_directory=True)
     pdf = tmp / "cjk-names.pdf"
     make_cjk_pdf(pdf)
     tag = tmp / "tag.txt"
@@ -170,6 +221,7 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
         "HTTP_PROXY": closed,
         "ALL_PROXY": closed,
         "TWINLEX_BABELDOC_ASSETS": str(bundle),
+        "TWINLEX_IMAGE_OCR": "rapid",  # as on Windows and Linux
     }
     out = tmp / "out"
     tag.write_text(INJECTED, encoding="utf-8")
@@ -186,6 +238,7 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
             "openai/stub",
             "--api-base",
             stub.url,
+            "--no-figure-labels",  # there are no figures, and off macOS it would first download the OCR models
         ],
         env=env,
         capture_output=True,
@@ -201,6 +254,8 @@ def test_translate_with_kept_fonts_only(check, stub_llm, tmp_path: Path) -> None
     mono = next(out.glob("*.vi.mono.pdf"), None)
     text = "".join(page.get_text() for page in pymupdf.open(mono)) if mono else ""
     dropped = [c for c in INJECTED if c not in text]
+    names = [n for n in ("田中太郎", "東京大学", "김민준", "서울대학교") if n not in unicodedata.normalize("NFKC", text)]
+    check(not names, f"tên tiếng Nhật và tiếng Hàn còn đủ chữ (mất: {names})")
     check(mono is not None and not dropped, f"ký hiệu LLM chèn vào có trong PDF dịch (mất: {''.join(dropped)})")
     if proc.returncode:
         print(log[-2000:])

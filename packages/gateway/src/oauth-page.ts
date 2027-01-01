@@ -1,6 +1,6 @@
 // The page the browser shows when a sign-in comes back. scripts/build.ts puts this module in the place of pi-ai's `utils/oauth-page`, which has
 // Pi's logo and English text, so it has the same exports; pi-ai's sign-ins call them with English messages.
-import logo from "../../../apps/desktop/src-tauri/icons/128x128.png";
+import logo from "../../../apps/desktop/icons/128x128.png";
 import { redactSignIn } from "./redact.ts";
 
 const APP = "Twinlex PDF";

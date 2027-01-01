@@ -26,7 +26,7 @@ class OverrideItem(BaseModel):
 
 class OverridesFile(BaseModel):
     """
-    `<out>/overrides.json`: the user's translation of single paragraphs, applied by the core on every run. Written by the app (Rust `save_overrides`, keys sorted, compact JSON plus a newline); read by Rust (strict), the web UI (`sanitizeOverrides`, item by item) and the core (`edits.load_overrides`, item by item: a malformed item is reported in `override_rejected`).
+    `<out>/overrides.json`: the user's translation of single paragraphs, applied by the core on every run. Written by the app (Rust `save_overrides`, keys sorted, compact JSON plus a newline); read by Rust (strict), the interface (`sanitizeOverrides`, item by item) and the core (`edits.load_overrides`, item by item: a malformed item is reported in `override_rejected`).
     """
 
     model_config = ConfigDict(

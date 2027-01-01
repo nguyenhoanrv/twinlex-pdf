@@ -79,7 +79,8 @@ Unblock-File "$HOME\Downloads\Twinlex.PDF_*_x64-setup.exe"
 
 ### Linux
 
-Cần glibc 2.35 trở lên và WebKitGTK 4.1 (Ubuntu 22.04 trở lên, Debian 12, Fedora 36 trở lên).
+Cần glibc 2.35 trở lên (Ubuntu 22.04 trở lên, Debian 12, Fedora 36 trở lên). Bản 0.4 trở về trước cần thêm WebKitGTK 4.1, các bản sau
+cần trình điều khiển đồ họa có Vulkan.
 
 **Ubuntu / Debian (`.deb`)**
 
@@ -90,7 +91,8 @@ cd ~/Downloads
 sudo apt install ./Twinlex.PDF_*_amd64.deb
 ```
 
-Bản `.deb` không tự cập nhật. Muốn cập nhật, bạn tải bản mới rồi cài lại.
+Từ bản 0.4.6, bản `.deb` cập nhật được trong ứng dụng: bấm nút cập nhật rồi gõ mật khẩu quản trị. Bản cũ hơn thì bạn tải `.deb`
+mới và cài lại một lần.
 
 **Các bản phân phối khác (`.AppImage`)**
 
@@ -105,7 +107,7 @@ chmod +x Twinlex.PDF_*_amd64.AppImage
 - AppImage cần FUSE 2 (`sudo apt install libfuse2` trên Ubuntu 22.04, `libfuse2t64` trên 24.04). Nếu không có FUSE, thêm
   `--appimage-extract-and-run` vào lệnh.
 - AppImage chỉ tự cập nhật được khi file cho phép ghi. Thư mục `squashfs-root` đã giải nén thì không bao giờ tự cập nhật.
-- Cửa sổ trắng trơn (gặp trên một số máy dùng Wayland và NVIDIA): mở ứng dụng với `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- Cửa sổ trắng trơn ở bản 0.4 trở về trước (gặp trên một số máy dùng Wayland và NVIDIA): mở ứng dụng với `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 - Bản Linux còn mới. Bản này đã được thử trên máy ảo và bằng kiểm thử tự động, nhưng chưa thử trên mọi môi trường desktop.
 
 </details>
@@ -134,7 +136,7 @@ scan mẫu, chưa thử với sách scan thật.
   20/11/2026).
 - Trong các kiểu đăng nhập tài khoản, mới chỉ Claude và ChatGPT (thử sơ) được thử bằng tài khoản thật. Các kiểu còn lại
   mới thử với máy chủ giả.
-- Một số đoạn bị thu nhỏ chữ hoặc ngắt dòng giữa từ. Đây là hạn chế của BabelDOC (Noto Serif rộng hơn Times, và dòng bị
+- Một số đoạn bị thu nhỏ chữ; ở bản 0.4 trở về trước còn bị ngắt dòng giữa từ. Đây là hạn chế của BabelDOC (Noto Serif rộng hơn Times, và dòng bị
   ngắt theo từng ký tự), chỉnh prompt không khắc phục được.
 
 ---
@@ -167,7 +169,8 @@ OCR không cần cài thêm gì:
 
 - Trang chỉ có ảnh dùng Apple Vision trên macOS (có sẵn) và RapidOCR trên hệ điều hành khác.
 - PDF scan luôn được OCR bằng RapidOCR (không cần Tesseract hay chương trình nào khác).
-- Lần đầu dùng RapidOCR sẽ tải khoảng 31 MB model OCR vào `~/.cache/twinlex/rapidocr`, nên cần mạng một lần.
+- Lần dịch đầu cần mạng để tải model nhận diện bố cục (75 MB); khi cần thì tải thêm model OCR (31 MB) và font tiếng Nhật (27 MB).
+  Mỗi phần chỉ tải một lần, xem [First downloads](docs/reader-app.md#first-downloads).
 - `TWINLEX_IMAGE_OCR=vision|rapid` buộc dùng một bộ đọc trang ảnh cụ thể (ví dụ để thử RapidOCR trên Mac).
 
 ### Cấu hình
@@ -201,7 +204,7 @@ Thời gian và chi phí được trình bày trong [docs/translation-runs.md](d
 ## Phát triển
 
 Kho mã là một monorepo gồm lõi Python (`packages/core`), cổng model (`packages/gateway`), các schema dùng chung
-(`packages/contracts`) và ứng dụng desktop (`apps/desktop`, Tauri 2 + PDF.js + React). Bộ máy dịch và dàn trang là
+(`packages/contracts`) và ứng dụng desktop (`apps/desktop`, Rust với GPUI Kit và MuPDF). Bộ máy dịch và dàn trang là
 [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC), dự án này bổ sung lớp tiếng Việt.
 Hãy bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [docs/development.md](docs/development.md). Tài liệu chi tiết được
 viết bằng tiếng Anh.
@@ -217,7 +220,7 @@ viết bằng tiếng Anh.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cách dựng môi trường phát triển và gửi đóng góp |
 | [SECURITY.md](SECURITY.md) | Cách báo lỗ hổng bảo mật |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Quy tắc ứng xử cộng đồng |
-| [apps/desktop/README.md](apps/desktop/README.md) | Cấu trúc mã của ứng dụng, giao diện, giao tiếp với lõi, bảo mật |
+| [apps/desktop/README.md](apps/desktop/README.md) | Cấu trúc mã của ứng dụng, các lệnh, giao tiếp với lõi, bảo mật |
 | [packages/gateway/README.md](packages/gateway/README.md) | Cổng model: lệnh, giao diện HTTP, lỗi, bảng nhà cung cấp |
 | [packages/contracts/README.md](packages/contracts/README.md) | Các JSON Schema và cách sinh kiểu dữ liệu từ chúng |
 

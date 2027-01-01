@@ -15,7 +15,7 @@ with a contents page:
   - cancel or fail during a rebuild: the old version is intact, no temporary directory remains;
   - rebuild with no translation or memory yet: a clear error, nothing touched;
   - the cases shared with the app (packages/contracts/fixtures/pending-changes-cases.json): the core's affected-pages rule matches the
-    app's `pendingChanges`;
+    app's own;
   - per-page rebuild on a two-part book (pages 1–2, then 3–4): only affected pages run again, other pages keep their files unchanged.
 Image pages (slides) and the mixed document need samples/ and Apple Vision.
 """
@@ -512,7 +512,7 @@ def test_image_pages(check, stub_llm, sample, tmp_path):
 
 
 def test_pending_cases(check, tmp_path):
-    """The core's "affected pages" rule on the case set shared with the app's `pendingChanges` (apps/desktop/src/state/edits.test.ts)."""
+    """The core's "affected pages" rule on the case set shared with the app (apps/desktop/src/tests/edits.rs)."""
     tmp = tmp_path
     data = json.loads((REPO / "packages" / "contracts" / "fixtures" / "pending-changes-cases.json").read_text(encoding="utf-8"))
     for i, case in enumerate(data["cases"]):

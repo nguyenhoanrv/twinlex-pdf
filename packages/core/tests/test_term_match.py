@@ -1,5 +1,5 @@
 """Test the rule that decides whether a text contains a glossary term (packages/core/src/twinlex/term_match.py), on the cases shared with
-the app (apps/desktop/src/state/term-match.test.ts), and that the places picking terms or paragraphs follow it.
+the app (apps/desktop/src/tests/edits.rs), and that the places picking terms or paragraphs follow it.
 
 uv run pytest -q packages/core/tests/test_term_match.py
 """

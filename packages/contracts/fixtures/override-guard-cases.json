@@ -1,5 +1,5 @@
 {
- "generated_by": "apps/desktop/scripts/gen-override-guard-cases.py",
+ "generated_by": "packages/contracts/scripts/gen-override-guard-cases.py",
  "cases": [
   {
    "what": "giữ placeholder, đổi dấu thập phân (packages/core/tests/test_parmap.py)",

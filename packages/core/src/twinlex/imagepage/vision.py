@@ -88,7 +88,7 @@ def vision_available() -> bool:
 
 
 def rapid_available() -> bool:
-    """True when the RapidOCR libraries are installed (the model downloads itself on first read)."""
+    """True when the RapidOCR libraries are installed (the models are downloaded on first use, see downloads.py)."""
     try:
         import onnxruntime  # noqa: F401
         import rapidocr  # noqa: F401

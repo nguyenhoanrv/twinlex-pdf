@@ -82,7 +82,6 @@ def main(extra_paths: tuple[str, ...] = ()) -> None:
         env.pop("PYTHONDONTWRITEBYTECODE", None)
     else:
         env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["TWINLEX_RAPIDOCR_MODELS"] = os.path.join(here, "models", "rapidocr")
     env["TWINLEX_BABELDOC_ASSETS"] = os.path.join(here, "models", "babeldoc")
     cmd = [sys.executable, "-s", "-m", "twinlex.cli", *sys.argv[1:]]
     if sys.platform == "win32":

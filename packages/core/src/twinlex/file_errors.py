@@ -8,6 +8,7 @@ nothing about the model, so a run that ends with one is not recorded as stopped 
 import errno
 from pathlib import Path
 
+from .downloads import DownloadError
 from .llm import LLMError
 
 # Ends the `producer` of every translated PDF: BabelDOC writes it (with its name), `OverlayWriter` for redrawn image pages.
@@ -60,7 +61,7 @@ def file_code_of(error: BaseException) -> str | None:
 
 
 def code_of(error: BaseException) -> str | None:
-    """The code of a failed run: of the model calls, of the input PDF, or of a file problem."""
-    if isinstance(error, LLMError | InputError):
+    """The code of a failed run: of the model calls, of the input PDF, of a download the run needs, or of a file problem."""
+    if isinstance(error, LLMError | InputError | DownloadError):
         return error.code
     return file_code_of(error)

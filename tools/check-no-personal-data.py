@@ -2,7 +2,7 @@
 
   uv run python tools/check-no-personal-data.py [path ...]
 
-Default paths (whichever exist): tools/golden/, the contracts package's schemas, corpora, fixtures and generated TS, and
+Default paths (whichever exist): tools/golden/, the contracts package's schemas, corpora and fixtures, and
 the generated Python and Rust types. Every file is read as bytes, so PDFs and other binaries are checked too (their
 uncompressed parts: metadata, file names).
 
@@ -29,9 +29,8 @@ DEFAULT_PATHS = (
     "packages/contracts/corpus",
     "packages/contracts/corpus-invalid",
     "packages/contracts/fixtures",
-    "packages/contracts/gen",
     "packages/core/src/twinlex/contracts",
-    "apps/desktop/src-tauri/src/contracts",
+    "packages/desktop-core/src/contracts",
 )
 PATH_PATTERN = re.compile(rb"/Users/|/home/|/private/|C:[\\/]+Users", re.IGNORECASE)
 GENERIC_NAMES = {"runner", "root", "user", "admin", "ubuntu", "vscode", "codespace", "docker", "build"}

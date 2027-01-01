@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ... import babeldoc_child, edits, merge, source_lang as _lang, splice
-from ...babeldoc_tap import TAP_DIR
+from ...babeldoc_tap import TAP_DIR, TRACKING_FILE
 from ...config import Settings
 from ...events import Progress, raise_if_cancelled
 from ...file_errors import file_code_of
@@ -271,10 +271,31 @@ def babeldoc_run(
             logging.getLogger().removeHandler(handler)
     output = job.out_dir / f"{job.source.stem}.vi.mono.pdf"
     if output.is_file():
-        try:
+        _polish(output, source, job.out_dir / TAP_DIR, log)
+
+
+def _polish(output: Path, source: Path, tap: Path, log) -> None:
+    """Repairs what BabelDOC leaves in its PDF. The translation is complete without it: an error is only a line in the log."""
+    import pymupdf
+
+    from ... import word_breaks
+    from ...turned_text import restore_turned_text
+
+    try:
+        if (tap / TRACKING_FILE).is_file():
+            text = word_breaks.translations(tap)
+            with pymupdf.open(
+                stream=output.read_bytes(), filetype="pdf"
+            ) as doc:  # not the file itself: Windows would not let it be replaced
+                join_characters(output, lambda index, data: word_breaks.rejoin_words(data, doc[index], text))
+        else:
             join_characters(output)
-        except Exception as e:  # noqa: BLE001 - the translation is complete without it, only slower to draw
-            log(f"   bỏ qua bước gộp ký tự thành dòng chữ: {e}")
+    except Exception as e:  # noqa: BLE001
+        log(f"   bỏ qua bước gộp ký tự thành dòng chữ: {e}")
+    try:
+        restore_turned_text(source, output)
+    except Exception as e:  # noqa: BLE001
+        log(f"   bỏ qua bước trả lại chữ xoay của trang gốc: {e}")
 
 
 def _overlay_base(ctx: RunContext, share: float) -> Path | None:

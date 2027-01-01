@@ -1,106 +1,191 @@
-# Builds the app installers for Apple-silicon macOS (.dmg), Windows x64 (NSIS .exe installer) and Linux x64 (.AppImage, .deb).
-# macOS is signed with our own self-signed certificate (no Apple Developer ID, not notarized): see the signing steps below.
-# Linux is built and checked on every run but not yet put into the Release or latest.json: it is packaged without update packages and uploaded
-# as an artifact (also on tags) until the in-app update of an AppImage has been verified end to end (plans/261130-0740-ban-linux).
-# Per platform: build the self-contained Python core with the model gateway inside (compiled by Bun), check that the core runs every command in a clean environment, run the Rust tests (macOS and Windows only: the UI
-# tests and the Linux Rust tests are ci.yml's, and a tag is only built when ci is green for its commit), then package the installer.
-# Pushing a v* tag also creates a DRAFT GitHub Release with the installers, the signed update packages and latest.json (read by the app's updater);
-# publishing the draft by hand is what makes the version reach users. By hand (Actions > build > Run workflow) it only uploads the installer as an artifact.
-# The Release notes are the `## [X.Y.Z]` section of CHANGELOG.md, which must exist before the tag is pushed. The repo is public, so runners are free.
+# Builds the app's installers for Apple-silicon macOS (.dmg), Windows x64 (.exe) and Linux (.AppImage, .deb), and puts each one over the last
+# version built with Tauri (0.4.10) the way that version's updater does it (on macOS: unpacks the package that it unpacks). Runs on a pull request that touches what goes into them, by hand
+# (Actions > build > Run workflow), and on a v* tag.
+#
+# A tag also makes a DRAFT GitHub Release with the installers, the signed packages for the update inside the app, and latest.json, which
+# installed apps read. Publishing the draft by hand is what makes the version reach users. Its notes are the `## [X.Y.Z]` section of
+# CHANGELOG.md, which must exist before the tag is pushed.
+# A run by hand does the same as a tag, signatures included, except that no Release is made: use it to rehearse one.
+#
+# macOS is signed with our own self-signed certificate (no Apple Developer ID, not notarized), see the signing steps below.
+# Linux arm64 is built but is not in the Release, until it has been checked on a real machine.
 name: build
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/desktop/**
+      - packages/desktop-core/**
+      - packages/gateway/**
+      - packages/core/pyproject.toml
+      - uv.lock
+      - tools/build-core/**
+      - tools/make-update-list.py
+      - .github/workflows/build.yml
 
 permissions:
   contents: read
-
-env:
-  PYTHONUTF8: "1"  # Python on Windows prints to the console in cp1252 by default, which cannot print Vietnamese
 
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  SOURCE: tools/golden/fixtures/text.pdf
+  MANIFEST: apps/desktop/Cargo.toml
+  PYTHONUTF8: "1"  # Python on Windows prints to the console in cp1252 by default, which cannot print Vietnamese
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  build:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS Apple silicon
-            os: macos-15
-            bundle: dmg
-            bundles: app,dmg  # the update package is the .app.tar.gz, which needs the app bundle
-            artifact: apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
-          - name: Windows x64
-            os: windows-latest
-            bundle: nsis
-            bundles: nsis
-            artifact: apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
-          - name: Linux x64
-            os: ubuntu-22.04  # the oldest system the release supports (glibc 2.35, WebKitGTK 4.1): Tauri builds on the oldest target
-            bundle: appimage-x64
-            bundles: appimage,deb
-            artifact: |
-              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-          - name: Linux arm64
-            os: ubuntu-22.04-arm  # same glibc as the x64 build; linuxdeploy cannot cross-build an ARM AppImage, so it is built natively
-            bundle: appimage-arm64
-            bundles: appimage,deb
-            artifact: |
-              apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
-              apps/desktop/src-tauri/target/release/bundle/deb/*.deb
-            release: "no"  # string on purpose: a missing key must not compare equal to false in an expression. Not in the Release until it is verified.
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+  # What can be known before an hour of building.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write  # create the Release and upload to it
-      actions: read  # the check that ci is green for the tagged commit
-    defaults:
-      run:
-        shell: bash
+      contents: read
+      actions: read  # gh run list
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
-      # A tag must name the version the app is built with: package.json is the version the updater compares, Cargo.toml the one the binary reports.
+      - id: version
+        run: echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$MANIFEST" | head -1)" >> "$GITHUB_OUTPUT"
+
       - name: Check the tag matches the app version and has release notes
         if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          pkg=$(node -p "require('./apps/desktop/package.json').version")
-          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' apps/desktop/src-tauri/Cargo.toml | head -1)
-          [[ "$pkg" == "$version" && "$crate" == "$version" ]] || { echo "tag $version, package.json $pkg, Cargo.toml $crate: must all match"; exit 1; }
+          [[ "$GITHUB_REF_NAME" == "v$VERSION" ]] || { echo "::error::tag $GITHUB_REF_NAME, Cargo.toml $VERSION: must match"; exit 1; }
           top=$(grep -m1 -E '^## \[[0-9]' CHANGELOG.md || true)
-          [[ "$top" == "## [$version]"* ]] || { echo "CHANGELOG.md: the newest section must be '## [$version]' (found: ${top:-none})"; exit 1; }
+          [[ "$top" == "## [$VERSION]"* ]] || { echo "::error::CHANGELOG.md: the newest section must be '## [$VERSION]' (found: ${top:-none})"; exit 1; }
 
       # ci.yml runs on the pull request and on the push of the merge commit to main; a tag on a commit with no green ci run is not built.
       # A commit that ci skipped has no run: start one from Actions > ci > Run workflow on the tag's commit, then push the tag again.
       - name: Check ci is green for the tagged commit
         if: startsWith(github.ref, 'refs/tags/v')
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           green=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci --commit "$GITHUB_SHA" --limit 20 --json conclusion --jq '[.[] | select(.conclusion == "success")] | length')
           [[ "$green" -gt 0 ]] || { echo "::error::no successful ci run for commit $GITHUB_SHA: wait for ci on main to finish, or run the ci workflow on this commit by hand"; exit 1; }
 
-      - name: Read the release notes from CHANGELOG.md
-        id: notes
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: ffurrer2/extract-release-notes@v3.1.0
+  # ci.yml tests the app on Linux.
+  test:
+    name: Test ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false  # each system fails for its own reasons
+      matrix:
+        include:
+          - { name: macOS, os: macos-15 }
+          - { name: Windows, os: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
 
-      - name: Install the Linux libraries of the Tauri build
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/desktop
+            packages/desktop-core
+          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+      # A test of packages/desktop-core runs the repository's core.
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          enable-cache: true
+          save-cache: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          cache-dependency-glob: uv.lock
+
+      - name: Set up the Python environment
+        run: uv sync --frozen
+
+      - name: Test
+        run: |
+          cargo test --locked --manifest-path packages/desktop-core/Cargo.toml
+          cargo test --locked --manifest-path "$MANIFEST" --lib
+
+      - name: Lint
+        run: cargo clippy --locked --manifest-path "$MANIFEST" --all-targets -- -D warnings
+
+      # GPUI has no offscreen renderer on Windows, so there the screen itself is photographed.
+      - name: Take pictures
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p pictures/app pictures/reader
+          cargo run --locked --manifest-path "$MANIFEST" --example screenshot -- pictures/app
+          cargo run --locked --manifest-path "$MANIFEST" --example screenshot -- pictures/reader "$SOURCE"
+
+      - name: Take a picture of the screen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build --locked --manifest-path "$env:MANIFEST"
+          if ($LASTEXITCODE -ne 0) { throw 'the app did not build' }
+          New-Item -ItemType Directory pictures | Out-Null
+          $reader = Start-Process -PassThru apps/desktop/target/debug/app.exe -ArgumentList "$PWD/$env:SOURCE"
+          Start-Sleep -Seconds 10
+          if ($reader.HasExited) { throw "the app closed by itself with code $($reader.ExitCode)" }
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+          $picture.Save("$PWD/pictures/screen.png")
+          Stop-Process $reader
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ runner.os }}
+          path: pictures
+          if-no-files-found: warn
+
+  package:
+    name: ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    continue-on-error: ${{ !matrix.release }}  # what is not in the Release must not hold it up
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # max_core_mb: the compressed core, measured plus 5%; raise it on purpose only
+          - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 190, release: true }
+          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 229, release: true }
+          # the oldest system the release supports: glibc 2.35
+          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 260, release: true }
+          - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 230, release: false }
+    env:
+      OLD: 0.4.10
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install what GPUI, MuPDF and the packager need
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev patchelf
+          sudo apt-get install -y --no-install-recommends clang libclang-dev make pkg-config libxcb1-dev libxkbcommon-dev \
+            libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan1 mesa-vulkan-drivers xvfb xauth \
+            file patchelf desktop-file-utils
 
-      # A tag saves no cache in this job (uv, npm, Bun, Rust, models): no later tag could read it, and each release would add about 2.7 GB
-      # to the repository's 10 GB, pushing out the caches of main.
+      # A tag saves no cache in this job: no later tag could read it, and each release would push the caches of main out of the
+      # repository's 10 GB.
       - uses: astral-sh/setup-uv@v10.4.0  # this project has no major-version tags
         with:
           enable-cache: true
@@ -110,9 +195,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: ${{ !startsWith(github.ref, 'refs/tags/') && 'npm' || '' }}
-          package-manager-cache: false  # otherwise an empty `cache` turns npm caching on again when package.json names npm
-          cache-dependency-path: package-lock.json
 
       # Compiles the model gateway; its version is part of the executable, so it is pinned.
       - uses: oven-sh/setup-bun@v2
@@ -124,7 +206,6 @@ jobs:
       # checkout on D:, and Bun 1.3.14 cannot move the download across drives ("Failed to extract executable", oven-sh/bun#43446).
       - name: Keep Bun's cache on the drive of the checkout
         if: runner.os == 'Windows'
-        shell: bash
         run: echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE\\.bun-cache" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
@@ -132,19 +213,19 @@ jobs:
       # Filled on main by warm-rust-cache.yml, with the same shared-key.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/desktop/src-tauri
+          workspaces: apps/desktop
           shared-key: build
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
-      # RapidOCR models, BabelDOC fonts and models that build-core.py downloads into apps/desktop/.build-cache/home (about 500 MB, changes when libraries are upgraded).
+      # The models and fonts that build-core.py downloads (they change when libraries are upgraded).
       - uses: actions/cache@v6
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
-          path: apps/desktop/.build-cache/home
+          path: packages/core/.build-cache/home
           key: core-models-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('uv.lock') }}
           restore-keys: core-models-${{ runner.os }}-${{ runner.arch }}-
 
-      # The packages of the UI and those compiled into the model gateway: no root devDependencies (turbo) or other packages' (code generators).
+      # The gateway's packages, and the program that signs the packages for the update inside the app.
       - name: Install npm packages
         run: npm ci --workspace @twinlex/desktop --workspace @twinlex/gateway
 
@@ -152,43 +233,37 @@ jobs:
         run: uv run python tools/build-core/build-core.py
 
       - name: Check the core runs every command in a clean environment
-        run: uv run python tools/build-core/checks/bundled-core-check.py --trace
+        run: uv run python tools/build-core/checks/bundled-core-check.py --trace --max-packed-mb ${{ matrix.max_core_mb }}
 
       - name: Check the core needs no glibc newer than Ubuntu 22.04's and list the system libraries it lacks
         if: runner.os == 'Linux'
         run: |
-          python3 tools/build-core/checks/glibc-baseline.py apps/desktop/src-tauri/resources/core --max 2.35
-          python3 tools/build-core/checks/shared-libs-check.py apps/desktop/src-tauri/resources/core || echo "::warning::the core needs system libraries this runner lacks (see the list above)"
+          python3 tools/build-core/checks/glibc-baseline.py packages/core/dist/core --max 2.35
+          python3 tools/build-core/checks/shared-libs-check.py packages/core/dist/core || echo "::warning::the core needs system libraries this runner lacks (see the list above)"
 
-      # cargo test compiles the app, and the app embeds the built UI (frontendDist), so build before testing.
-      - name: Build the UI
-        working-directory: apps/desktop
-        run: npm run build
+      - name: Install the packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
 
-      # The UI tests (vitest) and the Rust tests on Linux x64 already ran in ci.yml for this commit (the gate above), so only the platforms
-      # ci does not cover run the Rust tests here: they hold code that differs per operating system (paths, processes, the updater).
-      - name: Test Rust
-        if: runner.os != 'Linux'
-        working-directory: apps/desktop
-        run: cargo test --manifest-path src-tauri/Cargo.toml
-
-      # Both packaging steps below (the manual one and the tag one, which runs tauri-action) need these on Linux: the AppImage tools
-      # need FUSE, which the runner lacks, and linuxdeploy scans every ELF in the bundle but does not follow the $ORIGIN rpath of the
-      # libraries wheels vendor (pi_heif.libs, opencv_python_headless.libs...), so it is told where they are. PATCHELF: linuxdeploy rewrites
-      # the rpath of every ELF file, which breaks the gateway; the wrapper leaves that one file alone.
+      # The AppImage tools need FUSE, which the runner lacks. linuxdeploy scans every ELF file in the package but does not follow the $ORIGIN
+      # rpath of the libraries wheels vendor (pi_heif.libs, opencv_python_headless.libs...), so it is told where they are. PATCHELF: it
+      # rewrites the rpath of every ELF file, which breaks the gateway; the wrapper leaves that one alone.
       - name: Prepare linuxdeploy
         if: runner.os == 'Linux'
         run: |
           echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
           echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$(find "$GITHUB_WORKSPACE/apps/desktop/src-tauri/resources/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
+          echo "CORE_LIBRARIES=$(find "$GITHUB_WORKSPACE/packages/core/dist/core/site-packages" -name '*.so*' -printf '%h\n' | sort -u | paste -sd: -)" >> "$GITHUB_ENV"
+          # The packager downloads AppRun for its owner only to run, which appimagetool now refuses. It leaves one that is there as it is.
+          apprun="AppRun-$(uname -m)"
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/$apprun" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$apprun"
+          install -Dm755 "$RUNNER_TEMP/$apprun" "$HOME/.cache/.cargo-packager/AppImage/$apprun"
 
       # macOS ties the privacy permissions a user grants (Downloads, Documents...) to the app's signature. An ad-hoc signature names one
-      # exact build, so every update would ask again; one certificate kept across releases makes all versions the same app. Tauri takes the
-      # identity from APPLE_SIGNING_IDENTITY, which overrides the ad-hoc "-" of tauri.conf.json (still used for local builds and forks).
-      # Not APPLE_CERTIFICATE: Tauri's own import is meant for certificates issued by Apple.
+      # exact build, so every update would ask again; one certificate kept across releases makes all versions the same app. The packager
+      # reads the identity only from Cargo.toml, where "-" (ad-hoc) stays for local builds and forks.
       - name: Import the macOS signing certificate
-        if: runner.os == 'macOS'
+        # Not for a pull request: a build of code nobody has accepted must not inherit the permissions users gave the app.
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -208,101 +283,204 @@ jobs:
           rm "$RUNNER_TEMP/signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-          echo "APPLE_SIGNING_IDENTITY=Twinlex PDF Self-Signed" >> "$GITHUB_ENV"
+          sed -i '' 's/^signing-identity = "-"$/signing-identity = "Twinlex PDF Self-Signed"/' "$MANIFEST"
+          grep -q '^signing-identity = "Twinlex PDF Self-Signed"$' "$MANIFEST"
+          echo "SIGNED=yes" >> "$GITHUB_ENV"
 
-      - name: Package the installer
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') || matrix.release == 'no' }}
+      - name: Package
         working-directory: apps/desktop
-        # No signing key outside a release (and for a platform not released yet): skip the update packages.
-        run: npm run tauri build -- --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}' ${{ runner.os == 'Linux' && '--verbose' || '' }}
-
-      - name: Package the installer and create the draft Release
-        if: ${{ startsWith(github.ref, 'refs/tags/v') && matrix.release != 'no' }}
-        uses: tauri-apps/tauri-action@action-v1.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          args: --bundles ${{ matrix.bundles }}
-          tagName: ${{ github.ref_name }}
-          releaseName: Twinlex PDF ${{ github.ref_name }}
-          releaseBody: ${{ steps.notes.outputs.release_notes }}
-          releaseDraft: true
-
-      # The hash is the certificate's (public). A different one would silently make every user grant the permissions again.
-      - name: Check the macOS app carries the release certificate
-        if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
         run: |
-          app="apps/desktop/src-tauri/target/release/bundle/macos/Twinlex PDF.app"
-          codesign --verify --deep --strict "$app"
-          codesign --verify -R='identifier "com.twinlex.pdf" and certificate leaf = H"7e8dc6d92ad89a61c9fe735bf7a8e5a31820b62f"' "$app"
+          if [[ -n "${CORE_LIBRARIES:-}" ]]; then export LD_LIBRARY_PATH="$CORE_LIBRARIES"; fi
+          cargo packager --release --formats ${{ matrix.formats }}
+          ls -l installers
 
-      # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
-      - name: Check the model gateway still runs inside the AppImage
+      # The packager compresses with zlib; LZMA takes a quarter off, and every macOS the app supports opens it.
+      - name: Compress the disk image
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop/installers
+        run: |
+          hdiutil convert ./*.dmg -format ULMO -o "$RUNNER_TEMP/small.dmg"
+          mv "$RUNNER_TEMP/small.dmg" ./*.dmg
+          ls -l ./*.dmg
+          [[ $(stat -f%z ./*.dmg) -lt 195000000 ]] || { echo "::error::the disk image grew past 195 MB"; exit 1; }
+
+      # The core must also run from inside the signed app: the hardened runtime decides what it may load.
+      - name: Check the macOS app
+        if: runner.os == 'macOS'
+        run: |
+          app="apps/desktop/installers/Twinlex PDF.app"
+          codesign --verify --deep --strict "$app"
+          # The hash is the certificate's (public). A different one would silently make every user grant the permissions again.
+          if [[ "${SIGNED:-}" == yes ]]; then
+            codesign --verify -R='identifier "com.twinlex.pdf" and certificate leaf = H"7e8dc6d92ad89a61c9fe735bf7a8e5a31820b62f"' "$app"
+          fi
+          uv run python tools/build-core/checks/bundled-core-check.py --core "$PWD/$app/Contents/Resources/core"
+          "$app/Contents/MacOS/app" 2> log.txt & pid=$!
+          sleep 30; cat log.txt
+          kill $pid
+          grep -q '^core: .*Twinlex PDF.app' log.txt
+
+      - name: Check the AppImage and the .deb
         if: runner.os == 'Linux'
         run: |
-          images=("$GITHUB_WORKSPACE"/apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage)
-          unpacked=$(mktemp -d)
-          cd "$unpacked"
-          "${images[0]}" --appimage-extract > /dev/null
-          gateway=$(find squashfs-root -path '*/core/gateway/twinlex-gateway' -type f)
-          [[ -n "$gateway" ]] || { echo "::error::no twinlex-gateway in the AppImage"; exit 1; }
-          "$gateway" catalog | jq -e '.providers | length > 0'
-          rm -rf "$unpacked"
+          # Starts a program, and wants it to live on and to find the core at the path given.
+          opens() {
+            timeout 40 xvfb-run -a "$1" &> log.txt && status=0 || status=$?  # xvfb-run sends the errors to the output
+            cat log.txt
+            [[ $status == 124 ]] || { echo "::error::$1 ended by itself with $status"; exit 1; }
+            grep -q "^core: .*$2" log.txt || { echo "::error::$1 did not find its core"; exit 1; }
+          }
+          installers="$PWD/apps/desktop/installers"
+          chmod +x "$installers"/*.AppImage
+          opens "$(ls "$installers"/*.AppImage)" core  # unpacked by itself, as on a system without FUSE
+          sudo apt-get install -y libfuse2
+          (unset APPIMAGE_EXTRACT_AND_RUN; opens "$(ls "$installers"/*.AppImage)" '/.mount_')
+          # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
+          (cd "$RUNNER_TEMP" && "$(ls "$installers"/*.AppImage)" --appimage-extract > /dev/null)
+          "$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/gateway/twinlex-gateway' -type f)" catalog | jq -e '.providers | length > 0'
+          if [[ "${{ matrix.release }}" == true ]]; then
+            gh release download "v$OLD" --pattern '*_amd64.deb' --dir old
+            sudo apt-get install -y ./old/*.deb
+            dpkg-query -W 'twinlex*'
+            # The way the updater installs it, which does not fetch what is missing.
+            sudo dpkg -i "$installers"/*.deb
+          else  # never released, so there is no older version to put it over
+            sudo apt-get install -y "$(ls "$installers"/*.deb)"
+          fi
+          dpkg-query -W 'twinlex*'
+          [[ $(dpkg-query -W -f '${Package} ${Version}\n' 'twinlex*') == "twinlex-pdf $VERSION" ]]
+          desktop-file-validate /usr/share/applications/app.desktop
+          ldd /usr/bin/app
+          # This runner already has the libraries of the build. On a system without them, `dpkg -i` stops half way, and what the release notes advise must finish it.
+          docker run --rm -v "$installers:/packages:ro" ubuntu:22.04 bash -c '
+            apt-get update -qq
+            dpkg -i /packages/*.deb && { echo "::error::nothing was missing, so this checks nothing"; exit 1; }
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --fix-broken > /dev/null
+            [[ $(dpkg-query -W -f "\${Status}" twinlex-pdf) == "install ok installed" ]]'
+          opens /usr/bin/app /usr/lib/app/core
+
+      - name: Check the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          function Entries { Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like 'Twinlex*' }
+          gh release download "v$env:OLD" --pattern '*-setup.exe' --dir old
+          Start-Process -Wait (Get-Item old/*-setup.exe) -ArgumentList '/S'
+          $before = Entries
+          $before | Format-List DisplayName, DisplayVersion, InstallLocation
+          if (@($before).Count -ne 1) { throw 'the old app was not installed' }
+          # What the updater of 0.4 passes, without the restart.
+          Start-Process -Wait (Get-Item apps/desktop/installers/*.exe) -ArgumentList '/P', '/UPDATE'
+          $after = Entries
+          $after | Format-List DisplayName, DisplayVersion, InstallLocation
+          if (@($after).Count -ne 1 -or $after.DisplayVersion -ne $env:VERSION) { throw 'the old app is still there' }
+          if ($after.InstallLocation -ne $before.InstallLocation) { throw 'installed somewhere else' }
+          $exe = Join-Path $after.InstallLocation.Trim('"') 'app.exe'
+          $app = Start-Process -PassThru $exe -RedirectStandardError log.txt
+          Start-Sleep -Seconds 40
+          Get-Content log.txt
+          if ($app.HasExited) { throw "the app closed by itself with code $($app.ExitCode)" }
+          Stop-Process $app
+          if (-not (Select-String -Quiet '^core: ' log.txt)) { throw 'the app did not find its core' }
+          # What this app passes to the setup program of the next version (SETUP_ARGS in update/install.rs): it closes the app, and starts it again.
+          $old = Start-Process -PassThru $exe
+          Start-Sleep -Seconds 10
+          # Not -Wait: that would also wait for the app which the setup program starts.
+          $setup = Start-Process -PassThru (Get-Item apps/desktop/installers/*.exe) -ArgumentList '/P', '/R', '/NS', '/UPDATE'
+          if (-not $setup.WaitForExit(600000)) { throw 'the setup program did not finish in 10 minutes' }
+          Start-Sleep -Seconds 10
+          if (-not $old.HasExited) { throw 'the setup program left the old app running' }
+          $new = @(Get-Process app -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)
+          if ($new.Count -ne 1) { throw "the app was not started again ($($new.Count) running)" }
+          Stop-Process $new
+
+      # Under the names the releases have had since 0.4.
+      - name: Collect the packages
+        run: |
+          mkdir packages-out
+          cd apps/desktop/installers
+          name="../../../packages-out/Twinlex.PDF_$VERSION"
+          case "${{ matrix.bundle }}" in
+            macos)
+              cp ./*.dmg "${name}_aarch64.dmg"
+              # What the app puts in its own place. Without the variable, tar adds a `._` file next to each file with extended attributes.
+              COPYFILE_DISABLE=1 tar -czf "${name}_aarch64.app.tar.gz" "Twinlex PDF.app"
+              mkdir "$RUNNER_TEMP/unpacked"
+              tar -xzf "${name}_aarch64.app.tar.gz" -C "$RUNNER_TEMP/unpacked"
+              [[ "$(ls -A "$RUNNER_TEMP/unpacked")" == "Twinlex PDF.app" ]]
+              codesign --verify --deep --strict "$RUNNER_TEMP/unpacked/Twinlex PDF.app" ;;
+            windows) cp ./*.exe "${name}_x64-setup.exe" ;;
+            linux-x64) cp ./*.AppImage "${name}_amd64.AppImage"; cp ./*.deb "${name}_amd64.deb" ;;
+            linux-arm64) cp ./*.AppImage "${name}_aarch64.AppImage"; cp ./*.deb "${name}_arm64.deb" ;;
+          esac
+          ls -l ../../../packages-out
+
+      # The signature names the version, so that an older package cannot be passed off as a newer one.
+      - name: Sign the packages for the update inside the app
+        if: ${{ matrix.release && github.event_name != 'pull_request' }}
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "::error::no TAURI_SIGNING_PRIVATE_KEY secret"; exit 1; }
+          for file in packages-out/*; do
+            [[ "$file" == *.dmg ]] || npx --no-install tauri signer sign --app-version "$VERSION" "$file" > /dev/null
+          done
+          ls packages-out
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') || matrix.release == 'no' }}
         with:
           name: twinlex-${{ matrix.bundle }}
-          path: ${{ matrix.artifact }}
+          path: packages-out/*
           retention-days: 7
           if-no-files-found: error
           compression-level: 0
 
-  # After every platform has built: the draft Release must hold all of their files and the right update keys (tools/release-check.py).
-  # Publishing the draft is still a manual step; this job turns red when something is missing, so a partial release is not published by accident.
-  release-check:
-    name: Release check
-    if: ${{ startsWith(github.ref, 'refs/tags/v') && always() }}
-    needs: build
+  # Only when every platform is there, so that a part of a release is never published by accident. After a rerun of a platform that failed
+  # (GitHub runs out of macOS machines now and then) this job follows by itself.
+  release:
+    name: Release
+    needs: [version, test, package]
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
-      contents: write  # corrects latest.json of the draft
-      actions: read
+      contents: write  # create the Release and upload to it
     env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      TAG: ${{ github.ref_name }}
-      REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Every platform's build must have succeeded
-        run: |
-          failed=$(gh api "repos/$REPO/actions/runs/${{ github.run_id }}/jobs" --paginate \
-            --jq '.jobs[] | select(.name != "Release check" and .conclusion != "success" and .conclusion != "skipped") | .name')
-          if [[ -n "$failed" ]]; then
-            echo "::error::These build jobs did not succeed, so the draft Release is incomplete: $failed"
-            exit 1
-          fi
+      - name: Read the release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: ffurrer2/extract-release-notes@v3.1.0
+        with:
+          release_notes_file: notes.md
 
-      - name: Check the draft Release and correct latest.json
+      - name: Stand-in release notes for a rehearsal
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: echo "Bản thử" > notes.md
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: twinlex-@(macos|windows|linux-x64)
+          path: release
+          merge-multiple: true
+
+      - name: Check the packages and write latest.json
         run: |
-          id=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
-          [[ -n "$id" ]] || { echo "::error::no Release for $TAG"; exit 1; }
-          gh api "repos/$REPO/releases/$id" --jq '{assets: [.assets[] | {name, id, size}]}' > assets.json
-          download() { gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$1" > "$2"; }
-          mkdir sigs
-          jq -r '.assets[] | select(.name | endswith(".sig")) | "\(.id) \(.name)"' assets.json | while read -r aid name; do download "$aid" "sigs/$name"; done
-          latest=$(jq -r '.assets[] | select(.name == "latest.json") | .id' assets.json)
-          [[ -n "$latest" ]] || { echo "::error::the draft Release has no latest.json"; exit 1; }
-          download "$latest" latest.json
-          status=0
-          python3 tools/release-check.py --assets assets.json --manifest latest.json --repo "$REPO" --tag "$TAG" --out fixed.json --sig-dir sigs || status=$?
-          if [[ -f fixed.json ]]; then
-            # The draft is not reachable by the updater yet, so replacing latest.json leaves no gap for users.
-            gh api -X DELETE "repos/$REPO/releases/assets/$latest"
-            gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=latest.json" -H "Content-Type: application/json" --input fixed.json > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+          python3 tools/make-update-list.py release --repo "$GITHUB_REPOSITORY" --tag "$TAG" --notes notes.md
+          cat release/latest.json
+
+      - name: Create the draft Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          # A second run must not leave a second draft, and a published release is never touched.
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
+            [[ "$draft" == true ]] || { echo "::error::$TAG is already published"; exit 1; }
+            gh release delete "$TAG" --yes
           fi
-          exit "$status"
+          gh release create "$TAG" --draft --verify-tag --title "Twinlex PDF $TAG" --notes-file notes.md release/*

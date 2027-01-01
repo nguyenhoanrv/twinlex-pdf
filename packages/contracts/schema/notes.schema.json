@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://twinlex.invalid/contracts/notes.schema.json",
   "title": "NotesFile",
-  "description": "`<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the web UI (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item).",
+  "description": "`<out>/notes.json`: highlights and notes of one translation. Written by the app (Rust `save_notes`, compact JSON plus a newline); read by Rust (strict: unknown keys and other versions are rejected), the interface (`sanitizeNotes`, field by field) and the core (`annotate.py`, item by item).",
   "type": "object",
   "additionalProperties": false,
   "required": ["version", "highlights"],
   "properties": {
     "version": {
-      "description": "Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the web UI drops its items.",
+      "description": "Format version, always 2 (highlights with a color). Version 1 had no `color`; Rust and the core reject it, the interface drops its items.",
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295
@@ -25,16 +25,16 @@
         "paragraph_id": { "description": "Paragraph of `paragraphs.json`; empty when the highlight was made without a paragraph map or outside every paragraph.", "type": "string" },
         "side": { "$ref": "#/definitions/Side" },
         "page": {
-          "description": "1-based page number. Page 0 is rejected by Rust `check_items`, the web UI and the core, not by the shape.",
+          "description": "1-based page number. Page 0 is rejected by Rust `check_items`, the interface and the core, not by the shape.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
         },
         "color": { "$ref": "#/definitions/HighlightColor" },
-        "rects": { "description": "Rectangles in the page's rotated view; the web UI keeps at most 500.", "type": "array", "items": { "$ref": "#/definitions/Box4" } },
-        "text": { "description": "Selected text (the web UI keeps at most 4000 characters).", "type": "string" },
+        "rects": { "description": "Rectangles in the page's rotated view; the interface keeps at most 500.", "type": "array", "items": { "$ref": "#/definitions/Box4" } },
+        "text": { "description": "Selected text (the interface keeps at most 4000 characters).", "type": "string" },
         "offset": { "description": "Position of `text` in the paragraph's text; -1 when unknown.", "type": "integer", "minimum": -1 },
-        "note": { "description": "May be absent (no note). Never empty when written by the web UI.", "type": "string" },
+        "note": { "description": "May be absent (no note). Never empty when written by the interface.", "type": "string" },
         "created_at": { "description": "ISO 8601.", "type": "string" },
         "needs_review": { "description": "May be absent; written only as `true` (text no longer found after a rebuild, the highlight now covers the whole paragraph).", "type": "boolean" }
       }

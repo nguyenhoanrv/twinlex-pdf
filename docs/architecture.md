@@ -7,17 +7,18 @@ the code there is the authority for behaviour, this page only says where things 
 |---|---|---|---|
 | Core | `packages/core` | Python (uv) | The `twinlex` command: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant, annotation export |
 | Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
-| Desktop | `apps/desktop` | TypeScript (React, PDF.js) + Rust (Tauri 2) | The side-by-side reader. Runs the core as a child process; never translates by itself |
-| Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core, the Rust shell and the web UI; Python, Rust and TS types are generated from it |
+| Desktop | `apps/desktop` | Rust (GPUI Kit, MuPDF) | The side-by-side reader. Runs the core as a child process; never translates by itself |
+| Desktop core | `packages/desktop-core` | Rust | Everything the app does without its interface: finds and runs the core, the assistant and the accounts, the library, the files next to a translation. Depends on no UI toolkit |
+| Contracts | `packages/contracts` | JSON Schema, generators | One schema per file or stream shared by the core and the app; Python and Rust types are generated from it |
 | Tools | `tools/` | Python | Maintainer tools: golden check, test shard runner, building and checking the bundled core, evaluation scripts, data and comment gates |
 | Sync (reserved) | `apps/sync` (not created) | | See [below](#reserved-appssync) |
 
 ## Why the blocks are split this way
 
 - **The core is a command line, not a library or a server.** The app spawns it and reads JSONL, so the app and the
-  command line run the same code, and cancelling means stopping the child's process tree (`proc_tree.rs`). The app has
-  no backend and no Twinlex account. Its keys stay on the user's machine in one `0600` file that the web UI cannot read (it
-  never receives a key back; see [reader-app.md](reader-app.md#where-the-key-is-kept)).
+  command line run the same code, and cancelling means stopping the child's process tree (`packages/desktop-core/src/proc_tree.rs`). The app has
+  no backend and no Twinlex account. Its keys stay on the user's machine in one `0600` file, and the interface
+  never receives a key back (see [reader-app.md](reader-app.md#where-the-key-is-kept)).
 - **Model calls are a separate executable.** The core starts `twinlex-gateway serve` at its first model call and talks to it over HTTP
   on `127.0.0.1` in OpenAI's format, so BabelDOC, the review pass, the glossary and the assistant do not know whether a key or a
   plan pays. The gateway listens on the loopback only, at a random port, refuses any request without the token it gave the core at
@@ -27,19 +28,18 @@ the code there is the authority for behaviour, this page only says where things 
 - **The layout engine is not ours.** pdf2zh_next/BabelDOC only talks to an OpenAI-compatible endpoint, so the core puts
   an in-process proxy in front of the LLM (see [pipeline](#pipeline)). This is where the Vietnamese layer lives:
   glossary, review, guard, translation memory, hand edits.
-- **One schema per shared format.** The intermediate files used to be declared separately in Python (the writer), Rust
-  and TypeScript (twice: interfaces plus zod), a standing source of drift. The schemas in `packages/contracts/schema/` now own the shape, and the generated
+- **One schema per shared format.** The intermediate files used to be declared separately in each
+  language, a standing source of drift. The schemas in `packages/contracts/schema/` now own the shape, and the generated
   types are committed (CI checks them with `gen -- --check`). Each reader still keeps its own hand-written handling of
-  bad data on purpose: Rust refuses app files with unknown keys, the web UI repairs field by field, the core drops item
-  by item. Details: [packages/contracts/README.md](../packages/contracts/README.md).
+  bad data on purpose: Rust refuses app files with unknown keys, the core drops item by item. Details: [packages/contracts/README.md](../packages/contracts/README.md).
 
 ## Data flow
 
 ```text
                ┌──────────── apps/desktop ─────────────┐
- PDF ─────────►│ web UI (React, PDF.js)                │
-               │   │ invoke / events (typed)           │
-               │ Rust shell (Tauri)                    │
+ PDF ─────────►│ interface (GPUI Kit, MuPDF)           │
+               │   │ calls / events (typed)            │
+               │ packages/desktop-core                 │
                │   ├─ translate.rs ── spawns ──────────┼──► twinlex translate --progress-json
                │   ├─ assist.rs ───── spawns ──────────┼──► twinlex assist --stdio
                │   ├─ export_notes.rs ─ spawns ────────┼──► twinlex annotate
@@ -59,9 +59,9 @@ the code there is the authority for behaviour, this page only says where things 
   [reader-app.md](reader-app.md#settings). The path of the account tokens goes in `TWINLEX_ACCOUNTS_FILE`; only the gateway opens that
   file.
 - The core writes every file of the output directory except the app's files; the app reads the core's files and writes
-  its own only through typed Rust commands. Who writes and reads each file: [file-formats.md](file-formats.md) and the
+  its own only through `sidecar_files.rs`. Who writes and reads each file: [file-formats.md](file-formats.md) and the
   table in [packages/contracts/README.md](../packages/contracts/README.md).
-- The contract between the app and the core (commands, events, channels, limits) is in
+- The contract between the app and the core (events, environment, limits) is in
   [apps/desktop/README.md](../apps/desktop/README.md#contract-with-the-core).
 
 ## Core layout
@@ -129,7 +129,9 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
    formula then stays where it was; a formula it only partly recognises can still come out broken.
 
-After BabelDOC, `text_runs.py` joins the characters it writes one by one into runs (the reader draws such a page several times faster),
+After BabelDOC, `word_breaks.py` puts back together the words it cuts in two at a line end, `text_runs.py` joins the characters it writes
+one by one into runs (the reader draws such a page several times faster), `turned_text.py` draws the original's turned text again
+(BabelDOC keeps only level text and text read upwards, so a title down the margin or a slanted watermark was lost),
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
 ([file-formats.md](file-formats.md#how-the-paragraph-map-is-built)); just before it is written, `paragraph_retouch.py`
@@ -139,10 +141,17 @@ prompt and domain table ([translation-runs.md](translation-runs.md#japanese-sour
 
 The bundled BabelDOC fonts are trimmed: only the English font families (Noto Sans, Noto Serif, GoNotoKurrent), plus
 `SourceHanSansCN-Regular` as the fallback for symbols (→ ≤ ∈ ✓ ●) and for Chinese characters the LLM adds to the
-translation, plus `SourceHanSansJP-Regular` and `-Bold` (11.5 MB more) for Japanese text left in the translation
-(names, quotations, references) in Japanese glyph shapes, instead of the 34 Chinese, Japanese and Korean fonts before.
+translation, instead of the 34 Chinese, Japanese and Korean fonts before. Three more are downloaded before the first Japanese
+document is translated: `SourceHanSansJP-Regular` and `-Bold`, which draw the Japanese text left in the translation (names,
+quotations, references) in Japanese glyph shapes, and `GoNotoKurrent-Bold`. An English document gets them too when it holds a
+character only they have (rare kanji of names, as in 𠮷田 and 山﨑). Until then, other Japanese names in an English document are
+complete but drawn in Chinese glyph shapes, which differ in a few characters.
 Those symbols and Chinese characters are always drawn with Source Han Sans, even inside serif paragraphs. This also
 applies when running from the repository; details in `packages/core/src/twinlex/babeldoc_fonts.py`.
+
+The app does not carry the layout model, the OCR models or the Japanese fonts. `downloads.py` fetches each set when a document
+first needs it, from its original host, at a fixed revision and with its hash checked; `pipeline/steps/assets.py` does that before the
+first call to an LLM, so a missing network costs no money. `bundled_assets.py` copies the fonts the app does carry into BabelDOC's cache.
 
 BabelDOC itself is not forked. Three modules change it right after it is imported, also in the child process where
 pdf2zh_next runs it (`after_import.py`, `babeldoc_child.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster
@@ -153,9 +162,9 @@ pinned BabelDOC version, so check them, with the golden comparison, whenever tha
 
 ## Desktop layout
 
-The web UI (`apps/desktop/src/`) and the Rust shell (`apps/desktop/src-tauri/src/`) are mapped directory by directory in
-[apps/desktop/README.md](../apps/desktop/README.md#layout). The Rust shell finds the core in this order: a path set by
-hand, the core bundled in the app, the repository's `uv run`, then an install on PATH (`core_locator.rs`).
+`apps/desktop/src/` is mapped directory by directory in [apps/desktop/README.md](../apps/desktop/README.md#layout-of-src). Everything that
+needs no window is in `packages/desktop-core`, which is tested without one. The app finds the core in this order: a path set by hand, the core
+bundled in the app, the repository's `uv run` (debug builds), then an install on PATH (`packages/desktop-core/src/core_locator.rs`).
 
 ## Reserved: `apps/sync`
 

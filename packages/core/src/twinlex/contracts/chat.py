@@ -32,11 +32,11 @@ class ChatCitation(BaseModel):
     )
     n: Annotated[StrictInt, Field(ge=0, le=4294967295)]
     """
-    Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the web UI, not by the shape.
+    Number of the `[n]` marker in the answer, from 1. 0 is rejected by Rust `check_items` and the interface, not by the shape.
     """
     page: Annotated[StrictInt, Field(ge=0, le=4294967295)]
     """
-    1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the web UI, not by the shape.
+    1-based page number of the cited excerpt. Page 0 is rejected by Rust `check_items` and the interface, not by the shape.
     """
     paragraph_id: StrictStr | None = None
     """
@@ -86,7 +86,7 @@ class ChatEntry(BaseModel):
 
 class ChatFile(BaseModel):
     """
-    `<out>/chat.json`: the "Ask AI" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the web UI (`sanitizeChat`, field by field). The core never reads it.
+    `<out>/chat.json`: the "Ask AI" conversation of one translation. Written by the app (Rust `save_chat`, compact JSON plus a newline); read by Rust (strict) and the interface (`sanitizeChat`, field by field). The core never reads it.
     """
 
     model_config = ConfigDict(
@@ -94,6 +94,6 @@ class ChatFile(BaseModel):
     )
     version: Annotated[StrictInt, Field(ge=0, le=4294967295)]
     """
-    Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the web UI does not check the version.
+    Format version, always 2 (assistant answers may carry `scope` and `citations`). Version 1 had neither field; Rust upgrades it on read (the file is only rewritten when the conversation changes), the interface does not check the version.
     """
     messages: list[ChatEntry]

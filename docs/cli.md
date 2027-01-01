@@ -180,9 +180,13 @@ stderr. Meant for other programs that call `twinlex`; cancel with SIGTERM (exit 
 
 - `stage` and `progress` carry `cost_usd`: the money the run has spent so far. It never decreases, the last event before
   `done` equals `result.cost_usd`, and it is `null` when a call's price is unknown or a plan pays for it.
+- The `prepare` stage only occurs when a run has to download something first (the layout model, OCR models, Japanese fonts),
+  once per set of files, and always before a call that costs money. `percent` starts again at 0 in the stage after it.
 - `error` may carry `code`, why the run failed (the same as `error_code` in `result.json`):
   - model calls: `auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`...;
   - files: `disk_full`, `file_access` (no permission, or another program holds the file);
+  - `asset_download`: the `prepare` stage could not download a file; nothing was paid for, and `message` says where to get
+    the files by hand and where to put them;
   - an input PDF refused before anything is read or paid for: `pdf_password`, `pdf_broken`, `pdf_translated` (already a
     translation). Such a run creates no output folder and no `result.json`.
 - A model answer cut at its length limit is never used. The paragraph stays in the source language when asking for it alone
@@ -230,7 +234,7 @@ Errors go to stderr with exit code 1; keys are redacted.
 - Requests arrive as JSONL on stdin: `{"id", "type": "ask", "mode": "explain|chat", "model", "out_dir", "selection",
   "paragraph_id", "side", "messages", "scope", "pdf"}` or `{"id", "type": "cancel"}`. Shape:
   `packages/contracts/schema/assist-request.schema.json`. `scope` is `passage` (default) or `book`; a `book` question
-  must be `chat` and carry `pdf`, the absolute path of the book's original PDF. The app's web UI never sends `pdf`:
+  must be `chat` and carry `pdf`, the absolute path of the book's original PDF. The app's interface never sends `pdf`:
   Rust fills it from a PDF it has opened (or the library) whose derived output folder is `out_dir`, and refuses the
   question otherwise.
 - Events stream as JSONL on stdout. `{"type": "ready", "version"}` comes once, and `{"type": "error", "message"}`

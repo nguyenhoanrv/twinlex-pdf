@@ -22,7 +22,7 @@ from twinlex import cjk, pipeline, source_lang
 from twinlex.glossary import fingerprint
 from twinlex.memory import TranslationMemory
 
-FIXTURE = REPO / "apps" / "desktop" / "src" / "translate" / "fixtures" / "source-lang-cases.json"
+FIXTURE = REPO / "packages" / "contracts" / "fixtures" / "source-lang-cases.json"
 EN_PDF = FIXTURES / "text.pdf"
 SHA256 = {
     "jxiv-932.pdf": "66fb49ca22e9171ef749a6b43f8c362bf8a7df06e9bf4b2155cdd9034f77a5d8",

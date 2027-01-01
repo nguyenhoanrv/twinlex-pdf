@@ -30,7 +30,8 @@
       "additionalProperties": { "type": ["number", "null"] }
     },
     "reviewed_items": { "type": "integer", "minimum": 0 },
-    "changed_items": { "type": "integer", "minimum": 0 }
+    "changed_items": { "type": "integer", "minimum": 0 },
+    "download_s": { "description": "Only when the run first downloaded files it needs (stage `prepare`): seconds of `finished_at` - `started_at` that say nothing about the speed of translating.", "type": "number", "minimum": 0 }
   },
   "definitions": {
     "PassUsage": {

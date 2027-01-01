@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates the Python, Rust and TS types of every schema in packages/contracts/schema/.
+// Generates the Python and Rust types of every schema in packages/contracts/schema/.
 //
 //   npm run gen --workspace @twinlex/contracts             write the generated files
 //   npm run gen --workspace @twinlex/contracts -- --check  generate into a temporary directory and compare with
@@ -7,10 +7,9 @@
 //
 // Outputs (committed, each file starts with a "generated — do not edit" header, no timestamps):
 //   packages/core/src/twinlex/contracts/   pydantic v2 models (datamodel-code-generator, uv group `codegen`, ruff format)
-//   apps/desktop/src-tauri/src/contracts/        serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
-//   packages/contracts/gen/ts/                    TS types (json-schema-to-typescript) and zod validators (`z.fromJSONSchema`)
+//   packages/desktop-core/src/contracts/   serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
 //
-// Every tool is pinned: the npm ones in this package's devDependencies (package-lock.json), datamodel-code-generator and
+// Every tool is pinned: datamodel-code-generator and
 // ruff in the `codegen` group of the root pyproject.toml (uv.lock), cargo-typify by `cargo install --locked --version`
 // into packages/contracts/.tools/ (never into ~/.cargo), rustfmt by the toolchain below.
 //
@@ -22,7 +21,6 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { compile } from "json-schema-to-typescript";
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT = path.resolve(PKG, "../..");
@@ -35,8 +33,7 @@ export const RUSTFMT_TOOLCHAIN = "1.100.0";
 /** Output directory of each language, relative to the repository root. */
 export const OUTPUTS = {
   python: "packages/core/src/twinlex/contracts",
-  rust: "apps/desktop/src-tauri/src/contracts",
-  ts: "packages/contracts/gen/ts",
+  rust: "packages/desktop-core/src/contracts",
 };
 
 const HEADER = "generated — do not edit. Source: packages/contracts/schema/; regenerate with `npm run gen --workspace @twinlex/contracts`.";
@@ -144,41 +141,6 @@ function ensureRustfmt() {
   return found.stdout.trim();
 }
 
-const pascal = (s) => s.replace(/(^|[_-])([a-z])/g, (_, __, c) => c.toUpperCase());
-
-async function genTs(bundles, outDir) {
-  const index = [`// ${HEADER}`, "// One namespace per contract: names such as `Side` exist in several of them.", ""];
-  for (const { file, stem, schema } of bundles) {
-    const title = schema.title;
-    const types = await compile(schema, title, {
-      bannerComment: "",
-      additionalProperties: false,
-      unreachableDefinitions: true,
-      strictIndexSignatures: true,
-      cwd: SCHEMA_DIR,
-      style: { printWidth: 120, singleQuote: false, semi: true, trailingComma: "all", bracketSpacing: true },
-    });
-    const body = [
-      `// ${HEADER}`,
-      `// Types of ${file}, and \`${title}Schema\`: a zod validator built from the same schema. The validator checks the shape`,
-      "// only; the hand-written readers of the app keep their own handling of bad data. The cast is checked by the corpus",
-      "// tests of packages/contracts, which run every corpus file through this validator and through ajv.",
-      'import * as z from "zod";',
-      "",
-      types.trim(),
-      "",
-      `/** ${file}, with references to other schema files inlined. */`,
-      `export const ${title}JsonSchema: z.core.JSONSchema.JSONSchema = ${JSON.stringify(schema, null, 2)};`,
-      "",
-      `export const ${title}Schema = z.fromJSONSchema(${title}JsonSchema) as z.ZodType<${title}>;`,
-      "",
-    ].join("\n");
-    writeFileSync(path.join(outDir, `${stem}.ts`), body);
-    index.push(`export * as ${pascal(stem).replace(/^./, (c) => c.toLowerCase())} from "./${stem}.ts";`);
-  }
-  writeFileSync(path.join(outDir, "index.ts"), index.join("\n") + "\n");
-}
-
 // No ruff cache inside the output directory; no bytecode next to the generated modules.
 const pythonEnv = { ...process.env, RUFF_NO_CACHE: "true", PYTHONDONTWRITEBYTECODE: "1" };
 
@@ -237,7 +199,7 @@ function genPython(bundles, outDir, work) {
   const modules = bundles.map((b) => b.module);
   const init = [
     header,
-    '"""Shapes of the files and streams shared by the core, the desktop shell and the web UI, one module per schema."""',
+    '"""Shapes of the files and streams shared by the core and the app, one module per schema."""',
     "",
     `__all__ = [${modules.map((m) => `"${m}"`).join(", ")}]`,
     "",
@@ -274,18 +236,12 @@ function genRust(bundles, outDir, work) {
     writeFileSync(path.join(outDir, `${module}.rs`), `// ${HEADER}\n${readFileSync(dst, "utf8")}`);
     mods.push(`pub mod ${module};`);
   }
-  const modRs = [
-    `// ${HEADER}`,
-    "//! Shapes of the files and streams shared with the core and the web UI, one module per schema.",
-    "",
-    ...mods,
-    "",
-  ];
+  const modRs = [`// ${HEADER}`, "//! Shapes of the files and streams shared with the core, one module per schema.", "", ...mods, ""];
   writeFileSync(path.join(outDir, "mod.rs"), modRs.join("\n"));
 }
 
 /** Generates every language into `root` (a directory standing for the repository root). */
-export async function generate(root) {
+export function generate(root) {
   const bundles = schemaFiles().map((s) => ({ ...s, schema: bundle(s.file) }));
   const work = mkdtempSync(path.join(tmpdir(), "contracts-gen-"));
   try {
@@ -293,7 +249,6 @@ export async function generate(root) {
       rmSync(path.join(root, dir), { recursive: true, force: true });
       mkdirSync(path.join(root, dir), { recursive: true });
     }
-    await genTs(bundles, path.join(root, OUTPUTS.ts));
     genPython(bundles, path.join(root, OUTPUTS.python), work);
     genRust(bundles, path.join(root, OUTPUTS.rust), work);
   } finally {
@@ -325,17 +280,17 @@ function check(tmpRoot) {
   return same;
 }
 
-async function main(argv) {
+function main(argv) {
   const unknown = argv.filter((a) => a !== "--check");
   if (unknown.length) throw new GenError(`unknown argument(s): ${unknown.join(" ")} (only --check)`);
   if (!argv.includes("--check")) {
-    await generate(ROOT);
+    generate(ROOT);
     console.log(`generated ${schemaFiles().length} schemas into ${Object.values(OUTPUTS).join(", ")}`);
     return 0;
   }
   const tmpRoot = mkdtempSync(path.join(tmpdir(), "contracts-check-"));
   try {
-    await generate(tmpRoot);
+    generate(tmpRoot);
     if (check(tmpRoot)) {
       console.log("generated code matches the schemas");
       return 0;
@@ -348,11 +303,10 @@ async function main(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (e) => {
-      console.error(e instanceof GenError ? `gen: ${e.message}` : e);
-      process.exit(2);
-    },
-  );
+  try {
+    process.exit(main(process.argv.slice(2)));
+  } catch (e) {
+    console.error(e instanceof GenError ? `gen: ${e.message}` : e);
+    process.exit(2);
+  }
 }

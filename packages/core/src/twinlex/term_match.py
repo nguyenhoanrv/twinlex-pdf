@@ -1,5 +1,5 @@
 """The single rule for "does this text contain this glossary term". Every place that picks terms or paragraphs uses it; the app has the
-same rule in apps/desktop/src/state/term-match.ts, and both run the cases of packages/contracts/fixtures/term-match-cases.json.
+same rule in apps/desktop/src/edits/term_match.rs, and both run the cases of packages/contracts/fixtures/term-match-cases.json.
 
 An occurrence has one of two levels, because a wrong answer costs differently in each place:
 

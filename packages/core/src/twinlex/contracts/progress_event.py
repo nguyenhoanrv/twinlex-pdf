@@ -18,7 +18,7 @@ from typing_extensions import TypeAliasType
 
 class ErrorEvent(BaseModel):
     """
-    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the web UI casts it. New keys may be added, existing ones never change meaning.
+    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the interface casts it. New keys may be added, existing ones never change meaning.
     """
 
     model_config = ConfigDict(
@@ -36,12 +36,15 @@ class ErrorEvent(BaseModel):
     """
     code: StrictStr | None = None
     """
-    May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`...).
+    May be absent: as `error_code` of `result.json` (`auth`, `plan_limit`, `billing`, `gateway`, `network`, `rate_limit`, `truncated`, `pdf_password`, `pdf_broken`, `pdf_translated`, `disk_full`, `file_access`, `asset_download`...).
     """
 
 
-class Stage(RootModel[Literal["ocr", "glossary", "translate"]]):
-    root: Literal["ocr", "glossary", "translate"]
+class Stage(RootModel[Literal["prepare", "ocr", "glossary", "translate"]]):
+    root: Literal["prepare", "ocr", "glossary", "translate"]
+    """
+    `prepare`: downloading files the run needs and the app does not carry (first use only, once per set of files), before any call that costs money.
+    """
 
 
 class PassUsage(BaseModel):
@@ -259,7 +262,7 @@ class StageEvent(BaseModel):
 
 class ProgressEvent(BaseModel):
     """
-    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the web UI casts it. New keys may be added, existing ones never change meaning.
+    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the interface casts it. New keys may be added, existing ones never change meaning.
     """
 
     model_config = ConfigDict(
@@ -316,7 +319,7 @@ class FiguresReport(BaseModel):
 
 class TranslateResult(BaseModel):
     """
-    `<out>/result.json`, written by the core after every run (also failed and cancelled ones, which go to `last-run.json` when a good translation already exists) and the payload of the `done` progress event. Indent 2. Readers: Rust takes single keys out of a `serde_json::Value` (`status`, `finished_at`, `paragraph_map_error`, `run_ids`, `input`, titles); the web UI casts it; the core reads it as a dict. Every reader must tolerate older files, so only keys written since `status` exists (2026-11-20) are required; each key's description says whether it is always written (maybe null) or may be absent. Key order depends on the path the run took (image pages, rebuild, append, the no-op rebuild each insert some keys at another point), so the order of `properties` is the order of a plain text run, with the keys of the other paths where they most often appear. Keys typed by a definition may be absent: `timing` (failed early), `glossary_usage` (glossary reused or given), `proxy_stats` (failed before the proxy started), `toc` (contents step off or not reached), `figures` (figure-label step off, not reached or no OCR engine), `usage` (no LLM created yet; then also no `cost_usd`), `first_run` (written by append and rebuild: the first translation's figures).
+    `<out>/result.json`, written by the core after every run (also failed and cancelled ones, which go to `last-run.json` when a good translation already exists) and the payload of the `done` progress event. Indent 2. Readers: Rust takes single keys out of a `serde_json::Value` (`status`, `finished_at`, `paragraph_map_error`, `run_ids`, `input`, titles); the interface casts it; the core reads it as a dict. Every reader must tolerate older files, so only keys written since `status` exists (2026-11-20) are required; each key's description says whether it is always written (maybe null) or may be absent. Key order depends on the path the run took (image pages, rebuild, append, the no-op rebuild each insert some keys at another point), so the order of `properties` is the order of a plain text run, with the keys of the other paths where they most often appear. Keys typed by a definition may be absent: `timing` (failed early), `glossary_usage` (glossary reused or given), `proxy_stats` (failed before the proxy started), `toc` (contents step off or not reached), `figures` (figure-label step off, not reached or no OCR engine), `usage` (no LLM created yet; then also no `cost_usd`), `first_run` (written by append and rebuild: the first translation's figures).
     """
 
     model_config = ConfigDict(
@@ -482,7 +485,7 @@ class TranslateResult(BaseModel):
     """
     error_code: StrictStr | None = None
     """
-    May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.
+    May be absent: why the run failed, when there is a code for it. Model calls. At once, because no call can succeed any more: `auth`, the key or the sign-in is refused; `plan_limit`, the plan's quota is used up; `billing`, out of money or credits; `gateway`, the model gateway cannot run. At the end, because requests that failed after their retries left paragraphs untranslated: `network`, `rate_limit`, `internal`, or `bad_request` or `truncated` (answers cut at the model's length limit) when nothing was translated at all. In every case the next run translates only what is missing. Files: `disk_full`, `file_access` (no permission, or another program holds the file). `asset_download`: a file the run needs first could not be downloaded; nothing was paid for. An input PDF refused before the run (`pdf_password`, `pdf_broken`, `pdf_translated`) writes no result.json: those codes come only with the `error` event. Other values may be added.
     """
     elapsed_s: Annotated[StrictInt, Field(ge=0)]
     """
@@ -545,5 +548,5 @@ class TranslateEvent(RootModel[StageEvent | ProgressEvent | DoneEvent | ErrorEve
         Field(discriminator="type", title="TranslateEvent"),
     ]
     """
-    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the web UI casts it. New keys may be added, existing ones never change meaning.
+    One stdout line of `twinlex translate --progress-json` (`events.Progress`), flushed at once; logs for people go to stderr. Rust (`translate.rs`) parses each line as a `serde_json::Value` and forwards it on `translate://event`; the interface casts it. New keys may be added, existing ones never change meaning.
     """

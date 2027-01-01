@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://twinlex.invalid/contracts/assist-request.schema.json",
   "title": "AssistRequest",
-  "description": "One stdin line of `twinlex assist --stdio`. Written only by Rust (`assist.rs` `prepare_ask`, `cancel_line`) after its own checks, never by the web UI; read by the core (`assist.Assistant.handle_line`, key by key: unknown keys are ignored, a bad request gets an `error` event and the session goes on). Lines are under 4 MB.",
+  "description": "One stdin line of `twinlex assist --stdio`. Written only by Rust (`assist.rs` `prepare_ask`, `cancel_line`) after its own checks, never by the interface; read by the core (`assist.Assistant.handle_line`, key by key: unknown keys are ignored, a bad request gets an `error` event and the session goes on). Lines are under 4 MB.",
   "type": "object",
   "discriminator": { "propertyName": "type" },
   "oneOf": [
@@ -21,7 +21,7 @@
         "side": { "description": "May be absent.", "type": "string", "enum": ["src", "dst"] },
         "messages": { "description": "Always written by Rust (empty for explain). Chat: history, the last one from the user.", "type": "array", "items": { "$ref": "#/definitions/ChatMessage" } },
         "scope": { "description": "May be absent (`passage`). `passage`: the open passage, its summary and the glossary; `book` (chat only): the core searches the whole book and sends only the excerpts it found.", "type": "string", "enum": ["passage", "book"] },
-        "pdf": { "description": "Present with `scope` `book` only: absolute path of the original PDF of the book being read. Rust fills it from the PDF it opened next to `out_dir` (never from the web UI) and checks that `out_dir` is that PDF's `<name>-vi/` folder; the core reads it only to build the book index.", "type": "string" }
+        "pdf": { "description": "Present with `scope` `book` only: absolute path of the original PDF of the book being read. Rust fills it from the PDF it opened next to `out_dir` (never from the interface) and checks that `out_dir` is that PDF's `<name>-vi/` folder; the core reads it only to build the book index.", "type": "string" }
       }
     },
     {

@@ -1,5 +1,5 @@
 # generated — do not edit. Source: packages/contracts/schema/; regenerate with `npm run gen --workspace @twinlex/contracts`.
-"""Shapes of the files and streams shared by the core, the desktop shell and the web UI, one module per schema."""
+"""Shapes of the files and streams shared by the core and the app, one module per schema."""
 
 __all__ = [
     "assist_event",

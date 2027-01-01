@@ -6,7 +6,8 @@ Twinlex PDF hỗ trợ ứng dụng desktop Linux x86_64. Bản ARM64 hiện đ�
 
 - Kiến trúc: x86_64.
 - glibc 2.35 trở lên (được dựng trên Ubuntu 22.04).
-- Dùng được với Ubuntu 22.04 trở lên, Debian 12, Fedora 36 trở lên và các distro có WebKitGTK 4.1 tương thích.
+- Dùng được với Ubuntu 22.04 trở lên, Debian 12, Fedora 36 trở lên.
+- Bản 0.4 trở về trước cần WebKitGTK 4.1. Các bản sau không cần, nhưng cần trình điều khiển đồ họa có Vulkan (gói `.deb` tự cài phần thư viện).
 
 Bản Linux đã được kiểm tra trong máy ảo và bằng các bài kiểm tra tự động. Phản hồi từ máy thật Linux vẫn rất có ích.
 
@@ -31,7 +32,7 @@ Bản Linux đã được kiểm tra trong máy ảo và bằng các bài kiểm
   sudo apt install ./Twinlex.PDF_*_amd64.deb
   ```
 
-  Gói `.deb` không tự cập nhật. Tải bản `.deb` mới từ Release và cài lại.
+  Từ bản 0.4.6, gói `.deb` cập nhật được trong app: bấm nút cập nhật rồi gõ mật khẩu quản trị. Bản cũ hơn thì tải `.deb` mới và cài lại một lần.
 
 ## Cập nhật AppImage
 
@@ -39,11 +40,10 @@ AppImage có thể cập nhật trong ứng dụng, chỉ khi file còn nằm �
 
 ## Giới hạn đã biết
 
-- Một số cấu hình Wayland và GPU NVIDIA có thể hiển thị cửa sổ trắng. Thử khởi động với:
+- Bản 0.4 trở về trước: một số cấu hình Wayland và GPU NVIDIA có thể hiển thị cửa sổ trắng. Thử khởi động với:
 
   ```bash
   WEBKIT_DISABLE_DMABUF_RENDERER=1 ./Twinlex.PDF_*_amd64.AppImage
   ```
 
-- Mở PDF trên đĩa ngoài hoặc thư mục không nằm trong các đường dẫn được hệ thống cho phép có thể cần chọn file qua hộp thoại mở thay vì kéo thả từ hệ thống.
-- Kích thước gói phụ thuộc vào lõi Python, model OCR và BabelDOC.
+- Lần dịch đầu tiên cần mạng để tải phần nhận diện bố cục (75 MB), và tùy tài liệu là model OCR (31 MB) hoặc font tiếng Nhật (27 MB). Các file nằm trong `~/.cache/babeldoc` và `~/.cache/twinlex`, chỉ tải một lần.

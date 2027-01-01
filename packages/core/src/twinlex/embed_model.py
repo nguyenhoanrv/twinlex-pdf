@@ -5,55 +5,35 @@ with its `tokenizer.json` from a Release of this repository. It is not bundled i
 (about 135 MB) into ~/.cache/twinlex/embed/<release tag>/. Each file has its size and sha256 written here; a file that does not match is
 deleted and downloaded again. Without network the user can put both files into that folder by hand.
 
-Download: a temporary file next to the target, size and sha256 checked at the end, then `os.replace`; one inter-process `FileLock`
-around it (like rapid_engine.py), so two processes asking at once never leave a broken file. `huggingface_hub` is not used (the bundled
-core prunes it).
+The download itself (hash check, lock, cancelling) is `downloads.ensure`.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import threading
-import uuid
-from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from filelock import FileLock
+
+from . import downloads
+from .downloads import ByteProgress, Cancelled, File, Package
+
+__all__ = ["Cancelled", "EmbedModelError", "E5Embedder", "ensure_files", "load_embedder"]
 
 RELEASE_TAG = "models-e5-small-v1"
 BASE_URL = f"https://github.com/nguyenhoanrv/twinlex-pdf/releases/download/{RELEASE_TAG}"
 CACHE_ROOT = Path("~/.cache/twinlex/embed").expanduser()
 MODEL_ID = "e5-small-int8"  # changes whenever the vectors change: index folders and their metadata carry it
 MAX_TOKENS = 512
-CHUNK_BYTES = 1 << 20
-CONNECT_TIMEOUT = 30.0
-READ_TIMEOUT = 120.0
 
-
-@dataclass(frozen=True)
-class ModelFile:
-    name: str
-    size: int
-    sha256: str
-
-
-MODEL = ModelFile("model-int8.onnx", 118_101_091, "8da4c9ba0ad59f58e8566839425d7fd6339d31414d0ce5cba2d7d0afb75dd8b6")
-TOKENIZER = ModelFile("tokenizer.json", 17_082_730, "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39")
+MODEL = File("model-int8.onnx", 118_101_091, "sha256:8da4c9ba0ad59f58e8566839425d7fd6339d31414d0ce5cba2d7d0afb75dd8b6")
+TOKENIZER = File("tokenizer.json", 17_082_730, "sha256:0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39")
 FILES = (MODEL, TOKENIZER)
-
-ByteProgress = Callable[[int, int], None]  # (bytes downloaded so far, bytes to download in total)
 
 
 class EmbedModelError(RuntimeError):
     """The model cannot be made available; the message is meant for the user."""
-
-
-class Cancelled(Exception):
-    """The caller set its cancel event; the work stopped without leaving partial files."""
 
 
 def model_dir() -> Path:
@@ -65,102 +45,20 @@ def default_threads() -> int:
     return max(1, min(4, (os.cpu_count() or 2) // 2))
 
 
-def _stamp_path(path: Path) -> Path:
-    return path.with_name(path.name + ".verified")
-
-
-def _sha256(path: Path) -> str:
-    with open(path, "rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
-
-
-def verified(path: Path, spec: ModelFile) -> bool:
-    """True when `path` has the expected size and sha256. The sha256 is recomputed only when the size or mtime changed since the last
-    successful check (recorded in `<file>.verified`)."""
-    try:
-        st = path.stat()
-    except OSError:
-        return False
-    if st.st_size != spec.size:
-        return False
-    stamp = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "sha256": spec.sha256}
-    try:
-        if json.loads(_stamp_path(path).read_text(encoding="utf-8")) == stamp:
-            return True
-    except (OSError, ValueError):
-        pass
-    if _sha256(path) != spec.sha256:
-        return False
-    _stamp_path(path).write_text(json.dumps(stamp), encoding="utf-8")
-    return True
-
-
-def _download(spec: ModelFile, folder: Path, on_bytes: Callable[[int], None], cancel: threading.Event | None) -> None:
-    import httpx
-
-    url = f"{BASE_URL}/{spec.name}"
-    dest = folder / spec.name
-    part = folder / f"{spec.name}.part-{uuid.uuid4().hex[:8]}"
-    digest = hashlib.sha256()
-    written = 0
-    try:
-        timeout = httpx.Timeout(CONNECT_TIMEOUT, read=READ_TIMEOUT)
-        with httpx.stream("GET", url, follow_redirects=True, timeout=timeout) as resp, open(part, "wb") as f:
-            resp.raise_for_status()
-            for block in resp.iter_bytes(CHUNK_BYTES):
-                if cancel is not None and cancel.is_set():
-                    raise Cancelled()
-                written += len(block)
-                if written > spec.size:
-                    raise EmbedModelError(f"file {spec.name} tải từ {url} lớn hơn {spec.size} byte: không phải file model đã ghi trong lõi")
-                digest.update(block)
-                f.write(block)
-                on_bytes(len(block))
-        if written != spec.size or digest.hexdigest() != spec.sha256:
-            raise EmbedModelError(
-                f"file {spec.name} tải từ {url} không khớp kích thước hoặc sha256 đã ghi trong lõi (nhận {written} byte); hãy thử lại"
-            )
-        os.replace(part, dest)
-    except httpx.HTTPError as e:
-        raise EmbedModelError(
-            f"không tải được model tìm kiếm từ {url} ({type(e).__name__}: {e}). Kiểm tra mạng rồi thử lại, hoặc tải tay "
-            f"{', '.join(f.name for f in FILES)} từ {BASE_URL} rồi đặt vào {folder}"
-        ) from e
-    except OSError as e:
-        raise EmbedModelError(f"không ghi được model tìm kiếm vào {folder}: {e}") from e
-    finally:
-        part.unlink(missing_ok=True)
+def package() -> Package:
+    return Package("model tìm kiếm", model_dir, FILES, (downloads.mirror(BASE_URL, FILES),))
 
 
 def ensure_files(progress: ByteProgress | None = None, cancel: threading.Event | None = None) -> Path:
-    """The folder holding verified copies of the model files, downloading the missing or broken ones first.
+    """The folder holding checked copies of the model files, downloading the missing or broken ones first.
 
     Raises EmbedModelError (network, disk, wrong file) or Cancelled. A cancelled or failed download leaves no partial file."""
-    folder = model_dir()
     try:
-        folder.mkdir(parents=True, exist_ok=True)
+        return downloads.ensure(package(), progress, cancel)
+    except downloads.DownloadError as e:
+        raise EmbedModelError(str(e)) from e
     except OSError as e:
-        raise EmbedModelError(f"không tạo được thư mục model tìm kiếm {folder}: {e}") from e
-    with FileLock(folder / ".lock"):
-        for stale in folder.glob("*.part-*"):  # left by a process killed mid-download; the lock means nobody is writing them now
-            stale.unlink(missing_ok=True)
-        missing = [f for f in FILES if not verified(folder / f.name, f)]
-        total = sum(f.size for f in missing)
-        done = 0
-
-        def on_bytes(n: int) -> None:
-            nonlocal done
-            done += n
-            if progress is not None:
-                progress(done, total)
-
-        for spec in missing:
-            (folder / spec.name).unlink(missing_ok=True)
-            _stamp_path(folder / spec.name).unlink(missing_ok=True)
-            _download(spec, folder, on_bytes, cancel)
-            if not verified(folder / spec.name, spec):
-                raise EmbedModelError(f"file {spec.name} trong {folder} hỏng ngay sau khi tải; hãy thử lại")
-    return folder
+        raise EmbedModelError(f"không ghi được model tìm kiếm vào {model_dir()}: {e}") from e
 
 
 class E5Embedder:
@@ -201,7 +99,7 @@ class E5Embedder:
 
 
 def load_embedder(progress: ByteProgress | None = None, cancel: threading.Event | None = None) -> E5Embedder:
-    """Download the model when needed (sizes are checked on every load, sha256 when a file changed), then open the ONNX session."""
+    """Download the model when needed (size and hash are checked on every load), then open the ONNX session."""
     folder = ensure_files(progress, cancel)
     if cancel is not None and cancel.is_set():
         raise Cancelled()

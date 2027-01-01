@@ -2,7 +2,7 @@
 
 What a translation writes into its output directory (`<name>-vi/` by default, or `--out`), and the streams the core
 speaks. The **shape** of every JSON file and stream is owned by a JSON Schema in
-[`packages/contracts/schema/`](../packages/contracts/schema/); types for Python, Rust and TypeScript are generated from
+[`packages/contracts/schema/`](../packages/contracts/schema/); types for Python and Rust are generated from
 those schemas (see [packages/contracts/README.md](../packages/contracts/README.md)). This page keeps only what a schema
 cannot say: who writes each file, when, and what it means.
 
@@ -35,7 +35,7 @@ cannot say: who writes each file, when, and what it means.
 
 `paragraphs.json`, `translations.json`, `overrides.json`, `glossary-user.csv`, `notes.json` and `chat.json` serve
 interactive reading: the reader app uses them, the command line does not need them. Notes and chat are not inside the
-PDF, so rebuilding does not lose them. The app writes its files only through typed Rust commands; see
+PDF, so rebuilding does not lose them. The app writes its files only through `packages/desktop-core/src/sidecar_files.rs`; see
 [apps/desktop/README.md](../apps/desktop/README.md#security).
 
 ### `result.json`
@@ -72,7 +72,7 @@ when a good translation already exists. A failed run therefore leaves no cost he
 
 - `billing` (`api` or `plan`, also per pass): who paid. `models`: every model that worked on the translation, when another one
   finished it after the calls of the first failed. `error_code`: which failure of model calls ended the run (`auth`, `plan_limit`,
-  `billing`, `gateway`, `network`, `rate_limit`, `internal`, `bad_request`); see
+  `billing`, `gateway`, `network`, `rate_limit`, `internal`, `bad_request`), or `asset_download`; see
   [resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel).
 
 Money is what OpenRouter, or a self-chosen server that reports a price, billed for each call, otherwise it is worked out from the prices in
@@ -93,7 +93,8 @@ of those pages), `usage` per pass `glossary`, `draft`, `review` (`prompt_tokens`
 `cost_usd`, `billing`), `cost_usd` (`null` when a pass had an unknown price or was paid by a plan), `billing` (`plan` when some pass was
 paid by a plan; old lines without the key are `api`), `timing` (`ocr_s`, `glossary_s`, `translate_s`,
 `map_s` always present, `null` when that step did not run, plus the other measured steps), `reviewed_items`,
-`changed_items`. The app's Statistics screen reads it.
+`changed_items`, and `download_s` only when the run first downloaded files it needs (seconds, left out of the time estimates). The
+app's Statistics screen reads it.
 
 ### `review.jsonl`
 
@@ -180,7 +181,7 @@ rebuild), the scanned pages translated since are added without embedding the res
 An app update replaces the program but never touches the files next to a translation, so a new app must read what older apps wrote.
 
 - Each versioned file (`notes.json`, `chat.json`, `overrides.json`, `paragraphs.json`, `translations.json`, `result.json`) carries a `version`.
-- **Older file:** the app upgrades it in memory on read, one step at a time (`SidecarJson::upgrade` in `apps/desktop/src-tauri/src/sidecar_files.rs`). Reading never writes; the file is rewritten at the current version only when the user saves.
+- **Older file:** the app upgrades it in memory on read, one step at a time (`SidecarJson::upgrade` in `packages/desktop-core/src/sidecar_files.rs`). Reading never writes; the file is rewritten at the current version only when the user saves.
 - **Newer file** (written by a newer app): refused with "created by a newer Twinlex PDF, please update", and never overwritten.
 - Raise a version only for a change that breaks reading the old shape (rename, retype, new required field with no sensible default). A new field with a default needs no new version.
 - Released versions so far: `notes.json` 1 → 2 (adds `color`, upgraded as `yellow`); `chat.json` 1 → 2 (answers may carry `scope` and
@@ -189,19 +190,20 @@ An app update replaces the program but never touches the files next to a transla
   `box` was added without a new version since it is optional; a version 1 file is read unchanged);
   every other file is still at 1.
 
-Checklist when raising a version: add the `upgrade` step for the old version, add a sample file of the old version to `apps/desktop/src-tauri/tests/fixtures/sidecar-versions/` (`<name>.v<N>.json`), raise `VERSION`, update the schema and the corpus. The test `every_released_version_of_each_sidecar_file_loads` fails when a sample is missing.
+Checklist when raising a version: add the `upgrade` step for the old version, add a sample file of the old version to `packages/desktop-core/tests/fixtures/sidecar-versions/` (`<name>.v<N>.json`), raise `VERSION`, update the schema and the corpus. The test `every_released_version_of_each_sidecar_file_loads` fails when a sample is missing.
 
 ## Outside the output directory
 
 | File or stream | Schema | Meaning |
 |---|---|---|
-| `recents.json` (the app's data directory) | [`recents.schema.json`](../packages/contracts/schema/recents.schema.json) | The library. Written and read only by Rust (`apps/desktop/src-tauri/src/recents.rs`); no limit on the number of items |
+| `recents.json` (the app's data directory) | [`recents.schema.json`](../packages/contracts/schema/recents.schema.json) | The library. Written and read only by Rust (`packages/desktop-core/src/recents.rs`); no limit on the number of items |
 | `secrets/model.env`, `secrets/accounts.json` (the app's config directory; local data on Windows) | | The app's keys and account tokens; see [reader-app.md](reader-app.md#where-the-key-is-kept) |
 | `~/.config/twinlex/accounts.json` | | Account tokens of the command line, written only by `twinlex-gateway`; see [cli.md](cli.md#accounts) |
 | `translate --progress-json` stdout | [`progress-event.schema.json`](../packages/contracts/schema/progress-event.schema.json) (one line) | Progress events; see [cli.md](cli.md#--progress-json) |
 | `assist --stdio` stdin | [`assist-request.schema.json`](../packages/contracts/schema/assist-request.schema.json) (one line) | Requests to the reading assistant (`scope` `passage` or `book`; `pdf` filled by Rust for `book`); see [cli.md](cli.md#assist) |
 | `assist --stdio` stdout | [`assist-event.schema.json`](../packages/contracts/schema/assist-event.schema.json) (one line) | Events of the reading assistant: AG-UI events in an `{id, event}` envelope; see [cli.md](cli.md#assist) |
 | `~/.cache/twinlex/coreml` | | macOS only: BabelDOC's layout model as compiled by Core ML (about 180 MB), written by the first translation. Deleting it only makes the next one start about 5 s later |
-| `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (about 31 MB) |
+| `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (31 MB); see [First downloads](reader-app.md#first-downloads) |
+| `~/.cache/babeldoc` | | BabelDOC's files: `models` (layout model, 75 MB) and three Japanese fonts in `fonts` are downloaded on first use; the other `fonts`, `cmap` and `tiktoken` are copied from the app. Deleting it only makes the next translation fetch them again |
 | `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `embed_model.py`. Without network, download both files from that Release by hand and put them here |
 | `~/.cache/pdf2zh_next/cache.v1.db` | | pdf2zh_next's machine-wide translation cache. A cache hit bypasses the review proxy, so tests and golden runs use `--ignore-cache` |

@@ -90,7 +90,7 @@ def test_every_secret_of_the_catalog_is_redacted(check, monkeypatch):
     check(hidden == [], f"biến không bí mật thì không che ({hidden})")
 
 
-# The file the app writes (apps/desktop/src-tauri/src/model_config.rs locks the same literal): sorted names, one `NAME=value` per
+# The file the app writes (packages/desktop-core/src/model_config.rs locks the same literal): sorted names, one `NAME=value` per
 # line, a key may contain `=`, the custom key is present even when empty
 MANAGED_ENV_FILE = (
     "ANTHROPIC_API_KEY=sk-ant-test=abc==def\n"

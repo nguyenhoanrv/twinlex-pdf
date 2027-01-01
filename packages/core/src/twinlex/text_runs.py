@@ -18,9 +18,9 @@ import pikepdf
 
 _NUMBER = rb"-?\d*\.?\d+"
 _NAME = rb"/[^\s/<>()\[\]{}%]+"
-# what BabelDOC repeats from the source page before a character: color, transparency (an ExtGState) and line style
-_STATE = rb"(?:(?:" + _NUMBER + rb"\s+){1,4}(?:g|G|rg|RG|k|K)|" + _NUMBER + rb"\s+[Jjw]|" + _NAME + rb"\s+gs)\s+"
-_BLOCK = re.compile(
+# what BabelDOC repeats from the source page before a character: color, transparency (an ExtGState), line style and flatness
+_STATE = rb"(?:(?:" + _NUMBER + rb"\s+){1,4}(?:g|G|rg|RG|k|K)|" + _NUMBER + rb"\s+[Jjwi]|" + _NAME + rb"\s+gs)\s+"
+CHARACTER = re.compile(
     rb"q(?:\s+|(?=/))(?P<state>(?:" + _STATE + rb")*)BT\s*/(?P<font>[^\s/<>()\[\]{}%]+)\s+(?P<size>" + _NUMBER + rb")\s+Tf\s+"
     rb"(?P<x>" + _NUMBER + rb")\s+(?P<y>" + _NUMBER + rb")\s+TD\s*"
     rb"(?P<text><[0-9A-Fa-f]+>|\((?:[^()\\]|\\[^0-9\r\n]|\\[0-7]{3})\))\s*Tj\s+ET\s+Q(?=\s|$)\s*"
@@ -126,7 +126,7 @@ def join_stream(data: bytes, widths_of: Callable[[bytes], Widths]) -> bytes:
             out.append(run[0][0])
         run.clear()
 
-    for m in _BLOCK.finditer(data):
+    for m in CHARACTER.finditer(data):
         if m.start() > 0 and data[m.start() - 1 : m.start()] not in (b" ", b"\n", b"\r", b"\t"):
             continue  # the q ends another word
         if run and (m.start() != done or any(m[k] != run[0][k] for k in ("state", "font", "size"))):
@@ -156,20 +156,21 @@ def _page_widths(page: pikepdf.Page, known: dict[tuple[int, int], Widths]) -> Ca
     return widths_of
 
 
-def join_characters(pdf: Path) -> int:
-    """Joins the characters of every page of `pdf`, in place, and returns how many pages changed. On an error the file is untouched."""
+def join_characters(pdf: Path, repair: Callable[[int, bytes], bytes] = lambda index, data: data) -> int:
+    """Joins the characters of every page of `pdf`, in place, and returns how many pages changed. On an error the file is untouched.
+    `repair` gets the content of each page (by its index) first and returns what to join."""
     changed = 0
     tmp = pdf.with_name(pdf.name + ".joined")
     try:
         with pikepdf.open(str(pdf)) as doc:
             known: dict[tuple[int, int], Widths] = {}
-            for page in doc.pages:
+            for index, page in enumerate(doc.pages):
                 if "/Contents" not in page.obj:
                     continue
                 contents = page.obj["/Contents"]
                 streams = list(contents) if isinstance(contents, pikepdf.Array) else [contents]  # pyright: ignore[reportArgumentType]
                 data = b"\n".join(s.read_bytes() for s in streams)
-                joined = join_stream(data, _page_widths(page, known))
+                joined = join_stream(repair(index, data), _page_widths(page, known))
                 if joined != data:
                     page.obj["/Contents"] = doc.make_stream(joined)
                     changed += 1

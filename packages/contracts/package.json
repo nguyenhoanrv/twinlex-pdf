@@ -4,25 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "license": "AGPL-3.0-or-later",
-  "description": "JSON Schema of the files and streams shared by the core, the Rust shell and the web UI; Python, Rust and TS types are generated from it",
+  "description": "JSON Schema of the files and streams shared by the core and the app; Python and Rust types are generated from it",
   "exports": {
-    ".": "./gen/ts/index.ts",
-    "./*": "./gen/ts/*.ts",
     "./schema/*": "./schema/*"
   },
   "scripts": {
     "gen": "node scripts/gen.mjs",
     "make-corpus": "uv run --project ../.. python scripts/make-corpus.py",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"test/*.test.mjs\""
   },
-  "peerDependencies": {
-    "zod": "^4.6.7"
-  },
   "devDependencies": {
-    "ajv": "8.20.0",
-    "json-schema-to-typescript": "16.0.0",
-    "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "ajv": "8.20.0"
   }
 }

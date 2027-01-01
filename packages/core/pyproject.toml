@@ -30,6 +30,8 @@ dependencies = [
     "tokenizers>=0.23,<0.24",
     "rank-bm25>=0.2.2,<0.3",
     "httpx>=0.28,<1",
+    # downloads.py: files fetched on first use. Its own dependencies (requests, packaging) come with rapidocr already
+    "pooch>=1.9,<2",
 ]
 
 [project.scripts]
@@ -48,6 +50,7 @@ dev = [
     # same ruff as the `codegen` group of the root pyproject.toml: it also formats the generated contracts
     "ruff==0.17.5",
     "pyright==1.1.414",
+    "pytest-httpserver==1.2.1",
 ]
 
 # `npm run lint --workspace @twinlex/core` (ruff check + ruff format --check) from this directory.

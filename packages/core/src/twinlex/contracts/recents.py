@@ -70,10 +70,10 @@ class RecentEntry(BaseModel):
 
 class RecentsFile(RootModel[list[RecentEntry]]):
     """
-    `recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the web UI gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys.
+    `recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the interface gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys.
     """
 
     root: Annotated[list[RecentEntry], Field(title="RecentsFile")]
     """
-    `recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the web UI gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys.
+    `recents.json` in the app's data directory: the library. Written and read only by Rust (`recents.rs`); the interface gets `RecentView` items over IPC. Each item is read on its own: an item this version cannot read is kept verbatim and written back, so items may carry unknown keys.
     """

@@ -11,6 +11,7 @@ from ...ocr import MIN_CHARS_PER_PAGE, chars_per_page, is_scanned, ocr_pdf
 from ...pages import parse_pages, to_spec
 from ...resume import ResumeStore
 from ..context import RunContext, TranslateOptions
+from . import assets
 
 
 def _resume_fingerprint(pdf: Path, out_dir: Path, settings: Settings, opts: TranslateOptions, total_pages: int) -> dict:
@@ -112,6 +113,7 @@ def ocr_scan(ctx: RunContext, force_ocr: bool) -> None:
     if ctx.image_pages or not (opts.ocr == "force" or force_ocr or (opts.ocr == "auto" and is_scanned(ctx.pdf))):
         return
     log = ctx.progress.log
+    assets.ocr_models(ctx)
     source = ctx.out_dir / f"{ctx.name}.ocr.pdf"
     ctx.source = source
     ocr_start = time.monotonic()

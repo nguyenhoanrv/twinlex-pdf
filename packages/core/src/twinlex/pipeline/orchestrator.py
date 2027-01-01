@@ -20,7 +20,7 @@ from ..memory import atomic_write_text
 from ..runs import Run, billing_of, usage_of
 from .context import MEMORY_TMP, REVIEW_FILE, RunContext, TranslateOptions
 from .run_log import close_run_log, open_run_log
-from .steps import detect, figures, finalize, glossary, memory, paragraph_map, toc, translate
+from .steps import assets, detect, figures, finalize, glossary, memory, paragraph_map, toc, translate
 
 
 def previous_ok(result_path: Path) -> bool:
@@ -71,9 +71,11 @@ def translate_steps(ctx: RunContext) -> None:
     _open_llms(ctx)
     counts = detect.count_pages(ctx)
     detect.find_image_pages(ctx, counts)
+    assets.before_reading_images(ctx)
     force_ocr = detect.read_image_pages(ctx)
     detect.ocr_scan(ctx, force_ocr)
     raise_if_cancelled()
+    assets.before_layout(ctx)  # the last download, and still before the first paid call
     translate.prepare(ctx)
     glossary.run(ctx)
     raise_if_cancelled()
@@ -165,9 +167,9 @@ def _finish(ctx: RunContext, file_handler: logging.FileHandler, saved_level: int
 
 def _run(pdf: Path, settings: Settings, opts: TranslateOptions, progress: Progress) -> RunResult:
     """One full run into `opts.out_dir`; does not emit the `done` event (the caller does)."""
-    from ..bundled_assets import link_babeldoc_assets
+    from ..bundled_assets import copy_babeldoc_assets
 
-    link_babeldoc_assets()  # core bundled in the app: BabelDOC fonts and models are already there, no download
+    copy_babeldoc_assets()  # core bundled in the app: the fonts it carries, so BabelDOC downloads none
     start = time.monotonic()
     pdf = pdf.resolve()
     name = pdf.stem

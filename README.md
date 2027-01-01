@@ -79,7 +79,8 @@ Unblock-File "$HOME\Downloads\Twinlex.PDF_*_x64-setup.exe"
 
 ### Linux
 
-Requires glibc 2.35 or newer and WebKitGTK 4.1 (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later).
+Requires glibc 2.35 or newer (Ubuntu 22.04 or later, Debian 12, Fedora 36 or later). Versions up to 0.4 also need WebKitGTK 4.1, later
+ones a Vulkan driver.
 
 **Ubuntu / Debian (`.deb`)**
 
@@ -106,7 +107,7 @@ chmod +x Twinlex.PDF_*_amd64.AppImage
 - The AppImage needs FUSE 2 (`sudo apt install libfuse2` on Ubuntu 22.04, `libfuse2t64` on 24.04). Without FUSE, add
   `--appimage-extract-and-run` to the command.
 - The AppImage updates itself only while the file is writable. An unpacked `squashfs-root` folder never updates itself.
-- Blank window (seen on some Wayland and NVIDIA setups): start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- Blank window in versions up to 0.4 (seen on some Wayland and NVIDIA setups): start the app with `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 - The Linux builds are new. They have been tested in virtual machines and automated runs, but not on every desktop.
 
 </details>
@@ -138,7 +139,7 @@ scanned books.
   evaluation of 2026-11-20).
 - Among account sign-ins, only Claude and ChatGPT (briefly) have been tried with real accounts. The others have only been
   tested against a fake server.
-- Some paragraphs have shrunken text or line breaks in the middle of words. These come from BabelDOC (Noto Serif is wider
+- Some paragraphs have shrunken text and, in versions up to 0.4, line breaks in the middle of words. These come from BabelDOC (Noto Serif is wider
   than Times, and lines break between characters), and prompts cannot fix them.
 
 ---
@@ -171,8 +172,8 @@ OCR needs nothing extra to install:
 
 - Image-only pages use Apple Vision on macOS (built in) and RapidOCR elsewhere.
 - Scanned PDFs are always OCRed with RapidOCR (no Tesseract or any other program).
-- The first RapidOCR use downloads about 31 MB of OCR models into `~/.cache/twinlex/rapidocr`, so it needs the
-  network once.
+- The first translation downloads the layout model (75 MB), and when they are needed the
+  OCR models (31 MB) and Japanese fonts (27 MB). See [First downloads](docs/reader-app.md#first-downloads).
 - `TWINLEX_IMAGE_OCR=vision|rapid` forces the engine that reads image pages (to try RapidOCR on a Mac).
 
 ### Configure
@@ -206,7 +207,7 @@ Time and cost are covered in [docs/translation-runs.md](docs/translation-runs.md
 ## Development
 
 The repository is a monorepo: the Python core (`packages/core`), the model gateway (`packages/gateway`), the shared
-schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Tauri 2 + PDF.js + React). The translation and layout
+schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Rust with GPUI Kit and MuPDF). The translation and layout
 engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC); this project adds the
 Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md).
 
@@ -221,7 +222,7 @@ Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up the development environment and submit a contribution |
 | [SECURITY.md](SECURITY.md) | How to report security vulnerabilities |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
-| [apps/desktop/README.md](apps/desktop/README.md) | The app's source layout, UI stack, contract with the core, security |
+| [apps/desktop/README.md](apps/desktop/README.md) | The app's source layout, commands, contract with the core, security |
 | [packages/gateway/README.md](packages/gateway/README.md) | The model gateway: its commands, HTTP interface, errors, provider table |
 | [packages/contracts/README.md](packages/contracts/README.md) | The JSON Schemas and how types are generated from them |
 

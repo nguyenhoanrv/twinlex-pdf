@@ -139,7 +139,7 @@ def save_applied(out_dir: Path, current: dict[str, tuple[str, str]]) -> None:
 
 def pending_keys(out_dir: Path, records: list[dict], memory) -> set[str]:
     """`source_key` of the paragraphs whose translation in the PDF differs from what it should be, following exactly the app's
-    `pendingChanges` rule (apps/desktop/src/state/edits.ts):
+    own rule (`changes` of apps/desktop/src/edits/pending.rs):
     - a paragraph with a valid hand edit whose map `dst_raw` differs from the edit (an edit already applied does not count);
     - a paragraph with no edit any more (the machine translation was restored) whose `dst_raw` differs from the translation memory;
     - a paragraph whose source text contains a term changed since the last successful run (same comparison as

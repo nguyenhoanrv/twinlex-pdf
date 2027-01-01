@@ -1,0 +1,31 @@
+# The files the core downloads on first use (packages/core/src/twinlex/downloads.py) are hosted by others. Every week this asks each address,
+# the fallback ones too, for the file it should serve, so that a lost one is known before users meet it.
+name: check-downloads
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/check-downloads.yml
+      - packages/core/src/twinlex/downloads.py
+      - packages/core/src/twinlex/embed_model.py
+      - tools/check-downloads.py
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0  # same version as build.yml
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - run: uv run python tools/check-downloads.py

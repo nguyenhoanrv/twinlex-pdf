@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories={{categories}}
+Comment={{comment}}
+Comment[vi]=Đọc song song PDF gốc và bản dịch tiếng Việt
+Exec={{exec}} %F
+Icon={{icon}}
+Name={{name}}
+StartupWMClass=com.twinlex.pdf
+Terminal=false
+Type=Application
