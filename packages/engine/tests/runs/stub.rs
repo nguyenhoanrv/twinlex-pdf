@@ -26,6 +26,8 @@ pub struct Stub {
     pub without_price: bool,
     /// The answer for a text with this word is cut at the model's length limit.
     pub cut: Option<&'static str>,
+    /// The provider always fails at a request with this word.
+    pub fails_at: Option<&'static str>,
     pub delay: Duration,
     /// After this many requests, every other one gets this status: 401, which repeats the key, 402 or 503.
     pub fails_after: Option<(usize, u16)>,
@@ -70,6 +72,9 @@ impl Stub {
             return Reply::json(status, &json!({"error": {"message": message, "code": code}}));
         }
         let text = content(&request.body);
+        if self.fails_at.is_some_and(|word| text.contains(word)) {
+            return Reply::json(500, &json!({"error": {"message": "Internal error", "code": 500}}));
+        }
         let mut answer = self.answer(&text, tag);
         let is_cut = self.cut.is_some_and(|word| !text.contains(DRAFT) && sources(&text).iter().any(|source| source.contains(word)));
         if is_cut {

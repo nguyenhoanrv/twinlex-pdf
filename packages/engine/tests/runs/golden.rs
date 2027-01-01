@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use twinlex_engine::json::{indented, line};
 
 use crate::command::{Ended, MODEL, Translate};
+use crate::contracts::assert_follow_contract;
 use crate::documents::{FIXTURES, Results, names_in, pages_of};
 use crate::stub::{Provider, Stub};
 
@@ -147,6 +148,7 @@ impl Golden {
         let run = Translate::at(&self.pdf(), &out, &self.provider.url(), MODEL).args(&["--review-model", MODEL, "--glossary-model", MODEL]);
         // Which batches share a request depends on time, so they are not merged.
         let ended = run.args(args).variables(&[("TWINLEX_MERGE_BATCHES", "1")]).reviewed().succeed();
+        assert_follow_contract(&self.results(), &ended);
         let paths = Paths::of(self.work.path(), &out);
         let bodies = self.provider.bodies();
         let requests = bodies[self.seen..].iter().map(|body| paths.normal(request(body))).collect();

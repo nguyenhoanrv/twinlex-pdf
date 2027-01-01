@@ -52,7 +52,7 @@ fn a_change_by_hand_is_built_in_without_the_model() {
     assert!(count(&result, "override") >= 1 && count(&result, "memory") > 5, "{result}");
     assert_eq!((&result["cost_usd"], &result["paragraph_map_llm_items"]), (&json!(0), &json!(0)));
     assert_eq!((&result["rebuild"], &result["pages"]), (&json!(true), &json!("1-3")), "the pages of the translation that is there");
-    let real = paper.out.canonicalize().unwrap();
+    let real = dunce::canonicalize(&paper.out).unwrap();
     assert_eq!(result["out_dir"], json!(real));
     assert!(result["outputs"].as_array().unwrap().iter().all(|path| path.as_str().unwrap().starts_with(real.to_str().unwrap())));
     assert!(!ended.last().to_string().contains(".rebuild-"), "the folder of the work is not named");

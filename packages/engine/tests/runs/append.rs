@@ -154,7 +154,7 @@ fn what_does_not_belong_to_the_book_is_refused() {
         changed[key] = value;
         std::fs::write(results.path("result.json"), changed.to_string()).unwrap();
     };
-    change("input", json!(path.canonicalize().unwrap()));
+    change("input", json!(dunce::canonicalize(&path).unwrap()));
     refused(with(&path), &add, "5 trang");
     change("source_sha256", json!("0".repeat(64)));
     refused(Translate::with(&paper, &provider), &add, "sha256");

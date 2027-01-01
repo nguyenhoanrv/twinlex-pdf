@@ -68,7 +68,7 @@ fn a_translation_leaves_a_map_and_a_memory_of_its_paragraphs() {
     let mut wanted = [&of_a_run[..], &of_the_paper].concat();
     wanted.sort_unstable();
     assert_eq!(names, wanted, "nothing of the work is left");
-    assert_eq!(result["outputs"], json!([results.translated().canonicalize().unwrap()]));
+    assert_eq!(result["outputs"], json!([dunce::canonicalize(results.translated()).unwrap()]));
     let text = results.text();
     assert!(!text.contains("paragraph[") && !text.contains("pagenumber:"), "no debugging text");
 }

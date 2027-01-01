@@ -3,12 +3,19 @@
 //! Needs the model gateway (`npm run build --workspace @twinlex/gateway`). The layout model is downloaded when it is not there yet.
 
 mod append;
+/// The stand-in for the embedding model.
+#[allow(dead_code, reason = "the books of the unit tests are not needed here")]
+#[path = "../../src/tests/books.rs"]
+mod books;
 mod command;
+mod contracts;
 mod documents;
 mod errors;
 mod first_run;
 mod golden;
+mod index;
 mod maps;
+mod options;
 mod progress;
 mod rebuild;
 mod records;
@@ -21,4 +28,4 @@ mod server;
 mod stop_and_continue;
 mod stub;
 
-use twinlex_engine::{drawing, env};
+use twinlex_engine::{book, drawing, embed_model, env, json, out_dir, pages, paragraphs};
