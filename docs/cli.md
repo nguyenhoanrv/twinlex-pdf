@@ -301,7 +301,7 @@ notes as PDF annotations to open in Preview.
 Start the fake LLM server, then point the translation at it:
 
 ```bash
-uv run python packages/core/tests/support/stub_llm.py --port 9911
+cargo run --manifest-path packages/engine/Cargo.toml --example stub_llm -- --port 9911
 ```
 
 ```bash

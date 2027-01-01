@@ -10,7 +10,7 @@ use crate::contracts::chat::ChatRole as Role;
 use crate::contracts::notes::Side;
 use crate::sidecar_files::check_out_dir;
 use crate::proc_tree;
-use crate::translate_integration_tests::{fresh_dir, repo, start_stub, write_settings, ParentEnv, CHOSEN_KEY};
+use crate::translate_integration_tests::{fresh_dir, start_stub, write_settings, ParentEnv, CHOSEN_KEY};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
