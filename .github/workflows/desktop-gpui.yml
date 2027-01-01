@@ -177,6 +177,16 @@ jobs:
           cargo packager --release --formats ${{ matrix.formats }}
           ls -l installers
 
+      # The packager compresses with zlib; LZMA takes a quarter off, and every macOS the app supports opens it.
+      - name: Compress the disk image
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop-gpui/installers
+        run: |
+          hdiutil convert ./*.dmg -format ULMO -o "$RUNNER_TEMP/small.dmg"
+          mv "$RUNNER_TEMP/small.dmg" ./*.dmg
+          ls -l ./*.dmg
+          [[ $(stat -f%z ./*.dmg) -lt 195000000 ]] || { echo "::error::the disk image grew past 195 MB"; exit 1; }
+
       - uses: actions/upload-artifact@v7
         with:
           name: twinlex-gpui-${{ runner.os }}
