@@ -32,6 +32,10 @@ from babeldoc.progress_monitor import ProgressMonitor  # noqa: E402
 from babeldoc.rust_layout_service import LayoutService  # noqa: E402
 
 logging.basicConfig(level=logging.WARNING)
+if "--cpu" in sys.argv:  # what the core does on Windows and Linux
+    import onnxruntime
+
+    onnxruntime.get_available_providers = lambda: ["CPUExecutionProvider"]
 UNKNOWN = "Bản dịch thử: "
 counts = {"found": 0, "unknown": 0}
 stages: dict[str, float] = {}

@@ -47,7 +47,9 @@ impl Model {
     /// `provider`: `cpu`, or `coreml` on macOS. `cache` keeps the model Core ML compiled.
     pub fn load(path: &Path, provider: &str, cache: &Path) -> Result<Self> {
         let environment = ort::init().build().map_err(ort_error)?;
-        let mut builder = Session::builder(&environment).map_err(ort_error)?;
+        // without this `ort` picks a device by itself: on macOS always Core ML, elsewhere an NPU or GPU that may find other boxes
+        let policy = ort::session::builder::AutoDevicePolicy::PreferCPU;
+        let mut builder = Session::builder(&environment).and_then(|b| Ok(b.with_auto_device(policy)?)).map_err(ort_error)?;
         builder = match provider {
             #[cfg(target_os = "macos")]
             "coreml" => {
@@ -61,7 +63,11 @@ impl Model {
             }
             _ => {
                 let _ = cache;
-                builder.with_intra_op_spinning(false).map_err(ort_error)?
+                let threads = std::env::var("PROBE_THREADS").ok().and_then(|n| n.parse().ok());
+                match threads {
+                    Some(threads) => builder.with_intra_threads(threads).map_err(ort_error)?,
+                    None => builder,
+                }
             }
         };
         Ok(Self(builder.commit_from_file(path).map_err(ort_error)?))
