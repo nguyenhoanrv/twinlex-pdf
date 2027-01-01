@@ -24,6 +24,7 @@ pub mod file_errors;
 pub mod files;
 pub mod gateway;
 pub mod glossary;
+pub mod image_page;
 pub mod image_pages;
 pub mod install;
 pub mod json;
@@ -32,6 +33,7 @@ pub mod llm;
 pub mod memory;
 pub mod merge;
 pub mod number_check;
+pub mod ocr;
 pub mod onnx;
 pub mod onnx_temp;
 pub mod out_dir;
@@ -40,6 +42,7 @@ pub mod pages;
 pub mod panics;
 pub mod paragraphs;
 pub mod parallel;
+pub mod picture;
 pub mod pipeline;
 pub mod polish;
 pub mod python_core;
@@ -49,6 +52,7 @@ pub mod resume;
 pub mod retouch;
 pub mod review;
 pub mod runs;
+pub mod scan;
 pub mod settings;
 pub mod source;
 pub mod source_lang;
@@ -65,14 +69,14 @@ pub enum Engine {
     Python,
 }
 
-/// For development: `python` leaves every translation to the Python core, and `rust` also gives this engine the documents with pictures whose
-/// text it does not translate yet.
+/// For development: `python` leaves every translation to the Python core, and `rust` gives this engine every document, also scans, pages that
+/// are pictures, figures and Japanese.
 pub const CHOICE: &str = "TWINLEX_ENGINE";
 
 /// Which engine runs the command in `args` (without the program's name), in the given environment.
 pub fn engine_for(args: &[OsString], variables: &Env) -> Engine {
     let is_ours = match args.first().and_then(|first| first.to_str()) {
-        Some("annotate" | "assist" | "catalog" | "check" | "glossary" | "--version" | "--help" | "-h") => true,
+        Some("annotate" | "assist" | "catalog" | "check" | "glossary" | "ocr" | "--version" | "--help" | "-h") => true,
         Some("translate") => match variables.get(CHOICE) {
             Some("python") => false,
             choice => commands::can_translate(args, choice == Some("rust")),

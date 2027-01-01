@@ -1,0 +1,451 @@
+//! Pages that are pictures. Slides and photos are read, painted over and written again in Vietnamese. A scan of a document gets hidden text, and
+//! then goes the way of a document with text. Text inside the figures of a page with text is redrawn like a slide, after BabelDOC.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
+
+use anyhow::ensure;
+use mupdf::Rect;
+use mupdf::pdf::{PdfDocument, PdfPage};
+use serde_json::{Value, json};
+
+use super::babeldoc::Translated;
+use super::run::{Job, Prepared, without_panic};
+use super::stages::{TRANSLATE, TRANSLATED, finishing};
+use super::{OCR, OcrMode};
+use crate::downloads::OCR_MODELS;
+use crate::drawing::save::save_over;
+use crate::drawing::{Faces, place_of};
+use crate::file_errors::{AI_MARK, open_pdf};
+use crate::glossary::table::read_terms_in_order;
+use crate::image_page::figures::{self, Figure};
+use crate::image_page::read::{Engine, Reader};
+use crate::image_page::render::Rendering;
+use crate::image_page::slanted::{self, Texts};
+use crate::image_page::translate::{CACHE_FILE, Context, PageTranslator, Translated as Answers};
+use crate::json::round;
+use crate::llm::LlmError;
+use crate::ocr::{Line, Reading};
+use crate::page_text::{self, MIN_CHARS, count_chars};
+use crate::pages::to_spec;
+use crate::paragraphs::DrawnText;
+use crate::picture::page::page_picture;
+use crate::replace::Replacement;
+use crate::scan::{self, hidden_text::HiddenText};
+use crate::translator::Translator;
+use crate::{image_pages, parallel};
+
+/// Image pages that are translated and measured at once. Each holds its picture in memory.
+const PAGES_AT_ONCE: usize = 4;
+
+/// What a run knows of the pages that are pictures.
+#[derive(Default)]
+pub(super) struct Pictures {
+    /// The pages (from 0) to paint over, with the lines read on them.
+    pub pages: BTreeMap<usize, Vec<Line>>,
+    /// The copy of a scan that has text, and by how many degrees each page was turned to the left to be level.
+    pub scan: Option<(PathBuf, BTreeMap<usize, f64>)>,
+    /// What was written on pictures, for the paragraph map.
+    pub texts: Vec<DrawnText>,
+    /// Files that go beside the translation.
+    pub files: Vec<Replacement>,
+}
+
+/// An image page after its translation, ready to be drawn.
+struct Redrawn {
+    page: usize,
+    blocks: usize,
+    answers: Answers,
+    rendering: Rendering,
+    /// The texts with their places and the blocks that stayed as they were.
+    texts: Vec<DrawnText>,
+    missing: Vec<Value>,
+    unchanged: Vec<Value>,
+}
+
+/// The blocks that were translated, for the paragraph map.
+fn drawn_texts(page: &PdfPage, index: usize, texts: &Texts, answers: &Answers) -> Result<Vec<DrawnText>, mupdf::Error> {
+    let blocks = texts.blocks().filter(|block| block.translate && !answers.missing.contains(&block.id));
+    let found = blocks.filter_map(|block| Some((block, answers.outputs.get(&block.id)?)));
+    let text = |(block, output): (&crate::image_page::layout::Block, &String)| {
+        let [x0, y0, x1, y1] = block.place.map(|v| v as f32);
+        Ok(DrawnText {
+            page: index,
+            place: place_of(page, &Rect::new(x0, y0, x1, y1))?,
+            source: block.text.clone(),
+            translation: output.clone(),
+            raw_source: block.marked.clone(),
+            raw_translation: output.clone(),
+        })
+    };
+    found.map(text).collect()
+}
+
+/// The texts of some blocks, with their page from 1.
+fn named(page: usize, texts: &Texts, ids: &[usize]) -> Vec<Value> {
+    texts.blocks().filter(|block| ids.contains(&block.id)).map(|block| json!({"page": page + 1, "text": block.text})).collect()
+}
+
+/// Says in the PDF that a model made it, which keeps it from being translated again. BabelDOC does so itself.
+fn mark_as_translated(document: &PdfDocument) -> Result<(), mupdf::Error> {
+    let mut trailer = document.trailer()?;
+    let mut info = match trailer.get_dict("Info")? {
+        Some(info) if info.is_dict()? => info,
+        _ => {
+            let info = document.new_dict()?;
+            trailer.dict_put("Info", info)?;
+            let Some(info) = trailer.get_dict("Info")? else { return Ok(()) };
+            info
+        }
+    };
+    info.dict_put("Producer", document.new_string(&format!("Twinlex_{AI_MARK}"))?)
+}
+
+impl Job<'_> {
+    /// The pages to translate, from 0.
+    fn wanted(&self) -> BTreeSet<usize> {
+        self.input.selected.clone().unwrap_or_else(|| (0..self.input.text.len()).collect())
+    }
+
+    /// The pages BabelDOC translates; `None` takes them all.
+    pub(super) fn text_pages(&self) -> Option<BTreeSet<usize>> {
+        if self.pictures.pages.is_empty() {
+            return self.input.selected.clone();
+        }
+        Some(self.wanted().into_iter().filter(|page| !self.pictures.pages.contains_key(page)).collect())
+    }
+
+    pub(super) fn has_text_pages(&self) -> bool {
+        self.text_pages().is_none_or(|pages| !pages.is_empty())
+    }
+
+    /// The PDF that has the text: the one to translate, or the copy of a scan.
+    pub(super) fn with_text(&self) -> &Path {
+        self.pictures.scan.as_ref().map_or(&self.input.pdf, |(copy, _)| copy)
+    }
+
+    /// Finds the pages that are pictures and reads them. Afterwards the text of every page is known.
+    pub(super) fn read_pictures(&mut self, work: &Path) -> anyhow::Result<()> {
+        let (ocr, mode, engine) = (self.options.ocr, self.options.image_mode, self.options.image_engine);
+        let counts = count_chars(&self.input.text);
+        let wanted = self.wanted();
+        let mut pages = Vec::new();
+        if mode != "babeldoc" && ocr != OcrMode::Force && counts.iter().any(|count| *count < MIN_CHARS) {
+            pages = image_pages::find(&self.input.pdf, &counts)?.into_iter().filter(|page| wanted.contains(page)).collect();
+        } else {
+            ensure!(mode != "overlay", "--image-mode overlay: PDF này không có trang chỉ có ảnh (hoặc đang dùng --ocr force)");
+        }
+        ensure!(
+            mode != "overlay" || !pages.is_empty(),
+            "--image-mode overlay: các trang được chọn đều có lớp chữ, không có trang chỉ có ảnh để vẽ lại"
+        );
+        if engine == Engine::Rapid && (!pages.is_empty() || self.options.figure_labels) {
+            self.get(&OCR_MODELS)?; // figures are read after the translation, but a missing model must stop the run now
+        }
+        let is_dense = !pages.is_empty() && self.read_image_pages(&pages)?;
+        let is_scan = ocr == OcrMode::Force || is_dense || (ocr == OcrMode::Auto && image_pages::is_scan(&counts));
+        if !self.pictures.pages.is_empty() {
+            self.add_layer(work)
+        } else if is_scan {
+            self.read_scan(work)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Reads `pages`. True when they are pages of a document, dense with small text and formulas: BabelDOC lays those out better.
+    fn read_image_pages(&mut self, pages: &[usize]) -> anyhow::Result<bool> {
+        let (since, engine) = (Instant::now(), self.options.image_engine);
+        self.progress.stage(OCR, &format!("Đọc chữ trong ảnh bằng {}", engine.name()));
+        self.log(format!("== {} trang chỉ có ảnh: đọc chữ bằng {}", pages.len(), engine.name()));
+        let mut reader = Reader::open(engine, &self.home)?;
+        let document = open_pdf(&self.input.pdf)?;
+        let mut dense = 0;
+        for (n, page) in pages.iter().enumerate() {
+            self.blocking.check()?;
+            let image = page_picture(&document, *page)?.image;
+            let lines = reader.read(&image, Reading::of(self.input.lang))?;
+            dense += usize::from(engine.is_document_page(&image, &lines));
+            self.pictures.pages.insert(*page, lines);
+            self.progress.units(OCR, n as u64 + 1, pages.len() as u64);
+        }
+        self.time("vision_s", since);
+        if self.options.image_mode != "overlay" && dense * 2 >= pages.len() {
+            self.log(format!(
+                "== {dense}/{} trang ảnh là trang tài liệu dày chữ: dùng đường OCR + BabelDOC (ép vẽ lại bằng --image-mode overlay)",
+                pages.len()
+            ));
+            self.pictures.pages.clear();
+            return Ok(true);
+        }
+        self.run.result["image_pages"] = pages.iter().map(|page| page + 1).collect::<Vec<_>>().into();
+        Ok(false)
+    }
+
+    /// Gives the glossary step the text that was read, and leaves a copy of the PDF that shows what was read where.
+    fn add_layer(&mut self, work: &Path) -> anyhow::Result<()> {
+        for (page, lines) in &self.pictures.pages {
+            self.input.text[*page] = lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n");
+        }
+        let has_table = self.options.glossary.is_some() || self.input.part.as_ref().is_some_and(|part| part.new_pages.is_empty());
+        if has_table {
+            return Ok(());
+        }
+        let mut document = open_pdf(&self.input.pdf)?;
+        let mut text = HiddenText::load(&self.home)?;
+        for (index, lines) in &self.pictures.pages {
+            let picture = page_picture(&document, *index)?;
+            let mut page = document.load_pdf_page(*index as i32)?;
+            text.write_lines(&mut document, &mut page, &picture, lines)?;
+        }
+        let name = format!("{}.vision.pdf", self.name);
+        let (new, place) = (work.join(&name), self.input.out_dir.join(&name));
+        save_over(document, &new)?;
+        self.run.result["vision_layer"] = place.to_string_lossy().into();
+        self.pictures.files.push(Replacement { new: Some(new), place });
+        Ok(())
+    }
+
+    /// Makes the copy of a scan that has text.
+    fn read_scan(&mut self, work: &Path) -> anyhow::Result<()> {
+        self.get(&OCR_MODELS)?;
+        let (since, name) = (Instant::now(), format!("{}.ocr.pdf", self.name));
+        let (new, place) = (work.join(&name), self.input.out_dir.join(&name));
+        self.progress.stage(OCR, "OCR PDF scan (RapidOCR)");
+        self.log(format!("== PDF scan: OCR RapidOCR ({}) -> {}", crate::source_lang::name(self.input.lang), place.display()));
+        let pages: Vec<usize> = self.wanted().into_iter().filter(|page| self.input.text[*page].trim().is_empty()).collect();
+        let progress = |done, total| self.progress.units(OCR, done, total);
+        let angles = scan::add_text(&self.input.pdf, &new, &pages, Reading::of(self.input.lang), &self.home, self.blocking, progress)?;
+        self.log(format!("   {} trang có thêm lớp chữ trên ảnh", angles.len()));
+        self.input.text = page_text::read(&new)?;
+        self.run.result["ocr"] = place.to_string_lossy().into();
+        self.pictures.files.push(Replacement { new: Some(new.clone()), place });
+        self.pictures.scan = Some((new, angles));
+        self.time("ocr_s", since);
+        Ok(())
+    }
+
+    /// Paragraphs found in the copy of a scan lie where the user's PDF shows them, which is not level.
+    pub(super) fn place_in_scan(&self, records: &mut [Value]) -> anyhow::Result<()> {
+        let Some((_, angles)) = &self.pictures.scan else { return Ok(()) };
+        let document = open_pdf(&self.input.pdf)?;
+        for (index, angle) in angles {
+            let page = document.load_pdf_page(*index as i32)?;
+            if *angle == 0.0 && page.rotation()? == 0 {
+                continue;
+            }
+            for record in records.iter_mut().filter(|record| record["page"].as_u64() == Some(*index as u64 + 1)) {
+                let side = |n: usize| record["src_box"][n].as_f64();
+                if let (Some(x0), Some(y0), Some(x1), Some(y1)) = (side(0), side(1), side(2), side(3)) {
+                    record["src_box"] = json!(scan::place_before(&page, [x0, y0, x1, y1], *angle)?);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn page_translator<'a>(&'a self, prepared: &Prepared, translator: &'a Translator) -> anyhow::Result<PageTranslator<'a>> {
+        let context = Context {
+            translator,
+            source_lang: self.input.lang,
+            model: &self.settings.model,
+            review_model: self.options.review.then_some(&self.settings.review_model),
+        };
+        let terms = read_terms_in_order(&prepared.glossary)?;
+        // what is kept there knows nothing of the user's edits
+        let forget = self.options.ignore_cache || !prepared.overrides.is_empty();
+        Ok(PageTranslator::new(context, terms, self.input.out_dir.join(CACHE_FILE), forget))
+    }
+
+    /// Notes texts for the map, and for the memory those the cache of image pages had: nobody asked the translator for them.
+    fn note_texts(&mut self, translator: &Translator, texts: Vec<DrawnText>) {
+        for text in &texts {
+            if translator.memory().get(&crate::memory::source_key(&text.raw_source)).is_none() {
+                translator.remember(&text.raw_source, &text.raw_translation);
+            }
+        }
+        self.pictures.texts.extend(texts);
+    }
+
+    /// Translates the image pages and draws them on the PDF of the translation, which has the other pages already.
+    pub(super) fn redraw_image_pages(&mut self, prepared: &Prepared, translator: &Translator, translated: &Translated) -> anyhow::Result<()> {
+        let pages = std::mem::take(&mut self.pictures.pages);
+        let text_share = 1.0 - pages.len() as f64 / self.wanted().len().max(1) as f64;
+        let has_text_pages = text_share > 0.0;
+        if !has_text_pages {
+            self.progress.stage(TRANSLATE, "Dịch và vẽ lại trang ảnh");
+        }
+        self.log(format!(
+            "== Dịch {} trang ảnh rồi vẽ lại (soát: {}, model: {})",
+            pages.len(),
+            if self.options.review { "bật" } else { "tắt" },
+            self.settings.model
+        ));
+        if has_text_pages {
+            let count = self.wanted().len() - pages.len();
+            self.log(format!("   {count} trang có chữ đã dịch bằng BabelDOC, trang ảnh vẽ lên trên bản đó"));
+        }
+        let total = self.input.text.len();
+        let at_once = (self.settings.qps as usize).clamp(1, PAGES_AT_ONCE);
+        let mut target = open_pdf(&translated.pdf)?;
+        ensure!(target.page_count()? as usize == total, "PDF nền có {} trang, PDF gốc có {total} trang", target.page_count()?);
+        let (faces, mut reports) = (Faces::load()?, (Vec::new(), Vec::new(), Vec::new()));
+        let (mut render_s, done, mut all_texts) = (0.0, Mutex::new(0u64), Vec::new());
+        {
+            let page_translator = self.page_translator(prepared, translator)?;
+            let redraw = |(index, lines): &(&usize, &Vec<Line>)| {
+                self.blocking.check()?;
+                let index = **index;
+                let document = open_pdf(&self.input.pdf)?;
+                let picture = page_picture(&document, index)?;
+                let texts = slanted::texts(&picture, lines)?;
+                let answers = page_translator.translate(index, total, &texts.blocks().collect::<Vec<_>>(), None)?;
+                self.blocking.check()?;
+                let since = Instant::now();
+                let rendering = slanted::render(index, &picture, &texts, &answers.outputs, &Faces::load()?);
+                let redrawn = Redrawn {
+                    page: index,
+                    blocks: texts.blocks().count(),
+                    texts: drawn_texts(&document.load_pdf_page(index as i32)?, index, &texts, &answers)?,
+                    missing: named(index, &texts, &answers.missing),
+                    unchanged: named(index, &texts, &answers.unchanged),
+                    answers,
+                    rendering,
+                };
+                let seconds = since.elapsed().as_secs_f64();
+                let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+                *done += 1;
+                let share = text_share + (1.0 - text_share) * *done as f64 / pages.len() as f64;
+                self.progress.progress(TRANSLATE, TRANSLATED * share, Some((*done, pages.len() as u64)), "");
+                anyhow::Ok((redrawn, seconds))
+            };
+            for group in pages.iter().collect::<Vec<_>>().chunks(at_once) {
+                for (redrawn, seconds) in parallel::map(group, at_once, redraw)? {
+                    let since = Instant::now();
+                    let mut page = target.load_pdf_page(redrawn.page as i32)?;
+                    redrawn.rendering.commit(&mut target, &mut page, &faces)?;
+                    render_s += seconds + since.elapsed().as_secs_f64();
+                    let drawn = (redrawn.rendering.drawn.len(), redrawn.blocks);
+                    let note = if redrawn.answers.is_cached { ", lấy từ lần trước" } else { "" };
+                    self.log(format!("   trang {}: vẽ lại {}/{} khối chữ{note}", redrawn.page + 1, drawn.0, drawn.1));
+                    reports.0.extend(redrawn.rendering.warnings);
+                    reports.1.extend(redrawn.missing);
+                    reports.2.extend(redrawn.unchanged);
+                    all_texts.extend(redrawn.texts);
+                }
+            }
+        }
+        if !has_text_pages {
+            mark_as_translated(&target)?;
+        }
+        save_over(target, &translated.pdf)?;
+        self.pictures.pages = pages;
+        self.note_texts(translator, all_texts);
+        self.run.result["timing"]["render_s"] = round(render_s, 1).into();
+        let (warnings, missing, unchanged) = reports;
+        for warning in &warnings {
+            let text = |name: &str| warning[name].as_str().unwrap_or_default().to_owned();
+            self.log(format!("   cảnh báo bố cục: trang {}, {}: \"{}\"", warning["page"], text("type"), text("text")));
+        }
+        if !unchanged.is_empty() {
+            let count = unchanged.len();
+            self.log(format!("   {count} khối còn nguyên văn nguồn (tên riêng hoặc ký hiệu), xem image_unchanged trong result.json"));
+        }
+        self.run.result["layout_warnings"] = warnings.into();
+        if !missing.is_empty() {
+            self.run.result["image_untranslated"] = missing.into();
+        }
+        self.run.result["image_unchanged"] = unchanged.into();
+        Ok(())
+    }
+
+    /// Translates the text in the figures of pages with text. A failure leaves the translation as it is.
+    pub(super) fn figures(&mut self, prepared: &Prepared, translator: &Translator, translated: &Translated) -> anyhow::Result<()> {
+        let since = Instant::now();
+        match without_panic(|| self.redraw_figures(prepared, translator, &translated.pdf)) {
+            Ok((report, texts)) => {
+                self.run.result["figures"] = report;
+                self.note_texts(translator, texts);
+            }
+            Err(e) if self.ends_run(&e) => return Err(e),
+            Err(e) => {
+                self.run.result["figures"] = json!({"error": format!("{e:#}")});
+                self.log(format!("   bỏ qua bước chữ trong hình: {e:#}"));
+            }
+        }
+        self.time("figures_s", since);
+        Ok(())
+    }
+
+    fn redraw_figures(&self, prepared: &Prepared, translator: &Translator, translated: &Path) -> anyhow::Result<(Value, Vec<DrawnText>)> {
+        let source = open_pdf(&self.input.pdf)?;
+        let mut pages = self.text_pages().unwrap_or_else(|| self.wanted());
+        for page in image_pages::find(&self.input.pdf, &count_chars(&self.input.text))? {
+            pages.remove(&page);
+        }
+        let found = figures::find(&source, pages)?;
+        let mut report = json!({"found": found.len(), "drawn": [], "failed": [], "skipped_outputs": [], "warnings": [], "untranslated": []});
+        if found.is_empty() {
+            return Ok((json!({"found": 0, "drawn": []}), Vec::new()));
+        }
+        self.log(format!("== Chữ trong hình: {} hình dạng ảnh, đọc bằng OCR rồi dịch", found.len()));
+        let mut target = open_pdf(translated)?;
+        ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
+        let (total, faces) = (self.input.text.len(), Faces::load()?);
+        let mut reader = Reader::open(self.options.image_engine, &self.home)?;
+        let page_translator = self.page_translator(prepared, translator)?;
+        let mut add = |name: &str, more: Vec<Value>| report[name].as_array_mut().map(|all| all.extend(more));
+        let (mut drawn_on, mut all_texts) = (BTreeSet::new(), Vec::new());
+        for (n, figure) in found.iter().enumerate() {
+            self.blocking.check()?;
+            if self.pictures.pages.is_empty() {
+                let part = 0.2 + 0.3 * n as f64 / found.len() as f64;
+                finishing(self.progress, &format!("Dịch chữ trong hình ({n}/{})", found.len()), part);
+            }
+            let Figure { page: index, area } = figure;
+            let (picture, lines) = figures::read(&source, figure, &mut reader, Reading::of(self.input.lang))?;
+            if !figures::has_labels(&lines) {
+                continue;
+            }
+            let mut texts = slanted::texts(&picture, &lines)?;
+            figures::leave_out_code(&lines, texts.blocks_mut());
+            if !texts.blocks().any(|block| block.translate) {
+                continue;
+            }
+            let hint = figures::hint(index + 1, total);
+            let mut answers = match page_translator.translate(*index, total, &texts.blocks().collect::<Vec<_>>(), Some(&hint)) {
+                Ok(answers) => answers,
+                Err(e) if e.stops_run() => return Err(e.into()),
+                Err(e) => {
+                    // the other figures are paid for, and stay
+                    self.log(format!("   bỏ qua một hình ở trang {}: {e}", index + 1));
+                    add("failed", vec![json!({"page": index + 1, "error": e.to_string()})]);
+                    continue;
+                }
+            };
+            answers.outputs.values_mut().for_each(|output| *output = figures::with_plain_punctuation(output));
+            let rendering = slanted::render(*index, &picture, &texts, &answers.outputs, &faces);
+            let mut page = target.load_pdf_page(*index as i32)?;
+            rendering.commit(&mut target, &mut page, &faces)?;
+            drawn_on.insert(*index);
+            add("warnings", rendering.warnings);
+            add("untranslated", named(*index, &texts, &answers.missing));
+            let place = [area.x0, area.y0, area.x1, area.y1].map(|v| round(v.into(), 1));
+            add("drawn", vec![json!({"page": index + 1, "box": place})]);
+            all_texts.extend(drawn_texts(&source.load_pdf_page(*index as i32)?, *index, &texts, &answers)?);
+        }
+        if !drawn_on.is_empty() {
+            save_over(target, translated)?;
+            let count = report["drawn"].as_array().map_or(0, Vec::len);
+            self.log(format!("   đã vẽ lại nhãn dịch trong {count} hình (trang {})", to_spec(&drawn_on)));
+        }
+        Ok((report, all_texts))
+    }
+
+    /// Ends the run when requests of the steps after BabelDOC left something untranslated; the next run fills it.
+    pub(super) fn check_all_translated(&self, translator: &Translator) -> Result<(), LlmError> {
+        translator.failure().map_or(Ok(()), Err)
+    }
+}

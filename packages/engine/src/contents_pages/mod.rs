@@ -7,6 +7,7 @@ pub mod entries;
 pub mod frame;
 mod leaders;
 pub mod redraw;
+pub mod scan;
 pub mod translate;
 
 use std::collections::BTreeMap;

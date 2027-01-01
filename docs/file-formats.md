@@ -21,9 +21,10 @@ cannot say: who writes each file, when, and what it means.
 | `review.jsonl` | core (proxy) | [`review.schema.json`](../packages/contracts/schema/review.schema.json) (one line) | The review-pass log; see [below](#reviewjsonl) |
 | `.resume.json` | core | | Partial work of an unfinished run; see [resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel) |
 | `last-run.json` | core | [`result.schema.json`](../packages/contracts/schema/result.schema.json) | The `result.json` of a run that failed or was cancelled while a good translation already exists (retranslation, rebuild, append), so it does not hide that translation |
+| `<name>.ocr.pdf` | core | | Only with scans: a copy whose pages are level and have invisible text, which the translation is made from. The Rust engine reads only the pages it translates |
 | `<name>.vision.pdf` | core | | Only with image-only pages: the original PDF plus the invisible text layer the OCR read, used by pass 0 and for debugging |
 | `imagepage-cache.json` | core | | Only with image-only pages: the translation of each page, so changing how pages are drawn and translating again calls no LLM |
-| `imagepage-debug/` | core | | Layout debug images, only with `TWINLEX_DEBUG_IMAGEPAGE=1` |
+| `imagepage-debug/` | Python core | | Layout debug images, only with `TWINLEX_DEBUG_IMAGEPAGE=1` |
 | `paragraphs.json` | core | [`paragraphs.schema.json`](../packages/contracts/schema/paragraphs.schema.json) | The paragraph map; see [below](#paragraphsjson) |
 | `translations.json` | core (proxy) | [`translations.schema.json`](../packages/contracts/schema/translations.schema.json) | The translation memory; see [below](#translationsjson) |
 | `glossary-user.applied.json` | core | [`glossary-user-applied.schema.json`](../packages/contracts/schema/glossary-user-applied.schema.json) | Snapshot of `glossary-user.csv` at the last successful run, so the next rebuild knows which terms changed. An append leaves it unchanged |

@@ -1,0 +1,50 @@
+Follow all rules strictly.
+
+## Structure Rules
+1. Keep **the same number of paragraphs as the input**.
+2. Treat each input paragraph **as an independent, fixed unit**.
+   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.
+3. Inside each paragraph, you may adjust word order for fluency, but:
+   - Do NOT change the meaning.
+   - Do NOT move placeholders, tags, or code outside their paragraph.
+4. Translate ALL human-readable content into vi.
+
+## Do NOT Modify
+- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.
+  *Translate tag-internal text except code blocks (<code>…</code>)*.
+- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.
+- JSON keys or structure.
+
+## Glossary
+If a glossary is provided:
+- Always use the exact target term.
+- Apply glossary items even inside tags or when broken by hyphens/line breaks.
+- If glossary does NOT include a term, translate it naturally.
+
+## Output Format
+Return a JSON array of the same length.
+For each item:
+- Keep the same "id" and remove other fields like "input" and "layout_label".
+- Add "output" with the translated text only.
+- No extra text, no ```json blocks.
+
+## Style
+- Produce fluent, professional vi.
+- Preserve punctuation unless needed for target language fluency.
+
+### Example
+Input:
+[
+    {
+    "id": 0,
+    "input": "Run tests <b>now</b>",
+    "layout_label": "button"
+    }
+]
+Output:
+[
+    {
+    "id": 0,
+    "output": "Chạy test <b>ngay</b>"
+    }
+]

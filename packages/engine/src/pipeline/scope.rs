@@ -1,4 +1,4 @@
-//! What this engine can translate by itself. The Python core does the rest.
+//! Which documents are translated by this engine unless the user chooses one. The Python core does the rest.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -50,7 +50,7 @@ fn has_drawn_pictures(out_dir: &Path) -> bool {
     map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().any(|record| record["kind"] == "image")
 }
 
-/// Whether a page to translate has a picture that may have text in it, which the Python core translates and this engine does not yet.
+/// Whether a page to translate has a picture that may have text in it, which the Python core translates.
 pub fn has_figures(options: &Options) -> bool {
     let Some((_, pages)) = text_and_pages(options).filter(|_| options.figure_labels) else { return false };
     let is_found = || -> anyhow::Result<bool> {

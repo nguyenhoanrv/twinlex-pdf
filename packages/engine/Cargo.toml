@@ -28,15 +28,20 @@ clap = { version = "4", features = ["derive"] }
 csv = "1"
 dunce = "1"
 fancy-regex = "0.19"
+# draws letters to compare them with those of a picture; BabelDOC's engine uses it too
+freetype-rs = "0.38"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 half = "2"
 indexmap = "2"
+# the pictures that cover old text on a scan stored as JPEG would be many times as large without it
+jpeg-encoder = "0.7"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
 mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
 npyz = { version = "0.9", default-features = false, features = ["half"] }
 # The release whose ONNX Runtime was compared with the Python core's; see src/onnx.rs for how it is set up.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "download-binaries", "std", "tls-rustls"] }
+png = "0.18"
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
@@ -59,6 +64,10 @@ zip = { version = "6", default-features = false, features = ["deflate"] }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSRange", "NSString"] }
+objc2-vision = { version = "0.3", default-features = false, features = ["VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-foundation"] }
 # The ONNX Runtime for macOS always holds Core ML; this also links what Core ML needs.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
 # With the processor's SHA-256 instructions, which this version uses by itself on x86 only: the models are checked at every start.

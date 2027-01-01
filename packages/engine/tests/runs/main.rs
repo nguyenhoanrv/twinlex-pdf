@@ -18,6 +18,7 @@ mod maps;
 mod options;
 mod packaged;
 mod progress;
+mod reading;
 mod rebuild;
 mod records;
 mod retranslate;

@@ -124,7 +124,7 @@ fn the_bar_of_the_translation_never_goes_back() {
     let cancel = CancellationToken::new();
     in_a_run(&cancel, |blocking| {
         let log = |line: String| lines.lock().unwrap().push(line);
-        let stages = Stages::new(&progress, blocking, &log);
+        let stages = Stages::new(&progress, blocking, &log, 1.0);
         for (stage, done, total) in [(Stage::Parse, 0, 2), (Stage::Parse, 1, 2), (Stage::Parse, 2, 2), (Stage::Translate, 0, 40), (Stage::Translate, 40, 40)] {
             Hooks::progress(&stages, stage, done, total);
         }
