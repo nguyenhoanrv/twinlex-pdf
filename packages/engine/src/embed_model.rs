@@ -14,6 +14,7 @@ use crate::onnx::{self, OnnxError};
 
 /// Changes whenever the vectors change: the folders and metadata of the indexes carry it.
 pub const MODEL_ID: &str = "e5-small-int8";
+const WIDTH: usize = 384;
 const MAX_TOKENS: usize = 512;
 
 /// What a text is: the model wants to know.
@@ -37,6 +38,9 @@ pub enum EmbedError {
 
 pub trait Embedder: Send + Sync {
     fn model_id(&self) -> &str;
+
+    /// The length of its vectors.
+    fn width(&self) -> usize;
 
     /// One vector of length 1 per text. Blocks until they are there.
     fn embed(&self, texts: &[&str], kind: Kind) -> Result<Vec<Vec<f32>>, EmbedError>;
@@ -73,6 +77,10 @@ impl E5 {
 impl Embedder for E5 {
     fn model_id(&self) -> &str {
         MODEL_ID
+    }
+
+    fn width(&self) -> usize {
+        WIDTH
     }
 
     fn embed(&self, texts: &[&str], kind: Kind) -> Result<Vec<Vec<f32>>, EmbedError> {

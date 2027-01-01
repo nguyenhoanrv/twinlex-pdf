@@ -326,7 +326,7 @@ fn the_real_model_gives_the_vectors_of_the_python_core() {
     vectors.extend(model.embed(&["how does rate limiting work"], Kind::Query).unwrap());
     let wanted = [[0.00929, -0.006, -0.01325, -0.1424], [0.06718, -0.01921, -0.00649, -0.05945], [0.02292, -0.06462, -0.05923, -0.07182]];
     for (vector, wanted) in vectors.iter().zip(wanted) {
-        assert_eq!(vector.len(), 384);
+        assert_eq!(vector.len(), model.width());
         assert!(vector.iter().zip(wanted).all(|(a, b): (&f32, f32)| (a - b).abs() < 1e-3), "{:?}", &vector[..4]);
     }
     let cosine = |at: usize| vectors[at].iter().zip(&vectors[2]).map(|(a, b)| a * b).sum::<f32>();

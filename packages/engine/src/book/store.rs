@@ -240,7 +240,8 @@ pub fn load(out_dir: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let rows: Vec<Value> = serde_json::from_slice(&fs::read(folder.join("chunks.json")).ok()?).ok()?;
     let chunks: Vec<Chunk> = rows.iter().map(read_chunk).collect::<Option<_>>()?;
     let vectors = read_vectors(&folder.join("vectors.npy"))?;
-    (!chunks.is_empty() && vectors.rows().len() == chunks.len()).then(|| BookIndex::new(meta, chunks, vectors, embedder.clone()))
+    let fits = vectors.width == embedder.width() && vectors.rows().len() == chunks.len() && vectors.values.iter().all(|value| value.is_finite());
+    (!chunks.is_empty() && fits).then(|| BookIndex::new(meta, chunks, vectors, embedder.clone()))
 }
 
 fn read_chunk(row: &Value) -> Option<Chunk> {

@@ -161,9 +161,16 @@ async fn an_index_is_read_back_and_a_strange_one_is_not() {
     assert_eq!(read().unwrap().vectors, index.vectors, "as the Python core writes it");
     fs::write(&vectors, numpy_file("|O", [shape[0], 1], b"\x80\x04]\x94.")).unwrap();
     assert!(read().is_none(), "a pickled array is refused, not run");
-    for damaged in [numpy_file("<f2", shape, &halves[..halves.len() - 2]), numpy_file("<f2", [1, shape[1]], &halves[..2 * shape[1]]), b"x".to_vec()] {
+    let not_a_number = [&half::f16::NAN.to_le_bytes(), &halves[2..]].concat();
+    for (what, damaged) in [
+        ("cut off", numpy_file("<f2", shape, &halves[..halves.len() - 2])),
+        ("one passage", numpy_file("<f2", [1, shape[1]], &halves[..2 * shape[1]])),
+        ("the vectors of another model", numpy_file("<f2", [shape[0], shape[1] / 2], &halves[..halves.len() / 2])),
+        ("not a number", numpy_file("<f2", shape, &not_a_number)),
+        ("not an array", b"x".to_vec()),
+    ] {
         fs::write(&vectors, damaged).unwrap();
-        assert!(read().is_none());
+        assert!(read().is_none(), "{what}");
     }
     // What cannot be read is built anew, without an error.
     assert_eq!(make(store::ensure, &book, &FakeEmbedder::new()).await.chunks, built.chunks);
