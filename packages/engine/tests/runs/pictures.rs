@@ -62,6 +62,32 @@ fn run(folder: &Folder, provider: &Provider) -> Translate {
     Translate::with(folder, provider).args(&["--source-lang", "en"]).variables(&READER)
 }
 
+/// The user's text counts as long as it is there. Without it the translation of the model is back, and nobody has to pay for it again.
+#[test]
+fn an_edit_of_a_slide_is_never_taken_for_the_models_translation() {
+    let (folder, provider) = (Folder::of("slides", &slides(&["Quarterly revenue report"])), Stub::default().start());
+    run(&folder, &provider).succeed();
+    let (results, sent) = (folder.results(), provider.count());
+    let record = results.records().remove(0);
+    assert!(record["dst_raw"].as_str().unwrap().contains("Quarterly"));
+    // a translation of an older program may not know the texts of pictures
+    let mut memory = results.json("translations.json");
+    assert!(memory["items"].as_object_mut().unwrap().remove(record["source_key"].as_str().unwrap()).is_some());
+    std::fs::write(results.path("translations.json"), memory.to_string()).unwrap();
+    results.edit(&[(&record, "Báo cáo SUATAY")]);
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    assert!(results.text().contains("SUATAY"));
+    for name in ["translations.json", "imagepage-cache.json"] {
+        let file = std::fs::read_to_string(results.path(name)).unwrap_or_default();
+        assert!(!file.contains("SUATAY"), "{name}: {file}");
+    }
+    std::fs::remove_file(results.path("overrides.json")).unwrap();
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    let text = results.text().replace('\n', " ");
+    assert!(text.contains("Quarterly revenue report") && !text.contains("SUATAY"), "{text}");
+    assert!(provider.count() > sent, "the lost memory is paid for, and nothing else");
+}
+
 /// The fonts of the letters lack most signs: they come from another font, and never as an empty box.
 #[test]
 fn signs_the_letters_have_no_font_for_are_drawn_all_the_same() {

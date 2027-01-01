@@ -171,6 +171,11 @@ impl Translator {
         self.state().last_error.clone()
     }
 
+    /// Whether the user has written a translation of this text by hand.
+    pub fn is_edited(&self, source: &str) -> bool {
+        self.setup.overrides.contains_key(&source_key(source))
+    }
+
     /// Source keys of the user's edits that the guard refused, with the reasons.
     pub fn rejected_edits(&self) -> Vec<(String, &'static str)> {
         self.state().rejected.iter().map(|(key, reason)| (key.clone(), *reason)).collect()

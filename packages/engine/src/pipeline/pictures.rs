@@ -377,7 +377,8 @@ impl Job<'_> {
     /// Notes texts for the map, and for the memory those the cache of image pages had: nobody asked the translator for them.
     fn note_texts(&mut self, translator: &Translator, texts: Vec<DrawnText>) {
         for text in &texts {
-            if translator.memory().get(&crate::memory::source_key(&text.raw_source)).is_none() {
+            // an edit is not what the model said: without it, its paragraph is asked for
+            if !translator.is_edited(&text.raw_source) && translator.memory().get(&crate::memory::source_key(&text.raw_source)).is_none() {
                 translator.remember(&text.raw_source, &text.raw_translation);
             }
         }

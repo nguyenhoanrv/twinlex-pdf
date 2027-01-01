@@ -251,7 +251,8 @@ impl<'a> PageTranslator<'a> {
             }
         }
         let out = finished(&blocks, &answers, false);
-        if out.missing.is_empty() {
+        // what the user wrote is not what the model said
+        if out.missing.is_empty() && !blocks.iter().any(|block| self.context.translator.is_edited(&block.marked)) {
             self.keep(key, &out.outputs).with_context(|| format!("không ghi được {}", self.file.display()))?;
         }
         Ok(out)
