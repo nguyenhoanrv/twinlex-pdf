@@ -134,6 +134,7 @@ output directory that is deleted at the end:
 - `translate_tracking.json`, written by BabelDOC: what each paragraph sent to the translator and got back;
 - `source-paragraphs.jsonl`: source box, text and layout label of each paragraph. After the translated PDF is saved,
   the pages are parsed again a few at a time, up to the translation stage, with the layout the model already found.
+  BabelDOC writes the paragraphs of each parse to a file (its "stage capture"), from which these lines are made.
 
 `dst_boxes` is where the characters of the translation are in the finished PDF (`drawn_text.py`); a paragraph that is not
 found there keeps its source box. For BERT (16 pages) the map adds about 2 s, measured on 2026-12-24.
