@@ -187,6 +187,31 @@ async fn a_book_that_cannot_be_indexed_says_why() {
 }
 
 #[test]
+fn a_page_that_cannot_be_read_is_left_out() {
+    let book = Book::new("3");
+    let whole = fs::read_to_string(&book.pdf).unwrap();
+    let with = |changes: &[(String, String)]| {
+        let file = changes.iter().fold(whole.clone(), |file, (from, to)| {
+            assert!(file.contains(from) && from.len() == to.len(), "{from}");
+            file.replacen(from, to, 1)
+        });
+        fs::write(&book.pdf, file).unwrap();
+        extract(&book.pdf, &BookState::read(&book.out))
+    };
+    // A page that looks for its size in its parent, which is the page itself.
+    let page = |id, parent, size| format!("{id} 0 obj\n<< /Type /Page /Parent {parent} 0 R /{size} ");
+    let loops = |id| (page(id, 2, "MediaBox"), page(id, id, "MediaBoy"));
+    let found = with(&[loops(4), loops(8)]).unwrap();
+    assert_eq!(found.skipped, [1, 4]);
+    assert_eq!(found.chunks.iter().map(|chunk| chunk.page).collect::<Vec<_>>(), [2, 2, 3, 5], "page 3 has its translation");
+
+    // A list of pages that contains itself: no page can be read.
+    fs::remove_file(book.out.join("paragraphs.json")).unwrap();
+    let message = with(&[("[4 0 R".into(), "[2 0 R".into())]).unwrap_err().to_string();
+    assert!(message.starts_with("Không mở được file PDF gốc"), "{message}");
+}
+
+#[test]
 fn the_hash_of_the_book_is_taken_from_where_it_is_known() {
     let book = Book::new("1-3");
     let (real, hash) = (book.sha256(), || source_sha256(&book.pdf, &book.out).unwrap());
