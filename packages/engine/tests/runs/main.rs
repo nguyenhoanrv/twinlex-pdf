@@ -13,8 +13,10 @@ mod documents;
 mod errors;
 mod first_run;
 mod golden;
+mod japanese;
 mod index;
 mod maps;
+mod missing_downloads;
 mod options;
 mod packaged;
 mod pictures;
@@ -31,5 +33,6 @@ mod server;
 mod stop_and_continue;
 mod stub;
 mod terms;
+mod translated_again;
 
 use twinlex_engine::{book, drawing, embed_model, env, json, out_dir, pages, paragraphs};

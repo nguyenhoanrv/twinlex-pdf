@@ -16,6 +16,7 @@ mod gateway;
 mod image_pages;
 mod glossary;
 mod japanese;
+mod japanese_documents;
 mod llm;
 mod memory;
 mod merge;

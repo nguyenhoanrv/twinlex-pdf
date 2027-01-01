@@ -14,7 +14,7 @@ use crate::documents::{FIXTURES, Results, names_in, pages_of};
 use crate::stub::{Provider, Stub};
 
 /// Found in the text by the stand-in, so that the table of terms, its use in prompts and a rebuild because of it have real data.
-const TERMS: &[&str] = &["router", "routing", "translation model", "Optimization", "Derivatives"];
+const TERMS: &[&str] = &["router", "routing", "translation model", "Optimization", "Derivatives", "経路選択器", "翻訳モデル"];
 /// Hold a time or a random id, as does every key that ends in `_s`. The key, its place and its type stay.
 const MASKED: [&str; 7] = ["elapsed_s", "started_at", "finished_at", "run_id", "run_ids", "ts", "run_started_at"];
 /// How the gateway asks for an answer, not what it asks.
@@ -122,7 +122,7 @@ fn request(body: &Value) -> Value {
 }
 
 /// One run after another, in the same folder.
-struct Golden {
+pub struct Golden {
     fixture: &'static str,
     work: tempfile::TempDir,
     provider: Provider,
@@ -130,7 +130,7 @@ struct Golden {
 }
 
 impl Golden {
-    fn new(fixture: &'static str) -> Self {
+    pub fn new(fixture: &'static str) -> Self {
         let provider = Stub { terms: TERMS, ..Stub::default() }.start();
         Self { fixture, work: tempfile::tempdir().unwrap(), provider, seen: 0 }
     }
@@ -179,7 +179,7 @@ impl Golden {
         results.edit_terms(&[term]);
     }
 
-    fn translate_and_rebuild(mut self, term: (&str, &str)) {
+    pub fn translate_and_rebuild(mut self, term: (&str, &str)) {
         self.check("translate", &["--ignore-cache"]);
         self.edit(term);
         self.check("rebuild", &["--rebuild"]);

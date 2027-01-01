@@ -1,0 +1,1074 @@
+---
+source: tests/runs/golden.rs
+---
+==== events
+[
+ {
+  "type": "done",
+  "result": {
+   "version": "0.1.0",
+   "status": "ok",
+   "input": "<fixtures>/ja.pdf",
+   "out_dir": ".",
+   "pages": null,
+   "model": "openai/stub",
+   "review_model": "openai/stub",
+   "qps": 8.0,
+   "workers": 16,
+   "source_lang": "ja",
+   "run_id": "<str>",
+   "run_ids": [
+    "<str>",
+    "<str>",
+    "<str>"
+   ],
+   "total_pages": 2,
+   "image_mode": "auto",
+   "timing": {
+    "translate_s": "<float>",
+    "toc_s": "<float>",
+    "figures_s": "<float>",
+    "map_s": "<float>",
+    "retouch_s": "<float>"
+   },
+   "glossary": "ja.glossary.csv",
+   "first_run": {
+    "model": "openai/stub",
+    "review_model": "openai/stub",
+    "glossary_report": "ja.glossary.report.json",
+    "glossary_usage": {
+     "prompt_tokens": 2114,
+     "completion_tokens": 68,
+     "calls": 4,
+     "cost_usd": 0.000621,
+     "billing": "api"
+    },
+    "usage": {
+     "glossary": {
+      "prompt_tokens": 2114,
+      "completion_tokens": 68,
+      "calls": 4,
+      "cost_usd": 0.000621,
+      "billing": "api"
+     },
+     "draft": {
+      "prompt_tokens": 3468,
+      "completion_tokens": 137,
+      "calls": 3,
+      "cost_usd": 0.00103,
+      "billing": "api"
+     },
+     "review": {
+      "prompt_tokens": 5077,
+      "completion_tokens": 153,
+      "calls": 3,
+      "cost_usd": 0.001487,
+      "billing": "api"
+     }
+    },
+    "cost_usd": 0.003138,
+    "billing": "api",
+    "elapsed_s": "<int>",
+    "finished_at": "<str>",
+    "proxy_stats": {
+     "requests": 3,
+     "reviewed": 3,
+     "changed": 0,
+     "rejected": 0,
+     "passthrough": 0,
+     "errors": 0,
+     "override": 0,
+     "memory": 0,
+     "resume": 0,
+     "llm_items": 8,
+     "reviewed_items": 8,
+     "changed_items": 0
+    },
+    "timing": {
+     "glossary_s": "<float>",
+     "translate_s": "<float>",
+     "toc_s": "<float>",
+     "figures_s": "<float>",
+     "map_s": "<float>",
+     "retouch_s": "<float>"
+    }
+   },
+   "glossary_effective": "ja.glossary.effective.csv",
+   "proxy_stats": {
+    "requests": 0,
+    "reviewed": 0,
+    "changed": 0,
+    "rejected": 0,
+    "passthrough": 0,
+    "errors": 0,
+    "override": 0,
+    "memory": 0,
+    "resume": 0,
+    "llm_items": 0,
+    "reviewed_items": 0,
+    "changed_items": 0
+   },
+   "toc": {
+    "pages": [],
+    "skipped": [],
+    "scanned": false
+   },
+   "figures": {
+    "found": 0,
+    "drawn": []
+   },
+   "outputs": [
+    "ja.vi.mono.pdf"
+   ],
+   "paragraph_map_llm_items": 0,
+   "paragraph_map": "paragraphs.json",
+   "paragraph_count": 8,
+   "title": "1 はじめに",
+   "title_vi": "[SUATAY] 1 はじめに",
+   "usage": {
+    "glossary": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    },
+    "draft": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    },
+    "review": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    }
+   },
+   "cost_usd": 0.0,
+   "billing": "api",
+   "finished_at": "<str>",
+   "elapsed_s": "<int>",
+   "segments": [
+    {
+     "pages": null,
+     "model": "openai/stub",
+     "finished_at": "<str>",
+     "translate_s": "<float>",
+     "setup_s": "<float>",
+     "glossary_usd": 0.000621,
+     "translate_usd": 0.002517
+    }
+   ],
+   "rebuild": true,
+   "source_sha256": "19a8d642c947110760c942dd5b889a5025e6c90bddaa8430a175739acc7d3604",
+   "book_rev": 1,
+   "rebuilt_pages": ""
+  }
+ }
+]
+
+==== requests
+[]
+
+==== glossary-user.applied.json
+{
+ "経路選択器": {
+  "source": "経路選択器",
+  "target": "bộ chọn đường"
+ }
+}
+
+==== glossary-user.csv
+source,target,tgt_lng
+経路選択器,bộ chọn đường,vi
+
+==== ja.glossary.csv
+source,target,tgt_lng
+再帰型ニューラルネットワーク,mạng nơ-ron hồi tiếp (RNN),vi
+リカレントニューラルネットワーク,mạng nơ-ron hồi tiếp (RNN),vi
+再帰型,hồi tiếp,vi
+再帰,tính hồi tiếp,vi
+畳み込みニューラルネットワーク,mạng nơ-ron tích chập (CNN),vi
+畳込みニューラルネットワーク,mạng nơ-ron tích chập (CNN),vi
+畳み込み,tích chập,vi
+畳み込み演算,phép tích chập,vi
+注意機構,cơ chế chú ý,vi
+アテンション機構,cơ chế chú ý,vi
+アテンション関数,hàm chú ý,vi
+注意層,lớp chú ý,vi
+アテンション層,lớp chú ý,vi
+アテンションヘッド,đầu chú ý,vi
+注意ヘッド,đầu chú ý,vi
+自己注意ヘッド,đầu tự chú ý,vi
+セルフアテンションヘッド,đầu tự chú ý,vi
+自己注意,tự chú ý,vi
+セルフアテンション,tự chú ý,vi
+マルチヘッドアテンション,chú ý đa đầu,vi
+多頭注意,chú ý đa đầu,vi
+マルチヘッド自己注意,tự chú ý đa đầu,vi
+エンコーダ・デコーダアテンション,chú ý mã hóa-giải mã,vi
+スケールドドット積アテンション,chú ý tích vô hướng có tỷ lệ,vi
+エンコーダ,bộ mã hóa,vi
+エンコーダー,bộ mã hóa,vi
+デコーダ,bộ giải mã,vi
+デコーダー,bộ giải mã,vi
+埋め込み,embedding,vi
+埋め込みベクトル,embedding,vi
+トークン,token,vi
+事前学習,tiền huấn luyện,vi
+事前学習済み,đã tiền huấn luyện,vi
+プレトレーニング,tiền huấn luyện,vi
+ファインチューニング,tinh chỉnh,vi
+微調整,tinh chỉnh,vi
+下流タスク,tác vụ hạ nguồn,vi
+ダウンストリームタスク,tác vụ hạ nguồn,vi
+特徴量ベース,dựa trên đặc trưng,vi
+双方向,hai chiều,vi
+単方向,một chiều,vi
+アンサンブル,mô hình kết hợp (ensemble),vi
+最先端,tốt nhất hiện nay,vi
+SOTA,tốt nhất hiện nay,vi
+残差接続,kết nối phần dư,vi
+層正規化,chuẩn hóa lớp,vi
+レイヤー正規化,chuẩn hóa lớp,vi
+順伝播型ネットワーク,mạng truyền thẳng,vi
+フィードフォワードネットワーク,mạng truyền thẳng,vi
+フィードフォワード,truyền thẳng,vi
+系列変換,chuyển đổi chuỗi,vi
+並列化可能,có thể song song hóa,vi
+内部表現,biểu diễn,vi
+特徴表現,biểu diễn,vi
+隠れ状態,trạng thái ẩn,vi
+サブレイヤー,lớp con,vi
+副層,lớp con,vi
+積層,chồng,vi
+トランスフォーマー,Transformer,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+経路選択器,vi 経路選択器,vi
+翻訳モデル,vi 翻訳モデル,vi
+
+==== ja.glossary.effective.csv
+source,target,tgt_lng
+再帰型ニューラルネットワーク,mạng nơ-ron hồi tiếp (RNN),vi
+リカレントニューラルネットワーク,mạng nơ-ron hồi tiếp (RNN),vi
+再帰型,hồi tiếp,vi
+再帰,tính hồi tiếp,vi
+畳み込みニューラルネットワーク,mạng nơ-ron tích chập (CNN),vi
+畳込みニューラルネットワーク,mạng nơ-ron tích chập (CNN),vi
+畳み込み,tích chập,vi
+畳み込み演算,phép tích chập,vi
+注意機構,cơ chế chú ý,vi
+アテンション機構,cơ chế chú ý,vi
+アテンション関数,hàm chú ý,vi
+注意層,lớp chú ý,vi
+アテンション層,lớp chú ý,vi
+アテンションヘッド,đầu chú ý,vi
+注意ヘッド,đầu chú ý,vi
+自己注意ヘッド,đầu tự chú ý,vi
+セルフアテンションヘッド,đầu tự chú ý,vi
+自己注意,tự chú ý,vi
+セルフアテンション,tự chú ý,vi
+マルチヘッドアテンション,chú ý đa đầu,vi
+多頭注意,chú ý đa đầu,vi
+マルチヘッド自己注意,tự chú ý đa đầu,vi
+エンコーダ・デコーダアテンション,chú ý mã hóa-giải mã,vi
+スケールドドット積アテンション,chú ý tích vô hướng có tỷ lệ,vi
+エンコーダ,bộ mã hóa,vi
+エンコーダー,bộ mã hóa,vi
+デコーダ,bộ giải mã,vi
+デコーダー,bộ giải mã,vi
+埋め込み,embedding,vi
+埋め込みベクトル,embedding,vi
+トークン,token,vi
+事前学習,tiền huấn luyện,vi
+事前学習済み,đã tiền huấn luyện,vi
+プレトレーニング,tiền huấn luyện,vi
+ファインチューニング,tinh chỉnh,vi
+微調整,tinh chỉnh,vi
+下流タスク,tác vụ hạ nguồn,vi
+ダウンストリームタスク,tác vụ hạ nguồn,vi
+特徴量ベース,dựa trên đặc trưng,vi
+双方向,hai chiều,vi
+単方向,một chiều,vi
+アンサンブル,mô hình kết hợp (ensemble),vi
+最先端,tốt nhất hiện nay,vi
+SOTA,tốt nhất hiện nay,vi
+残差接続,kết nối phần dư,vi
+層正規化,chuẩn hóa lớp,vi
+レイヤー正規化,chuẩn hóa lớp,vi
+順伝播型ネットワーク,mạng truyền thẳng,vi
+フィードフォワードネットワーク,mạng truyền thẳng,vi
+フィードフォワード,truyền thẳng,vi
+系列変換,chuyển đổi chuỗi,vi
+並列化可能,có thể song song hóa,vi
+内部表現,biểu diễn,vi
+特徴表現,biểu diễn,vi
+隠れ状態,trạng thái ẩn,vi
+サブレイヤー,lớp con,vi
+副層,lớp con,vi
+積層,chồng,vi
+トランスフォーマー,Transformer,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+経路選択器,bộ chọn đường,vi
+翻訳モデル,vi 翻訳モデル,vi
+
+==== ja.glossary.report.json
+{
+ "pdf": "<fixtures>/ja.pdf",
+ "model": "openai/stub",
+ "domain": "thử nghiệm",
+ "summary": "Tài liệu thử nghiệm.",
+ "chunks": 2,
+ "raw_pairs": 3,
+ "merged": 2,
+ "dropped_absent": 0,
+ "core_overrides": 0,
+ "review_changes": [],
+ "entries": [
+  {
+   "src": "経路選択器",
+   "tgt": "vi 経路選択器",
+   "count": 3,
+   "origin": "doc",
+   "votes": 2,
+   "alternatives": 1
+  },
+  {
+   "src": "翻訳モデル",
+   "tgt": "vi 翻訳モデル",
+   "count": 1,
+   "origin": "doc",
+   "votes": 1,
+   "alternatives": 1
+  }
+ ],
+ "usage": {
+  "prompt_tokens": 2114,
+  "completion_tokens": 68,
+  "calls": 4,
+  "cost_usd": 0.000621,
+  "billing": "api"
+ },
+ "references_removed_chars": 0,
+ "chunk_tokens": 600,
+ "failed_calls": 0,
+ "fingerprint": {
+  "pdf_sha256": "19a8d642c947110760c942dd5b889a5025e6c90bddaa8430a175739acc7d3604",
+  "pages": null,
+  "core_sha256": "d42334d12708a696f5f1a209fdecd33eebeba9ff6efcabec2af91e49e11f6b22",
+  "model": "openai/stub",
+  "review": true,
+  "chunk_tokens": 600,
+  "version": "0.1.0",
+  "source_lang": "ja"
+ }
+}
+
+==== ja.vi.mono.pdf
+-- page 1
+[SUATAY] 1 は
+じめに
+[VI] 長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在し
+ている。
+[VI] 本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器
+は段落の位置と文字の大きさを特徴量として用いる。
+[VI] 実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑え
+ることができた。
+-- page 2
+[VI] 2 手法と評価
+[VI] 経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点
+で学習を止める。
+[VI] 四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒
+に短縮された。
+[VI] 今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確
+認する仕組みを加える予定である。
+
+==== overrides.json
+{
+ "version": 1,
+ "items": {
+  "p1-01-b65609": {
+   "source_key": "b65609575857607f",
+   "src_text": "1 はじめに",
+   "translation": "[SUATAY] 1 はじめに"
+  }
+ }
+}
+
+==== paragraphs.json
+{
+ "version": 1,
+ "source_pdf": "ja.pdf",
+ "run_started_at": "<str>",
+ "generator": "twinlex-engine 0.1.0",
+ "paragraphs": [
+  {
+   "id": "p1-01-b65609",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1233,
+    0.0918,
+    0.248,
+    0.1119
+   ],
+   "dst_boxes": [
+    [
+     0.1233,
+     0.0918,
+     0.2357,
+     0.1232
+    ]
+   ],
+   "src_text": "1 はじめに",
+   "dst_text": "[SUATAY] 1 はじめに",
+   "source_key": "b65609575857607f",
+   "src_raw": "1 はじめに",
+   "dst_raw": "[SUATAY] 1 はじめに"
+  },
+  {
+   "id": "p1-02-363720",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1214,
+    0.1452,
+    0.8764,
+    0.1794
+   ],
+   "dst_boxes": [
+    [
+     0.1214,
+     0.1452,
+     0.8583,
+     0.1785
+    ]
+   ],
+   "src_text": "長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している。",
+   "dst_text": "[VI] 長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している。",
+   "source_key": "2f4c5e95cc525313",
+   "src_raw": "長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している 。",
+   "dst_raw": "[VI] 長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している。"
+  },
+  {
+   "id": "p1-03-a7b012",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1218,
+    0.2044,
+    0.8782,
+    0.239
+   ],
+   "dst_boxes": [
+    [
+     0.1218,
+     0.2044,
+     0.8771,
+     0.2378
+    ]
+   ],
+   "src_text": "本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段落の位置と文字の大きさを特徴量として用いる。",
+   "dst_text": "[VI] 本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段落の位置と文字の大きさを特徴量として用いる。",
+   "source_key": "6dbaba89e9e43839",
+   "src_raw": "本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段 落の位置と文字の大きさを特徴量として用いる。",
+   "dst_raw": "[VI] 本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段落の位置と文字の大きさを特徴量として用いる。"
+  },
+  {
+   "id": "p1-04-a1b720",
+   "page": 1,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1221,
+    0.264,
+    0.8767,
+    0.2985
+   ],
+   "dst_boxes": [
+    [
+     0.1221,
+     0.264,
+     0.8589,
+     0.2973
+    ]
+   ],
+   "src_text": "実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えることができた。",
+   "dst_text": "[VI] 実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えることができた。",
+   "source_key": "7a77f06c9bcf8ce8",
+   "src_raw": "実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えること ができた。",
+   "dst_raw": "[VI] 実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えることができた。"
+  },
+  {
+   "id": "p2-01-1f1104",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "title",
+   "src_box": [
+    0.1223,
+    0.0915,
+    0.2755,
+    0.1119
+   ],
+   "dst_boxes": [
+    [
+     0.1223,
+     0.0915,
+     0.267,
+     0.1081
+    ]
+   ],
+   "src_text": "2 手法と評価",
+   "dst_text": "[VI] 2 手法と評価",
+   "source_key": "1f1104a669871389",
+   "src_raw": "2 手法と評価",
+   "dst_raw": "[VI] 2 手法と評価"
+  },
+  {
+   "id": "p2-02-0f81e6",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1218,
+    0.1449,
+    0.8781,
+    0.1794
+   ],
+   "dst_boxes": [
+    [
+     0.1218,
+     0.1449,
+     0.8771,
+     0.1782
+    ]
+   ],
+   "src_text": "経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学習を止める。",
+   "dst_text": "[VI] 経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学習を止める。",
+   "source_key": "a8e7f358765dbc39",
+   "src_raw": "経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学 習を止める。",
+   "dst_raw": "[VI] 経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学習を止める。"
+  },
+  {
+   "id": "p2-03-21e296",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.122,
+    0.2048,
+    0.8781,
+    0.239
+   ],
+   "dst_boxes": [
+    [
+     0.122,
+     0.2048,
+     0.8773,
+     0.2381
+    ]
+   ],
+   "src_text": "四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短縮された。",
+   "dst_text": "[VI] 四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短縮された。",
+   "source_key": "174a2e3a0fe55aeb",
+   "src_raw": "四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短 縮された。",
+   "dst_raw": "[VI] 四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短縮された。"
+  },
+  {
+   "id": "p2-04-451923",
+   "page": 2,
+   "kind": "body",
+   "layout_label": "plain text",
+   "src_box": [
+    0.1217,
+    0.264,
+    0.8764,
+    0.2985
+   ],
+   "dst_boxes": [
+    [
+     0.1217,
+     0.264,
+     0.8585,
+     0.2973
+    ]
+   ],
+   "src_text": "今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する仕組みを加える予定である。",
+   "dst_text": "[VI] 今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する仕組みを加える予定である。",
+   "source_key": "b1b334b57910bd0b",
+   "src_raw": "今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する 仕組みを加える予定である。",
+   "dst_raw": "[VI] 今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する仕組みを加える予定である。"
+  }
+ ],
+ "book_rev": 1
+}
+
+==== result.json
+{
+ "version": "0.1.0",
+ "status": "ok",
+ "input": "<fixtures>/ja.pdf",
+ "out_dir": ".",
+ "pages": null,
+ "model": "openai/stub",
+ "review_model": "openai/stub",
+ "qps": 8.0,
+ "workers": 16,
+ "source_lang": "ja",
+ "run_id": "<str>",
+ "run_ids": [
+  "<str>",
+  "<str>",
+  "<str>"
+ ],
+ "total_pages": 2,
+ "image_mode": "auto",
+ "timing": {
+  "translate_s": "<float>",
+  "toc_s": "<float>",
+  "figures_s": "<float>",
+  "map_s": "<float>",
+  "retouch_s": "<float>"
+ },
+ "glossary": "ja.glossary.csv",
+ "first_run": {
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "glossary_report": "ja.glossary.report.json",
+  "glossary_usage": {
+   "prompt_tokens": 2114,
+   "completion_tokens": 68,
+   "calls": 4,
+   "cost_usd": 0.000621,
+   "billing": "api"
+  },
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 2114,
+    "completion_tokens": 68,
+    "calls": 4,
+    "cost_usd": 0.000621,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 3468,
+    "completion_tokens": 137,
+    "calls": 3,
+    "cost_usd": 0.00103,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 5077,
+    "completion_tokens": 153,
+    "calls": 3,
+    "cost_usd": 0.001487,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.003138,
+  "billing": "api",
+  "elapsed_s": "<int>",
+  "finished_at": "<str>",
+  "proxy_stats": {
+   "requests": 3,
+   "reviewed": 3,
+   "changed": 0,
+   "rejected": 0,
+   "passthrough": 0,
+   "errors": 0,
+   "override": 0,
+   "memory": 0,
+   "resume": 0,
+   "llm_items": 8,
+   "reviewed_items": 8,
+   "changed_items": 0
+  },
+  "timing": {
+   "glossary_s": "<float>",
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "figures_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>"
+  }
+ },
+ "glossary_effective": "ja.glossary.effective.csv",
+ "proxy_stats": {
+  "requests": 0,
+  "reviewed": 0,
+  "changed": 0,
+  "rejected": 0,
+  "passthrough": 0,
+  "errors": 0,
+  "override": 0,
+  "memory": 0,
+  "resume": 0,
+  "llm_items": 0,
+  "reviewed_items": 0,
+  "changed_items": 0
+ },
+ "toc": {
+  "pages": [],
+  "skipped": [],
+  "scanned": false
+ },
+ "figures": {
+  "found": 0,
+  "drawn": []
+ },
+ "outputs": [
+  "ja.vi.mono.pdf"
+ ],
+ "paragraph_map_llm_items": 0,
+ "paragraph_map": "paragraphs.json",
+ "paragraph_count": 8,
+ "title": "1 はじめに",
+ "title_vi": "[SUATAY] 1 はじめに",
+ "usage": {
+  "glossary": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  },
+  "draft": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  },
+  "review": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  }
+ },
+ "cost_usd": 0.0,
+ "billing": "api",
+ "finished_at": "<str>",
+ "elapsed_s": "<int>",
+ "segments": [
+  {
+   "pages": null,
+   "model": "openai/stub",
+   "finished_at": "<str>",
+   "translate_s": "<float>",
+   "setup_s": "<float>",
+   "glossary_usd": 0.000621,
+   "translate_usd": 0.002517
+  }
+ ],
+ "rebuild": true,
+ "source_sha256": "19a8d642c947110760c942dd5b889a5025e6c90bddaa8430a175739acc7d3604",
+ "book_rev": 1,
+ "rebuilt_pages": ""
+}
+
+==== review.jsonl
+[
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 47,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 48,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 48,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 55,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 64,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 6,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 43,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 64,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 7,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 47,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 55,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ }
+]
+
+==== runs.jsonl
+[
+ {
+  "run_id": "<str>",
+  "kind": "translate",
+  "status": "ok",
+  "source_lang": "ja",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 323,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 2114,
+    "completion_tokens": 68,
+    "calls": 4,
+    "cost_usd": 0.000621,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 3468,
+    "completion_tokens": 137,
+    "calls": 3,
+    "cost_usd": 0.00103,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 5077,
+    "completion_tokens": 153,
+    "calls": 3,
+    "cost_usd": 0.001487,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.003138,
+  "billing": "api",
+  "timing": {
+   "glossary_s": "<float>",
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "figures_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>",
+   "ocr_s": null
+  },
+  "reviewed_items": 8,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "rebuild",
+  "status": "ok",
+  "source_lang": "ja",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 323,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 3356,
+    "completion_tokens": 63,
+    "calls": 3,
+    "cost_usd": 0.000966,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 4880,
+    "completion_tokens": 69,
+    "calls": 3,
+    "cost_usd": 0.001397,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.002363,
+  "billing": "api",
+  "timing": {
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "figures_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>",
+   "ocr_s": null,
+   "glossary_s": null
+  },
+  "reviewed_items": 3,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "rebuild",
+  "status": "ok",
+  "source_lang": "ja",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "",
+  "page_count": 0,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0,
+  "billing": "api",
+  "timing": {
+   "translate_s": "<float>",
+   "toc_s": "<float>",
+   "figures_s": "<float>",
+   "map_s": "<float>",
+   "retouch_s": "<float>",
+   "ocr_s": null,
+   "glossary_s": null
+  },
+  "reviewed_items": 0,
+  "changed_items": 0
+ }
+]
+
+==== translations.json
+{
+ "version": 1,
+ "model": "openai/stub",
+ "source_lang": "ja",
+ "glossary_sha256": "7bc00244c58726bc7e156359dd4d108e338a63a5dcdaef085876e20c3fd76a2f",
+ "items": {
+  "174a2e3a0fe55aeb": {
+   "src": "四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短 縮された。",
+   "out": "[VI] 四十件の報告書で評価したところ、一ページあたりの処理時間は三・一秒から一・四秒に短縮された。"
+  },
+  "1f1104a669871389": {
+   "src": "2 手法と評価",
+   "out": "[VI] 2 手法と評価"
+  },
+  "2f4c5e95cc525313": {
+   "src": "長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している 。",
+   "out": "[VI] 長い技術文書には、本文、図の説明、表の短い語句など、性質の異なる文章が混在している。"
+  },
+  "6dbaba89e9e43839": {
+   "src": "本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段 落の位置と文字の大きさを特徴量として用いる。",
+   "out": "[VI] 本稿では、段落ごとに小さな翻訳モデルを選ぶ経路選択の方法を提案する。経路選択器は段落の位置と文字の大きさを特徴量として用いる。"
+  },
+  "7a77f06c9bcf8ce8": {
+   "src": "実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えること ができた。",
+   "out": "[VI] 実験では、大きな単一モデルとほぼ同じ品質を保ちながら、計算量を半分以下に抑えることができた。"
+  },
+  "a8e7f358765dbc39": {
+   "src": "経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学 習を止める。",
+   "out": "[VI] 経路選択器の重みは勾配降下法で学習し、検証データでの損失が改善しなくなった時点で学習を止める。"
+  },
+  "b1b334b57910bd0b": {
+   "src": "今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する 仕組みを加える予定である。",
+   "out": "[VI] 今後は、より多くの種類の文書で経路選択器を学習させ、翻訳前に選んだモデルを確認する仕組みを加える予定である。"
+  },
+  "b65609575857607f": {
+   "src": "1 はじめに",
+   "out": "[VI] 1 はじめに"
+  }
+ }
+}

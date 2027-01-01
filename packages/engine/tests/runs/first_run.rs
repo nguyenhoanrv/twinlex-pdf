@@ -24,7 +24,7 @@ const CACHE: &str = ".cache/babeldoc";
 
 pub const NO_NETWORK: [(&str, &str); 5] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED), ("NO_PROXY", ""), ("no_proxy", "")];
 
-fn without_network(run: Translate, home: &Path) -> Translate {
+pub fn without_network(run: Translate, home: &Path) -> Translate {
     run.variables(&NO_NETWORK).variables(&[("HOME", home), ("USERPROFILE", home)])
 }
 
@@ -37,7 +37,7 @@ pub fn shipped_fonts() -> Vec<String> {
 }
 
 /// Puts files of this machine's cache into the one of `home`.
-fn provide(home: &Path, folder: &str, names: &[String]) -> io::Result<()> {
+pub fn provide(home: &Path, folder: &str, names: &[String]) -> io::Result<()> {
     let (from, to): (PathBuf, PathBuf) = (std::env::home_dir().unwrap().join(CACHE).join(folder), home.join(CACHE).join(folder));
     fs::create_dir_all(&to)?;
     for name in names {

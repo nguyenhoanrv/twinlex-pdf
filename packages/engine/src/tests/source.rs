@@ -36,7 +36,7 @@ pub(super) fn write_pdf(path: &Path, size: [i64; 2], contents: &[&str], resource
     document.save(path).unwrap();
 }
 
-fn font(name: &str) -> Dictionary {
+pub(super) fn font(name: &str) -> Dictionary {
     dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => name }
 }
 
