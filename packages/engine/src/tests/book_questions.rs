@@ -3,14 +3,13 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::time::Duration;
 
-use regex::Regex;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use super::assist::{TEXT, Written};
+use super::assist::{TEXT, Written, outside_marks};
 use super::books::{FakeEmbedder, Page, WHOLE, write_pdf};
 use super::support::{FakeServer, Reply, Request, variables};
 use crate::assist::Assistant;
@@ -159,28 +158,6 @@ fn found(events: &[Value]) -> Value {
 
 fn contents(messages: &Value) -> String {
     messages.as_array().unwrap().iter().map(|message| message["content"].as_str().unwrap()).collect::<Vec<_>>().join("\n")
-}
-
-/// The text outside the marks around the document's text.
-fn outside_marks(text: &str) -> String {
-    static MARKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<<<(HET_)?DU_LIEU:(\w+)>>>").unwrap());
-    let (mut outside, mut open, mut from) = (String::new(), None, 0);
-    for mark in MARKS.captures_iter(text) {
-        let (place, code) = (mark.get(0).unwrap(), mark[2].to_owned());
-        match (&open, mark.get(1).is_some()) {
-            (None, false) => {
-                outside += &text[from..place.start()];
-                open = Some(code);
-            }
-            (Some(known), true) if *known == code => {
-                open = None;
-                from = place.end();
-            }
-            _ => {}
-        }
-    }
-    assert!(open.is_none());
-    outside + &text[from..]
 }
 
 #[tokio::test]

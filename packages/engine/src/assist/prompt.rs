@@ -5,10 +5,11 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use rand::Rng;
+use regex::Regex;
 use serde_json::{Map, Value, json};
 use twinlex_contracts::assist_request::AskRequestMode;
 use twinlex_contracts::term_match::{occurrence, searchable};
@@ -28,6 +29,9 @@ const CHAT: &str = include_str!("../../../core/src/twinlex/prompts/chat-vi.txt")
 pub const BOOK: &str = include_str!("../../../core/src/twinlex/prompts/book-vi.txt");
 pub const BOOK_QUERY: &str = include_str!("../../../core/src/twinlex/prompts/book-query.txt");
 const OF_JAPANESE: &str = "\n\nBản gốc là tiếng Nhật: tên người viết theo romaji; khi nhắc một thuật ngữ tiếng Nhật thì kèm chữ gốc trong ngoặc ở lần đầu.";
+
+/// The quote the app puts before a question.
+static QUOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?s)\\ATrích đoạn: \"(.*?)\"\n\n").expect("a valid pattern"));
 
 const MAX_SELECTION: usize = 4000;
 pub const MAX_PARAGRAPH: usize = 6000;
@@ -155,6 +159,25 @@ fn context(ask: &Ask, maps: &Maps, lang: &str, fence: &Fence) -> String {
     parts.join("\n\n")
 }
 
+/// The quote before a question, and the question.
+pub fn split_quote(content: &str) -> (Option<&str>, &str) {
+    match QUOTE.captures(content) {
+        Some(found) => (found.get(1).map(|quote| quote.as_str()), &content[found[0].len()..]),
+        None => (None, content),
+    }
+}
+
+/// The history, with the quotes the app took from the document between the marks.
+pub fn fenced_history(history: &[Message], fence: &Fence) -> Vec<Value> {
+    let fenced = |message: &Message| match split_quote(&message.content) {
+        (Some(quote), rest) if message.by_user => {
+            Message { by_user: true, content: format!("Trích đoạn:\n{}\n\n{rest}", fence.around(quote)) }.to_json()
+        }
+        _ => message.to_json(),
+    };
+    history.iter().map(fenced).collect()
+}
+
 /// The messages of a question about the open passage.
 pub fn passage_messages(ask: &Ask, maps: &Maps) -> Vec<Value> {
     let (fence, lang) = (Fence::with_new_code(), source_lang(&ask.out_dir));
@@ -165,7 +188,7 @@ pub fn passage_messages(ask: &Ask, maps: &Maps) -> Vec<Value> {
     if explain {
         messages.push(message("user", "Giải thích phần tôi đang chọn."));
     } else {
-        messages.extend(ask.history.iter().map(Message::to_json));
+        messages.extend(fenced_history(&ask.history, &fence));
     }
     messages
 }

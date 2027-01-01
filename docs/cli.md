@@ -255,8 +255,8 @@ Errors go to stderr with exit code 1; keys are redacted.
   The app itself writes `interrupted` when the process stops or restarts under a question (nothing is kept), and
   turns a `cancelled` the user did not ask for into `interrupted`.
 - The context sent to the LLM holds the source paragraph and its translation (from `paragraphs.json`), the glossary
-  terms found in the paragraph, and the document's summary and domain. Text taken from the document is wrapped in
-  delimiters with a random code, and the prompt states that it is data, not instructions.
+  terms found in the paragraph, and the document's summary and domain. Text taken from the document, also what the reader
+  quotes in this question and in earlier ones, is wrapped in delimiters with a random code, and the prompt states that it is data, not instructions.
 - A `book` question adds, before the answer text, one tool call `search_book` (`toolCallId` `<id>.search`, parent
   `<id>.answer`) that the core runs itself:
   - the book index (small embedding model on the machine plus BM25, built once per output folder and extended when
