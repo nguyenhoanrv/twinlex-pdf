@@ -108,7 +108,8 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    then LLM review passes over the table run in parallel. Running again with the same PDF, pages, domain table, models and
    version in the same directory reuses the previous table. It writes a CSV for pdf2zh_next's `--glossaries`;
    BabelDOC's own term extraction is turned off.
-3. **Review proxy** (`review.py`). pdf2zh_next only talks to an OpenAI-compatible endpoint, so an in-process proxy
+3. **Review proxy** (`review.py`). BabelDOC only puts a glossary term in a request when the text has exactly that form, so the proxy
+   adds the others by the core's own rule (`term_match.py`: plurals, terms cut by a line break). pdf2zh_next only talks to an OpenAI-compatible endpoint, so an in-process proxy
    receives BabelDOC's requests and gets the draft through the model gateway (any provider). BabelDOC cuts its batches small while
    each one carries about 1,700 tokens of rules, so batches that wait at the same time are merged, up to three into one
    call (`merge.py`); a batch whose paragraphs are missing from the answer is sent again alone. Paragraphs that lost a
@@ -129,8 +130,8 @@ cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-fo
    overlines, so the copy it reads has them as thin filled rectangles (`math_rules.py`). A rule BabelDOC cannot tie to a
    formula then stays where it was; a formula it only partly recognises can still come out broken.
 
-After BabelDOC, `word_breaks.py` puts back together the words it cuts in two at a line end, `text_runs.py` joins the characters it writes
-one by one into runs (the reader draws such a page several times faster), `turned_text.py` draws the original's turned text again
+After BabelDOC, `word_breaks.py` puts back together the words it cuts in two at a line end, `text_runs.py` puts the text of scanned
+pages back into reading order and joins the pieces a line is written in (the reader draws such a page several times faster), `turned_text.py` draws the original's turned text again
 (BabelDOC keeps only level text and text read upwards, so a title down the margin or a slanted watermark was lost),
 contents pages are redrawn by `tocpage/` ([`--no-toc`](cli.md#--no-toc)), text in image figures by
 `imagepage/figures.py` ([`--no-figure-labels`](cli.md#--no-figure-labels)), and the paragraph map is built
@@ -157,8 +158,8 @@ BabelDOC itself is not forked. Three modules change it right after it is importe
 pdf2zh_next runs it (`after_import.py`, `babeldoc_child.py`): `babeldoc_fonts.py` (above), `babeldoc_layout.py` (faster
 and lighter layout model, same answers) and `babeldoc_tap.py` (data of the paragraph map, read while the run waits for the
 LLM). `babeldoc_child.py` starts that child process while the glossary is being extracted, so that BabelDOC and its layout
-model are loaded when the translation begins. All of them rely on details of the
-pinned BabelDOC version, so check them, with the golden comparison, whenever that version changes.
+model are loaded when the translation begins. The version is pinned by an override in the root `pyproject.toml`, because
+pdf2zh_next still asks for an older one. All of these modules rely on details of that version, so check them, with the golden comparison, whenever that version changes.
 
 ## Desktop layout
 

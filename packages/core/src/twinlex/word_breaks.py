@@ -5,19 +5,18 @@ just fits is accepted at a narrow letter and cut at the next wider one: "liê" a
 break in twenty). The word does fit, so its second part is moved up behind the first, and the rest of the lower line takes its place.
 
 Where a line was cut inside a word is told by the translation itself: a line break at a space is drawn without the space, so the page alone
-does not tell the two apart. This works on the stream as BabelDOC writes it, one block a character, before `text_runs` joins them.
+does not tell the two apart. This works on the characters `text_runs` reads from the page, before it writes them back.
 """
 
 import json
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 import pymupdf
 
 from .babeldoc_tap import TRACKING_FILE
 from .cjk import has_cjk
-from .text_runs import CHARACTER
+from .text_runs import Glyph
 
 CONTEXT = (16, 8)  # characters on each side of a cut that must follow each other in the translation
 SAME_LINE = 0.5  # baselines closer than this many font sizes are one line
@@ -25,20 +24,6 @@ WIDEST_GAP = 1.5  # a larger gap between two characters (in font sizes) starts s
 NEAR = 0.05  # how far the position read back may be from the one written (pt)
 _MARKUP_RE = re.compile(r"</?style[^>]*>")
 _FORMULA_RE = re.compile(r"\{v\d+\}")
-
-
-@dataclass
-class Glyph:
-    """A character block of the stream: where its position is written, what it shows and how far it moves the pen."""
-
-    block: re.Match[bytes]
-    x: float
-    y: float
-    size: float
-    char: str
-    advance: float
-    follows: bool  # nothing else is drawn between the character before and this one
-    moved: bool = False
 
 
 def translations(tap: Path) -> str:
@@ -55,8 +40,8 @@ def _to_pdf(page: pymupdf.Page) -> pymupdf.Matrix:
     return ~pymupdf.Matrix(page.transformation_matrix)
 
 
-def _glyphs(data: bytes, page: pymupdf.Page) -> list[Glyph]:
-    """The character blocks of `data` that the page shows where the block says, in drawing order."""
+def _visible(glyphs: list[Glyph], page: pymupdf.Page) -> list[Glyph]:
+    """The characters that the page shows where the stream says, in drawing order, with what they show and how wide that is."""
     to_pdf = _to_pdf(page)
     shown = [
         (pymupdf.Point(origin) * to_pdf, chr(code) if code > 0 else "\ufffd", box[2] - box[0])
@@ -65,21 +50,24 @@ def _glyphs(data: bytes, page: pymupdf.Page) -> list[Glyph]:
         for code, _, origin, box in span["chars"]
     ]
     found: list[Glyph] = []
-    at = end = 0
-    for block in CHARACTER.finditer(data):
-        x, y = float(block["x"]), float(block["y"])
+    at, follows = 0, True
+    for glyph in glyphs:
+        x, y = glyph.x, glyph.y
         # both lists are in drawing order; a character of something else drawn in between is skipped
         n = next((n for n in range(at, min(at + 400, len(shown))) if abs(shown[n][0].x - x) < NEAR and abs(shown[n][0].y - y) < NEAR), None)
         if n is None:
+            follows = False
             continue
-        found.append(Glyph(block, x, y, float(block["size"]), shown[n][1], shown[n][2], block.start() == end))
-        at, end = n + 1, block.end()
+        _, glyph.char, glyph.width = shown[n]
+        glyph.follows, follows = glyph.follows and follows, True
+        found.append(glyph)
+        at = n + 1
     return found
 
 
 def _next_to(before: Glyph, after: Glyph) -> bool:
     """Whether `after` continues the line of `before`."""
-    gap = after.x - before.x - before.advance
+    gap = after.x - before.x - before.width
     return abs(after.y - before.y) < SAME_LINE * before.size and -before.size < gap < WIDEST_GAP * before.size
 
 
@@ -102,9 +90,7 @@ def _inside_a_word(before: str, after: str, text: str) -> bool:
 def _free(glyphs: list[Glyph], line: range, left: float, right: float) -> bool:
     """Whether nothing but the line itself is drawn between `left` and `right` at its height."""
     y, size = glyphs[line[-1]].y, glyphs[line[-1]].size
-    return not any(
-        abs(g.y - y) < 0.8 * size and g.x < right and g.x + g.advance > left + 0.1 for i, g in enumerate(glyphs) if i not in line
-    )
+    return not any(abs(g.y - y) < 0.8 * size and g.x < right and g.x + g.width > left + 0.1 for i, g in enumerate(glyphs) if i not in line)
 
 
 def _rejoin(glyphs: list[Glyph], text: str, page_right: float) -> int:
@@ -119,7 +105,8 @@ def _rejoin(glyphs: list[Glyph], text: str, page_right: float) -> int:
             continue
         if not (last.char.isalnum() and first.char.isalnum() and first.follows and last.size == first.size):
             continue
-        if not (first.x < last.x and 0 < last.y - first.y < 4 * last.size):
+        # the same place when the first letter of a word is alone on its line
+        if not (first.x < last.x + NEAR and 0 < last.y - first.y < 4 * last.size):
             continue
         end = _line_end(glyphs, i + 1)
         lower = glyphs[i + 1 : end]
@@ -129,9 +116,9 @@ def _rejoin(glyphs: list[Glyph], text: str, page_right: float) -> int:
             continue
         cut = next((n for n, g in enumerate(lower) if not g.char.isalnum() and g.char not in ".,;:!?)]%”’"), len(lower))
         rest = next((n for n in range(cut, len(lower)) if not lower[n].char.isspace()), len(lower))
-        up = last.x + last.advance - first.x
-        right = lower[cut - 1].x + lower[cut - 1].advance + up
-        if right > page_right or not _free(glyphs, upper, last.x + last.advance, right):
+        up = last.x + last.width - first.x
+        right = lower[cut - 1].x + lower[cut - 1].width + up
+        if right > page_right or not _free(glyphs, upper, last.x + last.width, right):
             continue
         back = first.x - lower[rest].x if rest < len(lower) else 0.0
         for n, g in enumerate(lower):
@@ -140,20 +127,11 @@ def _rejoin(glyphs: list[Glyph], text: str, page_right: float) -> int:
                 g.x, g.y = g.x + up, last.y
             else:
                 g.x += back
-        line_start = i + 1 + rest
+        line_start = i + 1 + rest if rest < len(lower) else upper.start  # the whole line moved up: the upper one goes on
         done += 1
     return done
 
 
-def rejoin_words(data: bytes, page: pymupdf.Page, text: str) -> bytes:
-    """Content stream `data` of `page` with the words that were cut at a line end whole again; `text` holds the translations."""
-    glyphs = _glyphs(data, page)
-    if not _rejoin(glyphs, text, (page.rect * page.derotation_matrix * _to_pdf(page)).x1):
-        return data
-    out, done = [], 0
-    for g in glyphs:
-        if g.moved:
-            x, y = g.block.span("x"), g.block.span("y")
-            out += [data[done : x[0]], b"%.6g" % g.x if g.x < 1000 else b"%.3f" % g.x, data[x[1] : y[0]], b"%.7g" % g.y]
-            done = y[1]
-    return b"".join([*out, data[done:]])
+def rejoin_words(glyphs: list[Glyph], page: pymupdf.Page, text: str) -> None:
+    """Moves the characters `glyphs` of `page` so that the words cut at a line end are whole again; `text` holds the translations."""
+    _rejoin(_visible(glyphs, page), text, (page.rect * page.derotation_matrix * _to_pdf(page)).x1)

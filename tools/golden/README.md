@@ -1,6 +1,7 @@
 # Golden check
 
-`golden.py` answers one question: does the pipeline still write exactly what it wrote at tag `pre-restructure`?
+`golden.py` answers one question: does the pipeline still write exactly what it wrote when the baseline was
+last recorded (an intended change, such as a new BabelDOC version, records it again)?
 It drives `uv run twinlex` against the fake LLM server (`packages/core/tests/support/stub_llm.py`), so it costs nothing. See the
 docstring of `golden.py` for the cases and the normalisation rules.
 
@@ -30,6 +31,7 @@ The Linux baseline was recorded with Docker on macOS:
 
 ```sh
 src=$(mktemp -d) && git archive HEAD | tar -x -C "$src"   # tracked files only: no .venv, samples/ or node_modules
+(cd packages/gateway && bun scripts/build.ts --target bun-linux-x64-baseline --outfile "$src/packages/gateway/dist/twinlex-gateway")
 docker run --rm --platform linux/amd64 -v "$src":/src:ro -v "$HOME/.cache/babeldoc":/seed:ro -v "$PWD/tools/golden":/out \
   python:3.12-slim-bookworm bash -euc '
     pip install -q uv && cp -r /src /work && cd /work

@@ -325,7 +325,7 @@ def test_proxy(check, tmp_path: Path) -> None:
     R.ProxyState(llm2, review=False, source_lang="ja", glossary_terms={"機械翻訳": "dịch máy"}).handle(batch_request(items, table))
     sent2 = llm2.seen[0][-1]["content"]
     check(
-        sent2.count("| Source Term | Target Term |") == 1 and "| 機械翻訳 | dịch máy |\n| LLM | LLM |" in sent2,
+        sent2.count("| Source Term | Target Term |") == 1 and "| LLM | LLM |\n| 機械翻訳 | dịch máy |" in sent2,
         "request đã có bảng: thêm dòng vào bảng đó, không tạo bảng thứ hai",
     )
     single = {

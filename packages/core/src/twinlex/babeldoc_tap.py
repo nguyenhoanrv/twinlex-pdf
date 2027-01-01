@@ -9,7 +9,8 @@ one run gives everything, in the child process where pdf2zh_next runs BabelDOC:
   drawn into the PDF and no other debug file is written.
 - The source box, text and layout label of each paragraph are gone once BabelDOC has typeset the translation, so the pages are parsed
   again, a few at a time, up to the translation stage. This is cheap (about 0.03 s a page): the layout model, which is the slow part, does
-  not run again, its answers were recorded. It happens in a thread while the run waits for the LLM.
+  not run again, its answers were recorded. It happens in a thread while the run waits for the LLM. BabelDOC itself writes the paragraphs
+  of that parse to a file ("stage capture"): a document that stopped halfway can no longer be read.
 
 The boxes of the translation are read from the output PDF (drawn_text.py).
 
@@ -31,7 +32,8 @@ TAP_DIR = ".map-work"
 TRACKING_FILE = "translate_tracking.json"
 SOURCES_FILE = "source-paragraphs.jsonl"
 TRANSLATION_STAGE = "Translate Paragraphs"
-PAGES_AT_A_TIME = 4  # BabelDOC writes the pages of one parse as one JSON of about 10 MB a page
+LAST_STAGE_BEFORE = "styles"  # name of the stage before it in BabelDOC's stage capture
+PAGES_AT_A_TIME = 4  # BabelDOC writes the pages of one parse as one JSON of several MB a page
 
 log = logging.getLogger(__name__)
 
@@ -141,12 +143,12 @@ class _StopAtTranslation:
 
 def _page_line(page: dict) -> str:
     """One line of `SOURCES_FILE`: the paragraphs of a page that BabelDOC may translate (they have a `debug_id`), in its order."""
-    paragraphs = [
-        {"box": p["box"], "text": p["unicode"], "layout_label": p["layout_label"]}
-        for p in page["pdf_paragraph"]
-        if p["debug_id"] and isinstance(p["unicode"], str)
-    ]
-    return json.dumps({"page": page["page_number"], "crop": page["cropbox"]["box"], "paragraphs": paragraphs}, ensure_ascii=False)
+    paragraphs = []
+    for p in page["paragraphs"]:
+        origin = p["origin"].get("DocumentText")
+        if origin and origin["debug_id"] and isinstance(p["unicode"], str):
+            paragraphs.append({"box": p["bounding_box"], "text": p["unicode"], "layout_label": origin["raw_layout_label"]})
+    return json.dumps({"page": page["page_number"], "crop": page["cropbox"], "paragraphs": paragraphs}, ensure_ascii=False)
 
 
 class _SourceReader:
@@ -227,28 +229,32 @@ class _TappedDocument:
 
     def _write_sources(self, folder: Path, config, executors: dict, recorded: _RecordedLayout, rest: tuple, stopped) -> None:
         """Writes `SOURCES_FILE`, `PAGES_AT_A_TIME` pages of the run at a time."""
+        from backports import zstd
+
         pages = json.loads(self._args[1])["pages"]
-        part = Path(config.get_working_file_path("source-paragraphs.part.json"))
+        part = Path(config.get_working_file_path("source-paragraphs.part.json.zst"))
         with open(folder / SOURCES_FILE, "w", encoding="utf-8") as out:
             for i in range(0, len(pages), PAGES_AT_A_TIME):
                 if stopped():
                     return
                 wanted = pages[i : i + PAGES_AT_A_TIME]
                 # BabelDOC splits some table rows differently on the first page of a document: start one page early and drop that page
-                document = self._parse_to_paragraphs(pages[max(0, i - 1) : i + PAGES_AT_A_TIME], config, executors, recorded, rest)
-                document.write_debug_json(str(part))
-                for page in json.loads(part.read_text(encoding="utf-8"))["document"]["page"]:
+                self._parse_to_paragraphs(pages[max(0, i - 1) : i + PAGES_AT_A_TIME], part, config, executors, recorded, rest)
+                for page in json.loads(zstd.decompress(part.read_bytes()))["pages"]:
                     if page["page_number"] in wanted:
                         out.write(_page_line(page) + "\n")
         part.unlink(missing_ok=True)
 
-    def _parse_to_paragraphs(self, pages: list[int], config, executors: dict, recorded: _RecordedLayout, rest: tuple):
-        """Parses `pages` again up to the translation stage. `rest`: the arguments of `run_part` from `stages` on."""
+    def _parse_to_paragraphs(  # noqa: PLR0913 - the arguments of `run_part`, and the two that differ
+        self, pages: list[int], part: Path, config, executors: dict, recorded: _RecordedLayout, rest: tuple
+    ) -> None:
+        """Parses `pages` again up to the translation stage and leaves their paragraphs in `part`. `rest`: the arguments of `run_part` from
+        `stages` on."""
         from babeldoc.rust_callback_bridge import ServiceExecutor
         from babeldoc.rust_run_context import PriorityServiceDispatcher
 
         prepared_pdf, parser_config, font_mapper, *_ = self._args
-        stages, paths, writer, assets, flag, run_monitor, *capture = rest
+        stages, paths, writer, assets, flag, run_monitor, *_ = rest
         monitor = _StopAtTranslation(run_monitor)
         shared = self._native.SharedContextCrossSplitPart([])  # its own counters: the run's statistics stay those of the run
         document = self._parse(
@@ -261,10 +267,10 @@ class _TappedDocument:
                 self._native.DocumentRunContext(shared, font_mapper, *dispatchers),
                 _Overlay(config, skip_scanned_detection=True),  # that stage only renders pages to warn about scans
                 {**executors, "layout": layout},
-                *(stages, paths, writer, assets, flag, monitor, *capture),
+                *(stages, paths, writer, assets, flag, monitor, True, json.dumps({LAST_STAGE_BEFORE: str(part)})),
             )
         except _ReachedTranslation:
-            return document
+            return
         finally:
             layout.close()
             for dispatcher in dispatchers:

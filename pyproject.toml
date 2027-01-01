@@ -2,6 +2,11 @@
 [tool.uv.workspace]
 members = ["packages/core"]
 
+[tool.uv]
+# pdf2zh-next still caps BabelDOC below 0.8 (https://github.com/PDFMathTranslate-next/PDFMathTranslate-next/pull/376). Pinned to one version
+# because packages/core/src/twinlex changes BabelDOC at run time (babeldoc_*.py): an upgrade must rerun tools/golden.
+override-dependencies = ["babeldoc==0.8.2"]
+
 # Code generators of packages/contracts (scripts/gen.mjs runs them with `uv run --group codegen`). A group of its own, not
 # `dev`: `uv sync` installs only the default group, so the core's test jobs never install them.
 [dependency-groups]

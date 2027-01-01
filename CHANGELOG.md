@@ -11,10 +11,12 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Lần dịch đầu tiên sau khi cập nhật cần mạng để tải thêm 75 đến 106 MB, có hiện tiến độ và chỉ tải một lần. Sách tiếng Nhật tải thêm 27 MB font.
 - Từ ở cuối dòng không còn bị cắt làm đôi (ví dụ "liê" ở dòng trên, "n quan" ở dòng dưới).
 - Chữ xoay dọc ở lề và chữ chìm nằm nghiêng của bản gốc không còn bị mất trong bản dịch. Chúng được giữ nguyên, không dịch.
+- Bản scan đã có sẵn lớp chữ giờ dịch được, trước đây app báo lỗi "Scanned PDF detected".
 
 ### Chi tiết
 
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
+- Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
 - App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
 - Tài liệu đã dịch từ trước không tự sửa: hãy dịch lại các trang cần sửa.
