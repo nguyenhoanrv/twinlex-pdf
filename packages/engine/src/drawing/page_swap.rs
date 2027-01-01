@@ -9,7 +9,7 @@ use mupdf::pdf::{InsertPdfOptions, InsertPosition, PageRange, PageSelection, Pdf
 /// What makes up the look of a page.
 const KEYS: [&str; 5] = ["Contents", "Resources", "MediaBox", "CropBox", "Rotate"];
 
-fn append(document: &mut PdfDocument, from: &PdfDocument, page: usize) -> Result<(), mupdf::Error> {
+pub(super) fn append(document: &mut PdfDocument, from: &PdfDocument, page: usize) -> Result<(), mupdf::Error> {
     let source_pages = PageSelection::Range(PageRange::new(page, page + 1));
     document.insert_pdf(from, InsertPdfOptions { source_pages, target: InsertPosition::Append, ..InsertPdfOptions::default() })?;
     Ok(())

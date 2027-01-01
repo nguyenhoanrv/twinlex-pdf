@@ -25,6 +25,7 @@ mod progress;
 mod redact;
 mod request_glossary;
 mod resume;
+mod retouch;
 mod review_log;
 mod source;
 mod stop_rules;

@@ -1,5 +1,6 @@
 //! A fake HTTP server, and the environment the tests work with.
 
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mupdf::Point;
+use mupdf::{Font, Point, Size};
 use mupdf::pdf::PdfDocument;
 use mupdf::shape::{Shape, TextOptions};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -262,4 +263,44 @@ pub fn text_of(document: &PdfDocument, page: i32) -> Vec<String> {
     let mut lines: Vec<String> = text.lines.iter().map(|line| line.text().trim().to_owned()).collect();
     lines.sort();
     lines
+}
+
+/// Writes on the first page of a document, in Times.
+pub struct Writer {
+    pub document: PdfDocument,
+    fonts: HashMap<&'static str, Font>,
+}
+
+impl Writer {
+    pub fn new(pages: usize, size: Size) -> Self {
+        let mut document = PdfDocument::new();
+        for _ in 0..pages {
+            document.new_page(size).unwrap();
+        }
+        let font = |name, font| (name, Font::new(font).unwrap());
+        let fonts = [font("tiro", "Times-Roman"), font("tiit", "Times-Italic"), font("tibo", "Times-Bold")];
+        Self { document, fonts: fonts.into() }
+    }
+
+    pub fn width(&self, text: &str, font: &str, size: f32) -> f32 {
+        let font = &self.fonts[font];
+        text.chars().map(|c| font.advance_glyph(font.encode_character(c as i32).unwrap()).unwrap()).sum::<f32>() * size
+    }
+
+    /// Returns where the text ends.
+    pub fn text(&mut self, x: f32, y: f32, text: &str, font: &str, size: f32) -> f32 {
+        let mut page = self.document.load_pdf_page(0).unwrap();
+        let mut shape = Shape::new(&mut page).unwrap();
+        let options = TextOptions { fontname: font.into(), fontsize: size, ..TextOptions::default() };
+        shape.insert_text(Point::new(x, y), text, &options).unwrap();
+        shape.commit(&mut self.document, true).unwrap();
+        x + self.width(text, font, size)
+    }
+
+    pub fn shape(&mut self, draw: impl FnOnce(&mut Shape<'_>)) {
+        let mut page = self.document.load_pdf_page(0).unwrap();
+        let mut shape = Shape::new(&mut page).unwrap();
+        draw(&mut shape);
+        shape.commit(&mut self.document, true).unwrap();
+    }
 }

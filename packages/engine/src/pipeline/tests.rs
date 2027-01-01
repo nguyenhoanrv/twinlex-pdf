@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
-use super::run::{Input, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
+use super::run::{Input, Job, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
 use crate::cancel::CancellationToken;
@@ -174,7 +174,7 @@ fn what_is_there_is_not_downloaded_and_what_cannot_be_had_ends_the_run() {
 }
 
 /// A run into `out` whose steps are `work`, its error, and what it left in `result.json` or `last-run.json`.
-fn failed_run(out: &Path, work: impl FnOnce() -> anyhow::Result<()> + Send) -> (anyhow::Error, Value) {
+fn failed_run(out: &Path, work: impl FnOnce(Job<'_>) -> anyhow::Result<()> + Send) -> (anyhow::Error, Value) {
     let pdf = PathBuf::from(TEXT_PDF);
     let text = page_text::read(&pdf).unwrap();
     let settings = Settings::from_variables(&mut variables(&[("OPENAI_API_KEY", "stub")]), Some("openai/stub")).unwrap();
@@ -183,7 +183,7 @@ fn failed_run(out: &Path, work: impl FnOnce() -> anyhow::Result<()> + Send) -> (
         let input = Input { pdf, out_dir: out.to_owned(), text, selected: None, lang: "en" };
         let (progress, mut run) = (Progress::writing_to(Out::default()), Run::new("translate", Some(out.to_owned())));
         let options = Options { image_mode: "auto", ..Options::default() };
-        let finished = run_steps(input, &options, &settings, &gateways, &progress, blocking, &mut run, |_| work());
+        let finished = run_steps(input, &options, &settings, &gateways, &progress, blocking, &mut run, work);
         run.write("error").unwrap();
         finished.map(drop).unwrap_err()
     });
@@ -195,7 +195,7 @@ fn failed_run(out: &Path, work: impl FnOnce() -> anyhow::Result<()> + Send) -> (
 fn an_error_that_stops_the_glossary_keeps_its_code() {
     let place = folder(&[]);
     let stop = LlmError { message: "hết lượt".into(), code: Some("plan_limit".into()), retry_after: None };
-    let (error, result) = failed_run(place.path(), || Err(GlossaryError::from(stop).cause()));
+    let (error, result) = failed_run(place.path(), |_| Err(GlossaryError::from(stop).cause()));
     assert_eq!((code_of(error.as_ref()).as_deref(), &result["error_code"]), (Some("plan_limit"), &json!("plan_limit")));
     let partial: Value = serde_json::from_str(&std::fs::read_to_string(place.path().join(".resume.json")).unwrap()).unwrap();
     assert_eq!(partial["stopped"], "plan_limit", "another model may go on");
@@ -207,11 +207,25 @@ fn an_error_that_stops_the_glossary_keeps_its_code() {
 #[test]
 fn a_panic_leaves_the_records_of_the_run() {
     let place = folder(&[]);
-    let (error, result) = failed_run(place.path(), || panic!("chỉ số {} ngoài mảng", 7));
+    let (error, result) = failed_run(place.path(), |_| panic!("chỉ số {} ngoài mảng", 7));
     assert!(error.to_string().contains("chỉ số 7 ngoài mảng"), "{error}");
     assert_eq!((&result["status"], &result["cost_usd"]), (&json!("error"), &json!(0)));
     let ledger = std::fs::read_to_string(place.path().join("runs.jsonl")).unwrap();
     assert_eq!(ledger.lines().count(), 1, "{ledger}");
+}
+
+#[test]
+fn a_repair_that_fails_is_left_out() {
+    let place = folder(&[("broken.pdf", "not a PDF".into())]);
+    let records = vec![json!({"page": 1, "kind": "body", "src_text": "a"})];
+    let (error, result) = failed_run(place.path(), |mut job| {
+        let mut left = records.clone();
+        job.retouch(&place.path().join("broken.pdf"), &mut left, Default::default())?;
+        assert_eq!(left, records);
+        anyhow::bail!("tới bước sau")
+    });
+    assert!(error.to_string().contains("tới bước sau"), "{error:#}");
+    assert!(result["timing"]["retouch_s"].is_number());
 }
 
 #[test]

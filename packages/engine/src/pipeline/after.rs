@@ -1,14 +1,14 @@
-//! What is done to the translated PDF after BabelDOC: contents pages are drawn again. A failure here does not spoil the translation that is
-//! made already, and was paid for: the step is left out.
+//! What is done to the translated PDF after BabelDOC: contents pages are drawn again, and headings, references and lists are repaired. A
+//! failure here does not spoil the translation that is made already, and was paid for: the step is left out.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Value, json};
 
 use super::babeldoc::Translated;
-use super::run::{Job, Prepared};
+use super::run::{Job, Prepared, without_panic};
 use super::stages::finishing;
 use crate::contents_pages::{self, ContentsPage, translate::split_number};
 use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
@@ -17,6 +17,7 @@ use crate::drawing::{Faces, place_of};
 use crate::file_errors::open_pdf;
 use crate::llm::LlmError;
 use crate::paragraphs::{DrawnText, drawn_records};
+use crate::retouch;
 use crate::source_lang::system_prompt;
 use crate::translator::Translator;
 
@@ -40,7 +41,7 @@ impl Job<'_> {
     ) -> anyhow::Result<Vec<Value>> {
         let since = Instant::now();
         finishing(self.progress, "Dựng lại trang mục lục", 0.1);
-        let records = match self.redraw_contents(prepared, translator, &translated.pdf) {
+        let records = match without_panic(|| self.redraw_contents(prepared, translator, &translated.pdf)) {
             Ok((pages, skipped, texts)) => {
                 if !pages.is_empty() {
                     self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
@@ -57,6 +58,35 @@ impl Job<'_> {
         };
         self.time("toc_s", since);
         Ok(records)
+    }
+
+    /// Repairs headings, references and lists. `records` get their new places.
+    pub(super) fn retouch(&mut self, translated: &Path, records: &mut [Value], edited: HashSet<String>) -> anyhow::Result<()> {
+        let since = Instant::now();
+        let progress = |done: usize, total: usize| {
+            let (text, part) = (format!("Chỉnh tiêu đề và tài liệu tham khảo ({done}/{total} trang)"), done as f64 / total as f64);
+            finishing(self.progress, &text, 0.6 + 0.4 * part);
+        };
+        let options = retouch::Options { edited: &edited, cancel: &self.blocking.cancel, progress: &progress };
+        match without_panic(|| retouch::retouch(&self.input.pdf, translated, records, &options)) {
+            Ok(Some(report)) => {
+                for (pages, what) in [
+                    (report.headings, "tiêu đề vẽ lại đúng cỡ"),
+                    (report.lists, "mục danh sách vẽ lại đúng cỡ"),
+                    (report.references, "đoạn tài liệu tham khảo giữ bản gốc"),
+                    (report.skipped, "đoạn để nguyên vì sửa sẽ đè hoặc xóa chữ bên cạnh"),
+                ] {
+                    if !pages.is_empty() {
+                        self.log(format!("== {} {what} (trang {})", pages.len(), listed(BTreeSet::from_iter(pages))));
+                    }
+                }
+            }
+            Ok(None) => self.log("   bản dịch có số trang khác PDF gốc, bỏ qua bước sửa tiêu đề và tài liệu tham khảo"),
+            Err(e) if self.ends_run(&e) => return Err(e),
+            Err(e) => self.log(format!("   bỏ qua bước sửa tiêu đề và tài liệu tham khảo: {e:#}")),
+        }
+        self.time("retouch_s", since);
+        Ok(())
     }
 
     /// Returns the pages that were drawn again, those that were left out, both from 1, and the texts on the first.

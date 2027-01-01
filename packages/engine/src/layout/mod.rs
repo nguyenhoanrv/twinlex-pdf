@@ -4,7 +4,7 @@
 //! one (about 180 MB) is kept in the user's cache. [`Model`] is dropped after the last page: the run then waits minutes for the translation.
 
 mod picture;
-mod split;
+pub(crate) mod split;
 
 use std::path::Path;
 

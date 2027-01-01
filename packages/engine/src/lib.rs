@@ -45,6 +45,7 @@ pub mod python_core;
 pub mod redact;
 pub mod replace;
 pub mod resume;
+pub mod retouch;
 pub mod review;
 pub mod runs;
 pub mod settings;

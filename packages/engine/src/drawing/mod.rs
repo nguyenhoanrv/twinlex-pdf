@@ -8,6 +8,7 @@ pub mod faces;
 pub mod page_swap;
 pub mod page_text;
 pub mod save;
+pub mod show_page;
 pub mod tilted_box;
 
 use mupdf::pdf::PdfPage;

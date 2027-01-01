@@ -125,7 +125,7 @@ pub fn run(
 }
 
 /// What `work` returns. A panic in it is an error like any other, so that the money spent is counted and the finished part is kept.
-fn without_panic<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
+pub(super) fn without_panic<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<T> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
         let text = panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied());
         Err(anyhow::anyhow!("lỗi bên trong chương trình: {}", text.unwrap_or("không rõ")))
@@ -326,16 +326,12 @@ impl Job<'_> {
         let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
         let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
         let contents = if self.options.toc { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
-        for (is_on, what) in [
-            (self.options.figure_labels, "dịch chữ trong hình"),
-            (self.options.retouch, "vẽ lại tiêu đề và danh sách tài liệu tham khảo"),
-        ] {
-            if is_on {
-                self.log(format!("   lõi Rust chưa có bước {what}: bỏ qua"));
-            }
+        if self.options.figure_labels {
+            self.log("   lõi Rust chưa có bước dịch chữ trong hình: bỏ qua");
         }
+        let records = self.paragraphs(&prepared, &translated, contents)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
-        self.put_in_place(&prepared, &translated, contents, &translator, &work.0)
+        self.put_in_place(&prepared, &translated, records, &translator, &work.0)
     }
 
     fn open_partial_work(&self) -> anyhow::Result<()> {
@@ -554,16 +550,9 @@ impl Job<'_> {
         self.run.result["override_rejected"] = all.into();
     }
 
-    /// Writes everything that belongs to the translation into `work`, and then puts it in place as a whole.
-    fn put_in_place(
-        &mut self,
-        prepared: &Prepared,
-        translated: &Translated,
-        contents: Vec<Value>,
-        translator: &Translator,
-        work: &Path,
-    ) -> anyhow::Result<()> {
-        let (since, out_dir) = (Instant::now(), self.input.out_dir.clone());
+    /// The paragraphs for the map, with `contents`, those of contents pages, and what is repaired on the other pages.
+    fn paragraphs(&mut self, prepared: &Prepared, translated: &Translated, contents: Vec<Value>) -> anyhow::Result<Vec<Value>> {
+        let since = Instant::now();
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
         let mut records = paragraphs::records(&translated.pages, &translated.translations, &translated.drawn);
@@ -571,6 +560,23 @@ impl Job<'_> {
         records.retain(|record| !redrawn.contains(&record["page"].as_u64())); // those of the pages BabelDOC laid out as prose
         records.extend(contents);
         paragraphs::sort(&mut records);
+        self.time("map_s", since);
+        if self.options.retouch && !records.is_empty() {
+            self.retouch(&translated.pdf, &mut records, prepared.overrides.keys().cloned().collect())?;
+        }
+        Ok(records)
+    }
+
+    /// Writes everything that belongs to the translation into `work`, and then puts it in place as a whole.
+    fn put_in_place(
+        &mut self,
+        prepared: &Prepared,
+        translated: &Translated,
+        records: Vec<Value>,
+        translator: &Translator,
+        work: &Path,
+    ) -> anyhow::Result<()> {
+        let out_dir = self.input.out_dir.clone();
         prepared.memory.save(true)?;
 
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));
@@ -583,7 +589,6 @@ impl Job<'_> {
         result["paragraph_map"] = map_place.to_string_lossy().into();
         result["paragraph_count"] = records.len().into();
         self.log(format!("   {} đoạn -> {}", records.len(), map_place.display()));
-        self.time("map_s", since);
 
         finishing(self.progress, "Ghi kết quả", 1.0);
         let (title, title_vi) = paragraphs::title(&records).map_or_else(|| (self.title_of_pdf(), None), |(title, vi)| (Some(title), Some(vi)));

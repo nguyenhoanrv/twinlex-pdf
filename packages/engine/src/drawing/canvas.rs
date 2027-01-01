@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use mupdf::pdf::{InsertFontOptions, PdfDocument, PdfPage};
-use mupdf::{Matrix, Point, Rect};
+use mupdf::{Error, Matrix, Point, Rect};
 
 use super::{Face, Faces};
 
@@ -45,13 +45,13 @@ pub struct Canvas<'a> {
 }
 
 impl<'a> Canvas<'a> {
-    pub fn new(document: &'a mut PdfDocument, page: &'a mut PdfPage, faces: &'a Faces) -> anyhow::Result<Self> {
-        let to_contents = page.ctm()?.invert().ok_or_else(|| anyhow::anyhow!("a page without an area"))?;
+    pub fn new(document: &'a mut PdfDocument, page: &'a mut PdfPage, faces: &'a Faces) -> Result<Self, Error> {
+        let to_contents = page.ctm()?.invert().ok_or_else(|| Error::InvalidArgument("a page without an area".into()))?;
         Ok(Self { document, page, faces, to_contents, fonts: Vec::new(), operators: String::new() })
     }
 
     /// The name of the font in the page's resources.
-    fn font(&mut self, face: Face) -> Result<String, mupdf::Error> {
+    fn font(&mut self, face: Face) -> Result<String, Error> {
         if let Some((_, name)) = self.fonts.iter().find(|(known, _)| *known == face) {
             return Ok(name.clone());
         }
@@ -69,7 +69,7 @@ impl<'a> Canvas<'a> {
         self.add(format_args!("{red:.4} {green:.4} {blue:.4} rg\n"));
     }
 
-    pub fn text(&mut self, run: &Run) -> Result<(), mupdf::Error> {
+    pub fn text(&mut self, run: &Run) -> Result<(), Error> {
         if run.text.is_empty() {
             return Ok(());
         }
@@ -120,7 +120,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// Puts everything on the page, over what it shows.
-    pub fn commit(self) -> Result<(), mupdf::Error> {
+    pub fn commit(self) -> Result<(), Error> {
         if self.operators.is_empty() {
             return Ok(());
         }

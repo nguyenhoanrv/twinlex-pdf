@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mupdf::pdf::PdfDocument;
-use mupdf::shape::{FinishOptions, PdfColor, Shape, TextOptions};
-use mupdf::{Font, Point, Rect, Size};
+use mupdf::shape::{FinishOptions, PdfColor};
+use mupdf::{Point, Rect, Size};
 use serde_json::{Value, json};
 
 use super::models::error;
-use super::support::{reopened, text_of};
+use super::support::{Writer, reopened, text_of};
 use crate::contents_pages::cells::{Cell, Style};
 use crate::contents_pages::entries::Entry;
 use crate::contents_pages::redraw::{plan_entry, redraw};
@@ -57,46 +57,6 @@ const VIETNAMESE: [(&str, &str); 14] = [
 ];
 const LONG: &str = "Wrapped: a very long entry title that does not fit on a single line of the contents page";
 
-/// Writes on the pages of a document, in Times.
-struct Writer {
-    document: PdfDocument,
-    fonts: HashMap<&'static str, Font>,
-}
-
-impl Writer {
-    fn new(pages: usize) -> Self {
-        let mut document = PdfDocument::new();
-        for _ in 0..pages {
-            document.new_page(Size::new(576.0, 648.0)).unwrap();
-        }
-        let font = |name, font| (name, Font::new(font).unwrap());
-        let fonts = [font("tiro", "Times-Roman"), font("tiit", "Times-Italic"), font("tibo", "Times-Bold")];
-        Self { document, fonts: fonts.into() }
-    }
-
-    fn width(&self, text: &str, font: &str, size: f32) -> f32 {
-        let font = &self.fonts[font];
-        text.chars().map(|c| font.advance_glyph(font.encode_character(c as i32).unwrap()).unwrap()).sum::<f32>() * size
-    }
-
-    /// Returns where the text ends.
-    fn text(&mut self, x: f32, y: f32, text: &str, font: &str, size: f32) -> f32 {
-        let mut page = self.document.load_pdf_page(0).unwrap();
-        let mut shape = Shape::new(&mut page).unwrap();
-        let options = TextOptions { fontname: font.into(), fontsize: size, ..TextOptions::default() };
-        shape.insert_text(Point::new(x, y), text, &options).unwrap();
-        shape.commit(&mut self.document, true).unwrap();
-        x + self.width(text, font, size)
-    }
-
-    fn shape(&mut self, draw: impl FnOnce(&mut Shape<'_>)) {
-        let mut page = self.document.load_pdf_page(0).unwrap();
-        let mut shape = Shape::new(&mut page).unwrap();
-        draw(&mut shape);
-        shape.commit(&mut self.document, true).unwrap();
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     /// Page numbers right after the titles.
@@ -122,7 +82,7 @@ impl Kind {
 }
 
 fn contents(kind: Kind) -> PdfDocument {
-    let mut page = Writer::new(1);
+    let mut page = Writer::new(1, Size::new(576.0, 648.0));
     page.text(60.0, 100.0, "Contents", "tiit", 20.0);
     page.text(60.0, 40.0, "x", "tiro", 8.0);
     page.text(75.0, 40.0, "contents", "tiro", 8.0);
@@ -328,7 +288,7 @@ fn rows_of(rows: &[(&str, &str, &str)]) -> Vec<Row> {
 
 /// Number, title, and the page number right after it; in two columns when `columns` is 2.
 fn plain(rows: &[Row], heading: Option<&str>, columns: usize) -> Writer {
-    let mut page = Writer::new(1);
+    let mut page = Writer::new(1, Size::new(576.0, 648.0));
     if let Some(heading) = heading {
         page.text(60.0, 100.0, heading, "tiit", 20.0);
     }
@@ -425,12 +385,12 @@ fn numbers_that_ocr_misread_do_not_hide_the_page() {
 
 #[test]
 fn prose_and_tables_are_no_contents() {
-    let mut prose = Writer::new(1);
+    let mut prose = Writer::new(1, Size::new(576.0, 648.0));
     for line in 0..30 {
         prose.text(60.0, 90.0 + 14.0 * line as f32, &"Gradient descent updates the parameters step by step. ".repeat(2), "tiro", 10.0);
     }
     assert!(parsed(&prose.document).is_none());
-    let mut table = Writer::new(1);
+    let mut table = Writer::new(1, Size::new(576.0, 648.0));
     for (i, value) in ["93", "12", "57", "8", "71", "40", "3"].into_iter().enumerate() {
         table.text(60.0, 100.0 + 15.0 * i as f32, &format!("{} method", NAMES[i].0), "tiro", 10.0);
         table.text(200.0, 100.0 + 15.0 * i as f32, value, "tiro", 10.0);
@@ -456,7 +416,7 @@ fn the_lines_of_a_title_are_joined() {
 
 #[test]
 fn the_longest_piece_of_a_title_gives_its_style() {
-    let mut page = Writer::new(1);
+    let mut page = Writer::new(1, Size::new(576.0, 648.0));
     for i in 0..7 {
         let y = 160.0 + 15.0 * i as f32;
         page.text(60.0, y, &(i + 1).to_string(), "tiro", 10.0);
@@ -472,7 +432,7 @@ fn the_longest_piece_of_a_title_gives_its_style() {
 /// Contents as in the BABOK guide: the page number 0.83 em after the title, closer than the parts of a title may be, and "®" raised (written
 /// as ^); the first row at `top`, headings of chapters before the rows `chapters`.
 fn tight(rows: &[Row], top: f32, heading: Option<&str>, chapters: &[usize], running: Option<&str>) -> Writer {
-    let mut page = Writer::new(1);
+    let mut page = Writer::new(1, Size::new(576.0, 648.0));
     if let Some(running) = running {
         page.text(60.0, 30.0, running, "tiro", 8.0);
     }

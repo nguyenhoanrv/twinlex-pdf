@@ -17,30 +17,31 @@ use super::Found;
 
 const MIN_ITEMS: usize = 3;
 /// Points.
-const COLUMN_TOLERANCE: f64 = 3.0;
+pub(crate) const COLUMN_TOLERANCE: f64 = 3.0;
 const SAME_AREA: f64 = 0.8;
 
 /// Left, top, right, bottom.
-type Edges = [f64; 4];
+pub(crate) type Edges = [f64; 4];
 
 #[derive(Clone, Debug)]
-struct Word {
-    edges: Edges,
-    text: String,
+pub(crate) struct Word {
+    pub(crate) edges: Edges,
+    pub(crate) text: String,
 }
 
-struct Line {
-    edges: Edges,
+#[derive(Clone, Debug)]
+pub(crate) struct Line {
+    pub(crate) edges: Edges,
     /// From left to right.
-    words: Vec<Word>,
+    pub(crate) words: Vec<Word>,
 }
 
-fn middle([x0, y0, x1, y1]: Edges) -> (f64, f64) {
+pub(crate) fn middle([x0, y0, x1, y1]: Edges) -> (f64, f64) {
     ((x0 + x1) / 2.0, (y0 + y1) / 2.0)
 }
 
 /// The visual lines of `words`, top to bottom.
-fn lines_of(mut words: Vec<Word>) -> Vec<Line> {
+pub(crate) fn lines_of(mut words: Vec<Word>) -> Vec<Line> {
     words.sort_by(|a, b| middle(a.edges).1.total_cmp(&middle(b.edges).1).then(a.edges[0].total_cmp(&b.edges[0])));
     let mut lines: Vec<Line> = Vec::new();
     for word in words {
@@ -60,7 +61,7 @@ fn lines_of(mut words: Vec<Word>) -> Vec<Line> {
 }
 
 /// The number of `12`, `12.` or `(12)`.
-fn marker(text: &str) -> Option<u32> {
+pub(crate) fn marker(text: &str) -> Option<u32> {
     let text = text.strip_prefix('(').unwrap_or(text);
     let text = text.strip_suffix(['.', ')']).unwrap_or(text);
     ((1..=3).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())).then(|| text.parse().ok())?
@@ -71,7 +72,7 @@ fn is_bare_number(text: &str) -> bool {
 }
 
 /// The lines that start an item of a numbered list.
-fn item_starts(lines: &[Line]) -> Vec<usize> {
+pub(crate) fn item_starts(lines: &[Line]) -> Vec<usize> {
     let numbered: Vec<(usize, u32, f64)> = lines
         .iter()
         .enumerate()
