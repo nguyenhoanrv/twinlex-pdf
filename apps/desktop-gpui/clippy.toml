@@ -1,0 +1,3 @@
+disallowed-methods = [
+    { path = "gpui::App::dispatch_action", reason = "it borrows the window in front, which the handler of a click already holds, and the command is lost; use Window::dispatch_action" },
+]

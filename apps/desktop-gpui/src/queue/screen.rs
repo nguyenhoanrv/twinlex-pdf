@@ -103,7 +103,7 @@ pub fn ways_on(job: &Job, why: &Explanation, cx: &App) -> Vec<Button> {
         let button = Button::new("retry-other").label(format!("Dịch tiếp bằng {model}"));
         retry(if usage.is_some() { button.outline() } else { button.primary() }, Some(model))
     });
-    let settings = settings.map(|label| Button::new("job-settings").outline().small().label(label).on_click(|_, _, cx| cx.dispatch_action(&OpenSettings)));
+    let settings = settings.map(|label| Button::new("job-settings").outline().small().label(label).on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)));
     [usage_button, Some(retry(again, None)), other, settings, log].into_iter().flatten().collect()
 }
 

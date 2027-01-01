@@ -75,7 +75,7 @@ impl Reader {
                 .child(
                     icon("reader-settings", IconName::Settings, "Cài đặt")
                         .tooltip(hint("Cài đặt", &["⌘", ","]))
-                        .on_click(|_, _, cx| cx.dispatch_action(&OpenSettings)),
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
                 ),
         )
     }

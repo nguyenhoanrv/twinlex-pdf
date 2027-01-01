@@ -258,7 +258,7 @@ impl Render for SettingsView {
         // Leaving would drop what is not saved.
         let welcome = Button::new("show-welcome").outline().small().label("Mở hướng dẫn").disabled(self.is_unsaved(cx)).on_click(|_, window, cx| {
             window.close_dialog(cx);
-            cx.defer(|cx| cx.dispatch_action(&ShowWelcome));
+            window.dispatch_action(Box::new(ShowWelcome), cx);
         });
         let body = v_flex().gap_4().text_sm().child(tabs);
         if self.tab == Tab::Ai {

@@ -37,6 +37,15 @@ fn documents_open_by_their_name_without_accents(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn commands_open_their_dialogs(cx: &mut TestAppContext) {
+    let mut ui = Ui::new(cx);
+    ui.palette("xem phim tat");
+    ui.press("enter");
+    ui.frame();
+    assert!(ui.has_dialog());
+}
+
+#[gpui_kit::test]
 fn words_in_a_translation_lead_to_their_paragraph(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
     let book = ui.book(None);

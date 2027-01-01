@@ -107,6 +107,9 @@ impl<'a> Ui<'a> {
         cx.run_until_parked();
         let window = cx.windows()[0];
         let shell = opened.borrow_mut().take().unwrap();
+        // In front, as where people press its buttons: GPUI sends commands another way when no window is.
+        let _ = cx.update_window(window, |_, window, _| window.activate_window());
+        cx.run_until_parked();
         let mut ui = Self { cx, window, shell, home, files: pdf::Files::new() };
         ui.frame();
         ui

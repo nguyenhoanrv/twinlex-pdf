@@ -498,6 +498,14 @@ fn the_divider_moves_by_keys_mouse_and_returns_on_a_double_click(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+fn the_settings_open_from_the_title_bar(cx: &mut TestAppContext) {
+    let mut ui = Ui::reading(cx);
+    ui.click("reader-settings");
+    ui.frame();
+    assert!(ui.has_dialog());
+}
+
+#[gpui_kit::test]
 fn one_side_alone_and_back_to_the_same_split(cx: &mut TestAppContext) {
     let mut ui = Ui::reading(cx);
     ui.update(|reader, _, cx| reader.set_split(0.4, cx));

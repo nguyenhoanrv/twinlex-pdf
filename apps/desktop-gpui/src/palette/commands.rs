@@ -71,7 +71,7 @@ pub fn all(reading: Option<bool>, cx: &App) -> Vec<Command> {
         ]);
     }
     all.extend([
-        command("Mở PDF", IconName::Plus, |_, _, cx| cx.dispatch_action(&OpenPdf)),
+        command("Mở PDF", IconName::Plus, |_, window, cx| window.dispatch_action(Box::new(OpenPdf), cx)),
         command("Đổi model dịch", IconName::Sparkles, |_, window, cx| open_settings_at(SettingsTab::Ai, window, cx)),
         command("Cài đặt ứng dụng", IconName::Settings, |_, window, cx| open_settings_at(SettingsTab::App, window, cx)),
         if cx.theme().is_dark() {
@@ -79,7 +79,7 @@ pub fn all(reading: Option<bool>, cx: &App) -> Vec<Command> {
         } else {
             command("Chuyển sang giao diện tối", IconName::Moon, |_, _, cx| set_theme(ThemeSetting::Dark, cx))
         },
-        command("Xem phím tắt", IconName::Keyboard, |_, _, cx| cx.dispatch_action(&ShowShortcuts)),
+        command("Xem phím tắt", IconName::Keyboard, |_, window, cx| window.dispatch_action(Box::new(ShowShortcuts), cx)),
     ]);
     all
 }

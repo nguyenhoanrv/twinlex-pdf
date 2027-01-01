@@ -129,7 +129,7 @@ impl Ui<'_> {
     }
 
     fn check_for_updates(&mut self) {
-        self.window(|_, cx| cx.dispatch_action(&CheckForUpdates));
+        self.window(|window, cx| window.dispatch_action(Box::new(CheckForUpdates), cx));
         self.frame();
     }
 }
