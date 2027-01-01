@@ -54,6 +54,14 @@ jobs:
           uv pip install --override "$RUNNER_TEMP/override.txt" -e ../../packages/core zstandard
           echo '{}' > "$RUNNER_TEMP/empty.json"
           uv run --no-project --active python reference/translate.py ../golden/fixtures/text.pdf "$RUNNER_TEMP/py" "$RUNNER_TEMP/empty.json" --cpu
+      - name: Fonts the probe loads at once, and Python only when it needs them
+        run: |
+          export VIRTUAL_ENV="$RUNNER_TEMP/reference"
+          uv run --no-project --active python -c '
+          import json
+          from babeldoc.assets.assets import get_font_and_metadata
+          for name in json.load(open("fonts.json", encoding="utf-8"))["fonts"]:
+              print(get_font_and_metadata(name)[0])'
       - name: The same in Rust, compared
         run: |
           export VIRTUAL_ENV="$RUNNER_TEMP/reference"
