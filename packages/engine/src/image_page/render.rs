@@ -9,11 +9,13 @@ use serde_json::{Value, json};
 
 use super::ink::{Color, Pixels};
 use super::layout::{Block, Layout};
+use super::without_marks;
 use super::place::{MIN_SCALE, Placement, Placer, bgr, exact, overlap, width};
 use crate::drawing::{Canvas, Face, Faces, Run};
 use crate::ocr::Bounds;
 use crate::picture::page::{PagePicture, to_image};
 use crate::picture::{Picture, Plane, filter, inpaint::inpaint};
+use crate::text::one_line;
 
 /// How far a pixel of text is from the ground on a photo.
 const TEXT: f64 = 25.0;
@@ -63,15 +65,11 @@ impl Rendering {
     }
 }
 
-/// The text without tags and case, to tell whether a translation changes anything.
-fn normalized(text: &str) -> String {
-    crate::text::one_line(&super::without_tags(text)).to_lowercase()
-}
-
 /// The translation of a block that changes what the page shows.
 pub fn change<'a>(block: &Block, outputs: &'a Outputs) -> Option<&'a str> {
     let output = outputs.get(&block.id).filter(|output| block.translate && !output.is_empty())?;
-    (normalized(output) != normalized(&block.text)).then_some(output)
+    let normalized = |text: &str| one_line(text).to_lowercase();
+    (normalized(&without_marks(block, output)) != normalized(&block.text)).then_some(output)
 }
 
 /// How far around the text of a block its edges blur into the ground.

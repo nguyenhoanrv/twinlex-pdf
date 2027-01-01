@@ -163,7 +163,7 @@ fn write(out: &mut Rendering, index: usize, page: &PagePicture, labels: &[(&Labe
     for (label, text) in labels {
         let block = &label.block;
         let face = block.style.face;
-        let text = words(text, face.is_bold).into_iter().map(|(word, _)| word).collect::<Vec<_>>().join(" ");
+        let text = words(block, text).into_iter().map(|(word, _)| word).collect::<Vec<_>>().join(" ");
         if text.is_empty() {
             continue;
         }
