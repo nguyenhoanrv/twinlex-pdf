@@ -4,10 +4,10 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::ensure;
-use babeldoc_engine::ir::{RenderOrder, TypesettingIrDocument, TypesettingParagraphContent};
+use babeldoc_engine::ir::{RenderOrder, TranslationIrDocument, TypesettingIrDocument, TypesettingParagraphContent};
 use babeldoc_engine::stages::stages::ocr_classification::OcrMode;
 use babeldoc_engine::translation::{Answer, AskError, Request};
-use babeldoc_engine::{Engine, Fonts, Settings, mupdf as around};
+use babeldoc_engine::{Engine, Fonts, Hooks, Settings, mupdf as around};
 
 use super::stages::Stages;
 use crate::blocking::Blocking;
@@ -83,6 +83,14 @@ fn write_one_after_another(document: &mut TypesettingIrDocument) {
     }
 }
 
+fn typeset(engine: &Engine, document: TranslationIrDocument, is_scan: bool, hooks: &dyn Hooks) -> anyhow::Result<TypesettingIrDocument> {
+    let mut document = engine.typeset(document, hooks)?;
+    if is_scan {
+        write_one_after_another(&mut document);
+    }
+    Ok(document)
+}
+
 impl Pass<'_> {
     /// Changes in the copy of the source what BabelDOC would get wrong; returns whether formula rules were changed.
     fn repair(&self, copy: &Path) -> anyhow::Result<bool> {
@@ -153,10 +161,7 @@ impl Pass<'_> {
         }
         let translations = translations(&translated.tracking);
 
-        let mut document = engine.typeset(translated.document, hooks)?;
-        if self.is_scan {
-            write_one_after_another(&mut document);
-        }
+        let document = typeset(&engine, translated.document, self.is_scan, hooks)?;
         let drawn = drawn_boxes(&document);
         let whole = self.work.join("whole-fonts.pdf");
         let written = engine.write(document, &prepared, &whole, hooks)?;
@@ -171,7 +176,66 @@ impl Pass<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::without_thoughts;
+    use babeldoc_engine::stages::stages::layout_parser::{Coordinate, ModelBox};
+    use babeldoc_engine::{NoHooks, PageBoxes};
+    use mupdf::pdf::PdfDocument;
+    use mupdf::{Point, Rect, Size};
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::drawing::save::save_over;
+    use crate::drawing::{Canvas, Face, Faces, Run};
+    use crate::page_text;
+    use crate::picture::Picture;
+    use crate::picture::page::to_image;
+    use crate::review::requests::source_of_single;
+
+    /// Two paragraphs over the picture of a scan.
+    #[test]
+    fn the_paragraphs_of_a_scan_are_written_one_after_another() {
+        let texts = ["The first paragraph has words of its own.", "Another one follows it, and is longer."];
+        let folder = tempfile::tempdir().unwrap();
+        let [source, target] = ["scan.pdf", "translated.pdf"].map(|name| folder.path().join(name));
+        let (mut scan, size) = (PdfDocument::new(), Size::new(400.0, 300.0));
+        scan.new_page(size).unwrap();
+        let mut page = scan.load_pdf_page(0).unwrap();
+        let faces = Faces::load().unwrap();
+        let mut canvas = Canvas::new(&mut scan, &mut page, &faces).unwrap();
+        canvas.image(&to_image(&Picture::filled(40, 30, [250; 3])).unwrap(), &Rect::new(0.0, 0.0, size.width, size.height)).unwrap();
+        for (n, text) in texts.iter().enumerate() {
+            let face = Face { is_serif: false, is_bold: false };
+            canvas.text(&Run::new(*text, Point::new(40.0, 60.0 + 100.0 * n as f32), 12.0, face, [0.0; 3])).unwrap();
+        }
+        canvas.commit().unwrap();
+        save_over(scan, &source).unwrap();
+
+        // the one font of BabelDOC's family that lies in this repository
+        let font = "NotoSans-Regular.ttf";
+        let table: Value = serde_json::from_str(include_str!("fonts.json")).unwrap();
+        let family = json!({"normal": [font], "script": [font], "fallback": [font], "base": [font]});
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/twinlex/data/fonts");
+        let fonts = Fonts::load(&family, &table["fonts"], &fonts).unwrap();
+        let settings = Settings { lang_out: "vi".into(), ocr_mode: OcrMode::On, rich_text: false, ..Default::default() };
+        let (engine, hooks) = (Engine::new(fonts, settings), &NoHooks);
+        let (mut document, _) = engine.detect_scan(engine.parse(&source, hooks).unwrap(), hooks).unwrap();
+        let boxes = [0.0, 100.0].map(|down| ModelBox {
+            xyxy: [35.0, 45.0 + down, 365.0, 70.0 + down].map(Coordinate::F32),
+            conf: 0.9,
+            class_name: "plain text".into(),
+        });
+        let boxes = |_| Ok(PageBoxes { index: None, mediabox: Some([size.width.into(), size.height.into()]), boxes: boxes.to_vec() });
+        engine.layout(&mut document, boxes, hooks).unwrap();
+        let document = engine.paragraphs(document, &source, &around::MuPdf, hooks).unwrap();
+        let document = engine.styles(document, hooks).unwrap();
+        let in_capitals = |request: &Request<'_>| Ok(Answer::Text(source_of_single(request.prompt).to_uppercase()));
+        let translated = engine.translate(document, &in_capitals, hooks).unwrap();
+        let document = typeset(&engine, translated.document, true, hooks).unwrap();
+        engine.write(document, &source, &target, hooks).unwrap();
+
+        let text = page_text::read(&target).unwrap().remove(0);
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(texts.iter().all(|paragraph| text.contains(&paragraph.to_uppercase())), "{text}");
+    }
 
     #[test]
     fn thoughts_are_no_translation() {
