@@ -386,8 +386,9 @@ impl Reader {
                         .text_color(theme.muted_foreground)
                         .when(on, |row| row.bg(theme.popover).text_color(theme.foreground))
                         .hover(|row| row.bg(theme.sidebar_accent))
-                        .child(div().text_xs().child(format!("Trang {}", place.page + 1)))
-                        .child(div().text_sm().line_height(px(18.0)).line_clamp(2).text_ellipsis().child(StyledText::new(text).with_highlights([(matched, style)])))
+                        // 4 + 16 + 2 × 18 + 4 px fill the row: text that is squeezed loses the marks under its last line.
+                        .child(div().flex_none().text_xs().line_height(px(16.0)).child(format!("Trang {}", place.page + 1)))
+                        .child(div().id("found-words").test_support().flex_none().text_sm().line_height(px(18.0)).line_clamp(2).text_ellipsis().child(StyledText::new(text).with_highlights([(matched, style)])))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.show_found(i, cx);
                             this.panel.went(cx);

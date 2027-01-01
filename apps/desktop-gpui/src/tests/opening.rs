@@ -241,6 +241,9 @@ fn searching_goes_from_place_to_place_on_either_side(cx: &mut TestAppContext) {
     ui.press(&main_key("f"));
     ui.type_text("LINE");
     ui.wait_until("the original is searched", |ui| ui.found() == 2 * PAGES);
+    // Two lines of 18 px, whole: a squeezed row cuts the marks under the last one.
+    let heights: Vec<f32> = ui.window(|window, _| window.find_all("found-words").iter().map(|words| words.bounds().size.height.as_f32()).collect());
+    assert!(!heights.is_empty() && heights.iter().all(|height| *height == 36.0), "{heights:?}");
     ui.press("escape");
     assert_eq!(ui.found(), 0);
 }
