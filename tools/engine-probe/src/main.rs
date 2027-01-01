@@ -1,18 +1,15 @@
 //! Throwaway probe: can Twinlex's Python core be replaced by Rust on BabelDOC's own crates? See README.md.
 
 mod edits;
-mod hidden_text;
 mod images;
-mod into_writer;
 mod layout;
 mod pdf;
 mod pipeline;
-mod translation;
 
 use anyhow::{Result, bail};
 use std::path::PathBuf;
 
-const USAGE: &str = "engine-probe translate SOURCE.pdf OUT_DIR TRANSLATIONS.json [--provider cpu|coreml] [--capture] [--layouts FILE] [--prepared FILE]";
+const USAGE: &str = "engine-probe translate SOURCE.pdf OUT_DIR TRANSLATIONS.json [--provider cpu|coreml] [--capture] [--as-before] [--layouts FILE] [--prepared FILE]";
 
 /// Largest memory use of this process so far, in MB.
 #[cfg(unix)]
@@ -35,13 +32,14 @@ fn main() -> Result<()> {
     };
     let provider = option("--provider").unwrap_or_else(|| if cfg!(target_os = "macos") { "coreml" } else { "cpu" }.into());
     let (layouts, prepared) = (option("--layouts").map(PathBuf::from), option("--prepared").map(PathBuf::from));
-    let capture = args.iter().position(|a| a == "--capture").map(|at| args.remove(at)).is_some();
+    let mut flag = |name: &str| args.iter().position(|a| a == name).map(|at| args.remove(at)).is_some();
+    let (capture, as_before) = (flag("--capture"), flag("--as-before"));
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words.as_slice() {
         ["version"] => println!("engine-probe {}", env!("CARGO_PKG_VERSION")),
         ["translate", source, out, table] => {
             let translations = serde_json::from_slice(&std::fs::read(table)?)?;
-            let options = pipeline::Options { source: source.into(), out: out.into(), translations, provider, capture, layouts, prepared };
+            let options = pipeline::Options { source: source.into(), out: out.into(), translations, provider, capture, as_before, layouts, prepared };
             let mut report = pipeline::run(&options)?;
             report["peak_rss_mb"] = peak_mb().round().into();
             std::fs::write(options.out.join("timing.json"), serde_json::to_vec_pretty(&report)?)?;

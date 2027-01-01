@@ -50,12 +50,10 @@ def keys(texts):
     return [hashlib.sha1(text.strip().encode()).hexdigest()[:16] for text in texts]
 
 
-def sent(python, rust):
-    """The texts given to the translator, in the order of the document where both know it."""
-    tracking = json.loads(next(python.glob("work/*/translate_tracking.json")).read_text())
-    a = [p["input"] for part in tracking.values() for group in part for p in group["paragraph"] if p.get("input")]
-    b = [p["input"] for p in json.loads((rust / "tracking.json").read_text())]
-    return keys(a), keys(b), dict(zip(keys(a) + keys(b), a + b))
+def asked(tracking):
+    """The texts given to the translator and the prompts around them."""
+    paragraphs = [p for part in tracking.values() for group in part for p in group["paragraph"] if p.get("input")]
+    return [p["input"] for p in paragraphs], [t["input"] for p in paragraphs for t in p["llm_translate_trackers"]]
 
 
 def main(python, rust):
@@ -73,12 +71,16 @@ def main(python, rust):
             full, x, y = items[0]
             largest = f", largest {max(numbers):.6g}" if numbers else ""
             print(f"    {len(items):6} {kind}{largest}; first {full}: {str(x)[:60]} / {str(y)[:60]}")
-    a, b, texts = sent(python, rust)
-    only_a, only_b = collections.Counter(a) - collections.Counter(b), collections.Counter(b) - collections.Counter(a)
+    a, a_prompts = asked(json.loads(next(python.glob("work/*/translate_tracking.json")).read_text()))
+    b, b_prompts = asked(json.loads((rust / "translate_tracking.json").read_text()))
+    texts = dict(zip(keys(a) + keys(b), a + b))
+    only_a, only_b = collections.Counter(keys(a)) - collections.Counter(keys(b)), collections.Counter(keys(b)) - collections.Counter(keys(a))
     print(f"source_key: {len(a)} / {len(b)}; only Python {sum(only_a.values())}, only Rust {sum(only_b.values())}")
     for name, only in (("Python", only_a), ("Rust", only_b)):
         for key in list(only)[:10]:
             print(f"    only {name} {key} {texts[key][:100]!r}")
+    same = sum((collections.Counter(a_prompts) & collections.Counter(b_prompts)).values())
+    print(f"prompts: {len(a_prompts)} / {len(b_prompts)}, the same {same}")
 
 
 main(Path(sys.argv[1]), Path(sys.argv[2]))

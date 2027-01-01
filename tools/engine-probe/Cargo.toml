@@ -23,10 +23,7 @@ cv-photo = { version = "0.1.0", package = "opencv-no-c-photo" }
 regex = "1"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
-babeldoc-ir = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
-babeldoc-parser-core = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
-babeldoc-pipeline-stages = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
-babeldoc-writer-core = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
+babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837", features = ["mupdf"] }
 mupdf = { version = "0.8", default-features = false, features = ["base14-fonts", "img"] }
 mupdf-sys = { version = "0.8", default-features = false }
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs", "api-31"] }
@@ -42,7 +39,7 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"
 
 # a patch of the workspace a crate comes from is not applied outside it
 [patch.crates-io]
-lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
+lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837" }
 
 [profile.release]
 debug = false

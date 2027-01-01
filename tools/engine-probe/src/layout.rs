@@ -2,7 +2,7 @@
 
 use crate::pdf::{self, Raster};
 use anyhow::{Context as _, Result};
-use babeldoc_pipeline_stages::stages::layout_parser::{Coordinate, ModelBox};
+use babeldoc_engine::stages::stages::layout_parser::{Coordinate, ModelBox};
 use mupdf::TextPageFlags;
 use mupdf::pdf::PdfDocument;
 use ort::session::Session;

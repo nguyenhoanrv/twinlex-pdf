@@ -13,7 +13,7 @@ Cần font và model mà app đã tải: `~/.cache/babeldoc`, `~/.cache/twinlex/
 
 | Lệnh | Việc |
 | --- | --- |
-| `translate NGUỒN.pdf RA BẢN_DỊCH.json [--provider cpu\|coreml] [--capture] [--layouts FILE]` | cả đường dịch trang chữ, bản dịch lấy từ bảng có sẵn |
+| `translate NGUỒN.pdf RA BẢN_DỊCH.json [--provider cpu\|coreml] [--capture] [--as-before] [--layouts FILE]` | cả đường dịch trang chữ, bản dịch lấy từ bảng có sẵn |
 | `layout NGUỒN.pdf RA [--provider ...]` | chỉ model bố cục: ảnh đầu vào, khung, thời gian |
 | `read THƯ_MỤC_MODEL RA.json ẢNH...` | đọc chữ trong ảnh bằng PP-OCRv6 |
 | `image-ops THƯ_MỤC` | làm lại các lệnh OpenCV mà `reference/images.py` đã ghi |
@@ -25,8 +25,13 @@ Cần font và model mà app đã tải: `~/.cache/babeldoc`, `~/.cache/twinlex/
 `translate.py` tạo kết quả Python, `compare.py` so từng bước, `compare_pdf.py` so PDF và ảnh trang, `layout.py` tách nguyên nhân lệch khung,
 `images.py` và `compare_lines.py` cho chữ trong ảnh, `edits.py` cho việc sửa PDF. Cách dùng nằm ở đầu mỗi file.
 
-`src/translation.rs` và `src/into_writer.rs` chép từ `rust/py_bridge` của BabelDOC (AGPL-3.0), bỏ phần gọi Python.
+Các bước dịch nằm trong crate `babeldoc-engine` của fork `nguyenhoanrv/BabelDOC`, nhánh `twinlex`; chương trình này chỉ thêm model bố cục, ảnh và
+bảng dịch có sẵn. Fork sửa vài lỗi của BabelDOC nên kết quả khác Python 0.8.2 một cách cố ý:
+
+- `--as-before` giữ cách đo ký tự cũ, để mọi bước trước khi dàn chữ và mọi `source_key` giống Python; dàn chữ vẫn không cắt từ.
+- `cut_words.py` đếm từ bị cắt ở cuối dòng, `turned_text.py` đếm chữ xoay còn giữ được, `text_tables.py` so bảng ToUnicode.
+- `cases.py` tạo một PDF có chữ bị hình che, chữ ẩn, trang xoay và mục lục.
 
 ## Chưa làm
 
-Chữ bị hình che, trang xoay khi dò chữ ẩn, sửa bảng ToUnicode sau khi ghi, mục lục, hủy giữa chừng, gọi AI thật.
+Gọi AI thật, hủy giữa chừng từ bên ngoài, OCR trong đường dịch.
