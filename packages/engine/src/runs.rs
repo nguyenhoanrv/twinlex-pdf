@@ -20,7 +20,7 @@ pub const PASSES: [&str; 3] = ["glossary", "draft", "review"];
 /// Always in a line's `timing`, null when the step did not run.
 const TIMING_KEYS: [&str; 4] = ["ocr_s", "glossary_s", "translate_s", "map_s"];
 
-fn now() -> String {
+pub fn now() -> String {
     Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string()
 }
 

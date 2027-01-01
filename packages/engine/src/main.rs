@@ -3,12 +3,13 @@
 use std::ffi::OsString;
 use std::process::exit;
 
+use twinlex_engine::env::Env;
 use twinlex_engine::redact::log;
 use twinlex_engine::{Engine, commands, engine_for, python_core};
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    exit(match engine_for(&args) {
+    exit(match engine_for(&args, &Env::of_this_process()) {
         Engine::Rust => commands::run(&args),
         Engine::Python => {
             if let Some(command) = args.first().filter(|first| !first.to_string_lossy().starts_with('-')) {

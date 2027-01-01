@@ -5,6 +5,8 @@
 
 use std::ffi::OsString;
 
+use crate::env::Env;
+
 pub mod blocking;
 pub mod bundled_assets;
 pub mod cancel;
@@ -17,6 +19,7 @@ pub mod file_errors;
 pub mod files;
 pub mod gateway;
 pub mod glossary;
+pub mod image_pages;
 pub mod install;
 pub mod json;
 pub mod layout;
@@ -25,9 +28,12 @@ pub mod memory;
 pub mod merge;
 pub mod number_check;
 pub mod onnx;
+pub mod onnx_temp;
 pub mod page_text;
 pub mod pages;
+pub mod paragraphs;
 pub mod parallel;
+pub mod pipeline;
 pub mod polish;
 pub mod python_core;
 pub mod redact;
@@ -36,6 +42,7 @@ pub mod review;
 pub mod runs;
 pub mod settings;
 pub mod source;
+pub mod source_lang;
 pub mod text;
 pub mod translator;
 #[cfg(test)]
@@ -47,10 +54,15 @@ pub enum Engine {
     Python,
 }
 
-/// Which engine runs the command in `args` (without the program's name).
-pub fn engine_for(args: &[OsString]) -> Engine {
-    match args.first().and_then(|first| first.to_str()) {
-        Some("annotate" | "catalog" | "check" | "--version") => Engine::Rust,
-        _ => Engine::Python,
-    }
+/// While the translation moves over, this engine only does it when this variable says `rust`. For development.
+pub const CHOICE: &str = "TWINLEX_ENGINE";
+
+/// Which engine runs the command in `args` (without the program's name), in the given environment.
+pub fn engine_for(args: &[OsString], variables: &Env) -> Engine {
+    let is_ours = match args.first().and_then(|first| first.to_str()) {
+        Some("annotate" | "catalog" | "check" | "--version") => true,
+        Some("translate") => variables.get(CHOICE) == Some("rust") && commands::can_translate(args),
+        _ => false,
+    };
+    if is_ours { Engine::Rust } else { Engine::Python }
 }

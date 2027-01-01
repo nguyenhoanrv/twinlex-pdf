@@ -7,11 +7,11 @@ use super::models::Script;
 use crate::glossary::document::{chunks, flatten, split_references};
 use crate::glossary::table::{Terms, read_rows, write_rows};
 use crate::glossary::terms::{apply_review, merge};
-use crate::glossary::{Job, fingerprint, is_reusable, report_path};
+use crate::glossary::{Job, fingerprint, is_reusable, report_path, sha256_of};
 use crate::resume::Resume;
 
-fn core_table() -> &'static Path {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../core/src/twinlex/data/ai-vi.csv"))
+fn core_table() -> &'static str {
+    crate::source_lang::core_table("en")
 }
 
 fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -128,7 +128,8 @@ fn the_next_run_does_not_ask_again() {
 fn a_table_is_used_again_only_for_the_same_work() {
     let folder = tempfile::tempdir().unwrap();
     let (pdf, table) = (Path::new(super::support::TEXT_PDF), folder.path().join("doc.glossary.csv"));
-    let of_model = |model| fingerprint(pdf, None, core_table(), model, "en").unwrap();
+    let pdf = sha256_of(pdf).unwrap();
+    let of_model = |model| fingerprint(&pdf, None, core_table(), model, "en");
     let keys: Vec<String> = of_model("a").as_object().unwrap().keys().cloned().collect();
     assert_eq!(keys, ["pdf_sha256", "pages", "core_sha256", "model", "review", "chunk_tokens", "version"], "as in existing reports");
     write_rows(&table, &pairs(&[("a", "b")])).unwrap();

@@ -1,0 +1,122 @@
+{
+ "family": {
+  "script": [
+   "NotoSans-Italic.ttf",
+   "NotoSans-BoldItalic.ttf",
+   "NotoSerif-Italic.ttf",
+   "NotoSerif-BoldItalic.ttf"
+  ],
+  "normal": [
+   "NotoSerif-Regular.ttf",
+   "NotoSerif-Bold.ttf",
+   "NotoSans-Regular.ttf",
+   "NotoSans-Bold.ttf",
+   "SourceHanSansJP-Regular.ttf",
+   "SourceHanSansJP-Bold.ttf",
+   "SourceHanSansCN-Regular.ttf"
+  ],
+  "fallback": [
+   "SourceHanSansJP-Regular.ttf",
+   "SourceHanSansJP-Bold.ttf",
+   "GoNotoKurrent-Regular.ttf",
+   "GoNotoKurrent-Bold.ttf",
+   "SourceHanSansCN-Regular.ttf"
+  ],
+  "base": [
+   "NotoSans-Regular.ttf"
+  ]
+ },
+ "fonts": {
+  "NotoSerif-Regular.ttf": {
+   "font_name": "Noto Serif Regular",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "c2bbe984e65bafd3bcd38b3cb1e1344f3b7b79d6beffc7a3d883b57f8358559d"
+  },
+  "NotoSerif-Bold.ttf": {
+   "font_name": "Noto Serif Bold",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "28d88d924285eadb9f9ce49f2d2b95473f89a307b226c5f6ebed87a654898312"
+  },
+  "NotoSans-Regular.ttf": {
+   "font_name": "Noto Sans Regular",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "7dfe2bbf97dc04c852d1223b220b63430e6ad03b0dbb28ebe6328a20a2d45eb8"
+  },
+  "NotoSans-Bold.ttf": {
+   "font_name": "Noto Sans Bold",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "ecd38d472c1cad07d8a5dffd2b5a0f72edcd40fff2b4e68d770da8f2ef343a82"
+  },
+  "SourceHanSansJP-Regular.ttf": {
+   "font_name": "Source Han Sans JP Regular",
+   "ascent": 1160,
+   "descent": -288,
+   "encoding_length": 2,
+   "sha3_256": "722cfbdcc0fd83fe07a3d1b10e9e64343c924a351d02cfe8dbb6ec4c6bc38230"
+  },
+  "SourceHanSansJP-Bold.ttf": {
+   "font_name": "Source Han Sans JP Bold",
+   "ascent": 1160,
+   "descent": -288,
+   "encoding_length": 2,
+   "sha3_256": "fb05bd84d62e8064117ee357ab6a4481e1cde931e8e984c0553c8c4b09dc3938"
+  },
+  "SourceHanSansCN-Regular.ttf": {
+   "font_name": "Source Han Sans CN Regular",
+   "ascent": 1160,
+   "descent": -288,
+   "encoding_length": 2,
+   "sha3_256": "b45a80cf3650bfc62aa014e58243c6325e182c4b0c5819e41a583c699cce9a8f"
+  },
+  "NotoSans-Italic.ttf": {
+   "font_name": "Noto Sans Italic",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "830652f61724c017e5a29a96225b484a2ccbd25f69a1b3f47e5f466a2dbed1ad"
+  },
+  "NotoSans-BoldItalic.ttf": {
+   "font_name": "Noto Sans Bold Italic",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "0b6c690a4a6b7d605b2ecbde00c7ac1a23e60feb17fa30d8b972d61ec3ff732b"
+  },
+  "NotoSerif-Italic.ttf": {
+   "font_name": "Noto Serif Italic",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "9b7773c24ab8a29e3c1c03efa4ab652d051e4c209134431953463aa946d62868"
+  },
+  "NotoSerif-BoldItalic.ttf": {
+   "font_name": "Noto Serif Bold Italic",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "b69ee56af6351b2fb4fbce623f8e1c1f9fb19170686a9e5db2cf260b8cf24ac7"
+  },
+  "GoNotoKurrent-Regular.ttf": {
+   "font_name": "Go Noto Kurrent-Regular Regular",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "4324a60d507c691e6efc97420647f4d2c2d86d9de35009d1c769861b76074ae6"
+  },
+  "GoNotoKurrent-Bold.ttf": {
+   "font_name": "Go Noto Kurrent-Bold Bold",
+   "ascent": 1069,
+   "descent": -293,
+   "encoding_length": 2,
+   "sha3_256": "000b37f592477945b27b7702dcad39f73e23e140e66ddff9847eb34f32389566"
+  }
+ }
+}

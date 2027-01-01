@@ -195,6 +195,16 @@ fn is_valid(path: &Path, file: &File) -> bool {
         }
 }
 
+/// The megabytes still to download before `package` is complete below `home`; 0 when it is.
+pub async fn megabytes_missing(package: &Package, home: &Path) -> io::Result<u64> {
+    let wanted = missing(package, &home.join(package.folder)).await?;
+    Ok(megabytes(package, &wanted))
+}
+
+fn megabytes(package: &Package, wanted: &[usize]) -> u64 {
+    (wanted.iter().map(|i| package.files[*i].size).sum::<u64>() as f64 / MB).round() as u64
+}
+
 /// The places in `package.files` of what is not in the folder, or is there with the wrong content.
 async fn missing(package: &Package, folder: &Path) -> io::Result<Vec<usize>> {
     let (files, folder) = (package.files, folder.to_owned());
@@ -359,7 +369,7 @@ fn host(source: &Source) -> String {
 }
 
 fn failure(package: &Package, wanted: &[usize], folder: &Path, reasons: &[String]) -> DownloadError {
-    let megabytes = (wanted.iter().map(|i| package.files[*i].size).sum::<u64>() as f64 / MB).round();
+    let megabytes = megabytes(package, wanted);
     let mut message =
         format!("chưa tải được {} ({megabytes} MB): {}. Kiểm tra mạng rồi thử lại", package.what, reasons.join("; "));
     let mirrors = package.sources.iter().find_map(|source| if let Source::Mirror(urls) = source { Some(urls) } else { None });

@@ -28,7 +28,7 @@ use crate::resume::Resume;
 use crate::review::requests::{GlossaryRows, parse_json};
 use crate::text::{fill, strip};
 use document::{CHUNK_TOKENS, chunks, clean_page, flatten, split_references};
-use table::{Terms, norm, read_rows, read_terms, write_rows};
+use table::{Terms, norm, read_rows, terms_of, write_rows};
 use terms::{apply_review, merge};
 
 /// Part of every fingerprint: work of another version of the glossary step is not used again.
@@ -62,6 +62,10 @@ fn values(answer: &str) -> Vec<Value> {
     }
 }
 
+pub fn sha256_hex(content: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(content))
+}
+
 pub fn sha256_of(path: &Path) -> io::Result<String> {
     let mut hash = Sha256::new();
     io::copy(&mut std::fs::File::open(path)?, &mut hash)?;
@@ -82,12 +86,12 @@ pub fn rows_for_requests(path: &Path) -> io::Result<GlossaryRows> {
     Ok(rows.into_values().collect())
 }
 
-/// Everything that changes the result of this pass. `pages` is the user's text for them.
-pub fn fingerprint(pdf: &Path, pages: Option<&str>, core: &Path, model: &str, source_lang: &str) -> io::Result<Value> {
+/// Everything that changes the result of this pass. `pages` is the user's text for them, `core` the table of the field.
+pub fn fingerprint(pdf_sha256: &str, pages: Option<&str>, core: &str, model: &str, source_lang: &str) -> Value {
     let mut fingerprint = json!({
-        "pdf_sha256": sha256_of(pdf)?,
+        "pdf_sha256": pdf_sha256,
         "pages": pages.filter(|pages| !pages.is_empty()),
-        "core_sha256": sha256_of(core)?,
+        "core_sha256": sha256_hex(core.as_bytes()),
         "model": model,
         "review": true,
         "chunk_tokens": CHUNK_TOKENS,
@@ -96,7 +100,7 @@ pub fn fingerprint(pdf: &Path, pages: Option<&str>, core: &Path, model: &str, so
     if source_lang != "en" {
         fingerprint["source_lang"] = source_lang.into(); // reports without it are of English documents
     }
-    Ok(fingerprint)
+    fingerprint
 }
 
 pub fn report_path(table: &Path) -> PathBuf {
@@ -123,8 +127,8 @@ pub struct Job<'a> {
     pub pages: &'a [String],
     /// The pages to translate; only their terms are extracted.
     pub selected: Option<&'a std::collections::BTreeSet<usize>>,
-    /// The table of the document's field.
-    pub core: &'a Path,
+    /// The table of the document's field, as CSV.
+    pub core: &'a str,
     pub out: &'a Path,
     pub model: &'a dyn Ask,
     pub workers: usize,
@@ -152,7 +156,7 @@ impl Job<'_> {
         let kept: Vec<String> = trimmed.iter().enumerate().filter(|(index, _)| is_selected(index)).map(|(_, page)| flatten(page)).collect();
         let document = kept.join(" ");
         let chunks = chunks(&kept, self.source_lang);
-        let core = read_terms(self.core)?;
+        let core = terms_of(self.core)?;
         log(format!(
             "{}: {} trang ({} trang dùng để rút), {} ký tự, {} khối, bảng ngành {} mục",
             self.pdf.file_name().unwrap_or_default().to_string_lossy(),

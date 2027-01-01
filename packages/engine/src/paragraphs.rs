@@ -1,0 +1,295 @@
+//! The paragraph map, `paragraphs.json`: for each paragraph its place on the page of the source and on the translated one, and both texts.
+//!
+//! It is made from the document as it goes through BabelDOC: what the paragraphs were before the translation ([`SourcePage`]), what was asked
+//! and answered (BabelDOC's tracking), and where the characters of the translation were put ([`drawn_boxes`]).
+//!
+//! Places are parts of the page's CropBox, from its top left corner, as the page is without its rotation.
+
+use std::collections::{HashMap, VecDeque};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use babeldoc_engine::ir::{
+    BoundingBox, ParagraphOrigin, StylesAndFormulasIrDocument, TypesettingIrDocument, TypesettingParagraphContent,
+};
+use babeldoc_engine::stages::translation::llm_only::DocumentTracking;
+use babeldoc_engine::stages::translation::ordinary::PlaceholderRecord;
+use chrono::{DateTime, Local};
+use regex::{Captures, Regex};
+use serde_json::{Value, json};
+use twinlex_contracts::cjk::{join_cjk, strip_cjk_spaces};
+
+use crate::files::write_atomic;
+use crate::glossary::VERSION as ENGINE_VERSION;
+use crate::json::{indented, round};
+use crate::memory::{sha1_hex, source_key};
+use crate::text::{one_line, strip};
+
+pub const FILE_NAME: &str = "paragraphs.json";
+const VERSION: u64 = 1;
+/// How far letters reach below the baseline (g, p, the dot below in Vietnamese), as a part of the font size.
+const DESCENT: f64 = 0.25;
+
+static STYLE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"</?style[^>]*>").expect("a valid pattern"));
+static FORMULA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{v(\d+)\}").expect("a valid pattern"));
+static BLANKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[ \t]+").expect("a valid pattern"));
+
+/// Which rules found the paragraphs of a translation: BabelDOC's own, or those of the engine, which measures characters better. A paragraph
+/// that is found differently has another source key, so a document keeps the rules of its first translation. Kept in `generator`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Generator {
+    PythonCore,
+    Engine,
+}
+
+impl Generator {
+    const ENGINE: &str = "twinlex-engine";
+
+    fn text(self) -> String {
+        format!("{} {ENGINE_VERSION}", if self == Self::Engine { Self::ENGINE } else { "twinlex" })
+    }
+
+    /// The rules of the translation in `out_dir`; those of the engine when there is none.
+    pub fn of_translation(out_dir: &Path) -> Self {
+        let text = match std::fs::read_to_string(out_dir.join(FILE_NAME)) {
+            Ok(text) => text,
+            Err(_) if out_dir.join("result.json").exists() => return Self::PythonCore, // a translation without a map
+            Err(_) => return Self::Engine,
+        };
+        let map: Value = serde_json::from_str(&text).unwrap_or_default();
+        let is_engine = map["generator"].as_str().is_some_and(|generator| generator.split(' ').next() == Some(Self::ENGINE));
+        if is_engine { Self::Engine } else { Self::PythonCore }
+    }
+}
+
+/// A paragraph before the translation.
+#[derive(Clone, Debug)]
+pub struct SourceParagraph {
+    /// BabelDOC's name for it in this run.
+    pub id: String,
+    pub place: [f64; 4],
+    pub text: String,
+    /// What the layout model calls the area, such as `title` or `plain text`.
+    pub layout_label: String,
+}
+
+/// The paragraphs of a page that BabelDOC may translate, in its order.
+#[derive(Clone, Debug)]
+pub struct SourcePage {
+    /// From 0.
+    pub number: u32,
+    pub paragraphs: Vec<SourceParagraph>,
+}
+
+/// The place of a box in points from the bottom left corner. `None` on a page without an area.
+fn place(found: &BoundingBox, crop: &BoundingBox) -> Option<[f64; 4]> {
+    let (width, height) = (crop.x2 - crop.x, crop.y2 - crop.y);
+    let part = |v: f64| round(v.clamp(0.0, 1.0), 5);
+    (width > 0.0 && height > 0.0).then(|| {
+        [
+            part((found.x - crop.x) / width),
+            part((crop.y2 - found.y2) / height),
+            part((found.x2 - crop.x) / width),
+            part((crop.y2 - found.y) / height),
+        ]
+    })
+}
+
+fn debug_id(origin: &ParagraphOrigin) -> Option<(&str, &str)> {
+    match origin {
+        ParagraphOrigin::DocumentText { debug_id, raw_layout_label, .. } if !debug_id.0.is_empty() => Some((&debug_id.0, raw_layout_label)),
+        _ => None,
+    }
+}
+
+/// The paragraphs of the document before its translation.
+pub fn source_pages(document: &StylesAndFormulasIrDocument) -> Vec<SourcePage> {
+    let pages = document.pages().iter().map(|page| {
+        let paragraphs = page.paragraphs().iter().filter_map(|paragraph| {
+            let (id, label) = debug_id(paragraph.origin())?;
+            Some(SourceParagraph {
+                id: id.to_owned(),
+                place: place(paragraph.bounding_box().as_ref()?, page.cropbox())?,
+                text: paragraph.unicode().clone()?,
+                layout_label: label.to_owned(),
+            })
+        });
+        SourcePage { number: page.page_number().0, paragraphs: paragraphs.collect() }
+    });
+    pages.collect()
+}
+
+/// Where the characters of each paragraph were put, by BabelDOC's name for it. A paragraph that stayed as it was is not in it.
+pub fn drawn_boxes(document: &TypesettingIrDocument) -> HashMap<String, [f64; 4]> {
+    let mut found = HashMap::new();
+    for page in document.pages() {
+        for paragraph in page.paragraphs() {
+            let Some((id, _)) = debug_id(paragraph.origin()) else { continue };
+            let mut area: Option<BoundingBox> = None;
+            for part in paragraph.content() {
+                let TypesettingParagraphContent::RenderedCharacter { value: character } = part else { continue };
+                let Some(size) = page.styles().get(*character.style()).font_size else { continue };
+                // from the baseline up by the font size: how high a glyph is depends on the font
+                let BoundingBox { x, y, x2, .. } = *character.bounding_box();
+                let one = BoundingBox { x, y: y - DESCENT * size, x2, y2: y + size };
+                area = Some(area.map_or(one, |all| BoundingBox {
+                    x: all.x.min(one.x),
+                    y: all.y.min(one.y),
+                    x2: all.x2.max(one.x2),
+                    y2: all.y2.max(one.y2),
+                }));
+            }
+            if let Some(place) = area.and_then(|area| place(&area, page.cropbox())) {
+                found.insert(id.to_owned(), place);
+            }
+        }
+    }
+    found
+}
+
+/// What BabelDOC asked for a paragraph, and the answer it used.
+#[derive(Clone, Debug, Default)]
+pub struct Translation {
+    /// The place of its page, or of its pair of paragraphs across a page or column break, in BabelDOC's list.
+    pub group: usize,
+    pub source: String,
+    /// With placeholders, as [`Self::source`] has them; it is the source text where no model answered.
+    pub output: String,
+    /// The text on the page.
+    pub page_text: String,
+    /// The characters of each formula, by the number of its placeholder.
+    pub formulas: HashMap<String, String>,
+}
+
+/// Every paragraph that was asked for and answered.
+pub fn translations(tracking: &DocumentTracking) -> Vec<Translation> {
+    let groups = [&tracking.page, &tracking.cross_page, &tracking.cross_column];
+    let all = groups.into_iter().flat_map(|groups| groups.iter().enumerate());
+    let items = all.flat_map(|(group, page)| page.paragraph.iter().map(move |item| (group, item)));
+    let read = items.filter_map(|(group, item)| {
+        let formulas = item.placeholders.iter().filter_map(|placeholder| match placeholder {
+            PlaceholderRecord::Formula { id, chars, .. } => Some((id.to_string(), chars.clone().unwrap_or_default())),
+            PlaceholderRecord::RichText { .. } => None,
+        });
+        Some(Translation {
+            group,
+            source: item.input.clone()?,
+            output: item.output.clone()?,
+            page_text: item.pdf_unicode.clone()?,
+            formulas: formulas.collect(),
+        })
+    });
+    read.collect()
+}
+
+/// The translation as one reads it: without style tags, and with the characters of the formulas.
+fn readable(translation: &Translation) -> String {
+    let text = STYLE_TAG.replace_all(&translation.output, "");
+    let text = FORMULA.replace_all(&text, |found: &Captures<'_>| translation.formulas.get(&found[1]).cloned().unwrap_or_default());
+    strip(&BLANKS.replace_all(&text, " ")).to_owned()
+}
+
+/// The characters of a text in a fixed order.
+fn characters(text: &str) -> String {
+    let mut found: Vec<char> = text.chars().filter(|c| !crate::text::is_space(*c)).collect();
+    found.sort_unstable();
+    found.into_iter().collect()
+}
+
+/// For each page its translated paragraphs in BabelDOC's order, each with its translation. Paragraphs that were not translated (a label
+/// inside a figure, a number) are left out.
+fn join<'a>(pages: &'a [SourcePage], all: &'a [Translation]) -> Vec<Vec<(&'a SourceParagraph, &'a Translation)>> {
+    let mut by_text: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    for (i, translation) in all.iter().enumerate() {
+        by_text.entry(&translation.page_text).or_default().push_back(i);
+    }
+    let mut chosen: HashMap<(usize, usize), usize> = HashMap::new();
+    for (page_index, page) in pages.iter().enumerate() {
+        for (n, paragraph) in page.paragraphs.iter().enumerate() {
+            let Some(candidates) = by_text.get_mut(&paragraph.text[..]) else { continue };
+            // the same page first, then in order
+            let at = candidates.iter().position(|i| all[*i].group == page_index).unwrap_or(0);
+            if let Some(i) = candidates.remove(at) {
+                chosen.insert((page_index, n), i);
+            }
+        }
+    }
+    // BabelDOC changes the order of the characters in some paragraphs with superscripts just before it translates them
+    let left = by_text.into_values().flatten();
+    let mut by_characters: HashMap<(usize, String), usize> = left.map(|i| ((all[i].group, characters(&all[i].page_text)), i)).collect();
+    for (page_index, page) in pages.iter().enumerate() {
+        for (n, paragraph) in page.paragraphs.iter().enumerate().filter(|(n, _)| !chosen.contains_key(&(page_index, *n))).collect::<Vec<_>>() {
+            if let Some(i) = by_characters.remove(&(page_index, characters(&paragraph.text))) {
+                chosen.insert((page_index, n), i);
+            }
+        }
+    }
+    let of_page = |(page_index, page): (usize, &'a SourcePage)| {
+        let found = page.paragraphs.iter().enumerate().filter_map(|(n, paragraph)| Some((paragraph, &all[*chosen.get(&(page_index, n))?])));
+        found.collect()
+    };
+    pages.iter().enumerate().map(of_page).collect()
+}
+
+/// The page, the place on it and a part of the text's hash: the same text can be on one page twice.
+fn paragraph_id(page: u32, index: usize, text: &str) -> String {
+    format!("p{page}-{index:02}-{}", &sha1_hex(text)[..6])
+}
+
+/// The paragraphs of the map. `drawn` are the places of [`drawn_boxes`]; without one, the translation lies where its source was.
+pub fn records(pages: &[SourcePage], translations: &[Translation], drawn: &HashMap<String, [f64; 4]>) -> Vec<Value> {
+    let mut records = Vec::new();
+    for (page, found) in pages.iter().zip(join(pages, translations)) {
+        let number = page.number + 1;
+        for (index, (paragraph, translation)) in found.into_iter().enumerate() {
+            let text = strip_cjk_spaces(&one_line(&translation.page_text)); // Japanese: spaces at line breaks are not part of the text
+            records.push(json!({
+                "id": paragraph_id(number, index + 1, &text),
+                "page": number,
+                "kind": "body",
+                "layout_label": paragraph.layout_label,
+                "src_box": paragraph.place,
+                "dst_boxes": [drawn.get(&paragraph.id).unwrap_or(&paragraph.place)],
+                "src_text": text,
+                "dst_text": readable(translation),
+                "source_key": source_key(&translation.source),
+                // as the model got it, with placeholders, for edits by hand and the checks of the guard
+                "src_raw": strip(&translation.source),
+                "dst_raw": strip(&translation.output),
+            }));
+        }
+    }
+    records
+}
+
+/// The title of the document and its translation: the first titles on page 1 that follow each other, because a title over two lines often
+/// becomes two paragraphs. The largest text of the page is no guide: it is usually the arXiv stamp in the margin.
+pub fn title(records: &[Value]) -> Option<(String, String)> {
+    let first_page = records.iter().filter(|record| record["page"] == 1 && record["kind"] == "body");
+    let titles = first_page.skip_while(|record| record["layout_label"] != "title").take_while(|record| record["layout_label"] == "title");
+    let titles: Vec<&Value> = titles.collect();
+    let text = |name: &'static str| titles.iter().map(move |record| record[name].as_str().unwrap_or_default());
+    let source = join_cjk(text("src_text")); // a Japanese title over two lines has no space in between
+    (!source.is_empty()).then(|| (source, one_line(&text("dst_text").collect::<Vec<_>>().join(" "))))
+}
+
+/// Writes the map of `records`, which are in order already.
+pub fn write(out_dir: &Path, source_pdf: &str, records: &[Value], started: DateTime<Local>, generator: Generator) -> io::Result<PathBuf> {
+    let map = json!({
+        "version": VERSION,
+        "source_pdf": source_pdf,
+        "run_started_at": started.format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
+        "generator": generator.text(),
+        "paragraphs": records,
+    });
+    let path = out_dir.join(FILE_NAME);
+    write_atomic(&path, &indented(&map, 1))?;
+    Ok(path)
+}
+
+#[cfg(test)]
+pub fn place_of(found: [f64; 4], crop: [f64; 4]) -> Option<[f64; 4]> {
+    let bounds = |[x, y, x2, y2]: [f64; 4]| BoundingBox { x, y, x2, y2 };
+    place(&bounds(found), &bounds(crop))
+}

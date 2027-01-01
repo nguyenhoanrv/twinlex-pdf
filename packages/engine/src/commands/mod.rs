@@ -3,6 +3,7 @@
 pub mod annotate;
 pub mod catalog;
 pub mod check;
+pub mod translate;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -30,15 +31,26 @@ enum Command {
     Catalog(catalog::Args),
     /// kiểm file cấu hình và kết nối tới model bằng một yêu cầu rẻ nhất; in một dòng JSON {ok, model, latency_s, price_known, error}
     Check(check::Args),
+    /// dịch PDF sang tiếng Việt, giữ nguyên bố cục
+    Translate(Box<translate::Args>),
 }
 
 fn runtime() -> io::Result<tokio::runtime::Runtime> {
     tokio::runtime::Builder::new_current_thread().enable_all().build()
 }
 
+fn with_name(args: &[OsString]) -> impl Iterator<Item = OsString> {
+    std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned())
+}
+
+/// Whether this engine does all of the translation these arguments ask for. Those it cannot read are for the Python core to judge.
+pub fn can_translate(args: &[OsString]) -> bool {
+    matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if translate::is_ours(&args))
+}
+
 /// Runs the command and returns the exit code. Wrong arguments, `--help` and `--version` end the process here (2, 0 and 0).
 pub fn run(args: &[OsString]) -> i32 {
-    let cli = Cli::parse_from(std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned()));
+    let cli = Cli::parse_from(with_name(args));
     log(format!("lõi Rust chạy lệnh {}", args[0].to_string_lossy()));
     let variables = Env::of_this_process();
     let (answer, ok) = match &cli.command {
@@ -47,6 +59,7 @@ pub fn run(args: &[OsString]) -> i32 {
             Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
             Err(e) => (Err(e.to_string()), false),
         },
+        Command::Translate(args) => return translate::run(args, variables),
         Command::Check(args) => match runtime() {
             Ok(runtime) => {
                 let report = runtime.block_on(check::run(args, variables));

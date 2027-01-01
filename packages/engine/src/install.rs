@@ -20,6 +20,11 @@ impl Bundle {
     pub fn gateway(&self) -> PathBuf {
         self.0.join("gateway").join(GATEWAY)
     }
+
+    /// The files of BabelDOC that the app carries.
+    pub fn babeldoc(&self) -> PathBuf {
+        self.0.join("models/babeldoc")
+    }
 }
 
 /// The executable's own path, with links followed: a link in `~/.local/bin` must lead back to the core.

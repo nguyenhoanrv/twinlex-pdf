@@ -1,0 +1,583 @@
+//! The steps of one run, and the files it leaves.
+//!
+//! The translation that is there stays as it is until the new one is complete: everything is made in a folder of its own inside the output
+//! folder, and put in place in the last step, which a cancellation no longer stops.
+
+use std::collections::BTreeSet;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use chrono::{DateTime, Local};
+use mupdf::MetadataName;
+use serde_json::{Value, json};
+
+use super::babeldoc::{Pass, Translated};
+use super::calls::Models;
+use super::run_log::RunLog;
+use super::stages::{Stages, TRANSLATE, finishing};
+use super::{Options, assets, fonts, is_good, read_result, segment_of};
+use crate::blocking::Blocking;
+use crate::bundled_assets::copy_babeldoc_assets;
+use crate::downloads::{self, JAPANESE_FONTS, LAYOUT_MODEL, Package};
+use crate::edits::{self, Overrides, USER_GLOSSARY_FILE};
+use crate::events::Progress;
+use crate::file_errors::{code_of, open_pdf};
+use crate::files::{remove_if_there, write_atomic};
+use crate::gateway::Gateways;
+use crate::glossary::table::{Terms, for_babeldoc};
+use crate::glossary::{self, fingerprint, is_reusable, rows_for_requests, sha256_hex, sha256_of};
+use crate::install;
+use crate::json::{indented, round};
+use crate::llm::LlmError;
+use crate::memory::Memory;
+use crate::merge::Merger;
+use crate::page_text::count_chars;
+use crate::pages::{canonical, to_spec};
+use crate::paragraphs::{self, Generator};
+use crate::redact::redact;
+use crate::resume::Resume;
+use crate::runs::{self, Run};
+use crate::settings::Settings;
+use crate::source_lang::{ENGLISH, core_table};
+use crate::text::one_line;
+use crate::translator::{Setup, Translator};
+
+const MEMORY_FILE: &str = "translations.json";
+/// The memory while the run goes; it takes the name of the old one at the end.
+const NEW_MEMORY_FILE: &str = ".translations.new.json";
+const REVIEW_FILE: &str = "review.jsonl";
+const WORK_FOLDER: &str = ".map-work";
+
+/// The document of a run.
+pub struct Input {
+    pub pdf: PathBuf,
+    pub out_dir: PathBuf,
+    /// The text of every page.
+    pub text: Vec<String>,
+    /// The pages to translate, from 0; `None` takes them all.
+    pub selected: Option<BTreeSet<usize>>,
+    pub lang: &'static str,
+}
+
+/// A run in progress.
+struct Job<'a> {
+    input: Input,
+    options: &'a Options,
+    settings: &'a Settings,
+    progress: &'a Progress,
+    blocking: &'a Blocking,
+    run: &'a mut Run,
+    models: Models,
+    resume: Arc<Resume>,
+    run_log: RunLog,
+    /// The PDF's name without its ending.
+    name: String,
+    /// The table of the document's field, as CSV.
+    core: String,
+    home: PathBuf,
+    clock: Instant,
+    started_at: DateTime<Local>,
+}
+
+/// A folder that is gone when the run ends, however it ends.
+struct WorkFolder(PathBuf);
+
+impl WorkFolder {
+    fn new(path: PathBuf) -> io::Result<Self> {
+        let _ = std::fs::remove_dir_all(&path); // left by a killed run
+        std::fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for WorkFolder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What the translation works with besides the models.
+struct Prepared {
+    glossary: PathBuf,
+    memory: Arc<Memory>,
+    overrides: Overrides,
+    user_terms: Terms,
+    replay: bool,
+}
+
+/// Runs all steps, and returns the partial work for the caller to delete. `run` has the result and the costs, also when it fails.
+pub fn run(
+    input: Input,
+    options: &Options,
+    settings: &Settings,
+    gateways: &Arc<Gateways>,
+    progress: &Progress,
+    blocking: &Blocking,
+    run: &mut Run,
+) -> anyhow::Result<Arc<Resume>> {
+    let clock = Instant::now();
+    std::fs::create_dir_all(&input.out_dir)?;
+    run.started = true;
+    run.result = json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "status": "error",
+        "input": input.pdf.to_string_lossy(),
+        "out_dir": input.out_dir.to_string_lossy(),
+        "pages": options.pages,
+        "model": settings.model,
+        "review_model": run.review_model,
+        "qps": settings.qps,
+        "workers": settings.workers,
+        "source_lang": input.lang,
+        "run_id": run.run_id,
+        "run_ids": [run.run_id],
+        "total_pages": input.text.len(),
+        "image_mode": options.image_mode,
+        "timing": {},
+    });
+    let run_log = RunLog::open(&input.out_dir.join("run.log"))?;
+    let out_dir = input.out_dir.clone();
+
+    let all = (0..input.text.len()).collect();
+    let pages = input.selected.as_ref().unwrap_or(&all);
+    let counts = count_chars(&input.text);
+    (run.pages, run.page_count) = (to_spec(pages), pages.len() as u64);
+    run.chars = pages.iter().map(|page| counts[*page] as u64).sum();
+
+    let made = (|| {
+        let models = Models::new(settings, gateways, blocking)?;
+        let core = options.core.as_ref().map_or_else(|| Ok(core_table(input.lang).to_owned()), std::fs::read_to_string)?;
+        let resume = Resume::new(&out_dir, resume_fingerprint(&input, options, settings, &core)?);
+        anyhow::Ok((models, core, resume))
+    })();
+    let (finished, resume, models) = match made {
+        Err(e) => (Err(e), None, None),
+        Ok((models, core, resume)) => {
+            let (resume, spent) = (Arc::new(resume), models.clone());
+            progress.set_cost_source(move || spent.cost());
+            let name = input.pdf.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let (kept, used, started_at) = (resume.clone(), models.clone(), Local::now());
+            let home = downloads::home();
+            let finished = home.map_err(Into::into).and_then(|home| {
+                let job =
+                    Job { input, options, settings, progress, blocking, run, models, resume, run_log, name, core, home, clock, started_at };
+                job.steps()
+            });
+            (finished, Some(kept), Some(used))
+        }
+    };
+    let result = &mut run.result;
+    if let Some(models) = &models {
+        run.usage = models.usage();
+        if result.get("usage").is_none() {
+            set_costs(result, &run.usage); // a failed run has spent money too
+        }
+    }
+    let log = |message: String| progress.log(message);
+    match &finished {
+        Ok(()) => result["status"] = "ok".into(),
+        Err(_) if blocking.cancel.is_cancelled() => result["status"] = "cancelled".into(),
+        Err(error) => {
+            result["error"] = redact(&format!("{error:#}")).into();
+            if let Some(code) = code_of(error.as_ref()) {
+                if let (true, Some(resume)) = (error.is::<LlmError>(), &resume) {
+                    resume.stop(&code); // a problem with a file says nothing about the model
+                }
+                result["error_code"] = code.into();
+            }
+        }
+    }
+    if let Err(e) = remove_if_there(&out_dir.join(NEW_MEMORY_FILE)) {
+        log(format!("   cảnh báo: không xóa được {NEW_MEMORY_FILE}: {e}"));
+    }
+    if let Some(Err(e)) = resume.as_ref().map(|resume| resume.save(true)) {
+        log(format!("   cảnh báo: không ghi được phần dở dang: {e}"));
+    }
+    result["elapsed_s"] = elapsed(clock, run.download_s).into();
+    result["finished_at"] = runs::now().into();
+    let is_ok = result["status"] == "ok";
+    // a failed or cancelled run must not hide the good translation that is there
+    let hides = !is_ok && read_result(&out_dir).is_some_and(|old| is_good(&old) && has_outputs(&old));
+    write_atomic(&out_dir.join(if hides { "last-run.json" } else { "result.json" }), &indented(result, 2))?;
+    finished?;
+    if let Err(e) = prune_review_log(&out_dir, &run.run_id) {
+        log(format!("   cảnh báo: không dọn được nhật ký soát cũ: {e}")); // the app only reads the lines of the run
+    }
+    resume.ok_or_else(|| anyhow::anyhow!("no partial work"))
+}
+
+/// Everything that changes the translation of a paragraph, or the terms of a part of the text: only partial work with the same fingerprint is
+/// used again.
+fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, core: &str) -> io::Result<Value> {
+    let hash = |path: Option<&Path>| path.filter(|path| path.is_file()).map(sha256_of).transpose();
+    let mut fingerprint = json!({
+        "pdf_sha256": sha256_of(&input.pdf)?,
+        "pages": input.selected.as_ref().map(to_spec),
+        "core_sha256": sha256_hex(core.as_bytes()),
+        "glossary_sha256": hash(options.glossary.as_deref())?,
+        "book_glossary_sha256": null,
+        "user_glossary_sha256": hash(Some(&input.out_dir.join(USER_GLOSSARY_FILE)))?,
+        "model": settings.model,
+        "review_model": options.review.then_some(&settings.review_model),
+        "glossary_model": settings.glossary_model,
+        "review": options.review,
+        "version": glossary::VERSION,
+    });
+    if input.lang != ENGLISH {
+        fingerprint["source_lang"] = input.lang.into(); // partial work without it is of English documents
+    }
+    Ok(fingerprint)
+}
+
+/// Whole seconds, without the downloads.
+fn elapsed(clock: Instant, download_s: f64) -> u64 {
+    round((clock.elapsed().as_secs_f64() - download_s).max(0.0), 0) as u64
+}
+
+fn set_costs(result: &mut Value, usage: &[(&'static str, crate::llm::Usage)]) {
+    let usages = || usage.iter().map(|(_, usage)| usage);
+    result["usage"] = usage.iter().map(|(pass, usage)| ((*pass).to_owned(), usage.to_json())).collect::<serde_json::Map<_, _>>().into();
+    result["cost_usd"] = runs::cost(usages());
+    result["billing"] = runs::billing(usages()).name().into();
+}
+
+fn has_outputs(result: &Value) -> bool {
+    result["outputs"].as_array().into_iter().flatten().any(|path| path.as_str().is_some_and(|path| Path::new(path).is_file()))
+}
+
+/// Keeps the lines of `review.jsonl` that belong to this run. Only once the new translation is complete: before that the old one counts.
+fn prune_review_log(out_dir: &Path, run_id: &str) -> io::Result<()> {
+    let path = out_dir.join(REVIEW_FILE);
+    let text = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        text => text?,
+    };
+    let is_kept = |line: &&str| serde_json::from_str::<Value>(line).is_ok_and(|line| line["run_id"] == run_id);
+    write_atomic(&path, &text.lines().filter(is_kept).map(|line| format!("{line}\n")).collect::<String>())
+}
+
+impl Job<'_> {
+    fn log(&self, message: impl std::fmt::Display) {
+        let message = message.to_string();
+        self.run_log.add(&message);
+        self.progress.log(message);
+    }
+
+    fn time(&mut self, step: &str, since: Instant) {
+        self.run.result["timing"][step] = round(since.elapsed().as_secs_f64(), 1).into();
+    }
+
+    fn steps(mut self) -> anyhow::Result<()> {
+        let bundled = install::bundle().map(|bundle| bundle.babeldoc()).filter(|folder| folder.is_dir());
+        let cache = self.home.join(".cache/babeldoc");
+        self.blocking.finish(copy_babeldoc_assets(bundled.as_deref(), &cache, &self.blocking.cancel))?;
+        self.open_partial_work()?;
+        let with_japanese = self.get_downloads()?; // the last of them, and still before the first paid call
+        let glossary = self.make_glossary()?;
+        self.blocking.check()?;
+        let prepared = self.load_memory(glossary)?;
+
+        let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
+        let generator = Generator::of_translation(&self.input.out_dir);
+        let translated = self.translate(&prepared, &work.0, generator, with_japanese)?;
+        for (is_on, what) in [
+            (self.options.toc, "dựng lại trang mục lục"),
+            (self.options.figure_labels, "dịch chữ trong hình"),
+            (self.options.retouch, "vẽ lại tiêu đề và danh sách tài liệu tham khảo"),
+        ] {
+            if is_on {
+                self.log(format!("   lõi Rust chưa có bước {what}: bỏ qua"));
+            }
+        }
+        self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
+        self.put_in_place(&prepared, &translated, generator)
+    }
+
+    fn open_partial_work(&self) -> anyhow::Result<()> {
+        let reused = self.resume.open(self.options.ignore_cache)?;
+        if reused > 0 {
+            self.log(format!("== Dùng lại {reused} đoạn đã dịch của lần chạy trước bị lỗi hoặc hủy"));
+        }
+        let earlier = self.resume.earlier_models();
+        if !earlier.is_empty() {
+            self.log(format!("   phần đó dịch bằng {}; phần còn thiếu dịch bằng {}", earlier.join(", "), self.settings.model));
+        }
+        Ok(())
+    }
+
+    fn get(&mut self, package: &Package) -> anyhow::Result<()> {
+        let (done, took) = match assets::get(package, &self.home, self.progress, self.blocking) {
+            Ok(took) => (Ok(()), took),
+            Err((e, took)) => (Err(e), took),
+        };
+        self.run.download_s += took.as_secs_f64();
+        done.map_err(Into::into)
+    }
+
+    /// Returns whether the Japanese fonts are used.
+    fn get_downloads(&mut self) -> anyhow::Result<bool> {
+        if !self.resume.earlier_models().is_empty() {
+            self.run.result["models"] = self.resume.all_models().into();
+        }
+        self.get(&LAYOUT_MODEL)?;
+        let is_selected = |page: usize| self.input.selected.as_ref().is_none_or(|selected| selected.contains(&page));
+        let pages = self.input.text.iter().enumerate().filter(|(page, _)| is_selected(*page)).map(|(_, text)| text);
+        // fonts that are there are used, so they must be intact even when this document does not need them
+        let with_japanese = fonts::japanese_are_there(&self.home) || fonts::needs_japanese(self.input.lang, pages);
+        if with_japanese {
+            self.get(&JAPANESE_FONTS)?;
+        }
+        Ok(with_japanese)
+    }
+
+    /// The glossary to use: the user's, the one of an earlier run, or a new one, which the model reviews even with the review off: a wrong
+    /// term would be wrong in the whole document.
+    fn make_glossary(&mut self) -> anyhow::Result<PathBuf> {
+        if let Some(given) = &self.options.glossary {
+            for_babeldoc(given).map_err(|e| anyhow::Error::from(e).context(format!("không đọc được bảng thuật ngữ {}", given.display())))?;
+            self.run.result["glossary"] = given.to_string_lossy().into();
+            return Ok(given.clone());
+        }
+        let since = Instant::now();
+        let path = self.input.out_dir.join(format!("{}.glossary.csv", self.name));
+        let model = &self.settings.glossary_model;
+        let fingerprint =
+            fingerprint(&sha256_of(&self.input.pdf)?, self.options.pages.as_deref(), &self.core, model, self.input.lang);
+        self.run.result["glossary_report"] = glossary::report_path(&path).to_string_lossy().into();
+        if !self.options.ignore_cache && is_reusable(&path, &fingerprint, &self.resume.earlier_models()) {
+            self.log(format!(
+                "== Lượt 0: dùng lại bảng thuật ngữ {} (cùng PDF, trang, bảng ngành, model và phiên bản)",
+                path.display()
+            ));
+            self.run.result["glossary_reused"] = true.into();
+        } else {
+            self.progress.stage("glossary", "Rút và soát bảng thuật ngữ");
+            self.log(format!("== Lượt 0: rút và soát bảng thuật ngữ (model: {model}) -> {}", path.display()));
+            let (run_log, progress) = (&self.run_log, self.progress);
+            let log = |message: String| {
+                run_log.add(&message);
+                progress.log(message);
+            };
+            let job = glossary::Job {
+                pdf: &self.input.pdf,
+                pages: &self.input.text,
+                selected: self.input.selected.as_ref(),
+                core: &self.core,
+                out: &path,
+                model: &self.models.glossary,
+                workers: self.settings.workers,
+                source_lang: self.input.lang,
+                resume: Some(&self.resume),
+                fingerprint,
+                log: &log,
+                progress: &|done, total| progress.units("glossary", done, total),
+            };
+            let usage = job.run()?;
+            self.run.result["glossary_usage"] = usage.to_json();
+        }
+        self.time("glossary_s", since);
+        self.run.result["glossary"] = path.to_string_lossy().into();
+        Ok(path)
+    }
+
+    /// Whether the translations in the memory were made with the table in use.
+    fn memory_fits(&self, memory: &Path) -> bool {
+        let Some(given) = &self.options.glossary else { return self.run.result["glossary_reused"] == true };
+        let changed = |path: &Path| path.metadata().and_then(|found| found.modified());
+        matches!((changed(given), changed(memory)), (Ok(table), Ok(memory)) if table <= memory)
+    }
+
+    /// The translation memory, and the user's edits over the glossary and the paragraphs.
+    ///
+    /// The memory answers when the same model made it with the same glossary, so that translating again costs nothing; and always when there
+    /// are edits, which belong to its paragraphs.
+    fn load_memory(&mut self, mut glossary: PathBuf) -> anyhow::Result<Prepared> {
+        let out_dir = self.input.out_dir.clone();
+        let old = out_dir.join(MEMORY_FILE);
+        let mut memory = Memory::new(Some(old.clone()), self.input.lang);
+        let has_edits = !edits::load_overrides(&out_dir, |_| None).0.is_empty();
+        let replay = !self.options.ignore_cache && (has_edits || self.memory_fits(&old)) && memory.load(Some(&self.settings.model));
+        memory.model = Some(self.settings.model.clone());
+        memory.path = Some(out_dir.join(NEW_MEMORY_FILE));
+
+        let user_terms = edits::load_user_glossary(&out_dir);
+        let changed = edits::changed_terms(&user_terms, &edits::load_applied(&out_dir));
+        if !changed.is_empty() && replay {
+            let dropped = memory.drop_matching(&changed);
+            self.log(format!(
+                "== Thuật ngữ đã sửa ({}): bỏ {dropped} đoạn khỏi bộ nhớ dịch, các đoạn đó sẽ được dịch lại",
+                changed.len()
+            ));
+            self.run.result["glossary_terms_changed"] = changed.into();
+        }
+        if !user_terms.is_empty() {
+            let effective = out_dir.join(format!("{}.glossary.effective.csv", self.name));
+            edits::merge_glossary(&glossary, &user_terms, &effective)?;
+            self.run.result["glossary_effective"] = effective.to_string_lossy().into();
+            glossary = effective;
+        }
+        let (overrides, rejected) = edits::load_overrides(&out_dir, |key| if replay { memory.source(key) } else { None });
+        if !rejected.is_empty() {
+            for edit in &rejected {
+                let text = |name: &str| edit[name].as_str().unwrap_or_default().to_owned();
+                self.log(format!("   bỏ qua bản sửa của đoạn {}: {}", text("id"), text("reason")));
+            }
+            self.run.result["override_rejected"] = rejected.into();
+        }
+        Ok(Prepared { glossary, memory: Arc::new(memory), overrides, user_terms, replay })
+    }
+
+    fn translate(
+        &mut self,
+        prepared: &Prepared,
+        work: &Path,
+        generator: Generator,
+        with_japanese: bool,
+    ) -> anyhow::Result<Translated> {
+        let since = Instant::now();
+        let (options, settings) = (self.options, self.settings);
+        let at_once = (settings.qps as usize).max(1);
+        let merge_batches = settings.merge_batches.max(1);
+        let translator = Translator::new(Setup {
+            draft: self.models.draft.model(),
+            review: options.review.then(|| self.models.review.model()),
+            source_lang: self.input.lang.into(),
+            memory: prepared.memory.clone(),
+            overrides: prepared.overrides.clone(),
+            replay: prepared.replay,
+            resume: Some(self.resume.clone()),
+            glossary: rows_for_requests(&prepared.glossary)?,
+            reference_region: None, // for Japanese documents, which the Python core translates
+            review_log: Some(self.input.out_dir.join(REVIEW_FILE)),
+            run_id: self.run.run_id.clone(),
+            merger: Some(Merger::new(at_once, merge_batches)),
+        });
+        let (run_log, progress) = (&self.run_log, self.progress);
+        let log = |message: String| {
+            run_log.add(&message);
+            progress.log(message);
+        };
+        let stages = Stages::new(self.progress, self.blocking, &log);
+        let pass = Pass {
+            source: &self.input.pdf,
+            work,
+            pages: self.input.selected.as_ref(),
+            source_lang: self.input.lang,
+            glossary: &prepared.glossary,
+            fonts: fonts::load(&self.home, with_japanese)?,
+            layout_model: &self.home.join(LAYOUT_MODEL.folder).join(LAYOUT_MODEL.files[0].name),
+            layout_cache: &self.home.join(".cache/twinlex/coreml"),
+            workers: at_once * merge_batches, // enough requests waiting to be merged; the merger limits the calls
+            generator,
+            translator: &translator,
+            blocking: self.blocking,
+            stages: &stages,
+            log: &log,
+        };
+        let translated = pass.run(|| {
+            progress.stage(TRANSLATE, "Dịch và dựng lại PDF");
+            log(format!("== Dịch bằng BabelDOC (soát: {}, model: {})", if options.review { "bật" } else { "tắt" }, settings.model));
+        });
+        let translated = match translated {
+            Err(e) if !e.is::<LlmError>() && code_of(e.as_ref()).is_none() => Err(match translator.stop_error() {
+                Some(cause) => LlmError { message: format!("{e:#}"), ..cause }.into(), // BabelDOC gave up because of the provider
+                None => e,
+            }),
+            other => other,
+        };
+        self.run.result["proxy_stats"] = translator.stats().into();
+        let cut = translator.stat("truncated");
+        if cut > 0 {
+            self.log(format!(
+                "   {cut} câu trả lời bị cắt ở giới hạn độ dài của model đã bị bỏ; đoạn nào không dịch lại được thì giữ nguyên văn"
+            ));
+        }
+        self.note_refused_edits(&translator);
+        self.time("translate_s", since);
+        translated
+    }
+
+    /// Edits the guard did not let through; those paragraphs have the model's translation.
+    fn note_refused_edits(&mut self, translator: &Translator) {
+        let refused = translator.rejected_edits();
+        if refused.is_empty() {
+            return;
+        }
+        let ids = edits::ids_by_key(&self.input.out_dir);
+        let mut all = self.run.result["override_rejected"].as_array().cloned().unwrap_or_default();
+        for (key, reason) in refused {
+            let id = ids.get(&key).unwrap_or(&key);
+            if all.iter().all(|edit| edit["id"] != **id) {
+                all.push(json!({"id": id, "reason": reason}));
+            }
+        }
+        self.run.result["override_rejected"] = all.into();
+    }
+
+    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated, generator: Generator) -> anyhow::Result<()> {
+        let (since, out_dir) = (Instant::now(), self.input.out_dir.clone());
+        self.log("== Bản đồ đoạn");
+        finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
+        let records = paragraphs::records(&translated.pages, &translated.translations, &translated.drawn);
+        prepared.memory.save(true)?;
+
+        let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));
+        std::fs::rename(&translated.pdf, &output)?;
+        let pdf_name = self.input.pdf.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let map = paragraphs::write(&out_dir, &pdf_name, &records, self.started_at, generator);
+        let result = &mut self.run.result;
+        result["outputs"] = json!([output.to_string_lossy()]);
+        result["paragraph_map_llm_items"] = 0.into();
+        match &map {
+            Ok(path) => {
+                result["paragraph_map"] = path.to_string_lossy().into();
+                result["paragraph_count"] = records.len().into();
+                self.log(format!("   {} đoạn -> {}", records.len(), path.display()));
+            }
+            Err(e) => {
+                let _ = remove_if_there(&out_dir.join(paragraphs::FILE_NAME)); // the map of another PDF
+                result["paragraph_map_error"] = e.to_string().into();
+                self.log(format!("   cảnh báo: không ghi được bản đồ đoạn: {e}"));
+            }
+        }
+        self.time("map_s", since);
+
+        finishing(self.progress, "Ghi kết quả", 1.0);
+        let (title, title_vi) = paragraphs::title(&records).map_or_else(|| (self.title_of_pdf(), None), |(title, vi)| (Some(title), Some(vi)));
+        self.run.usage = self.models.usage();
+        let result = &mut self.run.result;
+        result["title"] = title.into();
+        result["title_vi"] = title_vi.filter(|title| !title.is_empty()).into();
+        set_costs(result, &self.run.usage);
+        if result["cost_usd"].is_null() && result["billing"] == "api" {
+            result["cost_note"] = "có lượt không biết giá (nhà cung cấp không báo giá và danh mục không có giá của model)".into();
+        }
+        edits::save_applied(&out_dir, &prepared.user_terms)?;
+        std::fs::rename(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE))?;
+        result["elapsed_s"] = elapsed(self.clock, self.run.download_s).into();
+        let total = self.input.text.len();
+        let pages = self.input.selected.as_ref().and_then(|selected| canonical(selected, total));
+        let segment = segment_of(result, pages, &runs::now());
+        result["segments"] = json!([segment]);
+
+        let tokens = |of: fn(&crate::llm::Usage) -> u64| self.run.usage.iter().map(|(_, usage)| of(usage)).sum::<u64>();
+        let cost = self.run.result["cost_usd"].as_f64().map(|cost| format!(" | ≈ {cost:.4} USD")).unwrap_or_default();
+        self.log(format!(
+            "== Xong sau {} s | tokens vào={} ra={}{cost}\n   {}",
+            self.run.result["elapsed_s"],
+            tokens(|usage| usage.prompt_tokens),
+            tokens(|usage| usage.completion_tokens),
+            output.display()
+        ));
+        Ok(())
+    }
+
+    /// The title in the PDF's own data, unless it is only its file name.
+    fn title_of_pdf(&self) -> Option<String> {
+        let title = one_line(&open_pdf(&self.input.pdf).ok()?.metadata(MetadataName::Title).ok()?);
+        let file = self.input.pdf.file_name()?.to_string_lossy().to_lowercase();
+        (!title.is_empty() && ![self.name.to_lowercase(), file].contains(&title.to_lowercase())).then_some(title)
+    }
+}

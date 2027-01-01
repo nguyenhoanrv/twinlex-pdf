@@ -51,6 +51,11 @@ impl LlmError {
         Self { message: message.into(), code: Some(code.to_owned()), retry_after: None }
     }
 
+    /// What a call ends with when the user stops the run meanwhile.
+    pub fn cancelled() -> Self {
+        Self::new("đã hủy", CANCELLED)
+    }
+
     fn lost(error: reqwest::Error) -> Self {
         Self::new(format!("mất kết nối với cổng model: {} (network)", redact(&causes(&error.without_url()))), "network")
     }

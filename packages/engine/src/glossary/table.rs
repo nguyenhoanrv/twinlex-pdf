@@ -3,6 +3,7 @@
 use std::io;
 use std::path::Path;
 
+use babeldoc_engine::stages::translation::glossary::{Glossary, GlossaryEntry};
 use csv::{QuoteStyle, ReaderBuilder, Terminator, WriterBuilder};
 use indexmap::IndexMap;
 
@@ -16,21 +17,37 @@ pub fn norm(term: &str) -> String {
     one_line(&term.to_lowercase())
 }
 
+/// The rows of a table, as they are written: source, target and language. A column may be missing.
+fn records(table: &str) -> io::Result<Vec<[String; 3]>> {
+    let mut reader = ReaderBuilder::new().flexible(true).from_reader(table.trim_start_matches('\u{feff}').as_bytes());
+    let headers = reader.headers().map_err(io::Error::other)?.clone();
+    let columns = ["source", "target", "tgt_lng"].map(|name| headers.iter().position(|header| header == name));
+    let fields = |row: csv::StringRecord| columns.map(|column| column.and_then(|at| row.get(at)).unwrap_or_default().to_owned());
+    reader.records().map(|row| row.map(fields).map_err(io::Error::other)).collect()
+}
+
 /// The rows of a table, without the spaces around source and target. Either may be empty.
 pub fn read_rows(path: &Path) -> io::Result<Vec<(String, String)>> {
-    let content = std::fs::read_to_string(path)?;
-    let mut reader = ReaderBuilder::new().flexible(true).from_reader(content.trim_start_matches('\u{feff}').as_bytes());
-    let headers = reader.headers().map_err(io::Error::other)?.clone();
-    let column = |name| headers.iter().position(|header| header == name);
-    let (source, target) = (column("source"), column("target"));
-    let field = |row: &csv::StringRecord, column: Option<usize>| strip(column.and_then(|at| row.get(at)).unwrap_or_default()).to_owned();
-    reader.records().map(|row| row.map(|row| (field(&row, source), field(&row, target))).map_err(io::Error::other)).collect()
+    let rows = records(&std::fs::read_to_string(path)?)?;
+    Ok(rows.into_iter().map(|[source, target, _]| (strip(&source).to_owned(), strip(&target).to_owned())).collect())
+}
+
+/// The table for BabelDOC, which takes the rows for Vietnamese and those without a language.
+pub fn for_babeldoc(path: &Path) -> io::Result<Glossary> {
+    let rows = records(&std::fs::read_to_string(path)?)?;
+    let is_wanted = |lang: &str| matches!(strip(lang).to_lowercase().as_str(), "" | "vi");
+    let entries = rows.into_iter().filter(|[_, _, lang]| is_wanted(lang)).map(|[source, target, _]| GlossaryEntry::new(source, target));
+    Glossary::new(path.file_stem().unwrap_or_default().to_string_lossy(), entries.collect()).map_err(io::Error::other)
 }
 
 /// The terms of a table that have a translation; the last of two rows of the same term counts.
+pub fn terms_of(table: &str) -> io::Result<Terms> {
+    let rows = records(table)?.into_iter().map(|[source, target, _]| (strip(&source).to_owned(), strip(&target).to_owned()));
+    Ok(rows.filter(|(source, target)| !source.is_empty() && !target.is_empty()).map(|row| (norm(&row.0), row)).collect())
+}
+
 pub fn read_terms(path: &Path) -> io::Result<Terms> {
-    let rows = read_rows(path)?.into_iter().filter(|(source, target)| !source.is_empty() && !target.is_empty());
-    Ok(rows.map(|row| (norm(&row.0), row)).collect())
+    terms_of(&std::fs::read_to_string(path)?)
 }
 
 pub fn write_rows<'a>(path: &Path, rows: impl IntoIterator<Item = &'a (String, String)>) -> io::Result<()> {
