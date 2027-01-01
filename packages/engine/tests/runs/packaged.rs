@@ -107,7 +107,7 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let core = package();
     let exe = std::env::consts::EXE_SUFFIX;
     let mut wanted = vec![format!("bin/twinlex{exe}"), format!("gateway/twinlex-gateway{exe}"), "gateway/THIRD-PARTY-LICENSES.txt".into()];
-    wanted.push("THIRD-PARTY-NOTICES.md".into());
+    wanted.extend(["THIRD-PARTY-NOTICES.md", "licenses/Apache-2.0.txt", "licenses/OFL-1.1.txt"].map(String::from));
     wanted.extend(shipped_fonts().iter().map(|name| format!("models/babeldoc/fonts/{name}")));
     if cfg!(target_os = "linux") {
         wanted.push("bin/libonnxruntime.so".into());
@@ -121,8 +121,11 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     found.sort();
     assert_eq!(found, wanted);
     let notices = std::fs::read_to_string(core.join("THIRD-PARTY-NOTICES.md")).unwrap();
-    for name in ["BabelDOC", "MuPDF", "OpenCV", "PaddleOCR", "ONNX Runtime", "Noto"] {
+    for name in ["BabelDOC", "MuPDF", "OpenCV", "PaddleOCR", "ONNX Runtime", "Noto", "Source Han Sans", "Droid"] {
         assert!(notices.contains(name), "{name}");
+    }
+    for (file, text) in [("Apache-2.0.txt", "END OF TERMS AND CONDITIONS"), ("OFL-1.1.txt", "SIL OPEN FONT LICENSE Version 1.1"), ("OFL-1.1.txt", "Reserved Font Name 'Source'")] {
+        assert!(std::fs::read_to_string(core.join("licenses").join(file)).unwrap().contains(text), "{file}: {text}");
     }
     let licenses = std::fs::read_to_string(core.join("gateway/THIRD-PARTY-LICENSES.txt")).unwrap();
     for name in ["@earendil-works/pi-ai", "GNU LIBRARY GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE"] {

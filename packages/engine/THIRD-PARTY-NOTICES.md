@@ -13,6 +13,7 @@ Rust libraries it is built from are listed, with their versions, in `Cargo.lock`
 | MuPDF, linked as the crate `mupdf` | Artifex Software, https://mupdf.com | AGPL-3.0 |
 | Droid Sans Fallback, linked as the crate `mupdf-fonts-droid`: reads and draws Chinese, Japanese and Korean fonts that are not in the PDF | The Android Open Source Project, Copyright (c) 2005-2008 | Apache License 2.0 |
 | ONNX Runtime | Microsoft, https://github.com/microsoft/onnxruntime | MIT |
-| Noto Sans and Noto Serif, which draw the translation | The Noto Project Authors, https://github.com/notofonts | SIL Open Font License 1.1 |
+| Noto Sans, Noto Serif and Go Noto Kurrent, which draw the translation | The Noto Project Authors, https://github.com/notofonts | SIL Open Font License 1.1 |
+| Source Han Sans, which draws signs and the characters of East Asia; its Japanese fonts are downloaded | Adobe, https://github.com/adobe-fonts/source-han-sans | SIL Open Font License 1.1 |
 
-The text of the Apache License 2.0 is at https://www.apache.org/licenses/LICENSE-2.0.
+The texts of the Apache License 2.0 and of the SIL Open Font License 1.1 are in the folder `licenses` beside this file.
