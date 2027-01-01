@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::json::text;
 use crate::out_dir::{read_map, read_result};
@@ -46,10 +46,6 @@ fn paragraph(value: &Value) -> Option<Paragraph> {
     })
 }
 
-pub fn book_rev(result: &Map<String, Value>) -> i64 {
-    result.get("book_rev").and_then(Value::as_i64).unwrap_or(0)
-}
-
 impl BookState {
     pub fn read(out_dir: &Path) -> Self {
         let result = read_result(out_dir);
@@ -57,7 +53,7 @@ impl BookState {
         let pages = covered(result.get("pages").and_then(Value::as_str), total).unwrap_or_default();
         let map = read_map(out_dir).unwrap_or_default();
         Self {
-            book_rev: book_rev(&result),
+            book_rev: result.get("book_rev").and_then(Value::as_i64).unwrap_or(0),
             translated: pages.into_iter().filter_map(|index| u32::try_from(index + 1).ok()).collect(),
             paragraphs: map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().filter_map(paragraph).collect(),
         }

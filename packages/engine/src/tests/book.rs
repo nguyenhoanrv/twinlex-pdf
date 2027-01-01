@@ -22,6 +22,7 @@ use crate::book::store::{self, FOLDER, POINTER, Work, source_sha256};
 use crate::book::{BookError, Progress, Stage};
 use crate::cancel::CancellationToken;
 use crate::embed_model::Embedder;
+use crate::out_dir::read_map;
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -223,6 +224,36 @@ async fn scanned_pages_are_added_when_they_are_translated() {
     assert!(second.chunks.is_sorted_by_key(|chunk| chunk.page));
     assert_eq!(second.search(&text_of("p3"), &[], 1, 2).unwrap().hits[0].chunk.page, 3);
     assert_eq!(load(&book.out, embedder).unwrap().chunks.len(), first.chunks.len() + 1);
+    assert_eq!(book.versions().len(), 1);
+}
+
+/// A translation made anew from the start has the revision of the first one.
+#[tokio::test]
+async fn pages_of_a_new_translation_are_added_without_a_new_revision() {
+    let (book, embedder) = (Book::new("1-2"), FakeEmbedder::new());
+    let first = make(store::ensure, &book, &embedder).await;
+    book.translate("1-4", 1);
+    let mut map = read_map(&book.out).unwrap();
+    map["paragraphs"].as_array_mut().unwrap().retain(|paragraph| paragraph["page"] != 4); // nothing could be read from it
+    book.write("paragraphs.json", &map.into());
+    let second = make(store::ensure, &book, &embedder).await;
+    assert_eq!((&second.meta.skipped_pages[..], embedder.embedded()), (&[4][..], first.chunks.len() + 1));
+    let version = book.version();
+    make(store::ensure, &book, &embedder).await;
+    assert_eq!(book.version(), version, "a page without text is not tried again and again");
+}
+
+#[tokio::test]
+async fn another_edition_under_the_same_name_gets_an_index_of_its_own() {
+    let book = Book::new("1-3");
+    build(&book).await;
+    let text = "Second edition about vector clocks that order events without a common time. ".repeat(4);
+    write_pdf(&book.pdf, &[Page { crop: WHOLE, rotate: 0, blocks: vec![(60.0, 700.0, text.trim().to_owned())] }]);
+    book.write("paragraphs.json", &json!({"version": 1, "paragraphs": []}));
+    book.write("result.json", &json!({"status": "ok", "pages": "1", "total_pages": 1, "book_rev": 1, "source_sha256": book.sha256()}));
+    let index = make(store::ensure, &book, &FakeEmbedder::new()).await;
+    assert_eq!((index.chunks.len(), &index.meta.source_sha256), (1, &book.sha256()));
+    assert!(index.chunks[0].text.starts_with("Second edition"));
     assert_eq!(book.versions().len(), 1);
 }
 

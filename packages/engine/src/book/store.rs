@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::chunks::{self, Chunk, Extracted, Source};
 use super::index::{BookIndex, Meta, Vectors};
-use super::state::{BookState, book_rev, read_box};
+use super::state::{BookState, read_box};
 use super::{BookError, Progress, Stage};
 use crate::cancel::{self, CancellationToken};
 use crate::downloads::{EnsureError, FolderLock};
@@ -42,14 +42,19 @@ pub struct Work<'a> {
     pub cancel: &'a CancellationToken,
 }
 
-/// The index of the book `pdf`, whose translation is in the folder: read, built the first time, or extended after the translation changed.
-/// Blocks; must run inside a Tokio runtime, on a thread that may block.
+/// The index of the book `pdf`, whose translation is in the folder: read, or built when there is none of this book. Scanned pages that were
+/// translated since are added. Blocks; must run inside a Tokio runtime, on a thread that may block.
 pub fn ensure(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     match load(work.out_dir, work.embedder) {
-        None => build(pdf, work),
-        Some(index) if index.meta.book_rev != book_rev(&read_result(work.out_dir)) => extend(index, work),
-        Some(index) => Ok(index),
+        Some(index) if is_of_book(&index, pdf, work.out_dir) => update(index, work),
+        _ => build(pdf, work),
     }
+}
+
+/// A new edition may have taken the place of the PDF and of its translation. Where no hash is known and the PDF is gone, nothing speaks
+/// against the index.
+fn is_of_book(index: &BookIndex, pdf: &Path, out_dir: &Path) -> bool {
+    source_sha256(pdf, out_dir).map_or(true, |hash| hash == index.meta.source_sha256)
 }
 
 /// Indexes the whole book. Whatever goes wrong, the index that was there stays.
@@ -72,10 +77,15 @@ pub fn build(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
 }
 
 /// Adds the scanned pages that were translated since. Needs no PDF, and embeds nothing else again.
-fn extend(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
+///
+/// The revision alone does not tell: a translation made anew from the start has the same one as the first.
+fn update(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let state = BookState::read(work.out_dir);
     let todo: BTreeSet<u32> = index.meta.skipped_pages.iter().copied().filter(|page| state.translated.contains(page)).collect();
     let added: Vec<Chunk> = todo.into_iter().flat_map(|page| chunks::of_scan(page, &state.paragraphs)).collect();
+    if added.is_empty() && index.meta.book_rev == state.book_rev {
+        return Ok(index);
+    }
     chunks::check_count(index.chunks.len() + added.len())?;
     let done: BTreeSet<u32> = added.iter().map(|chunk| chunk.page).collect();
     let new = embed_all(&added, work)?;
