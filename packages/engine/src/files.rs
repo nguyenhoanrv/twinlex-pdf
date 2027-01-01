@@ -4,6 +4,8 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::Duration;
 
+use tempfile::TempPath;
+
 use crate::file_errors::is_held;
 
 const TRIES: usize = 10;
@@ -27,15 +29,19 @@ pub fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let mut file = tempfile::Builder::new().prefix(&format!("{name}.")).suffix(".tmp").tempfile_in(folder)?;
     file.write_all(text.as_bytes())?;
-    let mut file = Some(file.into_temp_path());
+    put_in_place(file.into_temp_path(), path)
+}
+
+/// Gives a finished file the name `path`, in place of the file that has it.
+pub fn put_in_place(file: TempPath, path: &Path) -> io::Result<()> {
+    let mut file = Some(file);
     patiently(|| match file.take().map(|file| file.persist(path)) {
         Some(Err(e)) => {
             file = Some(e.path);
             Err(e.error)
         }
         _ => Ok(()),
-    })?;
-    Ok(())
+    })
 }
 
 /// Deletes a file that may not be there.
