@@ -7,15 +7,17 @@
 //!   glossary-user.csv  source,target,tgt_lng; each row is a term the user edited or added
 //!   glossary-user.applied.json  the user's table at the last finished run, to know which terms changed since
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use twinlex_contracts::term_match::contains;
 
 use crate::files::write_atomic;
 use crate::glossary::table::{Terms, read_terms, write_rows};
 use crate::json::{indented, text};
+use crate::memory::Memory;
 use crate::review::guards::override_problem;
 use crate::text::strip;
 
@@ -81,6 +83,41 @@ pub fn changed_terms(current: &Terms, applied: &Terms) -> Vec<String> {
     let changed = current.iter().filter(|(key, (_, target))| applied.get(*key).is_none_or(|(_, before)| before != target));
     let removed = applied.iter().filter(|(key, _)| !current.contains_key(*key));
     changed.chain(removed).map(|(_, (source, _))| source.clone()).collect()
+}
+
+/// The source keys of the paragraphs whose translation in the PDF is not what it should be, by the same rule as the app's list of changes
+/// waiting for a rebuild (`changes` of apps/desktop/src/edits/pending.rs):
+///
+/// - a paragraph with an edit that the map does not have yet;
+/// - one without an edit any more, where no place has the translation of the memory. Places with the same source can differ: BabelDOC asked
+///   for both at once. So one that has it is enough;
+/// - one with a term that changed since the last finished run.
+///
+/// An edit the guards refuse does not count: a rebuild could not apply it either.
+pub fn pending_keys(out_dir: &Path, records: &[Value], memory: &Memory) -> HashSet<String> {
+    let mut by_key: HashMap<&str, Vec<&Value>> = HashMap::new();
+    for record in records {
+        by_key.entry(record["source_key"].as_str().unwrap_or_default()).or_default().push(record);
+    }
+    let is_drawn = |record: &&Value, translation: &str| strip(record["dst_raw"].as_str().unwrap_or_default()) == strip(translation);
+    let (edits, _) = load_overrides(out_dir, |key| memory.source(key));
+    let edited = ids_by_key(out_dir);
+    let terms = changed_terms(&load_user_glossary(out_dir), &load_applied(out_dir));
+    let is_pending = |key: &str, records: &[&Value]| {
+        edits.get(key).is_some_and(|edit| !records.iter().all(|record| is_drawn(record, edit)))
+            || !edited.contains_key(key)
+                && memory.get(key).is_some_and(|machine| !records.iter().any(|record| is_drawn(record, &machine)))
+            || !terms.is_empty() && contains(records[0]["src_raw"].as_str().unwrap_or_default(), &terms)
+    };
+    by_key.iter().filter(|(key, records)| is_pending(key, records)).map(|(key, _)| (*key).to_owned()).collect()
+}
+
+/// The pages (from 0) to lay out again: those of every paragraph in [`pending_keys`]. An edit belongs to a text, so the other places with
+/// the same text, such as running heads, are included.
+pub fn affected_pages(out_dir: &Path, records: &[Value], memory: &Memory) -> BTreeSet<usize> {
+    let keys = pending_keys(out_dir, records, memory);
+    let is_pending = |record: &&Value| record["source_key"].as_str().is_some_and(|key| keys.contains(key));
+    records.iter().filter(is_pending).filter_map(|record| (record["page"].as_u64()? as usize).checked_sub(1)).collect()
 }
 
 /// The user's table at the last finished run.

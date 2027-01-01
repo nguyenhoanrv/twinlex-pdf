@@ -27,7 +27,7 @@ use crate::events::Progress;
 use crate::file_errors::{code_of, open_pdf};
 use crate::files::{remove_if_there, write_atomic};
 use crate::gateway::Gateways;
-use crate::glossary::table::{Terms, for_babeldoc};
+use crate::glossary::table::{Terms, add_terms, for_babeldoc};
 use crate::glossary::{self, GlossaryError, fingerprint, is_reusable, rows_for_requests, sha256_hex, sha256_of};
 use crate::install;
 use crate::json::{indented, round};
@@ -36,6 +36,7 @@ use crate::memory::Memory;
 use crate::merge::Merger;
 use crate::page_text::count_chars;
 use crate::pages::{canonical, to_spec};
+use crate::out_dir::RESULT_FILE;
 use crate::paragraphs::{self, Generator};
 use crate::redact::redact;
 use crate::replace::{Replacement, replace_all};
@@ -43,14 +44,14 @@ use crate::resume::Resume;
 use crate::runs::{self, Run};
 use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, core_table};
+use crate::splice::light_copy;
 use crate::text::one_line;
 use crate::translator::{Setup, Translator};
 
-const MEMORY_FILE: &str = "translations.json";
+pub(super) const MEMORY_FILE: &str = "translations.json";
 /// The memory while the run goes; it takes the name of the old one at the end.
-const NEW_MEMORY_FILE: &str = ".translations.new.json";
-const RESULT_FILE: &str = "result.json";
-const REVIEW_FILE: &str = "review.jsonl";
+pub(super) const NEW_MEMORY_FILE: &str = ".translations.new.json";
+pub(super) const REVIEW_FILE: &str = "review.jsonl";
 const WORK_FOLDER: &str = ".map-work";
 
 /// The document of a run.
@@ -62,6 +63,32 @@ pub struct Input {
     /// The pages to translate, from 0; `None` takes them all.
     pub selected: Option<BTreeSet<usize>>,
     pub lang: &'static str,
+    pub part: Option<Part>,
+}
+
+/// For a run that makes a part of a translation that is there already. Its `out_dir` is a folder beside that of the translation, with copies
+/// of the memory and the user's edits; the caller then joins the two.
+pub struct Part {
+    /// The folder of the translation.
+    pub home: PathBuf,
+    /// Its table of terms.
+    pub table: PathBuf,
+    /// Pages are added, or translated again, and not only laid out with the user's edits.
+    pub is_append: bool,
+    /// Those that were not translated before: their terms join the table.
+    pub new_pages: BTreeSet<usize>,
+    /// Only the selected pages of this run's PDF are used, so the others may stay empty.
+    pub is_spliced: bool,
+}
+
+/// What every run works with.
+#[derive(Clone, Copy)]
+pub struct Tools<'a> {
+    pub options: &'a Options,
+    pub settings: &'a Settings,
+    pub gateways: &'a Arc<Gateways>,
+    pub progress: &'a Progress,
+    pub blocking: &'a Blocking,
 }
 
 /// A run in progress.
@@ -94,6 +121,10 @@ impl WorkFolder {
         std::fs::create_dir_all(&path)?;
         Ok(Self(path))
     }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.0
+    }
 }
 
 impl Drop for WorkFolder {
@@ -112,16 +143,8 @@ pub(super) struct Prepared {
 }
 
 /// Runs all steps, and returns the partial work for the caller to delete. `run` has the result and the costs, also when it fails.
-pub fn run(
-    input: Input,
-    options: &Options,
-    settings: &Settings,
-    gateways: &Arc<Gateways>,
-    progress: &Progress,
-    blocking: &Blocking,
-    run: &mut Run,
-) -> anyhow::Result<Arc<Resume>> {
-    run_steps(input, options, settings, gateways, progress, blocking, run, |job| job.steps())
+pub fn run(input: Input, tools: Tools<'_>, run: &mut Run) -> anyhow::Result<Arc<Resume>> {
+    run_steps(input, tools, run, |job| job.steps())
 }
 
 /// What `work` returns. A panic in it is an error like any other, so that the money spent is counted and the finished part is kept.
@@ -132,14 +155,9 @@ pub(super) fn without_panic<T>(work: impl FnOnce() -> anyhow::Result<T>) -> anyh
     })
 }
 
-#[allow(clippy::too_many_arguments)] // those of `run`, and the steps
 pub(super) fn run_steps(
     input: Input,
-    options: &Options,
-    settings: &Settings,
-    gateways: &Arc<Gateways>,
-    progress: &Progress,
-    blocking: &Blocking,
+    Tools { options, settings, gateways, progress, blocking }: Tools<'_>,
     run: &mut Run,
     steps: impl FnOnce(Job<'_>) -> anyhow::Result<()>,
 ) -> anyhow::Result<Arc<Resume>> {
@@ -172,11 +190,12 @@ pub(super) fn run_steps(
     (run.pages, run.page_count) = (to_spec(pages), pages.len() as u64);
     run.chars = pages.iter().map(|page| counts[*page] as u64).sum();
 
-    let generator = Generator::of_translation(&out_dir);
+    let translation = input.part.as_ref().map_or(&out_dir, |part| &part.home).clone();
+    let generator = Generator::of_translation(&translation);
     let made = (|| {
         let models = Models::new(settings, gateways, blocking)?;
         let core = options.core.as_ref().map_or_else(|| Ok(core_table(input.lang).to_owned()), std::fs::read_to_string)?;
-        let resume = Resume::new(&out_dir, resume_fingerprint(&input, options, settings, &core, generator)?);
+        let resume = Resume::new(&translation, resume_fingerprint(&input, options, settings, &core, generator)?);
         anyhow::Ok((models, core, resume))
     })();
     let (finished, resume, models) = match made {
@@ -242,12 +261,16 @@ pub(super) fn run_steps(
 /// used again.
 fn resume_fingerprint(input: &Input, options: &Options, settings: &Settings, core: &str, generator: Generator) -> io::Result<Value> {
     let hash = |path: Option<&Path>| path.filter(|path| path.is_file()).map(sha256_of).transpose();
+    let (given, book) = match &input.part {
+        Some(part) => (part.new_pages.is_empty().then_some(&*part.table), part.is_append.then_some(&*part.table)),
+        None => (options.glossary.as_deref(), None),
+    };
     let mut fingerprint = json!({
         "pdf_sha256": sha256_of(&input.pdf)?,
         "pages": input.selected.as_ref().map(to_spec),
         "core_sha256": sha256_hex(core.as_bytes()),
-        "glossary_sha256": hash(options.glossary.as_deref())?,
-        "book_glossary_sha256": null,
+        "glossary_sha256": hash(given)?,
+        "book_glossary_sha256": hash(book)?,
         "user_glossary_sha256": hash(Some(&input.out_dir.join(USER_GLOSSARY_FILE)))?,
         "model": settings.model,
         "review_model": options.review.then_some(&settings.review_model),
@@ -374,7 +397,9 @@ impl Job<'_> {
     /// The glossary to use: the user's, the one of an earlier run, or a new one, which the model reviews even with the review off: a wrong
     /// term would be wrong in the whole document.
     fn make_glossary(&mut self) -> anyhow::Result<PathBuf> {
-        if let Some(given) = &self.options.glossary {
+        let part = self.input.part.as_ref();
+        let of_book = part.filter(|part| part.new_pages.is_empty()).map(|part| self.copy_table(&part.table)).transpose()?;
+        if let Some(given) = of_book.as_ref().or(self.options.glossary.as_ref().filter(|_| part.is_none())) {
             for_babeldoc(given).map_err(|e| anyhow::Error::from(e).context(format!("không đọc được bảng thuật ngữ {}", given.display())))?;
             self.run.result["glossary"] = given.to_string_lossy().into();
             return Ok(given.clone());
@@ -382,10 +407,11 @@ impl Job<'_> {
         let since = Instant::now();
         let path = self.input.out_dir.join(format!("{}.glossary.csv", self.name));
         let model = &self.settings.glossary_model;
-        let fingerprint =
-            fingerprint(&sha256_of(&self.input.pdf)?, self.options.pages.as_deref(), &self.core, model, self.input.lang);
+        let new_pages = part.map(|part| &part.new_pages);
+        let spec = new_pages.map(to_spec).or_else(|| self.options.pages.clone());
+        let fingerprint = fingerprint(&sha256_of(&self.input.pdf)?, spec.as_deref(), &self.core, model, self.input.lang);
         self.run.result["glossary_report"] = glossary::report_path(&path).to_string_lossy().into();
-        if !self.options.ignore_cache && is_reusable(&path, &fingerprint, &self.resume.earlier_models()) {
+        if !self.options.ignore_cache && part.is_none() && is_reusable(&path, &fingerprint, &self.resume.earlier_models()) {
             self.log(format!(
                 "== Lượt 0: dùng lại bảng thuật ngữ {} (cùng PDF, trang, bảng ngành, model và phiên bản)",
                 path.display()
@@ -402,7 +428,7 @@ impl Job<'_> {
             let job = glossary::Job {
                 pdf: &self.input.pdf,
                 pages: &self.input.text,
-                selected: self.input.selected.as_ref(),
+                selected: new_pages.or(self.input.selected.as_ref()),
                 core: &self.core,
                 out: &path,
                 model: &self.models.glossary,
@@ -415,10 +441,24 @@ impl Job<'_> {
             };
             let usage = job.run().map_err(GlossaryError::cause)?;
             self.run.result["glossary_usage"] = usage.to_json();
+            if let Some(part) = part {
+                add_terms(&part.table, &path, &path)?;
+            }
         }
         self.time("glossary_s", since);
         self.run.result["glossary"] = path.to_string_lossy().into();
         Ok(path)
+    }
+
+    /// A copy of the book's table and its report in the folder of this run.
+    fn copy_table(&self, table: &Path) -> anyhow::Result<PathBuf> {
+        let copy = self.input.out_dir.join(table.file_name().unwrap_or_default());
+        std::fs::copy(table, &copy)?;
+        let report = glossary::report_path(table);
+        if report.is_file() {
+            std::fs::copy(report, glossary::report_path(&copy))?;
+        }
+        Ok(copy)
     }
 
     /// The translation memory, and the user's edits over the glossary and the paragraphs.
@@ -428,17 +468,31 @@ impl Job<'_> {
         let out_dir = self.input.out_dir.clone();
         let old = out_dir.join(MEMORY_FILE);
         let mut memory = Memory::new(Some(old.clone()), self.input.lang);
-        let hash = sha256_of(&glossary)?;
-        let is_loaded = !self.options.ignore_cache && memory.load(Some(&self.settings.model));
-        let replay = is_loaded && is_made_with(&memory, &glossary, &hash, &out_dir);
-        if !replay {
-            memory.clear();
+        let mut hash = sha256_of(&glossary)?;
+        let replay = if let Some(part) = &self.input.part {
+            anyhow::ensure!(memory.load(None), "không đọc được bộ nhớ dịch {}", old.display());
+            if !is_made_with(&memory, &part.table, &sha256_of(&part.table)?, &part.home) {
+                hash = sha256_hex(b""); // no table has this: a later translation of the whole document asks again
+            }
+            true
+        } else {
+            let is_loaded = !self.options.ignore_cache && memory.load(Some(&self.settings.model));
+            let replay = is_loaded && is_made_with(&memory, &glossary, &hash, &out_dir);
+            if !replay {
+                memory.clear();
+            }
+            replay
+        };
+        let is_append = self.input.part.as_ref().is_some_and(|part| part.is_append);
+        if self.input.part.is_none() || is_append {
+            memory.model = Some(self.settings.model.clone());
         }
-        (memory.model, memory.glossary) = (Some(self.settings.model.clone()), Some(hash));
+        memory.glossary = Some(hash);
         memory.path = Some(out_dir.join(NEW_MEMORY_FILE));
 
         let user_terms = edits::load_user_glossary(&out_dir);
-        let changed = edits::changed_terms(&user_terms, &edits::load_applied(&out_dir));
+        // an append does not lay out the other pages again, so the edits of terms go on waiting
+        let changed = if is_append { Vec::new() } else { edits::changed_terms(&user_terms, &edits::load_applied(&out_dir)) };
         if !changed.is_empty() && replay {
             let dropped = memory.drop_matching(&changed);
             self.log(format!(
@@ -494,8 +548,16 @@ impl Job<'_> {
             progress.log(message);
         };
         let stages = Stages::new(self.progress, self.blocking, &log);
+        let light = work.join("light.pdf");
+        let source = match (&self.input.part, &self.input.selected) {
+            (Some(part), Some(pages)) if part.is_spliced => {
+                light_copy(&self.input.pdf, pages, &light)?;
+                &light
+            }
+            _ => &self.input.pdf,
+        };
         let pass = Pass {
-            source: &self.input.pdf,
+            source,
             work,
             pages: self.input.selected.as_ref(),
             source_lang: self.input.lang,
@@ -610,16 +672,17 @@ impl Job<'_> {
         result["segments"] = json!([segment]);
         let result_file = work.join(RESULT_FILE);
         write_atomic(&result_file, &indented(result, 2))?;
-        edits::save_applied(work, &prepared.user_terms)?;
-
         let put = |new: PathBuf, place: PathBuf| Replacement { new: Some(new), place };
-        let files = [
+        let mut files = vec![
             put(translated.pdf.clone(), output.clone()),
             put(map, map_place),
-            put(work.join(edits::APPLIED_FILE), out_dir.join(edits::APPLIED_FILE)),
             put(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE)),
-            put(result_file, out_dir.join(RESULT_FILE)), // last: it says that the translation is good
         ];
+        if self.input.part.as_ref().is_none_or(|part| !part.is_append) {
+            edits::save_applied(work, &prepared.user_terms)?;
+            files.push(put(work.join(edits::APPLIED_FILE), out_dir.join(edits::APPLIED_FILE)));
+        }
+        files.push(put(result_file, out_dir.join(RESULT_FILE))); // last: it says that the translation is good
         replace_all(&files, &work.join("old"))?;
 
         let tokens = |of: fn(&crate::llm::Usage) -> u64| self.run.usage.iter().map(|(_, usage)| of(usage)).sum::<u64>();

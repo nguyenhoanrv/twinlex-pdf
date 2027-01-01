@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 
 use super::models::Script;
 use crate::glossary::document::{chunks, flatten, split_references};
-use crate::glossary::table::{for_babeldoc, Terms, read_rows, write_rows};
+use crate::glossary::table::{Terms, add_terms, for_babeldoc, read_rows, write_rows};
 use crate::glossary::terms::{apply_review, merge};
-use crate::glossary::{Job, fingerprint, is_reusable, report_path, sha256_of};
+use crate::glossary::{Job, fingerprint, is_reusable, merge_reports, report_path, sha256_of};
 use crate::resume::Resume;
 
 fn core_table() -> &'static str {
@@ -159,4 +159,24 @@ fn a_table_without_the_columns_is_refused() {
         let Err(error) = read(bad) else { panic!("{bad:?} was taken") };
         assert!(error.to_string().contains("source,target"), "{error}");
     }
+}
+
+#[test]
+fn an_append_adds_terms_and_keeps_those_of_the_book() {
+    let folder = tempfile::tempdir().unwrap();
+    let (book, new) = (folder.path().join("book.csv"), folder.path().join("new.csv"));
+    std::fs::write(&book, "source,target,tgt_lng\nRouter,bộ định tuyến,vi\n").unwrap();
+    std::fs::write(&new, "source,target,tgt_lng\nrouter,bộ khác,vi\nlayer,lớp,vi\n").unwrap();
+    add_terms(&book, &new, &new).unwrap();
+    assert_eq!(read_rows(&new).unwrap(), pairs(&[("Router", "bộ định tuyến"), ("layer", "lớp")]));
+
+    let entry = |source: &str, target: &str| json!({"src": source, "tgt": target});
+    let old = json!({"domain": "AI", "entries": [entry("Router", "a")], "review_changes": [1], "fingerprint": {"pages": "1", "model": "m"}});
+    let part = json!({"domain": "B", "model": "n", "usage": {"calls": 1}, "entries": [entry("router", "b"), entry("layer", "c")], "review_changes": [2]});
+    let all = merge_reports(old, part.clone(), "3-4");
+    assert_eq!(all["entries"], json!([entry("Router", "a"), entry("layer", "c")]));
+    assert_eq!((&all["merged"], &all["review_changes"], &all["domain"]), (&json!(2), &json!([1, 2]), &json!("AI")));
+    assert_eq!(all["fingerprint"], json!({"pages": null, "model": "m"}), "the table is for the whole book now");
+    assert_eq!(all["appended"], json!([{"pages": "3-4", "model": "n", "domain": "B", "usage": {"calls": 1}, "failed_calls": 0}]));
+    assert_eq!(merge_reports(json!({}), part.clone(), "1"), part, "the book has no report");
 }

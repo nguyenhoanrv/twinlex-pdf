@@ -344,8 +344,12 @@ pub fn write(out_dir: &Path, source_pdf: &str, records: &[Value], started: DateT
         "generator": generator.text(),
         "paragraphs": records,
     });
+    write_map(out_dir, &map)
+}
+
+pub fn write_map(out_dir: &Path, map: &Value) -> io::Result<PathBuf> {
     let path = out_dir.join(FILE_NAME);
-    write_atomic(&path, &indented(&map, 1))?;
+    write_atomic(&path, &indented(map, 1))?;
     Ok(path)
 }
 

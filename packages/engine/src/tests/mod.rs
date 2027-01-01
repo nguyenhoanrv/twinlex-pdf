@@ -28,6 +28,7 @@ mod resume;
 mod retouch;
 mod review_log;
 mod source;
+mod splice;
 mod stop_rules;
 pub(crate) mod support;
 mod translator;

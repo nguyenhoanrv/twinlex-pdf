@@ -29,14 +29,27 @@ pub fn copy_pages(document: &PdfDocument, pages: impl IntoIterator<Item = usize>
 pub fn swap_in(document: &mut PdfDocument, page: usize, donor: &PdfDocument, donor_page: usize) -> Result<(), mupdf::Error> {
     append(document, donor, donor_page)?;
     let last = document.page_count()? - 1;
-    let (new, mut old) = (document.find_page(last)?, document.find_page(page as i32)?);
+    take_over(document, last, page)
+}
+
+/// As [`swap_in`], for the same `pages` of both documents. What they share, such as fonts, is copied once.
+pub fn swap_pages(document: &mut PdfDocument, donor: &PdfDocument, pages: &[usize]) -> Result<(), mupdf::Error> {
+    let first = document.page_count()?;
+    let source_pages = PageSelection::Pages(pages.to_vec());
+    document.insert_pdf(donor, InsertPdfOptions { source_pages, target: InsertPosition::Append, ..InsertPdfOptions::default() })?;
+    pages.iter().enumerate().rev().try_for_each(|(n, page)| take_over(document, first + n as i32, *page))
+}
+
+/// Moves what page `from` shows to page `to`, and deletes `from`, the last page.
+fn take_over(document: &mut PdfDocument, from: i32, to: usize) -> Result<(), mupdf::Error> {
+    let (new, mut old) = (document.find_page(from)?, document.find_page(to as i32)?);
     for key in KEYS {
         match new.get_dict_inheritable(key)?.filter(|value| !value.is_null().unwrap_or(true)) {
             Some(value) => old.dict_put(key, value)?,
             None => old.dict_delete(key)?,
         }
     }
-    document.delete_page(last)
+    document.delete_page(from)
 }
 
 /// The links of a page. One that leads to a name is given the page of that name where there is one, so it also works in another document

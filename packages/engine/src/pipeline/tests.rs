@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
-use super::run::{Input, Job, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
+use super::run::{Job, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
 use crate::cancel::CancellationToken;
@@ -180,10 +180,11 @@ fn failed_run(out: &Path, work: impl FnOnce(Job<'_>) -> anyhow::Result<()> + Sen
     let settings = Settings::from_variables(&mut variables(&[("OPENAI_API_KEY", "stub")]), Some("openai/stub")).unwrap();
     let error = in_a_run(&CancellationToken::new(), |blocking| {
         let gateways = Gateways::new(variables(&[]));
-        let input = Input { pdf, out_dir: out.to_owned(), text, selected: None, lang: "en" };
+        let input = Input { pdf, out_dir: out.to_owned(), text, selected: None, lang: "en", part: None };
         let (progress, mut run) = (Progress::writing_to(Out::default()), Run::new("translate", Some(out.to_owned())));
         let options = Options { image_mode: "auto", ..Options::default() };
-        let finished = run_steps(input, &options, &settings, &gateways, &progress, blocking, &mut run, work);
+        let tools = Tools { options: &options, settings: &settings, gateways: &gateways, progress: &progress, blocking };
+        let finished = run_steps(input, tools, &mut run, work);
         run.write("error").unwrap();
         finished.map(drop).unwrap_err()
     });

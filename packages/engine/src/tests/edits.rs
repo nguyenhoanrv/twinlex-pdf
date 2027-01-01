@@ -1,8 +1,11 @@
-use serde_json::json;
+use std::collections::{BTreeSet, HashSet};
 
+use serde_json::{Value, json};
+
+use super::support::contracts;
 use crate::edits::*;
-use crate::glossary::table::read_rows;
-use crate::memory::source_key;
+use crate::glossary::table::{Terms, norm, read_rows, write_rows};
+use crate::memory::{Memory, source_key};
 
 #[test]
 fn edits_are_checked_one_by_one() {
@@ -43,4 +46,38 @@ fn the_users_terms_replace_those_of_the_document() {
     assert_eq!(changed_terms(&fewer, &applied), ["Router", "new term"], "another translation, and one that is gone");
     let saved = std::fs::read_to_string(folder.path().join(APPLIED_FILE)).unwrap();
     assert!(saved.starts_with("{\n \"router\": {\n  \"source\": \"Router\",\n  \"target\": \"bộ định tuyến\"\n },"), "{saved}");
+}
+
+/// The rule is the one of the app's list of changes, on the same cases.
+#[test]
+fn what_waits_for_a_rebuild_is_what_the_app_says() {
+    let data: Value = serde_json::from_str(&std::fs::read_to_string(contracts("fixtures/pending-changes-cases.json")).unwrap()).unwrap();
+    for case in data["cases"].as_array().unwrap() {
+        let (name, folder) = (&case["name"], tempfile::tempdir().unwrap());
+        let mut records = data["records"].as_array().unwrap().clone();
+        let memory = Memory::new(None, "en");
+        for record in records.iter_mut().rev() {
+            let key = record["source_key"].as_str().unwrap();
+            if let Some(out) = data["memory"][key].as_str() {
+                memory.put(key, record["src_raw"].as_str().unwrap(), out);
+            }
+            if let Some(drawn) = case["records_override"].get(record["id"].as_str().unwrap()) {
+                record["dst_raw"] = drawn.clone();
+            }
+        }
+        std::fs::write(folder.path().join(OVERRIDES_FILE), json!({"version": 1, "items": case["overrides"]}).to_string()).unwrap();
+        let terms = |name: &str| -> Terms {
+            let rows = case[name].as_array().into_iter().flatten().map(|row| (row[0].as_str().unwrap().to_owned(), row[1].as_str().unwrap().to_owned()));
+            rows.map(|row| (norm(&row.0), row)).collect()
+        };
+        write_rows(&folder.path().join(USER_GLOSSARY_FILE), terms("user_terms").values()).unwrap();
+        save_applied(folder.path(), &terms("applied_terms")).unwrap();
+
+        let expected = &case["expected"];
+        let keys = ["edited_keys", "restored_keys", "term_keys"].into_iter().flat_map(|kind| expected[kind].as_array().unwrap());
+        let keys: HashSet<String> = keys.map(|key| key.as_str().unwrap().to_owned()).collect();
+        assert_eq!(pending_keys(folder.path(), &records, &memory), keys, "{name}");
+        let pages: BTreeSet<usize> = expected["pages"].as_array().unwrap().iter().map(|page| page.as_u64().unwrap() as usize - 1).collect();
+        assert_eq!(affected_pages(folder.path(), &records, &memory), pages, "{name}");
+    }
 }

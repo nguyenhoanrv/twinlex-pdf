@@ -5,10 +5,13 @@
 //! makes them.
 
 mod after;
+mod append;
 mod assets;
 mod babeldoc;
+mod book;
 pub mod calls;
 mod fonts;
+mod rebuild;
 mod run;
 mod run_log;
 mod scope;
@@ -31,7 +34,45 @@ use crate::pages::{self, canonical, covered, to_spec};
 use crate::runs::Run;
 use crate::settings::Settings;
 use crate::source_lang;
+use run::{Input, Tools};
 pub use scope::is_covered;
+
+/// What to do with the pages.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Work {
+    /// Translate them, in place of what is in the output folder.
+    #[default]
+    Translate,
+    /// Add those that are not translated yet to the translation that is there. The others are left alone, or translated again.
+    Append { retranslate: Option<Retranslate> },
+    /// Lay out the translation that is there with the user's edits. Only what the memory does not know is asked of the model.
+    Rebuild,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Retranslate {
+    /// With the sentences of the memory.
+    Reuse,
+    /// The paragraphs that are only on those pages are asked of the model again.
+    Fresh,
+}
+
+impl Retranslate {
+    pub fn name(self) -> &'static str {
+        if self == Self::Fresh { "fresh" } else { "reuse" }
+    }
+}
+
+impl Work {
+    /// Its name in the ledger of runs.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Translate => "translate",
+            Self::Append { .. } => "append",
+            Self::Rebuild => "rebuild",
+        }
+    }
+}
 
 /// What the user asks for.
 #[derive(Clone, Debug, Default)]
@@ -49,6 +90,7 @@ pub struct Options {
     pub image_mode: &'static str,
     pub pages: Option<String>,
     pub ignore_cache: bool,
+    pub work: Work,
     pub toc: bool,
     pub figure_labels: bool,
     pub retouch: bool,
@@ -65,7 +107,10 @@ impl Options {
         let out = self.out.clone().unwrap_or_else(|| {
             source.with_file_name(format!("{}-vi", source.file_stem().unwrap_or_default().to_string_lossy()))
         });
-        dunce::canonicalize(&out).or_else(|_| std::path::absolute(&out)).unwrap_or(out)
+        let out = std::path::absolute(&out).unwrap_or(out);
+        // the folder may be new: its name must not change once it is there
+        let new = || Some(dunce::canonicalize(out.parent()?).ok()?.join(out.file_name()?));
+        dunce::canonicalize(&out).ok().or_else(new).unwrap_or(out)
     }
 }
 
@@ -115,23 +160,36 @@ pub fn translate(
     check_input(&pdf)?; // before anything is read or paid for
     let text = page_text::read(&pdf)?;
     let selected = pages::parse(options.pages.as_deref(), text.len())?;
-    let (lang, how) = source_lang::resolve(options.source_lang, &text, selected.as_ref(), |line| progress.log(line))?;
-    progress.log(format!("== Ngôn ngữ nguồn: {} ({how})", source_lang::name(lang)));
-    check_not_overwriting(&out_dir, text.len(), options.pages.as_deref())?;
+    let lang = if options.work == Work::Translate {
+        let (lang, how) = source_lang::resolve(options.source_lang, &text, selected.as_ref(), |line| progress.log(line))?;
+        progress.log(format!("== Ngôn ngữ nguồn: {} ({how})", source_lang::name(lang)));
+        check_not_overwriting(&out_dir, text.len(), options.pages.as_deref())?;
+        lang
+    } else {
+        book::source_lang(&out_dir, options.source_lang)?
+    };
 
-    let mut run = Run::new("translate", Some(out_dir.clone()));
+    let mut run = Run::new(options.work.name(), Some(out_dir.clone()));
     run.model = Some(settings.model.clone());
     run.review_model = options.review.then(|| settings.review_model.clone());
-    let input = run::Input { pdf, out_dir, text, selected, lang };
-    let finished = run::run(input, options, settings, gateways, progress, blocking, &mut run);
+    let tools = Tools { options, settings, gateways, progress, blocking };
+    let finished = if options.work == Work::Translate {
+        run::run(Input { pdf, out_dir, text, selected, lang, part: None }, tools, &mut run).map(Some)
+    } else {
+        let mut job = book::Job::new(tools, &mut run, pdf, out_dir, text, lang);
+        match options.work {
+            Work::Append { retranslate } => job.append(retranslate).map(Some),
+            _ => job.rebuild(),
+        }
+    };
     let status = match &finished {
         Ok(_) => "ok",
         Err(_) if blocking.cancel.is_cancelled() => "cancelled",
         Err(_) => "error",
     };
     let written = run.write(status).map(drop).and_then(|()| match &finished {
-        Ok(resume) => resume.discard(), // the partial work is no longer needed
-        Err(_) => Ok(()),
+        Ok(Some(resume)) => resume.discard(), // the partial work is no longer needed
+        Ok(None) | Err(_) => Ok(()),
     });
     if let Err(e) = written {
         progress.log(format!("   cảnh báo: không ghi được sổ lần chạy hoặc dọn phần dở dang: {e}")); // does not spoil a translation

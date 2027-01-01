@@ -51,6 +51,7 @@ pub mod runs;
 pub mod settings;
 pub mod source;
 pub mod source_lang;
+pub mod splice;
 pub mod text;
 pub mod text_blocks;
 pub mod translator;

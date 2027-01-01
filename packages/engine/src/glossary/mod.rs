@@ -129,6 +129,42 @@ pub fn is_reusable(path: &Path, expected: &Value, other_models: &[String]) -> bo
     made == *expected && report["failed_calls"] == 0
 }
 
+/// The report of a book's table after an append: what the first part found out, with the entries and changes of the new pages. The table is for
+/// the whole book now, so its fingerprint has no pages.
+pub fn merge_reports(old: Value, new: Value, pages: &str) -> Value {
+    let Value::Object(mut all) = old else { return new };
+    if all.is_empty() {
+        return new;
+    }
+    let list = |report: &Value, name: &str| report[name].as_array().cloned().unwrap_or_default();
+    let old = Value::Object(all.clone());
+    let key = |entry: &Value| norm(&entry.get("src").map(text).unwrap_or_default());
+    let mut entries = list(&old, "entries");
+    let known: std::collections::HashSet<String> = entries.iter().map(key).collect();
+    entries.extend(list(&new, "entries").into_iter().filter(|entry| !known.contains(&key(entry))));
+    let changes = [list(&old, "review_changes"), list(&new, "review_changes")].concat();
+    let mut fingerprint = old["fingerprint"].as_object().cloned().unwrap_or_default();
+    fingerprint.insert("pages".into(), Value::Null);
+    let mut appended = list(&old, "appended");
+    appended.push(json!({
+        "pages": pages,
+        "model": new["model"],
+        "domain": new["domain"],
+        "usage": new["usage"],
+        "failed_calls": new.get("failed_calls").unwrap_or(&json!(0)),
+    }));
+    for (name, value) in [
+        ("merged", entries.len().into()),
+        ("entries", entries.into()),
+        ("review_changes", changes.into()),
+        ("fingerprint", fingerprint.into()),
+        ("appended", appended.into()),
+    ] {
+        all.insert(name.into(), value);
+    }
+    all.into()
+}
+
 /// What one pass works on.
 pub struct Job<'a> {
     /// Its text is `pages`; the name is for the log and the report.

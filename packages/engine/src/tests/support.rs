@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mupdf::{Font, Point, Size};
-use mupdf::pdf::PdfDocument;
+use mupdf::{DestinationKind, Font, Point, Rect, Size};
+use mupdf::pdf::{LinkAction, PdfDestination, PdfDocument, PdfLink};
 use mupdf::shape::{Shape, TextOptions};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -303,4 +303,15 @@ impl Writer {
         draw(&mut shape);
         shape.commit(&mut self.document, true).unwrap();
     }
+}
+
+/// A link on `bounds` to a page.
+pub fn goto(page: u32, bounds: Rect) -> PdfLink {
+    PdfLink { bounds, action: LinkAction::Dest(PdfDestination::Page { page, kind: DestinationKind::Fit }) }
+}
+
+/// A page as the place an outline entry leads to.
+pub fn at(page: u32) -> mupdf::link::LinkDestination {
+    let loc = mupdf::document::Location { chapter: 0, page_in_chapter: page, page_number: page };
+    mupdf::link::LinkDestination { loc, kind: DestinationKind::Fit }
 }

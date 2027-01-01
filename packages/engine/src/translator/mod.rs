@@ -40,7 +40,7 @@ use crate::text::strip;
 pub type Model = Arc<dyn Fn(&str) -> Result<String, LlmError> + Send + Sync>;
 
 /// Always counted; others appear once they are used. `reviewed` and `rejected` count requests, the other review counters paragraphs.
-const COUNTERS: [&str; 12] = [
+pub const COUNTERS: [&str; 12] = [
     "requests",
     "reviewed",
     "changed",

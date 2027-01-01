@@ -12,7 +12,8 @@ use crate::events::Progress;
 use crate::file_errors::code_of;
 use crate::gateway::Gateways;
 use crate::onnx_temp;
-use crate::pipeline::{self, Options};
+use crate::pipeline::{self, Options, Retranslate, Work};
+use crate::redact::log;
 use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, JAPANESE};
 
@@ -120,6 +121,25 @@ impl Args {
         }
     }
 
+    /// Refuses arguments that do not go together.
+    fn check(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.append || self.retranslate.is_none(),
+            "--retranslate chỉ đi cùng --append (dịch lại trang trong bản dịch đã có)"
+        );
+        anyhow::ensure!(!self.append || !self.rebuild && !self.ignore_cache, "--append không đi cùng --rebuild hay --ignore-cache");
+        Ok(())
+    }
+
+    fn work(&self) -> Work {
+        let retranslate = self.retranslate.as_deref().map(|mode| if mode == "fresh" { Retranslate::Fresh } else { Retranslate::Reuse });
+        match (self.append, self.rebuild) {
+            (true, _) => Work::Append { retranslate },
+            (false, true) => Work::Rebuild,
+            (false, false) => Work::Translate,
+        }
+    }
+
     fn options(&self) -> Options {
         Options {
             pdf: self.pdf.clone(),
@@ -131,6 +151,7 @@ impl Args {
             image_mode: if self.image_mode == "babeldoc" { "babeldoc" } else { "auto" },
             pages: self.pages.clone(),
             ignore_cache: self.ignore_cache,
+            work: self.work(),
             toc: !self.no_toc,
             figure_labels: !self.no_figure_labels,
             retouch: !self.no_retouch,
@@ -160,12 +181,7 @@ impl Args {
 
 /// Whether this engine does everything the arguments ask for, with this document.
 pub fn is_ours(args: &Args) -> bool {
-    let wants_more = args.rebuild
-        || args.append
-        || args.retranslate.is_some()
-        || args.ocr == "force"
-        || args.ocr_lang.is_some()
-        || args.image_mode == "overlay";
+    let wants_more = args.ocr == "force" || args.ocr_lang.is_some() || args.image_mode == "overlay";
     !wants_more && pipeline::is_covered(&args.options())
 }
 
@@ -190,7 +206,7 @@ pub fn run(args: &Args, mut variables: Env) -> i32 {
             let (message, run_log) = (format!("{e:#}"), args.options().out_dir().join("run.log"));
             let run_log: Option<&Path> = run_log.exists().then_some(&run_log);
             progress.error(&message, run_log, false, e.chain().find_map(code_of).as_deref());
-            progress.log(format!("lỗi: {message}"));
+            log(format!("lỗi: {message}"));
             1
         }
     }
@@ -202,6 +218,7 @@ async fn work(args: &Args, variables: &mut Env, progress: &Arc<Progress>, cancel
     if args.cancel_on_stdin_eof {
         cancel::on_eof(cancel::take_stdin()?, cancel);
     }
+    args.check()?;
     let settings = args.settings(variables)?;
     let gateways = Gateways::new(variables.clone());
     let blocking = Blocking::new(cancel.clone());

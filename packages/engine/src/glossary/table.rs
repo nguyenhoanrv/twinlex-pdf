@@ -68,3 +68,12 @@ pub fn write_rows<'a>(path: &Path, rows: impl IntoIterator<Item = &'a (String, S
     }
     writer.flush()
 }
+
+/// Adds the terms of the table `new` to those of `book`, whose translations stay, and writes all of them to `out`, which may be one of the two.
+pub fn add_terms(book: &Path, new: &Path, out: &Path) -> io::Result<()> {
+    let mut all = Terms::new();
+    for (key, row) in read_terms(book)?.into_iter().chain(read_terms(new)?) {
+        all.entry(key).or_insert(row);
+    }
+    write_rows(out, all.values())
+}

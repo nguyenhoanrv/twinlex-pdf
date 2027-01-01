@@ -1,9 +1,9 @@
 //! Reading and drawing pages, on documents made here.
 
 use mupdf::pdf::{LinkAction, PdfAction, PdfDestination, PdfDocument, PdfLink};
-use mupdf::{DestinationKind, Outline, Point, Rect, Size};
+use mupdf::{Outline, Point, Rect, Size};
 
-use super::support::{put, reopened, text_of};
+use super::support::{at, goto, put, reopened, text_of};
 use crate::drawing::erase::{What, erase};
 use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
 use crate::drawing::page_text::dominant;
@@ -22,10 +22,6 @@ fn document(pages: usize) -> PdfDocument {
 
 fn read(document: &PdfDocument, page: i32) -> PageText {
     PageText::read(&reopened(document).load_page(page).unwrap()).unwrap()
-}
-
-fn goto(page: u32, bounds: Rect) -> PdfLink {
-    PdfLink { bounds, action: LinkAction::Dest(PdfDestination::Page { page, kind: DestinationKind::Fit }) }
 }
 
 #[test]
@@ -107,11 +103,6 @@ fn a_swapped_page_keeps_what_leads_to_it() {
     let found = links(&pdf.load_pdf_page(0).unwrap()).unwrap();
     assert!(matches!(found[0].action.destination(), Some(PdfDestination::Page { page: 1, .. })), "{found:?}");
     assert_eq!(text_of(&copy_pages(&pdf, [1]).unwrap(), 0), ["new"]);
-}
-
-fn at(page: u32) -> mupdf::link::LinkDestination {
-    let loc = mupdf::document::Location { chapter: 0, page_in_chapter: page, page_number: page };
-    mupdf::link::LinkDestination { loc, kind: DestinationKind::Fit }
 }
 
 #[test]

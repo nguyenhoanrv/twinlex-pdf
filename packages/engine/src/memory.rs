@@ -3,6 +3,7 @@
 //! `translations.json` is written again after each request. Entries are found by [`source_key`], the hash of the text exactly as BabelDOC
 //! asks for it, with its `{vN}` placeholders and `<style>` tags: two runs on the same PDF ask for the same texts.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -94,11 +95,21 @@ impl Memory {
         self.state().items.get(key).map(|item| source(item).to_owned())
     }
 
+    /// The paragraphs that contain one of `terms`.
+    pub fn keys_matching(&self, terms: &[String]) -> HashSet<String> {
+        self.state().items.iter().filter(|(_, item)| contains(source(item), terms)).map(|(key, _)| key.clone()).collect()
+    }
+
     /// Forgets the paragraphs that contain one of `terms`, and returns how many there were.
     pub fn drop_matching(&self, terms: &[String]) -> usize {
+        self.drop_keys(&self.keys_matching(terms))
+    }
+
+    /// Forgets the paragraphs with these keys, and returns how many there were.
+    pub fn drop_keys(&self, keys: &HashSet<String>) -> usize {
         let mut state = self.state();
         let before = state.items.len();
-        state.items.retain(|_, item| !contains(source(item), terms));
+        state.items.retain(|key, _| !keys.contains(key));
         let dropped = before - state.items.len();
         state.dirty |= dropped > 0;
         dropped
