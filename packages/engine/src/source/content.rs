@@ -29,9 +29,14 @@ fn is_delimiter(byte: u8) -> bool {
     matches!(byte, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
 }
 
+/// More arrays inside each other than any real page has; each takes a part of the stack.
+const MAX_DEPTH: usize = 100;
+
 struct Reader<'a> {
     data: &'a [u8],
     at: usize,
+    /// How many arrays and dictionaries are open.
+    depth: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -71,6 +76,10 @@ impl<'a> Reader<'a> {
             (b'[', _) | (b'<', Some(b'<')) => {
                 let close: &[u8] = if data[start] == b'[' { b"]" } else { b">>" };
                 self.at += close.len();
+                self.depth += 1;
+                if self.depth > MAX_DEPTH {
+                    return None;
+                }
                 loop {
                     self.skip_space();
                     if data.get(self.at..)?.starts_with(close) {
@@ -78,6 +87,7 @@ impl<'a> Reader<'a> {
                     }
                     self.token()?;
                 }
+                self.depth -= 1;
                 self.at += close.len();
             }
             (b'<', _) => self.at += data[start..].iter().position(|byte| *byte == b'>')? + 1,
@@ -107,7 +117,7 @@ fn is_operand(token: &[u8]) -> bool {
 
 /// The operators of a content stream; `None` when its syntax is broken.
 pub fn operators(data: &[u8]) -> Option<Vec<Operator<'_>>> {
-    let mut reader = Reader { data, at: 0 };
+    let mut reader = Reader { data, at: 0, depth: 0 };
     let (mut found, mut operands, mut start) = (Vec::new(), Vec::new(), None);
     loop {
         reader.skip_space();
@@ -216,6 +226,14 @@ mod tests {
         assert_eq!(names(data).unwrap(), [("q".to_owned(), 0), ("BI".to_owned(), 0), ("Q".to_owned(), 0)]);
         let found = operators(data.as_bytes()).unwrap();
         assert_eq!(&data[found[1].place.clone()], "BI /W 1 /H 1 ID \u{1}EIx ( EI");
+    }
+
+    #[test]
+    fn a_page_of_brackets_does_not_use_up_the_stack() {
+        let nested = |depth: usize| format!("{}{} TJ", "[".repeat(depth), "]".repeat(depth));
+        assert_eq!(names(&nested(50)).unwrap(), [("TJ".to_owned(), 1)]);
+        assert_eq!(names(&nested(5_000_000)), None);
+        assert_eq!(names(&"[ ] TJ ".repeat(200)).unwrap().len(), 200, "one after the other is no depth");
     }
 
     #[test]
