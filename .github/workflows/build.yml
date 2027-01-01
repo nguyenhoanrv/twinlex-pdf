@@ -23,6 +23,8 @@ on:
       - packages/engine/**
       - packages/gateway/**
       - packages/core/pyproject.toml
+      - packages/core/src/twinlex/prompts/**
+      - packages/core/src/twinlex/data/*.csv
       - uv.lock
       - tools/build-core/**
       - tools/make-update-list.py

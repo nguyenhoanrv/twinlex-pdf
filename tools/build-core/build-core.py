@@ -13,7 +13,8 @@ environment, prints sizes).
 
 Output (macOS about 620 MB, about 290 MB gzipped):
   bin/twinlex            the engine (packages/engine; twinlex.exe on Windows), which the app runs; it finds everything below from its own
-                         place and hands the commands it does not have yet to launch.py
+                         place and hands the commands it does not have yet to launch.py. ONNX Runtime is part of it, except on Linux,
+                         where it loads bin/libonnxruntime.so; Windows adds the Visual C++ runtime DLLs it needs
   launch.py              launcher of the Python core (tools/build-core/core-launch.py): `python -B -s launch.py <command>` sets PYTHONPATH, the paths to
                          models and the bytecode directory relative to its own location, then runs `python -m twinlex.cli`
   python/                uv's portable CPython (python-build-standalone), without pip, Tk, idle; Windows adds the Visual C++
@@ -27,6 +28,7 @@ Output (macOS about 620 MB, about 290 MB gzipped):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -34,6 +36,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +46,14 @@ CORE = ROOT / "packages" / "core"
 CACHE = CORE / ".build-cache"
 PYVER = "3.12"
 WINDOWS = sys.platform == "win32"
+LINUX = sys.platform.startswith("linux")
+# ONNX Runtime for the engine on Linux, the version the Python core uses: Microsoft's build runs on glibc 2.28, while the one that the crate
+# `ort` links into the executable needs 2.38. SHA-256 by machine.
+ONNXRUNTIME = "1.32.0"
+ONNXRUNTIME_LINUX = {
+    "x86_64": ("x64", "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503"),
+    "aarch64": ("aarch64", "81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939"),
+}
 
 # Unused packages: no core path loads them (`tools/build-core/checks/bundled-core-check.py --trace` records the modules of every
 # process across every command; rerun that check after every upgrade of pdf2zh_next or BabelDOC). By group:
@@ -118,7 +130,7 @@ class Layout:
                     *py.glob("DLLs/tk*.dll")]
         # Linux: the deprecated `crypt` module links libcrypt.so.1, which Arch and Fedora no longer install by default; nothing in the core imports it.
         return [*common, *lib.glob("lib-dynload/_tkinter*"),
-                *(lib.glob("lib-dynload/_crypt*") if sys.platform.startswith("linux") else []), *(py / "lib").glob("tcl9*"), *(py / "lib").glob("tk9*"),
+                *(lib.glob("lib-dynload/_crypt*") if LINUX else []), *(py / "lib").glob("tcl9*"), *(py / "lib").glob("tk9*"),
                 *(py / "lib").glob("thread*"), *(py / "lib").glob("itcl*"), *(py / "lib").glob("libtcl9*"), *(py / "lib").glob("libtk9*"),
                 py / "lib" / "pkgconfig", py / "include", py / "share",
                 *(py / "bin" / n for n in ("pip", "pip3", f"pip{PYVER}", "idle3", f"idle{PYVER}", "2to3", f"2to3-{PYVER}", "pydoc3", f"pydoc{PYVER}",
@@ -247,7 +259,8 @@ def build_engine(out: Path) -> None:
     """The engine, compiled in the release profile of its Cargo.toml."""
     step("Lõi Rust")
     name = "twinlex.exe" if WINDOWS else "twinlex"
-    built = subprocess.run(["cargo", "build", "--release", "--locked", "--message-format=json-render-diagnostics"],
+    features = ["--features", "onnxruntime-beside"] if LINUX else []
+    built = subprocess.run(["cargo", "build", "--release", "--locked", *features, "--message-format=json-render-diagnostics"],
                            cwd=ROOT / "packages" / "engine", stdout=subprocess.PIPE, encoding="utf-8", check=True)
     messages = [json.loads(line) for line in built.stdout.splitlines()]
     executable = next((m["executable"] for m in messages if m.get("executable") and m["target"]["name"] == "twinlex"), None)
@@ -255,6 +268,27 @@ def build_engine(out: Path) -> None:
         die("cargo không cho biết nó đặt lệnh twinlex ở đâu.")
     (out / "bin").mkdir()
     shutil.copy2(executable, out / "bin" / name)
+    if LINUX:
+        fetch_onnxruntime(out / "bin" / "libonnxruntime.so")
+
+
+def fetch_onnxruntime(target: Path) -> None:
+    """The library the engine loads on Linux, under the name it looks for (packages/engine/src/onnx.rs)."""
+    machine, sha256 = ONNXRUNTIME_LINUX[platform.machine()]
+    name = f"onnxruntime-linux-{machine}-{ONNXRUNTIME}"
+    archive = CACHE / f"{name}.tgz"
+    if not archive.is_file():
+        url = f"https://github.com/microsoft/onnxruntime/releases/download/v{ONNXRUNTIME}/{archive.name}"
+        with urllib.request.urlopen(url, timeout=60) as response:
+            archive.write_bytes(response.read())
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != sha256:
+        rm(archive)
+        die(f"{archive.name} không khớp mã SHA-256; chạy lại để tải lại.")
+    with tarfile.open(archive) as tar:
+        library = tar.extractfile(f"{name}/lib/libonnxruntime.so.{ONNXRUNTIME}")
+        assert library is not None  # a file, not a folder
+        target.write_bytes(library.read())
+    target.chmod(0o755)
 
 
 def write_launcher(out: Path) -> None:
@@ -279,10 +313,11 @@ def strip_and_sign(out: Path, layout: Layout) -> None:
 
 def strip_linux(out: Path) -> None:
     """Linux: drop local symbols of the binary libraries (`strip --strip-unneeded`); the python executable and libpython are left alone, and a file
-    strip cannot handle is kept as it is. Never strip the gateway: an executable compiled by Bun loses its program."""
+    strip cannot handle is kept as it is. Never strip the gateway: an executable compiled by Bun loses its program. Cargo strips the engine."""
     step("Strip thư viện nhị phân")
     before = tree_mb(out)
-    for lib in (f for f in (out / "site-packages").rglob("*.so*") if f.is_file() and not f.is_symlink()):
+    libs = [*(out / "site-packages").rglob("*.so*"), *(out / "bin").glob("*.so")]
+    for lib in (f for f in libs if f.is_file() and not f.is_symlink()):
         subprocess.run(["strip", "--strip-unneeded", lib], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"  {before} MB -> {tree_mb(out)} MB")
 
@@ -301,7 +336,7 @@ def bundle_vc_runtime(out: Path, layout: Layout) -> None:
     for dll in found[-1].glob("*.dll"):
         if not (layout.root / dll.name).exists():
             shutil.copy2(dll, layout.root)
-    for name in ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
+    for name in ("msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"):
         shutil.copy2(found[-1] / name, out / "bin")
     print(f"  từ {found[-1]}")
 
@@ -343,7 +378,7 @@ def main() -> None:
     write_launcher(out)
     if sys.platform == "darwin":
         strip_and_sign(out, layout)
-    if sys.platform.startswith("linux"):
+    if LINUX:
         strip_linux(out)
     if WINDOWS:
         bundle_vc_runtime(out, layout)

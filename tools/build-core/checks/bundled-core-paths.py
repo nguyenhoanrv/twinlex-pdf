@@ -274,16 +274,18 @@ def main() -> None:
 
     translated: dict[str, Path] = {}
     # Each file must take its own route: the scan through OCR (result.json has "ocr"), the slides through the image-page route (has
-    # "image_pages").
+    # "image_pages"). "text-rust" is the text route in the engine itself, which the variable turns on.
+    rust = {**env, "TWINLEX_ENGINE": "rust"}
     for name, pdf, extra, path_key in [("text", text_pdf, ["--pages", "1"], None),
+                                       ("text-rust", text_pdf, ["--pages", "1"], None),
                                        ("scan", scan_pdf, ["--pages", "1", "--ocr", "force"], "ocr"),
                                        ("slides", slides_pdf, ["--pages", "1-2"], "image_pages")]:
         t, out = time.monotonic(), work / f"translate-{name}"
         # The text route runs the way the app calls it on Windows, to the end: stdout has only JSONL (--progress-json), the Vietnamese stage
         # messages must pass through the pipe intact, and stdin stays open while the core waits for it to close (--cancel-on-stdin-eof).
-        progress = name == "text"
+        progress = name in ("text", "text-rust")
         rc, stdout = run_bounded([*(engine if progress else cli), "translate", str(pdf), "--out", str(out), *llm, *extra, *(["--progress-json", "--cancel-on-stdin-eof"] if progress else [])],
-                                 env, 600, work, work / f"translate-{name}.log", capture=progress, hold_stdin=progress)
+                                 rust if name == "text-rust" else env, 600, work, work / f"translate-{name}.log", capture=progress, hold_stdin=progress)
         events, events_error = progress_events(stdout) if progress else ([], "")
         try:
             result = json.loads((out / "result.json").read_text(encoding="utf-8"))
@@ -298,15 +300,19 @@ def main() -> None:
             ok = ok and not events_error and stage_vi and bool(events) and events[-1].get("type") == "done"
             detail += f" jsonl={len(events)} sự kiện, cuối={events[-1].get('type') if events else None}, lời tiếng Việt={'có' if stage_vi else 'không'}"
             detail += f" {events_error}" if events_error else ""
+        if name == "text-rust":
+            itself = "lõi Rust chạy lệnh translate" in (work / f"translate-{name}.log").read_text(encoding="utf-8", errors="replace")
+            ok, detail = ok and itself, detail + f" lõi Rust tự dịch={'có' if itself else 'không'}"
         report(ok, f"translate {name}", t, detail)
         if time.monotonic() - t > SLOW_ROUTE_SECONDS:  # the work directory is gone when the runner ends: show why the route was slow while the log exists
             log_lines = (work / f"translate-{name}.log").read_text(encoding="utf-8", errors="replace").splitlines()
             print(f"  -- translate {name} mất hơn {SLOW_ROUTE_SECONDS}s, cuối log ({len(log_lines)} dòng):", *log_lines[-120:], sep="\n", flush=True)
         translated[name] = out
 
-    t = time.monotonic()
-    ok, detail = cancel_by_closing_stdin(engine, env, work, text_pdf, llm)
-    report(ok, "hủy bằng cách đóng stdin (cách app dừng lõi trên Windows)", t, detail)
+    for who, variables in (("lõi Python", env), ("lõi Rust", rust)):
+        t = time.monotonic()
+        ok, detail = cancel_by_closing_stdin(engine, variables, work, text_pdf, llm)
+        report(ok, f"hủy bằng cách đóng stdin (cách app dừng lõi trên Windows), {who}", t, detail)
 
     t = time.monotonic()
     glossary = work / "glossary" / "bert.glossary.csv"
