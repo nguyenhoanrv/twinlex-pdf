@@ -93,7 +93,7 @@ impl HiddenText {
     /// `home`: the folder with BabelDOC's fonts. Without them only Latin letters can be written.
     pub fn load(home: &Path) -> Result<Self, mupdf::Error> {
         let latin = Face { is_serif: false, is_bold: false }.file().to_vec();
-        let mut fonts = vec![Loaded { font: Font::from_bytes("", &latin)?, file: latin, name: "TwinlexText" }];
+        let mut fonts = vec![Loaded { font: Font::from_bytes("", &latin)?, file: latin, name: faces::HIDDEN }];
         for (name, resource) in MORE {
             if let Ok(file) = std::fs::read(home.join(JAPANESE_FONTS.folder).join(name)) {
                 fonts.push(Loaded { font: Font::from_bytes("", &file)?, file, name: resource });

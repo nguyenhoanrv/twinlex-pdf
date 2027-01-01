@@ -10,7 +10,7 @@ mod assets;
 mod babeldoc;
 mod book;
 pub mod calls;
-mod fonts;
+pub(crate) mod fonts;
 mod mixed;
 mod pictures;
 mod rebuild;
