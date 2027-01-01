@@ -9,7 +9,6 @@ translated PDF, the IR of every stage, the prepared input, the layout boxes, the
 import json
 import logging
 import re
-import resource
 import sys
 import time
 from pathlib import Path
@@ -124,7 +123,11 @@ if __name__ == "__main__":  # BabelDOC starts children that import this file aga
     done = time.monotonic()
     Path(result.mono_pdf_path).replace(out / "translated.pdf")
     (out / "layouts.json").write_text(json.dumps(layouts))
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
+    peak = 0
+    if sys.platform != "win32":
+        import resource
+
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
     report = {
         "import_s": round(loading - START, 2),
         "load_model_s": round(ready - loading, 2),

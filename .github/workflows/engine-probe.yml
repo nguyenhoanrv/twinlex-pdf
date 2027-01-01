@@ -1,0 +1,62 @@
+# Throwaway: does the probe build and give what Python gives on the systems a Mac cannot try? Removed with tools/engine-probe.
+name: engine-probe
+
+on:
+  push:
+    branches: [nguyenhoanrv/engine-probe]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/engine-probe
+    env:
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: cargo fetch --locked
+      # `freetype-sys` looks for zlib.h, which Windows does not have; `libz-sys` carries it.
+      - name: Headers of zlib
+        if: runner.os == 'Windows'
+        run: |
+          zlib="$(ls -d "$(cygpath -u "${CARGO_HOME:-$USERPROFILE/.cargo}")"/registry/src/*/libz-sys-*/src/zlib | head -n 1)"
+          echo "CFLAGS_x86_64_pc_windows_msvc=-I$(cygpath -w "$zlib")" >> "$GITHUB_ENV"
+      - run: cargo build --release --locked
+      - name: It starts and MuPDF reads
+        run: |
+          ls -l target/release | head -30
+          target/release/engine-probe version
+          target/release/engine-probe pdf-read ../golden/fixtures/text.pdf "$RUNNER_TEMP/read.json"
+      - name: Python reference
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'babeldoc==0.8.2' > "$RUNNER_TEMP/override.txt"
+          uv venv --python 3.12 "$RUNNER_TEMP/reference"
+          export VIRTUAL_ENV="$RUNNER_TEMP/reference"
+          uv pip install --override "$RUNNER_TEMP/override.txt" -e ../../packages/core zstandard
+          echo '{}' > "$RUNNER_TEMP/empty.json"
+          uv run --no-project --active python reference/translate.py ../golden/fixtures/text.pdf "$RUNNER_TEMP/py" "$RUNNER_TEMP/empty.json" --cpu
+      - name: The same in Rust, compared
+        run: |
+          export VIRTUAL_ENV="$RUNNER_TEMP/reference"
+          target/release/engine-probe translate ../golden/fixtures/text.pdf "$RUNNER_TEMP/rs" "$RUNNER_TEMP/empty.json" --provider cpu --capture
+          uv run --no-project --active python reference/compare.py "$RUNNER_TEMP/py" "$RUNNER_TEMP/rs"
+          uv run --no-project --active python reference/compare_pdf.py "$RUNNER_TEMP/py/translated.pdf" "$RUNNER_TEMP/rs/translated.pdf"
