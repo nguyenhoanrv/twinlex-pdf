@@ -23,7 +23,7 @@ cannot say: who writes each file, when, and what it means.
 | `last-run.json` | core | [`result.schema.json`](../packages/contracts/schema/result.schema.json) | The `result.json` of a run that failed or was cancelled while a good translation already exists (retranslation, rebuild, append), so it does not hide that translation |
 | `<name>.ocr.pdf` | core | | Only with scans: a copy whose pages are level and have invisible text, which the translation is made from. The Rust engine reads only the pages it translates, and only once: `--rebuild` and `--append` use this layer again |
 | `<name>.vision.pdf` | core | | Only with image-only pages: the original PDF plus the invisible text layer the OCR read, used by pass 0 and for debugging |
-| `imagepage-cache.json` | core | | Only with image-only pages: the translation of each page, so changing how pages are drawn and translating again calls no LLM |
+| `imagepage-cache.json` | core | | Only with image-only pages or labels in figures: the translation of each such page and of each figure, also of figures on pages with text, so changing how they are drawn and translating again calls no LLM. Pages and figures with a hand edit are not kept here |
 | `imagepage-debug/` | Python core | | Layout debug images, only with `TWINLEX_DEBUG_IMAGEPAGE=1` |
 | `paragraphs.json` | core | [`paragraphs.schema.json`](../packages/contracts/schema/paragraphs.schema.json) | The paragraph map; see [below](#paragraphsjson) |
 | `translations.json` | core (proxy) | [`translations.schema.json`](../packages/contracts/schema/translations.schema.json) | The translation memory; see [below](#translationsjson) |
@@ -65,7 +65,8 @@ when a good translation already exists. A failed run therefore leaves no cost he
   stay as they are, because they were not read or no text was found on them.
 - `paragraph_map` and `paragraph_count`; a failure to build the paragraph map is only a warning
   (`paragraph_map_error`).
-- `override_rejected`: hand edits the core refused, with the reason.
+- `override_rejected`: hand edits the core refused, with the reason. Also edits whose paragraph was not found again with
+  certainty after a page was read anew; they stay in `overrides.json`, and the reason names the page.
 - `figures`: the report of [figure labels](cli.md#--no-figure-labels).
 - Rebuild adds `rebuild`, `rebuilt_pages`, `first_run` and more `proxy_stats` counters
   ([`--rebuild`](cli.md#--rebuild)); a book adds `segments`, `source_sha256`, `book_rev`, `appended`
