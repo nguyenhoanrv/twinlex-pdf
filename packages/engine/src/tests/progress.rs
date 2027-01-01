@@ -168,11 +168,13 @@ async fn closing_the_input_cancels() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn sigterm_cancels() {
-    let token = CancellationToken::new();
-    crate::cancel::listen(&token).unwrap();
-    // SAFETY: the signal goes to this process, which listens to it since the line above.
-    unsafe { libc::kill(libc::getpid(), libc::SIGTERM) };
-    tokio::time::timeout(Duration::from_secs(5), token.cancelled()).await.unwrap();
-    assert!(crate::cancel::check(&token).is_err());
+async fn sigterm_and_ctrl_c_cancel() {
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        let token = CancellationToken::new();
+        crate::cancel::listen(&token).unwrap();
+        // SAFETY: the signal goes to this process, which listens to it since the line above.
+        unsafe { libc::kill(libc::getpid(), signal) };
+        tokio::time::timeout(Duration::from_secs(5), token.cancelled()).await.unwrap();
+        assert!(crate::cancel::check(&token).is_err());
+    }
 }

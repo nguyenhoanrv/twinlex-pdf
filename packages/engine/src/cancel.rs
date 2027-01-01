@@ -1,4 +1,5 @@
-//! How the app stops a run: SIGTERM on Unix; on Windows, which has no such signal, by closing the stdin it connected.
+//! How a run is stopped: with SIGTERM by the app on Unix; on Windows, which has no such signal, by closing the stdin the app connected, which
+//! the command watches when it is told to; and with Ctrl+C in a terminal.
 //!
 //! The request only sets a token. The work looks at it between its steps, or races its waits against it, and so ends with its files whole;
 //! what must not stop half way, such as putting a set of files in place, simply does not look.
@@ -16,17 +17,22 @@ pub fn check(cancel: &CancellationToken) -> Result<(), Cancelled> {
     if cancel.is_cancelled() { Err(Cancelled) } else { Ok(()) }
 }
 
-/// Cancels `token` when the app asks for it. Must run inside a Tokio runtime.
+/// Cancels `token` on Ctrl+C, and on Unix on SIGTERM. Must run inside a Tokio runtime.
 pub fn listen(token: &CancellationToken) -> io::Result<()> {
     #[cfg(unix)]
-    {
-        on_signal(tokio::signal::unix::SignalKind::terminate(), token)
+    for kind in [tokio::signal::unix::SignalKind::terminate(), tokio::signal::unix::SignalKind::interrupt()] {
+        on_signal(kind, token)?;
     }
     #[cfg(windows)]
     {
-        on_eof(take_stdin()?, token);
-        Ok(())
+        let token = token.clone();
+        tokio::spawn(async move {
+            if tokio::signal::ctrl_c().await.is_ok() {
+                token.cancel();
+            }
+        });
     }
+    Ok(())
 }
 
 /// Cancels `token` when this process gets the signal. Must run inside a Tokio runtime.

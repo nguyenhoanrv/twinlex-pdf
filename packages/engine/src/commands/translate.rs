@@ -199,7 +199,6 @@ pub fn run(args: &Args, mut variables: Env) -> i32 {
 /// The translation has a thread of its own; this one drives its model calls and listens for the user who cancels.
 async fn work(args: &Args, variables: &mut Env, progress: &Arc<Progress>, cancel: &CancellationToken) -> anyhow::Result<()> {
     cancel::listen(cancel)?;
-    #[cfg(unix)] // on Windows this is how the app always cancels
     if args.cancel_on_stdin_eof {
         cancel::on_eof(cancel::take_stdin()?, cancel);
     }
