@@ -16,6 +16,7 @@ use super::Queue;
 use super::errors::{Explanation, Fix, explain, other_model};
 use super::jobs::{Job, Kind, Phase};
 use super::progress::{self, STEPS, StepState};
+use crate::library::screen::empty;
 use crate::actions::OpenSettings;
 use crate::page_pictures::{PagePictures, Shot, page_frame};
 use crate::page_set::PageSet;
@@ -189,7 +190,7 @@ impl QueueScreen {
         let failed = matches!(job.phase, Phase::Failed(_));
         let theme = cx.theme();
         let quiet = theme.muted_foreground;
-        let (border, tint) = if failed { (theme.danger, theme.danger.opacity(0.08)) } else { (theme.border, theme.muted) };
+        let color = if failed { theme.danger } else { theme.foreground };
         let id = job.id.clone();
         v_flex()
             .id(SharedString::from(format!("stopped-{id}")))
@@ -204,7 +205,7 @@ impl QueueScreen {
                         v_flex()
                             .flex_1()
                             .min_w_0()
-                            .child(div().font_family(SERIF).text_xl().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
+                            .child(div().font_family(SERIF).text_2xl().font_weight(FontWeight::SEMIBOLD).child(title.clone()))
                             .child(div().text_sm().text_color(quiet).child(about))
                             .children(models_used(job).map(|models| div().text_xs().text_color(quiet).child(format!("Model đã dùng: {models}")))),
                     )
@@ -219,13 +220,14 @@ impl QueueScreen {
             )
             .child(
                 v_flex()
+                    .relative()
                     .p_4()
+                    .pl(px(48.0))
                     .gap_2()
-                    .rounded(theme.radius_lg)
-                    .border_1()
-                    .border_color(border)
-                    .bg(tint)
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("{}.", why.title)))
+                    .rounded(theme.radius)
+                    .bg(theme.muted)
+                    .child(Icon::new(IconName::TriangleAlert).size(px(18.0)).text_color(color).absolute().left_4().top(px(18.0)))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(color).child(format!("{}.", why.title)))
                     .child(why.hint.clone())
                     .children(job.failure().map(|failure| div().text_sm().text_color(quiet).child(format!("Lõi báo: {}", failure.message))))
                     .child(h_flex().flex_wrap().gap_2().pt_1().children(ways_on(job, &why, cx))),
@@ -434,27 +436,14 @@ impl Render for QueueScreen {
         self.tick(working.is_some(), cx);
         let stopped: Vec<_> = jobs.all().iter().filter(|job| matches!(job.phase, Phase::Failed(_) | Phase::Cancelled)).map(|job| self.stopped(job, cx)).collect();
         let waiting: Vec<Job> = jobs.waiting().cloned().collect();
-        let empty = stopped.is_empty() && working.is_none() && waiting.is_empty();
+        let bare = stopped.is_empty() && working.is_none() && waiting.is_empty();
         let header = working.is_none().then(|| page_header("Hàng đợi", window));
+        let without_title = header.is_none();
         let working = working.map(|job| self.working(&job, window, cx));
         let waiting = (!waiting.is_empty()).then(|| self.waiting(&waiting, window, cx));
-        let nothing = empty.then(|| {
-            v_flex()
-                .id("queue-empty")
-                .test_support()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child("Không có bài nào đang dịch"))
-                .child(
-                    div()
-                        .max_w(px(420.0))
-                        .text_center()
-                        .text_color(cx.theme().muted_foreground)
-                        .child("Chọn bài trong Thư viện rồi bấm Dịch. Bạn đọc được bản gốc trong lúc chờ."),
-                )
-                .child(Button::new("queue-pick").primary().label("Chọn bài chưa dịch").on_click(cx.listener(|_, _, _, cx| cx.emit(QueueScreenEvent::Library))))
+        let nothing = bare.then(|| {
+            let pick = Button::new("queue-pick").primary().label("Chọn bài chưa dịch").on_click(cx.listener(|_, _, _, cx| cx.emit(QueueScreenEvent::Library)));
+            empty("queue-empty", "Không có bài nào đang dịch", "Chọn bài trong Thư viện rồi bấm Dịch. Bạn đọc được bản gốc trong lúc chờ.".into(), pick, cx)
         });
         v_flex().id("queue").size_full().overflow_y_scroll().children(header).child(
             v_flex()
@@ -463,7 +452,8 @@ impl Render for QueueScreen {
                 .max_w(px(1200.0))
                 .mx_auto()
                 .px(page_margin(window))
-                .py_8()
+                .pb_8()
+                .when(without_title, |content| content.pt_8())
                 .gap_10()
                 .children(stopped)
                 .children(working)

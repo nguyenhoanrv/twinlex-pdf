@@ -2,7 +2,8 @@
 //! directory. With a document only the reader is drawn. `screenshot <directory> <document.pdf> --memory` scrolls through the document and back instead, and
 //! prints the memory it takes; `--notes` draws what its highlights look like, `--library` the shelves, the palette and the
 //! statistics of the PDFs beside it, `--chat` the assistant, `--edits` changes
-//! to its translation, which it keeps in the files of the document, `--start` the Welcome screen and what stands before a translation.
+//! to its translation, which it keeps in the files of the document, `--start` the Welcome screen and what stands before a translation,
+//! `--queue` translations that run, wait and failed.
 //! `--update` draws what is seen of a new version, which a web server must give at 127.0.0.1:8899 from `<directory>/served`.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
@@ -37,6 +38,7 @@ mod offscreen {
     use twinlex_pdf::models::Load;
     use twinlex_pdf::models::catalog::Catalog;
     use twinlex_pdf::queue::Queue;
+    use twinlex_pdf::queue::jobs::{Options, Order};
     use twinlex_pdf::reader::sidebar::Tab;
     use twinlex_pdf::reader::{Reader, Side};
     use twinlex_pdf::shell::{Shell, View};
@@ -464,6 +466,73 @@ mod offscreen {
         Ok(())
     }
 
+    /// Answers what the app asks a core, fails for one document and never ends for the others.
+    const CORE: &str = r#"#!/bin/sh
+case "$1 $2" in
+  "translate --help") echo "--progress-json"; exit 0 ;;
+  *" --help") exit 0 ;;
+  "--version "*) echo "twinlex 0"; exit 0 ;;
+esac
+echo '{"type":"stage","stage":"glossary","message":"Rút thuật ngữ","cost_usd":0}'
+case "$*" in
+  *fails.pdf*) echo '{"type":"error","message":"Máy chủ từ chối API key.","log_path":null,"cancelled":false}'; exit 1 ;;
+esac
+echo '{"type":"progress","stage":"translate","percent":40,"current":5,"total":12,"message":"Translate Paragraphs","cost_usd":0.02}'
+exec sleep 30
+"#;
+
+    /// The queue with a translation that runs, two that wait and one that failed: `fails.pdf`, `first.pdf`, `second.pdf` and `third.pdf` beside `document`.
+    fn queue(out: &Path, document: &Path) -> Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let core = out.join("core.sh");
+        std::fs::write(&core, CORE)?;
+        std::fs::set_permissions(&core, std::fs::Permissions::from_mode(0o755))?;
+        let order = |name: &str| Order {
+            pdf: document.with_file_name(name).to_string_lossy().into_owned(),
+            out_dir: out.join(format!("{name}-vi")).to_string_lossy().into_owned(),
+            pages: None,
+            page_count: None,
+            options: Options { model: Some("openai/small".into()), ..Default::default() },
+            earlier_models: Vec::new(),
+            estimate: None,
+        };
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            let shell = stage.shell.clone();
+            stage.window(|_, cx| {
+                AppState::global(cx).update(cx, |state, cx| {
+                    let keys = state.backend().model_config_path().path;
+                    if let Some(directory) = Path::new(&keys).parent() {
+                        std::fs::create_dir_all(directory)?;
+                    }
+                    std::fs::write(&keys, "OPENAI_API_KEY=not-a-real-key\n")?;
+                    let program = core.to_string_lossy().into_owned();
+                    state.change_settings(cx, |s| (s.core_path, s.env_file, s.provider, s.model) = (Some(program), Some(keys), Some("openai".into()), "openai/small".into()));
+                    anyhow::Ok(())
+                })
+            })??;
+            stage.rest()?;
+            stage.window(|window, cx| shell.update(cx, |shell, cx| shell.show(View::Queue, window, cx)))?;
+            stage.shot(&format!("queue-empty-{name}"))?;
+            stage.window(|_, cx| {
+                Queue::global(cx).update(cx, |queue, cx| ["fails.pdf", "first.pdf", "second.pdf", "third.pdf"].map(|name| queue.translate(order(name), cx)));
+            })?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                stage.window(|_, cx| AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme)))?;
+                for _ in 0..500 {
+                    std::thread::sleep(Duration::from_millis(20));
+                    stage.window(|window, cx| window.render_frame(cx))?;
+                    stage.cx.run_until_parked();
+                    if stage.window(|_, cx| Queue::global(cx).read(cx).jobs().active().is_some_and(|job| job.percent == 40.0))? {
+                        break;
+                    }
+                }
+                stage.shot(&format!("queue-{name}-{theme:?}"))?;
+            }
+        }
+        Ok(())
+    }
+
     pub fn run() -> Result<()> {
         let out = std::env::args_os().nth(1).map(PathBuf::from).context("usage: screenshot <directory>")?;
         std::fs::create_dir_all(&out)?;
@@ -475,6 +544,7 @@ mod offscreen {
                 Some("--chat") => chat(&out, &document),
                 Some("--update") => update(&out, &document),
                 Some("--start") => start(&out, &document),
+                Some("--queue") => queue(&out, &document),
                 Some("--library") => library(&out, &document),
                 _ => read(&out, &document),
             };

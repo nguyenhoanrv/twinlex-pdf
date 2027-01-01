@@ -149,6 +149,8 @@ fn set_mode(mode: ThemeMode, cx: &mut App) {
         theme.border = pick(0x131a2a21, 0xdce6ff1f);
         theme.input = pick(0x131a2a7a, 0xdce6ff70);
         theme.ring = theme.primary;
+        theme.progress_bar = theme.primary;
+        theme.slider_bar = theme.primary;
         theme.title_bar = pick(0xcdd6e4ff, 0x080b12ff);
         theme.title_bar_border = theme.border;
         theme.selection = pick(0x1a4be047, 0x8aa6ff4d);
