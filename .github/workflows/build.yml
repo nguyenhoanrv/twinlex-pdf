@@ -325,7 +325,7 @@ jobs:
         run: |
           # Starts a program, and wants it to live on and to find the core at the path given.
           opens() {
-            timeout 40 xvfb-run -a "$1" 2> log.txt && status=0 || status=$?
+            timeout 40 xvfb-run -a "$1" &> log.txt && status=0 || status=$?  # xvfb-run sends the errors to the output
             cat log.txt
             [[ $status == 124 ]] || { echo "::error::$1 ended by itself with $status"; exit 1; }
             grep -q "^core: .*$2" log.txt || { echo "::error::$1 did not find its core"; exit 1; }
