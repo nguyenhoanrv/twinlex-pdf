@@ -20,6 +20,7 @@ use super::pictures::Pictures;
 use super::run_log::RunLog;
 use super::stages::{Stages, TRANSLATE, finishing};
 use super::{Options, assets, fonts, is_good, read_result, segment_of};
+use crate::ai_mark::mark_file;
 use crate::blocking::Blocking;
 use crate::bundled_assets::copy_babeldoc_assets;
 use crate::downloads::{self, JAPANESE_FONTS, LAYOUT_MODEL, Package};
@@ -729,6 +730,7 @@ impl Job<'_> {
         work: &Path,
     ) -> anyhow::Result<()> {
         let out_dir = self.input.out_dir.clone();
+        mark_file(&translated.pdf)?;
         prepared.memory.save(true)?;
 
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));

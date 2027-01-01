@@ -7,6 +7,7 @@ use std::ffi::OsString;
 
 use crate::env::Env;
 
+pub mod ai_mark;
 pub mod assist;
 pub mod blocking;
 pub mod book;

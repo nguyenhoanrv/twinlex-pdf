@@ -18,7 +18,7 @@ use super::{OCR, OcrMode};
 use crate::downloads::OCR_MODELS;
 use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
-use crate::file_errors::{AI_MARK, file_code_of, open_pdf};
+use crate::file_errors::{file_code_of, open_pdf};
 use crate::glossary::table::read_terms_in_order;
 use crate::image_page::figures::{self, Figure};
 use crate::image_page::layout::Block;
@@ -140,21 +140,6 @@ fn place_of_block(page: &PdfPage, block: &Block) -> Result<Bounds, mupdf::Error>
 /// The texts of some blocks, with their page from 1.
 fn named(page: usize, texts: &Texts, ids: &[usize]) -> Vec<Value> {
     texts.blocks().filter(|block| ids.contains(&block.id)).map(|block| json!({"page": page + 1, "text": block.text})).collect()
-}
-
-/// Says in the PDF that a model made it, which keeps it from being translated again. BabelDOC does so itself.
-fn mark_as_translated(document: &PdfDocument) -> Result<(), mupdf::Error> {
-    let mut trailer = document.trailer()?;
-    let mut info = match trailer.get_dict("Info")? {
-        Some(info) if info.is_dict()? => info,
-        _ => {
-            let info = document.new_dict()?;
-            trailer.dict_put("Info", info)?;
-            let Some(info) = trailer.get_dict("Info")? else { return Ok(()) };
-            info
-        }
-    };
-    info.dict_put("Producer", document.new_string(&format!("Twinlex_{AI_MARK}"))?)
 }
 
 impl Job<'_> {
@@ -469,9 +454,6 @@ impl Job<'_> {
                     all_texts.extend(redrawn.texts);
                 }
             }
-        }
-        if !has_text_pages {
-            mark_as_translated(&target)?;
         }
         save_over(target, &translated.pdf)?;
         self.pictures.pages = pages;
