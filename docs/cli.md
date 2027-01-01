@@ -111,7 +111,8 @@ Rebuilds the translation already in `--out` from `translations.json` plus the ha
   "after"). The rule is in `term_match.py`.
 - Only pages with a paragraph that differs from what it should be are run again: a hand edit not applied yet, a
   paragraph just restored to the machine translation, a paragraph containing a term just edited, and every paragraph
-  with the same source text as those (such as running headers). The two neighbouring translated pages of each such page
+  with the same source text as those (such as running headers). A restored paragraph that the machine never translated,
+  because it had its edit from the start, calls the LLM. The two neighbouring translated pages of each such page
   are run too, because BabelDOC splits paragraphs using the neighbouring pages as well, so running one page alone can
   make an edit stop matching. Other pages keep their file unchanged.
 - When no page is affected, BabelDOC does not run and the LLM is not called. Without a usable paragraph map, every
