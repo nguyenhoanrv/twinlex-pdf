@@ -342,11 +342,14 @@ impl Updates {
             let install = move || {
                 let Some(package) = source.kept(&asked) else { return Ok(Err("the package is gone".to_owned())) };
                 memory.begin(&pending);
-                if let Err(why) = kind.install(&package) {
+                if let Err(why) = kind.install(&package, &source.dir) {
                     memory.take();
                     return Err(why);
                 }
-                let _ = source.forget();
+                // The setup program runs from there; the next look for a version clears it.
+                if kind != Kind::Setup {
+                    let _ = source.forget();
+                }
                 Ok(Ok(()))
             };
             tokio::task::spawn_blocking(install).await.map_err(|error| error.to_string())?
@@ -370,6 +373,10 @@ impl Updates {
     }
 
     fn start_again(&self, cx: &mut Context<Self>) {
+        if self.kind == Kind::Setup {
+            cx.defer(|cx| cx.quit());
+            return;
+        }
         if let Some(path) = self.kind.starts() {
             cx.set_restart_path(path);
         }

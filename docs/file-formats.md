@@ -2,7 +2,7 @@
 
 What a translation writes into its output directory (`<name>-vi/` by default, or `--out`), and the streams the core
 speaks. The **shape** of every JSON file and stream is owned by a JSON Schema in
-[`packages/contracts/schema/`](../packages/contracts/schema/); types for Python, Rust and TypeScript are generated from
+[`packages/contracts/schema/`](../packages/contracts/schema/); types for Python and Rust are generated from
 those schemas (see [packages/contracts/README.md](../packages/contracts/README.md)). This page keeps only what a schema
 cannot say: who writes each file, when, and what it means.
 

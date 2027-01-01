@@ -18,7 +18,7 @@ use super::Ui;
 use super::queue::order;
 use crate::actions::CheckForUpdates;
 use crate::shell::{SettingsTab, open_settings_at};
-use crate::update::install::{Kind, linux_kind, macos_kind, replace_bundle, replacing};
+use crate::update::install::{Kind, linux_kind, macos_kind, replace_bundle, replacing, windows_kind};
 use crate::update::package::{KEY, LIST, NO_PACKAGE, Source, newer, verify};
 use crate::update::words::{parts, percent, plain};
 use crate::update::{Memory, Pending, Stage, Step, Updates};
@@ -248,6 +248,12 @@ fn only_an_installed_app_updates_itself() {
     assert_eq!(linux_kind(Some(PackageFormat::Deb), None, installed), Kind::Deb);
     assert_eq!(linux_kind(Some(PackageFormat::Deb), None, Path::new("/home/a/usr/bin/app")), Kind::ByHand);
     assert_eq!(linux_kind(None, image, installed), Kind::ByHand);
+    let folder = tempfile::tempdir().unwrap();
+    let exe = folder.path().join("app.exe");
+    assert_eq!(windows_kind(Some(PackageFormat::Nsis), &exe), Kind::ByHand); // copied from somewhere, not installed
+    std::fs::write(folder.path().join("uninstall.exe"), "").unwrap();
+    assert_eq!(windows_kind(Some(PackageFormat::Nsis), &exe), Kind::Setup);
+    assert_eq!(windows_kind(None, &exe), Kind::ByHand);
 }
 
 #[test]

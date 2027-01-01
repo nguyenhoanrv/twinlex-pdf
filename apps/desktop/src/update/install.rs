@@ -13,6 +13,8 @@ pub enum Kind {
     AppImage(PathBuf),
     /// `dpkg` owns it, and asks for an administrator password.
     Deb,
+    /// Windows: the setup program closes this app, installs over it and starts it again.
+    Setup,
     /// By hand, from the page with the releases.
     ByHand,
     /// macOS: it runs from the disk image, or from where the system put it aside.
@@ -42,6 +44,15 @@ pub fn linux_kind(format: Option<PackageFormat>, appimage: Option<PathBuf>, exe:
     }
 }
 
+/// The setup program leaves its uninstaller next to the app; a copy without one was not installed by it.
+pub fn windows_kind(format: Option<PackageFormat>, exe: &Path) -> Kind {
+    let installed = exe.with_file_name("uninstall.exe").is_file();
+    if matches!(format, Some(PackageFormat::Nsis)) && installed { Kind::Setup } else { Kind::ByHand }
+}
+
+/// `/P`: shows its progress and asks nothing. `/R`: starts the app afterwards. `/NS`: makes no shortcuts, those that are there stay.
+pub const SETUP_ARGS: [&str; 4] = ["/P", "/R", "/NS", "/UPDATE"];
+
 #[cfg(unix)]
 pub fn is_read_only(path: &Path) -> bool {
     // Unknown counts as writable: the install itself reports the failure.
@@ -55,12 +66,8 @@ impl Kind {
         return macos_kind(&exe, is_read_only(&exe));
         #[cfg(target_os = "linux")]
         return linux_kind(cargo_packager_resource_resolver::current_format().ok(), std::env::var_os("APPIMAGE").map(Into::into), &exe);
-        // Nobody has tried this app on Windows yet.
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-        {
-            let _ = exe;
-            Self::ByHand
-        }
+        return windows_kind(cargo_packager_resource_resolver::current_format().ok(), &exe);
     }
 
     /// The name of its package in the list of a release.
@@ -70,13 +77,14 @@ impl Kind {
             Self::Bundle(_) => Some(if arm { "darwin-aarch64" } else { "darwin-x86_64" }),
             Self::AppImage(_) => Some(if arm { "linux-aarch64-appimage" } else { "linux-x86_64-appimage" }),
             Self::Deb => Some(if arm { "linux-aarch64-deb" } else { "linux-x86_64-deb" }),
+            Self::Setup => Some(if arm { "windows-aarch64-nsis" } else { "windows-x86_64-nsis" }),
             Self::ByHand | Self::Misplaced => None,
         }
     }
 
-    /// Takes long: it unpacks hundreds of MB, and may wait for a password.
-    #[cfg_attr(not(unix), allow(unused_variables))]
-    pub fn install(&self, package: &[u8]) -> Result<(), String> {
+    /// Takes long: it unpacks hundreds of MB, and may wait for a password. `dir` is where the package was kept.
+    #[cfg_attr(unix, allow(unused_variables))]
+    pub fn install(&self, package: &[u8], dir: &Path) -> Result<(), String> {
         match self {
             #[cfg(unix)]
             Self::Bundle(app) => replace_bundle(app, package),
@@ -84,6 +92,8 @@ impl Kind {
             Self::AppImage(file) => replace_file(file, package).map_err(|error| error.to_string()),
             #[cfg(unix)]
             Self::Deb => install_deb(package),
+            #[cfg(windows)]
+            Self::Setup => run_setup(package, dir).map_err(|error| error.to_string()),
             _ => Err("this install does not update itself".into()),
         }
     }
@@ -95,6 +105,15 @@ impl Kind {
             _ => None,
         }
     }
+}
+
+/// Starts the setup program and does not wait: it can only go on once this app is closed.
+#[cfg(windows)]
+fn run_setup(package: &[u8], dir: &Path) -> std::io::Result<()> {
+    let setup = dir.join("Twinlex.PDF-setup.exe");
+    std::fs::write(&setup, package)?;
+    std::process::Command::new(setup).args(SETUP_ARGS).spawn()?;
+    Ok(())
 }
 
 #[cfg(unix)]

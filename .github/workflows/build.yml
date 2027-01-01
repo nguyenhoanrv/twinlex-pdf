@@ -1,5 +1,5 @@
 # Builds the app's installers for Apple-silicon macOS (.dmg), Windows x64 (.exe) and Linux (.AppImage, .deb), and puts each one over the last
-# version built with Tauri (0.4.10) the way that version's updater does it. Runs on a pull request that touches what goes into them, by hand
+# version built with Tauri (0.4.10) the way that version's updater does it (on macOS: unpacks the package that it unpacks). Runs on a pull request that touches what goes into them, by hand
 # (Actions > build > Run workflow), and on a v* tag.
 #
 # A tag also makes a DRAFT GitHub Release with the installers, the signed packages for the update inside the app, and latest.json, which
@@ -158,6 +158,7 @@ jobs:
     needs: version
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    continue-on-error: ${{ !matrix.release }}  # what is not in the Release must not hold it up
     strategy:
       fail-fast: false
       matrix:
@@ -261,7 +262,8 @@ jobs:
       # exact build, so every update would ask again; one certificate kept across releases makes all versions the same app. The packager
       # reads the identity only from Cargo.toml, where "-" (ad-hoc) stays for local builds and forks.
       - name: Import the macOS signing certificate
-        if: runner.os == 'macOS'
+        # Not for a pull request: a build of code nobody has accepted must not inherit the permissions users gave the app.
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -330,7 +332,9 @@ jobs:
           }
           installers="$PWD/apps/desktop/installers"
           chmod +x "$installers"/*.AppImage
-          opens "$(ls "$installers"/*.AppImage)" core
+          opens "$(ls "$installers"/*.AppImage)" core  # unpacked by itself, as on a system without FUSE
+          sudo apt-get install -y libfuse2
+          (unset APPIMAGE_EXTRACT_AND_RUN; opens "$(ls "$installers"/*.AppImage)" '/.mount_')
           # Packaging rewrites ELF files (see Prepare linuxdeploy), so the gateway is run once more from inside the finished AppImage.
           (cd "$RUNNER_TEMP" && "$(ls "$installers"/*.AppImage)" --appimage-extract > /dev/null)
           "$(find "$RUNNER_TEMP/squashfs-root" -path '*/core/gateway/twinlex-gateway' -type f)" catalog | jq -e '.providers | length > 0'
@@ -347,6 +351,12 @@ jobs:
           [[ $(dpkg-query -W -f '${Package} ${Version}\n' 'twinlex*') == "twinlex-pdf $VERSION" ]]
           desktop-file-validate /usr/share/applications/app.desktop
           ldd /usr/bin/app
+          # This runner already has the libraries of the build. On a system without them, `dpkg -i` stops half way, and what the release notes advise must finish it.
+          docker run --rm -v "$installers:/packages:ro" ubuntu:22.04 bash -c '
+            apt-get update -qq
+            dpkg -i /packages/*.deb && { echo "::error::nothing was missing, so this checks nothing"; exit 1; }
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --fix-broken > /dev/null
+            [[ $(dpkg-query -W -f "\${Status}" twinlex-pdf) == "install ok installed" ]]'
           opens /usr/bin/app /usr/lib/app/core
 
       - name: Check the Windows installer
@@ -372,6 +382,17 @@ jobs:
           if ($app.HasExited) { throw "the app closed by itself with code $($app.ExitCode)" }
           Stop-Process $app
           if (-not (Select-String -Quiet '^core: ' log.txt)) { throw 'the app did not find its core' }
+          # What this app passes to the setup program of the next version (SETUP_ARGS in update/install.rs): it closes the app, and starts it again.
+          $old = Start-Process -PassThru $exe
+          Start-Sleep -Seconds 10
+          # Not -Wait: that would also wait for the app which the setup program starts.
+          $setup = Start-Process -PassThru (Get-Item apps/desktop/installers/*.exe) -ArgumentList '/P', '/R', '/NS', '/UPDATE'
+          if (-not $setup.WaitForExit(600000)) { throw 'the setup program did not finish in 10 minutes' }
+          Start-Sleep -Seconds 10
+          if (-not $old.HasExited) { throw 'the setup program left the old app running' }
+          $new = @(Get-Process app -ErrorAction SilentlyContinue | Where-Object Path -eq $exe)
+          if ($new.Count -ne 1) { throw "the app was not started again ($($new.Count) running)" }
+          Stop-Process $new
 
       # Under the names the releases have had since 0.4.
       - name: Collect the packages
@@ -383,7 +404,11 @@ jobs:
             macos)
               cp ./*.dmg "${name}_aarch64.dmg"
               # What the app puts in its own place. Without the variable, tar adds a `._` file next to each file with extended attributes.
-              COPYFILE_DISABLE=1 tar -czf "${name}_aarch64.app.tar.gz" "Twinlex PDF.app" ;;
+              COPYFILE_DISABLE=1 tar -czf "${name}_aarch64.app.tar.gz" "Twinlex PDF.app"
+              mkdir "$RUNNER_TEMP/unpacked"
+              tar -xzf "${name}_aarch64.app.tar.gz" -C "$RUNNER_TEMP/unpacked"
+              [[ "$(ls -A "$RUNNER_TEMP/unpacked")" == "Twinlex PDF.app" ]]
+              codesign --verify --deep --strict "$RUNNER_TEMP/unpacked/Twinlex PDF.app" ;;
             windows) cp ./*.exe "${name}_x64-setup.exe" ;;
             linux-x64) cp ./*.AppImage "${name}_amd64.AppImage"; cp ./*.deb "${name}_amd64.deb" ;;
             linux-arm64) cp ./*.AppImage "${name}_aarch64.AppImage"; cp ./*.deb "${name}_arm64.deb" ;;

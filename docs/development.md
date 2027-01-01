@@ -296,7 +296,7 @@ is not in the Release (`release: false` in its matrix entry) until it has been c
 `latest.json` is read by every version since 0.1, so the names of its entries must stay. On Linux it has `linux-x86_64-appimage` and
 `linux-x86_64-deb` and never the generic `linux-x86_64`, which an install of the other kind would fall back to. An AppImage updates itself when
 it runs from a writable file named by `APPIMAGE`. A `.deb` under `/usr` is updated with `dpkg -i`, after the system asks for an administrator
-password (`pkexec`). `dpkg -i` does not fetch new dependencies: a release that adds one needs a manual `apt install` on `.deb` installs, and
+password (`pkexec`). On Windows the app starts the setup program with `SETUP_ARGS` of `update/install.rs` and closes. `dpkg -i` does not fetch new dependencies: a release that adds one needs a manual `apt install` on `.deb` installs, and
 its notes must say so.
 
 In the app (`apps/desktop/src/update/`) an update takes two presses: one starts the download, which runs in the background, one

@@ -538,11 +538,12 @@ mod tests {
         let dirs = crate::backend::AppDirs { data: home.clone(), local_data: home.join("local"), config: home.join("config") };
         let backend = Backend::new(dirs, std::sync::Arc::new(Silent));
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let at = |pdf: &str, out_dir: &str| RecentEntry { out_dir: out_dir.into(), ..entry(pdf) };
+        let disk = if cfg!(windows) { "C:" } else { "" }; // an absolute path names its drive there
+        let at = |pdf: &str, out_dir: &str| RecentEntry { out_dir: format!("{disk}{out_dir}"), ..entry(&format!("{disk}{pdf}")) };
         let list = [at("/a.pdf", "/a-vi"), at("/b.pdf", "/b-vi"), at("/c.pdf", "/elsewhere")];
         fs::write(backend.dirs.recents_file(), serde_json::to_vec(&list).unwrap()).unwrap();
-        let found = |pdf: &str| runtime.block_on(backend.known_recent(pdf.into())).unwrap().map(|entry| entry.pdf);
-        assert_eq!(found("/b.pdf").as_deref(), Some("/b.pdf"));
+        let found = |pdf: &str| runtime.block_on(backend.known_recent(format!("{disk}{pdf}"))).unwrap().map(|entry| entry.pdf);
+        assert_eq!(found("/b.pdf"), Some(format!("{disk}/b.pdf")));
         assert_eq!((found("/c.pdf"), found("/d.pdf")), (None, None));
         fs::remove_dir_all(&home).unwrap();
     }

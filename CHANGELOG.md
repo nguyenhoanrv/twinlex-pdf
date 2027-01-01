@@ -14,7 +14,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ### Chi tiết
 
-- Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan.
+- Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
 - App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
 - Tài liệu đã dịch từ trước không tự sửa: hãy dịch lại các trang cần sửa.
