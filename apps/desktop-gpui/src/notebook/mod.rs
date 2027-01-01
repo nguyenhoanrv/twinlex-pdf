@@ -8,13 +8,13 @@ use desktop_core::recents::RecentEntry;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, ListAlignment, ListState, ObjectFit, Role, SharedString, Subscription, Task, Window, div, img, list, px};
 
+use crate::library::screen::empty;
 use crate::library::model::{file_name, translation_of};
 use crate::notes::{COLORS, ColorLabel as _, HighlightColor, Removed, boxes_of, file, in_reading_order, page_of};
 use crate::page_pictures::{PagePictures, Shot};
@@ -26,6 +26,7 @@ use crate::shell::{Goal, library_title, page_header, page_margin};
 use crate::state::AppState;
 use crate::theme::{ReaderColors, SERIF};
 use crate::toasts::{self, Message};
+use crate::ui::Button;
 
 /// Width of the picture of a highlight, in px.
 const CLIP_WIDTH: f32 = 340.0;
@@ -192,9 +193,9 @@ impl Notebook {
         let label = documents.iter().find(|(dir, _)| Some(dir) == only.as_ref()).map_or("Mọi bài".into(), |(_, title)| title.clone());
         let this = cx.weak_entity();
         let menu = Button::new("notes-document")
-            .outline()
-            .small()
-            .max_w(px(384.0))
+            .field()
+            .w(px(384.0))
+            .max_w_full()
             .accessibility_label(format!("Lọc theo bài: {label}"))
             .child(div().truncate().child(label))
             .dropdown_caret(true)
@@ -321,31 +322,16 @@ impl Notebook {
 
     fn nothing(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let filtered = self.only.is_some() || self.color.is_some();
-        v_flex()
-            .id("notebook-empty")
-            .test_support()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_3()
-            .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child("Chưa có đoạn nào ở đây"))
-            .child(
-                div()
-                    .max_w(px(420.0))
-                    .text_center()
-                    .text_color(cx.theme().muted_foreground)
-                    .child("Khi đọc, chọn một đoạn rồi đánh dấu. Đoạn đánh dấu của mọi bài nằm chung ở đây."),
-            )
-            .child(Button::new("notebook-back").outline().label(if filtered { "Xem mọi đoạn" } else { "Về thư viện" }).on_click(cx.listener(
-                move |this, _, _, cx| {
-                    if filtered {
-                        (this.only, this.color) = (None, None);
-                        this.arrange(cx);
-                    } else {
-                        cx.emit(NotebookEvent::Library);
-                    }
-                },
-            )))
+        let back = Button::new("notebook-back").label(if filtered { "Xem mọi đoạn" } else { "Về thư viện" }).on_click(cx.listener(move |this, _, _, cx| {
+            if filtered {
+                (this.only, this.color) = (None, None);
+                this.arrange(cx);
+            } else {
+                cx.emit(NotebookEvent::Library);
+            }
+        }));
+        let why = "Khi đọc, chọn một đoạn rồi đánh dấu. Đoạn đánh dấu của mọi bài nằm chung ở đây.";
+        empty("notebook-empty", "Chưa có đoạn nào ở đây", why.into(), back, cx)
     }
 }
 
@@ -363,14 +349,14 @@ impl Render for Notebook {
         }
         let with_clips = window.viewport_size().width.as_f32() > WITH_CLIPS;
         let has_notes = !self.documents().is_empty();
-        let empty = self.documents.is_some() && self.rows.is_empty();
+        let bare = self.documents.is_some() && self.rows.is_empty();
         let rows = self.list.clone();
         v_flex()
             .id("notebook")
             .size_full()
             .child(page_header("Sổ tay", window).when(has_notes, |header| header.child(self.filters(cx))))
             .map(|page| {
-                if empty {
+                if bare {
                     return page.child(self.nothing(cx));
                 }
                 page.child(

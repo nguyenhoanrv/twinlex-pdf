@@ -1,7 +1,6 @@
 //! The document being read, at the top of the library: where it was left, a passage of that page, and both pages side by side.
 
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
-use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, Hsla, ObjectFit, Role, SharedString, Subscription, Task, TestSupportExt as _, Window, div, img, px, rgb, rgba};
 
@@ -14,6 +13,7 @@ use crate::reader::page_bar::ticks;
 use crate::reader::paragraph_map::ParagraphMap;
 use crate::state::AppState;
 use crate::theme::{ReaderColors, SERIF};
+use crate::ui::Button;
 
 /// Width the pages are drawn at, in px.
 const PAGE: f32 = 420.0;
@@ -24,9 +24,14 @@ const HEAD: f32 = 34.0;
 const LONG_ENOUGH: usize = 120;
 
 const BACKGROUND: [u32; 2] = [0x14203d, 0x1b2848];
+/// Behind the pages that are shown off, here and on the Welcome screen.
+pub fn ground(cx: &App) -> Hsla {
+    rgb(BACKGROUND[usize::from(cx.theme().is_dark())]).into()
+}
+
 const TEXT: u32 = 0xf3f6fc;
-const QUIET: u32 = 0xb4c0d9;
-const DONE: u32 = 0x8aa6ff;
+pub const QUIET: u32 = 0xb4c0d9;
+pub const DONE: u32 = 0x8aa6ff;
 const PAPER_TEXT: u32 = 0x131a2a;
 
 /// What stands on the page the document was left at.
@@ -174,7 +179,6 @@ pub fn page_strip(pages: usize, translated: &PageSet, reading: Option<usize>, co
 
 impl Render for Hero {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        use gpui_kit::component::ActiveTheme as _;
         let width = window.viewport_size().width.as_f32();
         let (narrow, both) = (width <= 760.0, width > 1180.0);
         let page = self.page();
@@ -189,7 +193,6 @@ impl Render for Hero {
         let author = self.pictures.read(cx).author(&self.doc.entry.pdf).map(str::to_owned);
         let quote = self.passage.quote.clone().map(|quote| format!("“{quote}”")).or(author);
         let color = |hex: u32| Hsla::from(rgb(hex));
-        let white = ButtonCustomVariant::new(cx).color(color(0xffffff)).foreground(color(0x14203d)).hover(color(0xdce5ff)).active(color(0xdce5ff));
         let pages = self.doc.entry.total_pages.map_or(0, |pages| pages as usize);
         let title = self.doc.title.clone();
         let words = v_flex()
@@ -204,8 +207,8 @@ impl Render for Hero {
             .children(quote.map(|quote| div().w_full().line_clamp(3).font_family(SERIF).text_size(px(17.0)).line_height(px(25.0)).text_color(rgb(QUIET)).child(quote)))
             .child(
                 Button::new("read-on")
-                    .custom(white)
-                    .bg(color(0xffffff))
+                    .hero()
+                    .large()
                     .label(format!("Đọc tiếp trang {}", page + 1))
                     .accessibility_label(format!("Đọc tiếp {title}, trang {}", page + 1))
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(ReadOn))),
@@ -224,7 +227,7 @@ impl Render for Hero {
             .when(!narrow, |hero| hero.h(px(HEIGHT)))
             .overflow_hidden()
             .rounded(cx.theme().radius_lg)
-            .bg(rgb(BACKGROUND[usize::from(cx.theme().is_dark())]))
+            .bg(ground(cx))
             .text_color(rgb(TEXT))
             .child(words)
             .child(

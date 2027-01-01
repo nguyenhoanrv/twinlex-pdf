@@ -5,10 +5,9 @@ use std::sync::Arc;
 
 use desktop_core::contracts::model_catalog::ModelInfo;
 use desktop_core::model_config::SaveRequest;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::searchable_list::{SearchableGroup, SearchableListItem, SearchableVec};
-use gpui_kit::component::select::{Select, SelectEvent, SelectState};
+use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FontWeight, SharedString, Subscription, Window, div};
@@ -19,6 +18,7 @@ use crate::models::catalog::{Catalog, is_plan, short_model};
 use crate::models::form::{ModelForm, Offer};
 use crate::state::AppState;
 use crate::toasts::Message;
+use crate::ui::{self, Button};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pick {
@@ -198,7 +198,7 @@ impl ModelChoice {
             .detach();
         });
         Some(
-            DialogFooter::new()
+            ui::footer(cx)
                 .child(Button::new("model-form-back").outline().label("Quay lại").on_click(cx.listener(|this, _, _, cx| this.close_form(cx))))
                 .child(Button::new("use-model").primary().label("Dùng model này").disabled(disabled).on_click(use_it)),
         )
@@ -219,6 +219,6 @@ impl Render for ModelChoice {
                     .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Model dịch"))
                     .child(div().text_xs().text_color(cx.theme().muted_foreground).child(who)),
             )
-            .child(Select::new(&self.select).id("translate-model").accessibility_label("Model dịch").placeholder("Chọn model").search_placeholder("Tìm model"))
+            .child(ui::select(&self.select, cx).id("translate-model").accessibility_label("Model dịch").placeholder("Chọn model").search_placeholder("Tìm model"))
     }
 }

@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use desktop_core::sidecar_files::DocRun;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::chart::BarChart;
 use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::skeleton::Skeleton;
@@ -24,6 +23,7 @@ use crate::models::catalog::short_model;
 use crate::queue::Queue;
 use crate::shell::{library_title, page_header, page_margin};
 use crate::theme::{MONO, SERIF};
+use crate::ui::{self, Button};
 use runs::{Month, ModelRow, PASSES, Pass, Range, View, by_document, by_model, percent, small_money, usd, without_runs};
 
 const RANGES: [(Range, &str); 3] = [(Range::Months(3), "3 tháng"), (Range::Months(6), "6 tháng"), (Range::All, "Tất cả")];
@@ -59,11 +59,12 @@ fn quiet(text: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
 }
 
 fn section(title: &'static str, hint: String, cx: &App) -> gpui_kit::Div {
-    let title = div().font_family(SERIF).text_xl().font_weight(FontWeight::SEMIBOLD).child(title);
+    let title = div().font_family(SERIF).text_2xl().font_weight(FontWeight::SEMIBOLD).child(title);
     v_flex().gap_4().child(v_flex().gap_1().child(title).child(quiet(hint, cx)))
 }
 
-fn metric(id: &'static str, label: &'static str, value: String, unit: Option<String>, cx: &App) -> impl IntoElement {
+fn metric(id: &'static str, label: &'static str, value: String, unit: Option<String>, window: &Window, cx: &App) -> impl IntoElement {
+    let size = (f32::from(window.viewport_size().width) * 0.044).clamp(34.0, 60.0);
     let name = format!("{label}: {value} {}", unit.as_deref().unwrap_or_default());
     v_flex()
         .id(id)
@@ -76,8 +77,8 @@ fn metric(id: &'static str, label: &'static str, value: String, unit: Option<Str
             h_flex()
                 .items_baseline()
                 .gap_1p5()
-                .child(div().font_family(SERIF).text_size(px(34.0)).line_height(px(42.0)).font_weight(FontWeight::SEMIBOLD).child(value))
-                .children(unit.map(|unit| quiet(unit, cx))),
+                .child(div().font_family(SERIF).text_size(px(size)).line_height(px(size * 1.25)).font_weight(FontWeight::SEMIBOLD).child(value))
+                .children(unit.map(|unit| quiet(unit, cx).font_family(SERIF).text_size(px(size * 0.38)).line_height(px(size * 0.7)))),
         )
 }
 
@@ -89,7 +90,7 @@ impl StatsScreen {
         Self { range: Range::Months(6), table: false, _subscriptions: subscriptions }
     }
 
-    fn total(&self, view: &View, missing: usize, cx: &App) -> impl IntoElement + use<> {
+    fn total(&self, view: &View, missing: usize, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let total = &view.total;
         let (cost, unit) = if total.is_plan_only() { (BY_PLAN.into(), None) } else { (runs::money(total.usd), Some("USD".into())) };
         let (page, page_unit) = match total.usd_per_page() {
@@ -117,9 +118,9 @@ impl StatsScreen {
                     .items_start()
                     .gap_x(px(72.0))
                     .gap_y_4()
-                    .child(metric("total-cost", "Tổng chi phí", cost, unit, cx))
-                    .child(metric("total-pages", "Số trang đã dịch", total.pages.to_string(), Some(format!("trang, {} bài", total.documents)), cx))
-                    .child(metric("page-cost", "Trung bình mỗi trang", page, page_unit, cx)),
+                    .child(metric("total-cost", "Tổng chi phí", cost, unit, window, cx))
+                    .child(metric("total-pages", "Số trang đã dịch", total.pages.to_string(), Some(format!("trang, {} bài", total.documents)), window, cx))
+                    .child(metric("page-cost", "Trung bình mỗi trang", page, page_unit, window, cx)),
             )
             .child(quiet(about.into_iter().flatten().collect::<Vec<_>>().join(" · "), cx))
             .children(missing.map(|text| text.id("missing-runs").test_support()))
@@ -251,7 +252,7 @@ impl StatsScreen {
                                     .child(div().h_full().rounded_full().w(relative(share as f32)).bg(colors[i % colors.len()])),
                             )
                             .child(shown)
-                            .children((own.is_some() && own == least).then(|| Tag::secondary().small().child("thấp nhất"))),
+                            .children((own.is_some() && own == least).then(|| ui::badge(Tag::secondary()).child("thấp nhất"))),
                     )
             });
             v_flex().flex_1().min_w(px(256.0)).gap_3().child(quiet(title, cx).font_weight(FontWeight::MEDIUM)).children(rows)
@@ -318,13 +319,9 @@ impl Render for StatsScreen {
         }
         let view = View::new(&runs, self.range, Month::of(chrono::Local::now().date_naive()));
         let missing = without_runs(&runs, Library::global(cx).read(cx).entries()) + skipped;
-        let picker = ToggleGroup::new("stats-range")
-            .segmented()
-            .outline()
-            .single()
-            .small()
+        let picker = ui::segmented("stats-range", cx)
             .accessibility_label("Khoảng thời gian")
-            .children(RANGES.map(|(range, label)| Toggle::new(label).label(label).checked(range == self.range)))
+            .children(RANGES.map(|(range, label)| ui::segment(label, None, range == self.range, cx)))
             .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
                 if let Some(i) = checked.iter().position(|on| *on) {
                     this.range = RANGES[i].0;
@@ -333,7 +330,7 @@ impl Render for StatsScreen {
             }));
         page.child(page_header("Thống kê", window).child(h_flex().child(picker))).child(
             content
-                .child(self.total(&view, missing, cx))
+                .child(self.total(&view, missing, window, cx))
                 .child(self.months(&view, cx))
                 .child(self.by_pass(&view, cx))
                 .child(self.models(&by_model(&runs), cx))

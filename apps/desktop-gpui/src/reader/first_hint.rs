@@ -1,7 +1,6 @@
 //! Said once: that a paragraph can be clicked. Points at a paragraph of the translation that is in view.
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, Role, div, px};
@@ -9,6 +8,7 @@ use gpui_kit::{Context, FontWeight, Role, div, px};
 use super::floating::CLICK_HINT;
 use super::{Reader, Side};
 use crate::toasts::Message;
+use crate::ui::{self, Button};
 
 /// Only a paragraph this long is plain to see as one.
 const MIN_LETTERS: usize = 90;
@@ -54,12 +54,10 @@ impl Reader {
                 .gap_2()
                 .p_3()
                 .rounded(theme.radius_lg)
-                .border_1()
-                .border_color(theme.border)
                 .bg(theme.popover)
                 .text_color(theme.popover_foreground)
                 .text_sm()
-                .shadow_lg()
+                .shadow(ui::floating(cx))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child("Bấm vào một đoạn bất kỳ"))
                 .child("để đánh dấu, ghi chú, hỏi AI hoặc sửa bản dịch.")
                 .child(Button::new("hint-seen").primary().small().label("Đã hiểu").on_click(cx.listener(|this, _, _, cx| this.told(CLICK_HINT, cx)))),

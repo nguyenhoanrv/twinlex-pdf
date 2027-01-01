@@ -3,10 +3,8 @@
 
 use desktop_core::core_locator::CoreSource;
 use desktop_core::settings::ThemeSetting;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -19,6 +17,7 @@ use crate::models::sign_in::account_note;
 use crate::state::{AppState, CoreStatus};
 use crate::theme::MONO;
 use crate::translate::options::switch_row;
+use crate::ui::{self, Button};
 use crate::update::{self, Updates};
 
 const THEMES: [(ThemeSetting, &str); 3] = [(ThemeSetting::System, "Hệ thống"), (ThemeSetting::Light, "Sáng"), (ThemeSetting::Dark, "Tối")];
@@ -50,15 +49,13 @@ pub fn open_at(tab: Tab, window: &mut Window, cx: &mut App) {
     let view = cx.new(|cx| SettingsView::new(tab, window, cx));
     window.open_dialog(cx, move |dialog, _, cx| {
         let enter = view.clone();
-        dialog
-            .title("Cài đặt")
-            .w(px(600.0))
+        ui::dialog(dialog, "Cài đặt", view.clone(), cx)
+            .w(px(540.0))
             .on_ok(move |_, window, cx| {
                 // Enter in a field saves; it closes the dialog once it is done.
                 enter.update(cx, |this, cx| if this.tab == Tab::Ai { this.save(window, cx) });
                 false
             })
-            .child(view.clone())
             .footer(view.update(cx, |this, cx| this.footer(cx)))
     });
 }
@@ -129,14 +126,14 @@ impl SettingsView {
         let unsaved = self.is_unsaved(cx);
         let close = |label: &'static str| Button::new("close-settings").outline().label(label).on_click(|_, window, cx| window.close_dialog(cx));
         if self.tab == Tab::App && !unsaved {
-            return DialogFooter::new().child(close("Đóng"));
+            return ui::footer(cx).child(close("Đóng"));
         }
         let form = self.form.read(cx);
         let blocked = form.is_busy() || self.writes_model(cx) && form.problem(cx).is_some();
         let quiet = cx.theme().muted_foreground;
         // Leaving from here must not drop the edits unnoticed.
         let hint = (self.tab == Tab::App).then(|| div().flex_1().text_xs().text_color(quiet).child("Thay đổi ở mục AI dịch chưa lưu."));
-        DialogFooter::new()
+        ui::footer(cx)
             .items_center()
             .children(hint)
             .child(close("Hủy"))
@@ -144,7 +141,7 @@ impl SettingsView {
     }
 
     fn ai(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let review = Switch::new("review").checked(self.review).accessibility_label("Soát lại bản dịch").on_change(cx.listener(|this, on: &bool, _, cx| {
+        let review = ui::switch("review").checked(self.review).accessibility_label("Soát lại bản dịch").on_change(cx.listener(|this, on: &bool, _, cx| {
             this.review = *on;
             cx.notify();
         }));
@@ -194,7 +191,7 @@ impl SettingsView {
             .px_3()
             .py_2p5()
             .gap_2()
-            .child(h_flex().child(div().flex_1().font_weight(FontWeight::MEDIUM).child("Lõi dịch")).child(tag.small()))
+            .child(h_flex().child(div().flex_1().font_weight(FontWeight::MEDIUM).child("Lõi dịch")).child(ui::badge(tag)))
             .children(about.map(|lines| v_flex().text_xs().text_color(quiet).children(lines.into_iter().map(|line| div().min_w_0().child(line)))))
             .children(missing.map(|why| {
                 v_flex()
@@ -233,31 +230,25 @@ impl Render for SettingsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = self.state.read(cx).settings();
         let (theme, notify) = (settings.theme, settings.notify);
-        let themes = ToggleGroup::new("theme")
-            .segmented()
-            .outline()
-            .single()
-            .small()
+        let themes = ui::segmented("theme", cx)
             .accessibility_label("Giao diện")
-            .children(THEMES.map(|(value, label)| Toggle::new(label).label(label).checked(value == theme)))
+            .children(THEMES.map(|(value, label)| ui::segment(label, None, value == theme, cx)))
             .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
                 if let Some(i) = checked.iter().position(|on| *on) {
                     this.state.update(cx, |state, cx| state.change_settings(cx, |s| s.theme = THEMES[i].0));
                 }
             }));
-        let notify = Switch::new("notify")
+        let notify = ui::switch("notify")
             .checked(notify)
             .accessibility_label("Báo khi dịch xong")
             .on_change(cx.listener(|this, on: &bool, _, cx| {
                 let on = *on;
                 this.state.update(cx, |state, cx| state.change_settings(cx, |s| s.notify = on));
             }));
-        let tabs = ToggleGroup::new("settings-tabs")
-            .segmented()
-            .outline()
-            .single()
+        let tabs = ui::segmented("settings-tabs", cx)
+            .w_full()
             .accessibility_label("Mục cài đặt")
-            .children(TABS.map(|(tab, label)| Toggle::new(label).label(label).checked(tab == self.tab)))
+            .children(TABS.map(|(tab, label)| ui::segment(label, None, tab == self.tab, cx).flex_1()))
             .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
                 if let Some(i) = checked.iter().position(|on| *on) {
                     this.tab = TABS[i].0;

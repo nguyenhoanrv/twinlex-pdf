@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 
 use desktop_core::recents::RecentView;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, h_virtual_list, v_flex};
 use gpui_kit::prelude::*;
@@ -26,6 +25,7 @@ use crate::theme::SERIF;
 use crate::toasts::Message;
 use crate::translate::estimate::usd_text;
 use crate::translate::plans::plan_of;
+use crate::ui::Button;
 
 /// The first press on Stop only asks for a second one within this time.
 const STOP_ARMED_FOR: Duration = Duration::from_secs(3);
@@ -423,7 +423,7 @@ impl QueueScreen {
                     .into_any_element()
             })
             .collect();
-        v_flex().gap_3().child(div().font_family(SERIF).text_xl().font_weight(FontWeight::SEMIBOLD).child("Đang chờ")).children(rows).into_any_element()
+        v_flex().gap_3().child(div().font_family(SERIF).text_2xl().font_weight(FontWeight::SEMIBOLD).child("Đang chờ")).children(rows).into_any_element()
     }
 }
 

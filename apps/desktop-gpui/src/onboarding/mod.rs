@@ -9,11 +9,10 @@ use desktop_core::translate::expected_out_dir;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, SharedString, Subscription, Window, div, px, svg};
+use gpui_kit::{AnyElement, App, Context, Entity, EventEmitter, FontWeight, SharedString, Subscription, Window, div, px};
 
 use crate::models::Load;
 use crate::models::accounts::Accounts;
@@ -30,6 +29,7 @@ use crate::translate::contents::Contents;
 use crate::translate::estimate::{Basis, Estimate, usd_text};
 use crate::translate::options::RunOptions;
 use crate::translate::plans::plan_of;
+use crate::ui::{self, Button};
 use page::{ComparedPage, Shown};
 
 /// Up to this width the page stands above the steps.
@@ -305,7 +305,10 @@ impl Welcome {
         let known = Catalog::global(cx).read(cx).providers().ready().is_some();
         let picture = logo(id, cx.theme().is_dark(), 24.0).map(|logo| logo.into_any_element());
         wide_button(id, picture, label, text, cx)
-            .outline()
+            .min_h(px(68.0))
+            .rounded(px(12.0))
+            .border_1()
+            .border_color(cx.theme().input)
             .disabled(!known || self.using.is_some())
             .on_click(cx.listener(move |this, _, window, cx| this.use_brand(id, label, window, cx)))
     }
@@ -368,7 +371,7 @@ impl Welcome {
             ("welcome-plans", "Gói khác", "Kimi, GLM, Qwen, SuperGrok…", Offer::Plans),
             ("welcome-keys", "API key hoặc AI trên máy", "OpenRouter, Gemini, Ollama…", Offer::Keys),
         ]
-        .map(|(id, title, text, way)| wide_button(id, None, title, text, cx).ghost().on_click(cx.listener(move |this, _, window, cx| this.open_way(way, window, cx))));
+        .map(|(id, title, text, way)| wide_button(id, None, title, text, cx).min_h(px(54.0)).on_click(cx.listener(move |this, _, window, cx| this.open_way(way, window, cx))));
         let keep = ready.then(|| {
             h_flex()
                 .flex_wrap()
@@ -475,13 +478,13 @@ fn wide_button(id: &'static str, picture: Option<AnyElement>, title: &'static st
         .flex_1()
         .items_start()
         .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-        .child(div().text_sm().text_color(cx.theme().muted_foreground).child(text));
+        .child(div().text_size(px(13.0)).font_weight(FontWeight::NORMAL).text_color(cx.theme().muted_foreground).child(text));
     let row = h_flex().w_full().gap_3().children(picture).child(words).child(Icon::new(IconName::ChevronRight).text_color(cx.theme().muted_foreground));
-    Button::new(id).w_full().h_auto().py_3().px_4().accessibility_label(title).child(row)
+    Button::new(id).w_full().h_auto().py_2().px_4().ghost().text_color(cx.theme().foreground).accessibility_label(title).child(row)
 }
 
 fn heading(text: &'static str) -> impl IntoElement {
-    div().font_family(SERIF).text_size(px(34.0)).line_height(px(40.0)).font_weight(FontWeight::SEMIBOLD).child(text)
+    div().font_family(SERIF).text_size(px(38.0)).line_height(px(44.0)).font_weight(FontWeight::SEMIBOLD).child(text)
 }
 
 fn lead(text: impl Into<SharedString>, cx: &App) -> gpui_kit::Div {
@@ -509,7 +512,7 @@ impl Render for Welcome {
             .h(px(60.0))
             .flex_none()
             .gap_2()
-            .child(svg().path(crate::shell::LOGO).size(px(24.0)).text_color(theme.primary))
+            .child(ui::logo(cx))
             .child(div().font_family(SERIF).font_weight(FontWeight::SEMIBOLD).child(crate::APP_NAME))
             .child(div().flex_1())
             .child(div().text_color(theme.muted_foreground).child(format!("Bước {n}/2")));
@@ -520,7 +523,7 @@ impl Render for Welcome {
             .min_w_0()
             .min_h_0()
             .h_full()
-            .bg(theme.background)
+            .bg(theme.popover)
             .px(px(if narrow { 24.0 } else { 40.0 }))
             .overflow_y_scroll()
             .child(head)
@@ -535,7 +538,7 @@ impl Render for Welcome {
             .flex_none()
             .justify_center()
             .overflow_hidden()
-            .bg(theme.sidebar)
+            .bg(crate::library::hero::ground(cx))
             .map(|half| if narrow { half.h(px(240.0)).pt_3() } else { half.w(gpui_kit::relative(0.52)).h_full().items_center() })
             .child(self.page.clone());
         div().size_full().flex().when(narrow, |both| both.flex_col()).child(page).child(steps)

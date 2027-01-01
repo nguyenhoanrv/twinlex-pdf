@@ -23,6 +23,7 @@ pub mod state;
 pub mod theme;
 pub mod toasts;
 pub mod translate;
+pub mod ui;
 pub mod update;
 
 #[cfg(test)]

@@ -4,14 +4,16 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::{Arc, LazyLock};
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, Bounds, Context, CursorStyle, Entity, Image, ImageFormat, MouseButton, ObjectFit, Pixels, Point, Subscription, Window, canvas, div, img, px, relative};
+use gpui_kit::{AnyElement, Bounds, Context, CursorStyle, Entity, Image, ImageFormat, MouseButton, ObjectFit, Pixels, Point, Subscription, Window, canvas, div, img, px, relative, rgb};
 
+use crate::library::hero::{DONE, QUIET};
 use crate::page_pictures::{PagePicture, PagePictures, Shot};
 use crate::theme::ReaderColors;
+use crate::ui::{self, Button};
 
 static SAMPLE: LazyLock<[Arc<Image>; 2]> = LazyLock::new(|| {
     let image = |bytes: &[u8]| Arc::new(Image::from_bytes(ImageFormat::Webp, bytes.to_vec()));
@@ -115,12 +117,12 @@ impl Render for ComparedPage {
         let height = width / ratio;
         let left = self.at / 100.0;
         let side = |label: &'static str, to: f32| {
-            Button::new(label).ghost().small().label(label).on_click(cx.listener(move |this, _, window, cx| this.move_to(to, window, cx)))
+            Button::new(label).link().text_color(rgb(QUIET)).label(label).on_click(cx.listener(move |this, _, window, cx| this.move_to(to, window, cx)))
         };
         let head = if self.has_both() {
             h_flex().justify_between().child(side("Bản gốc", 100.0)).child(side("Bản dịch", 0.0))
         } else {
-            h_flex().h(px(24.0)).text_sm().text_color(theme.muted_foreground).child("Bản gốc")
+            h_flex().h(px(24.0)).text_sm().text_color(rgb(QUIET)).child("Bản gốc")
         };
         let bounds = self.bounds.clone();
         let sheet = div()
@@ -130,7 +132,7 @@ impl Render for ComparedPage {
             .h(px(height))
             .overflow_hidden()
             .bg(colors.paper)
-            .shadow_lg()
+            .shadow(ui::sheet(cx))
             .child(canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {}).absolute().size_full())
             .children(source.map(|image| div().absolute().inset_0().child(image)))
             .when(self.has_both(), |sheet| {
@@ -149,12 +151,23 @@ impl Render for ComparedPage {
                         ),
                     )
                     .child(div().absolute().top_0().bottom_0().left(px(left * width - 1.0)).w(px(2.0)).bg(theme.primary))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(relative(0.5))
+                            .left(px(left * width - 17.0))
+                            .p_2()
+                            .rounded_full()
+                            .bg(theme.primary)
+                            .text_color(theme.primary_foreground)
+                            .child(Icon::new(IconName::ArrowLeftRight).with_size(px(18.0))),
+                    )
             })
             .children(self.progress.map(|percent| {
                 let done = percent.clamp(0.0, 100.0) / 100.0;
                 div().absolute().top_0().left_0().right_0().h(relative(done)).bg(theme.primary.opacity(0.1)).border_b_2().border_color(theme.primary)
             }));
-        let slider = self.has_both().then(|| Slider::new(&self.slider).accessibility_label("Kéo để so bản gốc với bản dịch"));
+        let slider = self.has_both().then(|| Slider::new(&self.slider).bg(rgb(DONE)).text_color(rgb(0xffffff)).accessibility_label("Kéo để so bản gốc với bản dịch"));
         v_flex().w(px(width)).gap_2().child(head).child(sheet).children(slider)
     }
 }

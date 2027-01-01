@@ -1,7 +1,6 @@
 //! The bar at the top of the reader: back to the library, the name of the document, and what can be done with it.
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, FontWeight, div, px};
@@ -9,6 +8,7 @@ use gpui_kit::{Context, FontWeight, div, px};
 use super::{BAR, Reader, ReaderEvent, Side};
 use crate::actions::{OpenSettings, SaveTranslation, hint};
 use crate::theme::SERIF;
+use crate::ui::{self, Button};
 
 impl Reader {
     /// The original, both sides, or the translation. A narrow window has no room for both.
@@ -19,13 +19,9 @@ impl Reader {
             vec![(Some(Side::Source), "Gốc"), (None, "Song song"), (Some(Side::Translation), "Dịch")]
         };
         let now = self.solo();
-        ToggleGroup::new("view-mode")
-            .segmented()
-            .outline()
-            .single()
-            .small()
+        ui::segmented("view-mode", cx)
             .accessibility_label("Cách xem")
-            .children(modes.iter().map(|(side, label)| Toggle::new(*label).label(*label).checked(*side == now)))
+            .children(modes.iter().map(|(side, label)| ui::segment(*label, None, *side == now, cx)))
             .on_click(cx.listener(move |this, checked: &Vec<bool>, _, cx| {
                 if let Some(i) = checked.iter().position(|on| *on) {
                     this.show_side(modes[i].0, cx);
@@ -38,14 +34,14 @@ impl Reader {
         let translated = self.document.is_translated();
         let theme = cx.theme();
         let icon = |id: &'static str, icon: IconName, label: &'static str| {
-            Button::new(id).ghost().small().icon(Icon::new(icon)).accessibility_label(label)
+            Button::new(id).ghost().icon(Icon::new(icon)).accessibility_label(label)
         };
         let title = v_flex()
             .flex_1()
             .min_w_0()
-            .line_height(px(17.0))
-            .child(div().truncate().font_family(SERIF).font_weight(FontWeight::SEMIBOLD).child(name))
-            .children(detail.map(|detail| div().truncate().text_xs().text_color(theme.muted_foreground).child(detail)));
+            .line_height(px(20.0))
+            .child(div().truncate().font_family(SERIF).text_size(px(16.0)).font_weight(FontWeight::SEMIBOLD).child(name))
+            .children(detail.map(|detail| div().truncate().text_size(px(13.0)).text_color(theme.muted_foreground).child(detail)));
         TitleBar::new().h(px(BAR)).bg(theme.sidebar).border_color(gpui_kit::transparent_black()).child(
             h_flex()
                 .flex_1()

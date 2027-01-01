@@ -2,7 +2,6 @@
 
 use desktop_core::contracts::progress_event::Stage;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
@@ -16,6 +15,7 @@ use crate::queue::jobs::{Job, Kind, Phase};
 use crate::queue::progress::{self, STEPS, StepState};
 use crate::queue::screen::ways_on;
 use crate::translate::Want;
+use crate::ui::{self, Button};
 
 /// Compact progress: the bar of the step that runs, and all three steps.
 fn steps(job: &Job, cx: &Context<Reader>) -> impl IntoElement + use<> {
@@ -94,11 +94,9 @@ impl Reader {
             .gap_2()
             .p_6()
             .rounded(theme.radius_lg)
-            .border_1()
-            .border_color(theme.border)
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
-            .shadow_lg()
+            .shadow(ui::floating(cx))
             .child(picture)
             .child(div().text_center().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(div().text_center().text_color(theme.muted_foreground).child(text))

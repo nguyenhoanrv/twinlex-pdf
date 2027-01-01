@@ -5,8 +5,7 @@ use std::path::Path;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::tooltip::Tooltip;
@@ -22,6 +21,7 @@ use crate::notes::Status;
 use crate::shell::log::REVEAL;
 use crate::state::AppState;
 use crate::toasts::Message;
+use crate::ui::{self, Button};
 
 pub(super) struct GlossaryTab {
     filter: Entity<InputState>,
@@ -222,7 +222,7 @@ impl Reader {
                     .child(div().id("terms-count").test_support().role(Role::Status).aria_label(count.clone()).flex_1().text_xs().text_color(muted).child(count))
                     .child(export),
             )
-            .child(div().px_3().child(Input::new(&tab.filter).small().aria_label("Lọc thuật ngữ").prefix(Icon::new(IconName::Search).small().text_color(muted))))
+            .child(div().px_3().child(ui::input(&tab.filter, cx).aria_label("Lọc thuật ngữ").prefix(Icon::new(IconName::Search).small().text_color(muted))))
             .children(broken.map(|why: SharedString| div().id("terms-broken").test_support().px_3().child(Alert::error("why-terms", why))))
             .child(say(help).text_xs())
             .when(shown == 0, |tab| {
@@ -258,7 +258,7 @@ impl Reader {
             h_flex()
                 .flex_none()
                 .gap_1()
-                .child(div().id(("term-tag", i)).tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx)).child(Tag::secondary().small().child(tag)))
+                .child(div().id(("term-tag", i)).tooltip(move |window, cx| Tooltip::new(about.clone()).build(window, cx)).child(ui::badge(Tag::secondary()).child(tag)))
                 .when(editable, |marks| {
                     marks.child(reset.on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(edits) = this.edits().cloned() {
@@ -271,7 +271,7 @@ impl Reader {
             let empty = strip(&tab.editor.read(cx).value()).is_empty();
             v_flex()
                 .gap_1()
-                .child(Input::new(&tab.editor).small().aria_label(format!("Bản dịch của {}", row.source)))
+                .child(ui::input(&tab.editor, cx).aria_label(format!("Bản dịch của {}", row.source)))
                 .when(empty, |field| field.child(div().text_xs().text_color(theme.danger).child("Bản dịch không được để trống")))
                 .into_any_element()
         } else {
@@ -309,12 +309,12 @@ impl Reader {
             .px_3()
             .gap_2()
             .child(div().text_xs().font_weight(FontWeight::SEMIBOLD).child("Thêm thuật ngữ"))
-            .child(Input::new(&tab.new_source).small().aria_label("Thuật ngữ gốc mới"))
+            .child(ui::input(&tab.new_source, cx).aria_label("Thuật ngữ gốc mới"))
             .children(tab.problem.map(|why| div().id("term-problem").test_support().text_xs().text_color(cx.theme().danger).child(why)))
             .child(
                 h_flex()
                     .gap_2()
-                    .child(div().flex_1().child(Input::new(&tab.new_target).small().aria_label("Bản dịch của thuật ngữ mới")))
+                    .child(div().flex_1().child(ui::input(&tab.new_target, cx).aria_label("Bản dịch của thuật ngữ mới")))
                     .child(Button::new("term-add").small().label("Thêm").disabled(empty).on_click(cx.listener(|this, _, window, cx| this.add_term(window, cx)))),
             )
     }

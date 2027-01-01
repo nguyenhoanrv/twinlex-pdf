@@ -6,8 +6,6 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
-use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
@@ -21,6 +19,7 @@ use gpui_kit::{
 use super::outline::{self, Outline};
 use super::page_cache::{PageCache, Picture, Spot};
 use crate::page_set::PageSet;
+use crate::ui::{self, Button};
 use super::{BAR, MARGIN, Reader, ReaderEvent, Side};
 use crate::actions::hint;
 use crate::notes::{COLORS, HighlightColor, page_of};
@@ -225,6 +224,7 @@ impl Reader {
                 Tab::Report => ("Bản dịch", self.report_tab(cx)),
                 Tab::Chat => ("Hỏi AI", self.chat_tab(cx)),
             };
+            let action = (tab == Tab::Notes).then(|| self.export_button(cx)).flatten();
             let theme = cx.theme();
             v_flex()
                 .id("panel").test_support()
@@ -236,8 +236,10 @@ impl Reader {
                 .border_1()
                 .border_color(theme.border)
                 .bg(theme.background)
-                .when(self.panel.over_pages, |panel| panel.shadow_lg())
-                .child(div().flex_none().px_3().py_2().font_weight(FontWeight::SEMIBOLD).child(title))
+                .when(self.panel.over_pages, |panel| panel.shadow(ui::floating(cx)))
+                .child(
+                    h_flex().flex_none().h(px(44.0)).px_3().justify_between().child(div().font_weight(FontWeight::SEMIBOLD).child(title)).children(action),
+                )
                 .child(content)
         });
         let bottom = if self.narrow { 0.0 } else { MARGIN };
@@ -353,7 +355,7 @@ impl Reader {
         let nothing = !find.query.is_empty() && !find.running && count == 0;
         let translated = self.document.is_translated();
         let sides = [Side::Translation, Side::Source];
-        let input = Input::new(&find.input).small().aria_label("Từ cần tìm").prefix(Icon::new(IconName::Search).small().text_color(cx.theme().muted_foreground));
+        let input = ui::input(&find.input, cx).aria_label("Từ cần tìm").prefix(Icon::new(IconName::Search).small().text_color(cx.theme().muted_foreground));
         let step = |id: &'static str, label: &'static str, keys: &[&'static str], icon: IconName, forward: bool, cx: &mut Context<Self>| {
             Button::new(id)
                 .ghost()
@@ -402,13 +404,9 @@ impl Reader {
             .when(translated, |tab| {
                 tab.child(
                     div().px_3().child(
-                        ToggleGroup::new("find-side")
-                            .segmented()
-                            .outline()
-                            .single()
-                            .small()
+                        ui::segmented("find-side", cx)
                             .accessibility_label("Tìm trong")
-                            .children(sides.map(|s| Toggle::new(s.label()).label(s.label()).checked(s == side)))
+                            .children(sides.map(|s| ui::segment(s.label(), None, s == side, cx)))
                             .on_click(cx.listener(move |this, checked: &Vec<bool>, _, cx| {
                                 if let Some(i) = checked.iter().position(|on| *on) {
                                     this.find_in(sides[i], cx);

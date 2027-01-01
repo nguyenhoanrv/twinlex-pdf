@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use desktop_core::sidecar_files::RunRecord;
 use desktop_core::translate::expected_out_dir;
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -22,6 +21,7 @@ use crate::queue::Queue;
 use crate::queue::jobs::Order;
 use crate::state::AppState;
 use crate::toasts::Message;
+use crate::ui::{self, Button};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct BatchDoc {
@@ -53,14 +53,12 @@ pub fn open(docs: Vec<BatchDoc>, window: &mut Window, cx: &mut App) {
         let choice = view.read(cx).choice.clone();
         if let Some(form) = choice.read(cx).form().cloned() {
             let footer = choice.update(cx, |choice, cx| choice.form_footer(cx));
-            return dialog.title("Chọn AI để dịch").w(px(600.0)).on_ok(|_, _, _| false).child(form).when_some(footer, |d, f| d.footer(f));
+            return ui::dialog(dialog, "Chọn AI để dịch", form, cx).w(px(600.0)).on_ok(|_, _, _| false).when_some(footer, |d, f| d.footer(f));
         }
         let start = view.clone();
-        dialog
-            .title(format!("Dịch {} tài liệu", view.read(cx).docs.len()))
+        ui::dialog(dialog, format!("Dịch {} tài liệu", view.read(cx).docs.len()), view.clone(), cx)
             .w(px(600.0))
             .on_ok(move |_, window, cx| start.update(cx, |this, cx| this.start(window, cx)))
-            .child(view.clone())
             .footer(view.update(cx, |this, cx| this.footer(cx)))
     });
 }
@@ -177,7 +175,7 @@ impl BatchDialog {
                 window.close_dialog(cx);
             }
         });
-        DialogFooter::new()
+        ui::footer(cx)
             .items_center()
             .child(estimate_words(total.as_ref(), counting, cx))
             .child(Button::new("cancel-batch").outline().label("Hủy").on_click(|_, window, cx| window.close_dialog(cx)))

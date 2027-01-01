@@ -3,12 +3,11 @@
 use std::time::Instant;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, FontWeight, Role, SharedString, TestSupportExt as _, div, px};
+use gpui_kit::{Context, FontWeight, Role, SharedString, TestSupportExt as _, div, px};
 
 use super::{Screen, Shell, View, library_title};
 use crate::actions::{hint, platform_keys};
@@ -16,11 +15,13 @@ use crate::library::Library;
 use crate::library::model::{DocView, Filter, file_name};
 use crate::queue::{Queue, progress};
 use crate::theme::{MONO, SERIF};
+use crate::ui::{self, Button};
 use crate::update;
 
 /// Width of the column, in px.
 const FULL: f32 = 236.0;
-const ICONS: f32 = 64.0;
+/// The buttons of a macOS window need the room.
+const ICONS: f32 = if cfg!(target_os = "macos") { 80.0 } else { 64.0 };
 
 /// How much room the window leaves for the column.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,22 +59,32 @@ const VIEWS: [(View, &str, IconName); 4] = [
     (View::Stats, "Thống kê", IconName::ChartColumn),
 ];
 
+/// The side of a button when the column shows icons only.
+const SQUARE: f32 = 44.0;
+
 /// A button of the column. Its label is always there for a screen reader.
-fn item(id: &'static str, label: &'static str, tooltip: SharedString, icon: IconName, room: Room, cx: &App) -> Button {
-    let button = Button::new(id).icon(Icon::new(icon)).accessibility_label(label);
-    if room == Room::Full {
-        button.w_full().justify_start().px_2().child(div().flex_1().text_left().child(label))
-    } else {
-        button.size(px(40.0)).tooltip(tooltip)
-    }
-    .text_color(cx.theme().sidebar_foreground)
+fn item(id: &'static str, label: &'static str, tooltip: SharedString, icon: IconName, room: Room) -> Button {
+    let button = Button::new(id).nav().icon(Icon::new(icon)).accessibility_label(label);
+    if room == Room::Full { wide(button).child(text(label)) } else { square(button).tooltip(tooltip) }
+}
+
+fn text(words: impl Into<SharedString>) -> gpui_kit::Div {
+    div().flex_1().min_w_0().truncate().text_left().child(words.into())
+}
+
+fn wide(button: Button) -> Button {
+    button.w_full().justify_start()
+}
+
+fn square(button: Button) -> Button {
+    button.size(px(SQUARE))
 }
 
 impl Shell {
     pub(super) fn sidebar(&self, room: Room, cx: &mut Context<Self>) -> impl IntoElement {
         let full = room == Room::Full;
         let open = Button::new("open-pdf").primary().icon(Icon::new(IconName::Plus)).accessibility_label("Mở PDF").tooltip(hint("Mở PDF", &["⌘", "O"]));
-        let open = if full { open.w_full().label("Mở PDF") } else { open.size(px(40.0)) }.on_click(cx.listener(|this, _, window, cx| this.pick_pdf(window, cx)));
+        let open = if full { open.w_full().label("Mở PDF") } else { square(open) }.on_click(cx.listener(|this, _, window, cx| this.pick_pdf(window, cx)));
         let library = Library::global(cx).read(cx);
         let queue = Queue::global(cx).read(cx);
         let jobs = queue.jobs();
@@ -92,15 +103,14 @@ impl Shell {
         let mut counts = counts.into_iter();
         let views = VIEWS.map(|(view, label, icon)| {
             let count = counts.next().flatten().filter(|_| full);
-            item(label, label, label.into(), icon, room, cx)
+            item(label, label, label.into(), icon, room)
                 .children(count.map(|count| div().font_family(MONO).text_xs().text_color(quiet).child(count.to_string())))
-                .ghost()
                 .selected(self.screen == Screen::View(view))
                 .on_click(cx.listener(move |this, _, window, cx| this.show(view, window, cx)))
         });
         let settings =
-            item("settings", "Cài đặt", hint("Cài đặt", &["⌘", ","]), IconName::Settings, room, cx).ghost().on_click(|_, window, cx| super::settings::open(window, cx));
-        let update = update::dialog::button(full, cx).map(|button| if full { button.w_full() } else { button.size(px(40.0)) });
+            item("settings", "Cài đặt", hint("Cài đặt", &["⌘", ","]), IconName::Settings, room).on_click(|_, window, cx| super::settings::open(window, cx));
+        let update = update::dialog::button(full, cx).map(|button| if full { button.w_full() } else { square(button) });
         if room == Room::Bar {
             return h_flex()
                 .id("sidebar")
@@ -118,15 +128,15 @@ impl Shell {
         let find = Button::new("palette").outline().icon(Icon::new(IconName::Search)).accessibility_label("Tìm và chạy lệnh").tooltip(hint("Tìm nhanh", &["⌘", "K"]));
         let find = if full {
             let keys = platform_keys(&["⌘", "K"], cfg!(target_os = "macos")).join(if cfg!(target_os = "macos") { "" } else { "+" });
-            find.w_full().justify_start().px_2().child(div().flex_1().text_left().child("Tìm nhanh")).child(Kbd::label(keys))
+            wide(find).text_color(quiet).child(text("Tìm nhanh")).child(Kbd::label(keys))
         } else {
-            find.size(px(40.0))
+            square(find)
         };
         let issues = (issues > 0).then(|| {
             let label = SharedString::from(format!("{issues} bài cần xử lý"));
             let danger = cx.theme().danger;
-            let button = Button::new("issues").ghost().icon(Icon::new(IconName::TriangleAlert)).accessibility_label(label.clone()).text_color(danger);
-            if full { button.w_full().justify_start().px_2().child(div().flex_1().text_left().child(label)) } else { button.size(px(40.0)).tooltip(label) }
+            let button = Button::new("issues").nav().icon(Icon::new(IconName::TriangleAlert)).accessibility_label(label.clone()).text_color(danger);
+            if full { wide(button).child(text(label)) } else { square(button).tooltip(label) }
                 .on_click(cx.listener(|this, _, window, cx| this.show_documents(Filter::Issue, window, cx)))
         });
         let working = working.filter(|_| full).map(|(title, percent, line)| {
@@ -149,6 +159,8 @@ impl Shell {
                 .child(div().line_clamp(2).text_xs().text_color(quiet).child(line))
                 .on_click(cx.listener(|this, _, window, cx| this.show(View::Queue, window, cx)))
         });
+        let keys = Button::new("keys").ghost().icon(Icon::new(IconName::Keyboard)).accessibility_label("Phím tắt").tooltip(hint("Phím tắt", &["⌘", "/"]));
+        let keys = keys.on_click(|_, window, cx| super::shortcuts::open(window, cx));
         v_flex()
             .id("sidebar")
             .role(Role::Navigation)
@@ -156,7 +168,7 @@ impl Shell {
             .flex_none()
             .w(px(if full { FULL } else { ICONS }))
             .h_full()
-            .gap_3()
+            .gap_4()
             .px(px(if full { 12.0 } else { 8.0 }))
             .pt_1()
             .pb_3()
@@ -165,9 +177,10 @@ impl Shell {
             .child(
                 h_flex()
                     .gap_2()
-                    .px_1()
-                    .child(gpui_kit::svg().path(super::LOGO).size(px(26.0)).text_color(cx.theme().primary))
-                    .when(full, |row| row.child(div().font_family(SERIF).text_lg().font_weight(FontWeight::SEMIBOLD).child(crate::APP_NAME))),
+                    .px(px(if full { 8.0 } else { 0.0 }))
+                    .py_1()
+                    .child(ui::logo(cx))
+                    .when(full, |row| row.child(div().font_family(SERIF).text_size(px(17.0)).font_weight(FontWeight::SEMIBOLD).child(crate::APP_NAME))),
             )
             .child(open)
             .child(find.on_click(cx.listener(|this, _, window, cx| this.open_palette(window, cx))))
@@ -175,8 +188,10 @@ impl Shell {
             .children(issues)
             .child(div().flex_1())
             .children(working)
-            .children(update)
-            .child(settings)
-            .child(item("keys", "Phím tắt", hint("Phím tắt", &["⌘", "/"]), IconName::Keyboard, room, cx).ghost().on_click(|_, window, cx| super::shortcuts::open(window, cx)))
+            .child(
+                v_flex().w_full().gap_1().when(!full, |foot| foot.items_center()).children(update).child(
+                    h_flex().gap_1().when(!full, |foot| foot.flex_col()).child(div().when(full, |place| place.flex_1()).child(settings)).child(keys),
+                ),
+            )
     }
 }

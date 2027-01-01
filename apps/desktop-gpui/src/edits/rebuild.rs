@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _, h_flex, v_flex};
@@ -13,6 +12,7 @@ use gpui_kit::{AnyElement, App, Context, Entity, FontWeight, SharedString, Subsc
 use super::guard::readable;
 use super::pending::{Change, Summary, TermChange};
 use crate::reader::Reader;
+use crate::ui::{self, Button};
 
 pub struct RebuildDialog {
     reader: Entity<Reader>,
@@ -31,14 +31,12 @@ pub fn open(reader: Entity<Reader>, window: &mut Window, cx: &mut App) {
         RebuildDialog { reader, changes, unticked: HashSet::new(), summary, _subscription: subscription }
     });
     window.open_dialog(cx, move |dialog, _, cx| {
-        dialog
-            .title("Xem lại trước khi dựng lại")
+        ui::dialog(dialog, "Xem lại trước khi dựng lại", view.clone(), cx)
             .w(px(760.0))
             .on_ok({
                 let view = view.clone();
                 move |_, window, cx| view.update(cx, |this, cx| this.confirm(window, cx))
             })
-            .child(view.clone())
             .footer(view.update(cx, |this, cx| this.footer(cx)))
     });
 }
@@ -82,7 +80,7 @@ impl RebuildDialog {
         };
         let go = Button::new("rebuild-go");
         let go = if kept > 0 { go.primary().label(format!("Dựng lại {kept} mục")) } else { go.danger().label("Hủy mọi chỗ sửa") };
-        DialogFooter::new()
+        ui::footer(cx)
             .items_center()
             .child(div().id("rebuild-summary").test_support().flex_1().min_w_0().text_xs().text_color(cx.theme().muted_foreground).child(line))
             .child(Button::new("rebuild-later").outline().label("Dựng lại sau").on_click(|_, window, cx| window.close_dialog(cx)))

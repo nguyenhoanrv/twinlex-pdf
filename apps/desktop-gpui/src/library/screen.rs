@@ -6,9 +6,8 @@ use std::rc::Rc;
 use desktop_core::recents::Relink;
 use desktop_core::settings::LibrarySort;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::skeleton::Skeleton;
@@ -29,6 +28,7 @@ use crate::state::AppState;
 use crate::theme::SERIF;
 use crate::toasts::Message;
 use crate::translate::batch::BatchDoc;
+use crate::ui::{self, Button};
 
 /// The widest the content gets, in px.
 const WIDEST: f32 = 1360.0;
@@ -261,21 +261,32 @@ impl LibraryScreen {
 
     fn ask_untranslated(from: String, to: String, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.weak_entity();
-        window.open_alert_dialog(cx, move |dialog, _, _| {
-            let (this, from, to) = (this.clone(), from.clone(), to.clone());
-            dialog
-                .title("Không thấy bản dịch cạnh file này")
-                .description(format!(
-                    "Cạnh {} không có thư mục bản dịch. Thêm như bài chưa dịch? Trang đang đọc và ngày thêm vẫn được giữ; bản dịch ở chỗ cũ (nếu còn) không bị xóa.",
-                    file_name(&to)
-                ))
-                .show_cancel(true)
-                .cancel_text("Hủy")
-                .ok_text("Thêm như bài chưa dịch")
-                .on_ok(move |_, window, cx| {
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (this, from) = (this.clone(), from.clone());
+            let why = format!(
+                "Cạnh {} không có thư mục bản dịch. Thêm như bài chưa dịch? Trang đang đọc và ngày thêm vẫn được giữ; bản dịch ở chỗ cũ (nếu còn) không bị xóa.",
+                file_name(&to)
+            );
+            let add = Rc::new({
+                let to = to.clone();
+                move |window: &mut Window, cx: &mut App| {
                     let _ = this.update(cx, |this, cx| this.relink(from.clone(), to.clone(), true, window, cx));
+                }
+            });
+            let press = add.clone();
+            let buttons = ui::footer(cx)
+                .child(Button::new("cancel-relink").label("Hủy").on_click(|_, window, cx| window.close_dialog(cx)))
+                .child(Button::new("relink-anyway").primary().label("Thêm như bài chưa dịch").on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    press(window, cx);
+                }));
+            ui::dialog(dialog, "Không thấy bản dịch cạnh file này", why, cx)
+                .overlay_closable(false)
+                .on_ok(move |_, window, cx| {
+                    add(window, cx);
                     true
                 })
+                .footer(buttons)
         });
     }
 
@@ -292,13 +303,9 @@ impl LibraryScreen {
 
     fn tools(&self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let filters: Vec<_> = Filter::ALL.into_iter().map(|(filter, label)| (filter, label, self.all.iter().filter(|doc| doc.matches(filter)).count())).collect();
-        let picker = ToggleGroup::new("library-filter")
-            .segmented()
-            .outline()
-            .single()
-            .small()
+        let picker = ui::segmented("library-filter", cx)
             .accessibility_label("Lọc kệ sách")
-            .children(filters.iter().map(|(filter, label, count)| Toggle::new(*label).label(format!("{label} {count}")).checked(*filter == self.filter)))
+            .children(filters.iter().map(|(filter, label, count)| ui::segment(*label, Some(*count), *filter == self.filter, cx)))
             .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
                 if let Some(i) = checked.iter().position(|on| *on) {
                     this.show(Filter::ALL[i].0, cx);
@@ -306,7 +313,7 @@ impl LibraryScreen {
             }));
         let now = self.sort_by(cx);
         let label = SORTS.iter().find(|(sort, _)| *sort == now).map_or("", |(_, label)| label);
-        let order = Button::new("library-sort").outline().small().label(label).accessibility_label(format!("Sắp xếp kệ sách: {label}")).dropdown_caret(true).dropdown_menu(
+        let order = Button::new("library-sort").field().w(px(144.0)).label(label).accessibility_label(format!("Sắp xếp kệ sách: {label}")).dropdown_caret(true).dropdown_menu(
             move |menu, _, _| {
                 SORTS.into_iter().fold(menu, |menu, (sort, label)| {
                     menu.item(PopupMenuItem::new(label).checked(sort == now).on_click(move |_, _, cx| {
@@ -344,9 +351,8 @@ impl LibraryScreen {
             .child(
                 h_flex().flex_wrap().gap_2().child(picker).child(order).child(
                     div().w(px(224.0)).when(narrow, |search| search.w_full()).child(
-                        Input::new(&self.search)
+                        ui::input(&self.search, cx)
                             .id("library-search")
-                            .small()
                             .cleanable(true)
                             .aria_label("Tìm bài hoặc tác giả")
                             .prefix(Icon::new(IconName::Search).small().text_color(cx.theme().muted_foreground)),
@@ -541,12 +547,12 @@ pub fn empty(id: &'static str, title: &'static str, why: SharedString, action: B
     v_flex()
         .id(id)
         .test_support()
-        .flex_1()
+        .flex_none()
         .items_center()
-        .justify_center()
-        .gap_3()
-        .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title))
-        .child(div().max_w(px(420.0)).text_center().text_color(cx.theme().muted_foreground).child(why))
+        .gap_2()
+        .pt(px(64.0))
+        .child(div().font_family(SERIF).font_weight(FontWeight::SEMIBOLD).child(title))
+        .child(div().max_w(px(384.0)).pb_2().text_center().text_color(cx.theme().muted_foreground).child(why))
         .child(action)
 }
 

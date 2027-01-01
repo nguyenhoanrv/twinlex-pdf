@@ -7,7 +7,6 @@ use desktop_core::contracts::runs::RunRecordBilling;
 use desktop_core::sidecar_files::{DocRun, ReviewEntry, ReviewStatus, RunKind, RunRecord, RunStatus};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Icon, Sizable as _, h_flex, v_flex};
@@ -27,6 +26,7 @@ use crate::theme::SERIF;
 use crate::translate::Want;
 use crate::translate::estimate::{usd_text, wall_seconds};
 use crate::translate::plans::plan_of;
+use crate::ui::{self, Button};
 
 /// Things to look at that show before the rest is asked for.
 const FIRST_CHECKS: usize = 20;
@@ -214,7 +214,7 @@ impl Reader {
                 cx.notify();
             }))
         });
-        let head = h_flex().justify_between().child(div().font_weight(FontWeight::SEMIBOLD).child("Cần kiểm tra")).child(Tag::warning().outline().small().child(checks.len().to_string()));
+        let head = h_flex().justify_between().child(div().font_weight(FontWeight::SEMIBOLD).child("Cần kiểm tra")).child(ui::badge(Tag::warning().outline()).child(checks.len().to_string()));
         v_flex()
             .id("checks")
             .test_support()

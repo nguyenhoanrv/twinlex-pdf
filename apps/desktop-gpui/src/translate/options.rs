@@ -1,15 +1,15 @@
 //! The choices for one translation, which are not saved: the language, reviewing, starting afresh.
 
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Toggle, ToggleGroup, ToggleVariants as _};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, FontWeight, SharedString, div, px};
 
 use super::source_lang::{Guess, Lang};
 use crate::queue::jobs::Options;
 use crate::state::AppState;
+use crate::ui;
 
 const LANGS: [(Option<Lang>, &str); 3] = [(None, "Tự nhận"), (Some(Lang::En), "Tiếng Anh"), (Some(Lang::Ja), "Tiếng Nhật")];
 
@@ -78,13 +78,9 @@ impl RunOptions {
         let quiet = cx.theme().muted_foreground;
         let locked = self.locked.is_some();
         let langs = (!locked).then(|| {
-            ToggleGroup::new("source-lang")
-                .segmented()
-                .outline()
-                .single()
-                .small()
+            ui::segmented("source-lang", cx)
                 .accessibility_label("Ngôn ngữ nguồn")
-                .children(LANGS.map(|(lang, label)| Toggle::new(label).label(label).checked(lang == self.lang)))
+                .children(LANGS.map(|(lang, label)| ui::segment(label, None, lang == self.lang, cx)))
                 .on_click(cx.listener(|this, checked: &Vec<bool>, _, cx| {
                     if let Some(i) = checked.iter().position(|on| *on) {
                         this.lang = LANGS[i].0;
@@ -92,11 +88,11 @@ impl RunOptions {
                     }
                 }))
         });
-        let review = Switch::new("run-review").checked(self.review).accessibility_label("Soát lại bản dịch").on_change(cx.listener(|this, on: &bool, _, cx| {
+        let review = ui::switch("run-review").checked(self.review).accessibility_label("Soát lại bản dịch").on_change(cx.listener(|this, on: &bool, _, cx| {
             this.review = *on;
             cx.notify();
         }));
-        let fresh = Switch::new("run-fresh").checked(self.fresh).accessibility_label("Dịch lại từ đầu").on_change(cx.listener(|this, on: &bool, _, cx| {
+        let fresh = ui::switch("run-fresh").checked(self.fresh).accessibility_label("Dịch lại từ đầu").on_change(cx.listener(|this, on: &bool, _, cx| {
             this.fresh = *on;
             cx.notify();
         }));
@@ -127,6 +123,6 @@ pub fn switch_row(name: &'static str, about: &'static str, switch: Switch, cx: &
         .flex_1()
         .min_w(px(0.0))
         .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(name))
-        .child(div().text_xs().text_color(cx.theme().muted_foreground).child(about));
+        .child(div().text_color(cx.theme().muted_foreground).child(about));
     h_flex().gap_4().items_start().child(words).child(switch)
 }

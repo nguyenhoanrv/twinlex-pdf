@@ -99,7 +99,8 @@ fn set_mode(mode: ThemeMode, cx: &mut App) {
         let dark = theme.is_dark();
         let pick = |light: u32, night: u32| color(if dark { night } else { light });
         theme.font_family = SANS.into();
-        theme.font_size = px(14.0);
+        // The size a rem stands for; the text of a screen is 14 px.
+        theme.font_size = px(16.0);
         theme.mono_font_family = MONO.into();
         theme.mono_font_size = px(13.0);
         theme.radius = px(8.0);
@@ -146,11 +147,13 @@ fn set_mode(mode: ThemeMode, cx: &mut App) {
         theme.chart_5 = pick(0x143cb6ff, 0xb3c5ffff);
         theme.overlay = pick(0x131a2a75, 0x080c16a8);
         theme.border = pick(0x131a2a21, 0xdce6ff1f);
+        theme.input = pick(0x131a2a7a, 0xdce6ff70);
         theme.ring = theme.primary;
         theme.title_bar = pick(0xcdd6e4ff, 0x080b12ff);
         theme.title_bar_border = theme.border;
         theme.selection = pick(0x1a4be047, 0x8aa6ff4d);
-        theme.switch = pick(0x131a2a4d, 0xdce6ff4d);
+        theme.switch = theme.input;
+        theme.skeleton = theme.muted;
         theme.scrollbar_thumb = pick(0x131a2a66, 0xdce6ff66);
         theme.scrollbar_thumb_hover = pick(0x131a2a99, 0xdce6ff99);
         theme.notification.placement = Anchor::BottomRight;

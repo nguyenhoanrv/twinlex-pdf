@@ -5,11 +5,9 @@ use std::sync::{Arc, LazyLock};
 use desktop_core::accounts::FailureCode;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::collapsible::Collapsible;
-use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
@@ -21,6 +19,7 @@ use gpui_kit::{AnyElement, App, Context, Entity, FontWeight, Image, ImageFormat,
 use super::Load;
 use super::accounts::{Accounts, SignIn};
 use crate::theme::MONO;
+use crate::ui::{self, Button};
 
 static CLAUDE: LazyLock<Arc<Image>> = LazyLock::new(|| svg(include_bytes!("../../assets/logos/claude-logo.svg")));
 static CHATGPT_BLACK: LazyLock<Arc<Image>> = LazyLock::new(|| svg(include_bytes!("../../assets/logos/chatgpt-logo-black.svg")));
@@ -83,13 +82,11 @@ pub fn open(id: &str, label: impl Into<SharedString>, window: &mut Window, cx: &
                 });
             })
         });
-        dialog
-            .title(format!("Đăng nhập {label}"))
+        ui::dialog(dialog, format!("Đăng nhập {label}"), view.clone(), cx)
             .w(px(460.0))
             .overlay_closable(false)
             .on_close(|_, _, cx| Accounts::global(cx).update(cx, |accounts, cx| accounts.close_sign_in(cx)))
-            .child(view.clone())
-            .footer(DialogFooter::new().child(close).children(again))
+            .footer(ui::footer(cx).child(close).children(again))
     });
     dialog.set(Some(id));
 }
@@ -141,7 +138,7 @@ impl SignInView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(Input::new(&self.address).disabled(sent).aria_label("Địa chỉ của trang cuối cùng"))
+                    .child(ui::input(&self.address, cx).disabled(sent).aria_label("Địa chỉ của trang cuối cùng"))
                     .child(Button::new("send-address").outline().label("Gửi").disabled(sent).on_click(cx.listener(|this, _, _, cx| this.send(cx)))),
             )
             .child(help.text_xs());
@@ -264,7 +261,7 @@ pub fn account_row(id: &str, cx: &App) -> AnyElement {
                     name.child(div().text_xs().text_color(theme.muted_foreground).child("Đăng nhập tạo một key lâu dài, trả tiền theo mức dùng, không phải gói."))
                 }),
         )
-        .children(tag.map(|tag| tag.small()))
+        .children(tag.map(ui::badge))
         .child(button.small().disabled(busy))
         .into_any_element()
 }
@@ -273,8 +270,7 @@ pub fn account_row(id: &str, cx: &App) -> AnyElement {
 fn branded(button: Button, id: &str, label: &'static str, cx: &App) -> Button {
     let dark = cx.theme().is_dark();
     let (ground, text) = if dark { (gpui_kit::white(), gpui_kit::black()) } else { (gpui_kit::black(), gpui_kit::white()) };
-    let look = ButtonCustomVariant::new(cx).color(ground).foreground(text).hover(ground.opacity(0.85)).active(ground.opacity(0.75));
-    button.custom(look).accessibility_label(label).child(h_flex().gap_1p5().children(logo(id, !dark, 16.0)).child(label))
+    button.branded(ground, text).accessibility_label(label).child(h_flex().gap_1p5().children(logo(id, !dark, 16.0)).child(label))
 }
 
 /// What came of the last sign-out, with the way to take back the access itself.

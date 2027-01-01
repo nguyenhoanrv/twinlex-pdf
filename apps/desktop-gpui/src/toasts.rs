@@ -9,10 +9,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::{App, Global, SharedString, Task, Window};
+use crate::ui::Button;
 
 const SHOWN_FOR: Duration = Duration::from_secs(5);
 
@@ -133,11 +133,12 @@ impl Message {
         if let Some((label, press)) = self.action {
             note = note.action(move |_, _, cx| {
                 let press = press.clone();
-                Button::new("toast-action").label(label.clone()).small().ghost().on_click(cx.listener(move |note, _, window, cx| {
+                let button = Button::new("toast-action").label(label.clone()).small().on_click(cx.listener(move |note, _, window, cx| {
                     note.dismiss(window, cx);
                     let press = press.clone();
                     window.defer(cx, move |window, cx| press(window, cx));
-                }))
+                }));
+                button.into_kit(cx)
             });
         }
         if self.system {

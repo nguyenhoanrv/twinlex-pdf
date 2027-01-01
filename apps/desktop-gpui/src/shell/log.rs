@@ -2,8 +2,6 @@
 
 use std::path::Path;
 
-use gpui_kit::component::button::Button;
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, WindowExt as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window, div, px};
@@ -11,6 +9,7 @@ use gpui_kit::{App, Context, ScrollHandle, SharedString, Subscription, TestSuppo
 use crate::queue::Queue;
 use crate::queue::jobs::Job;
 use crate::theme::MONO;
+use crate::ui::{self, Button};
 
 pub const REVEAL: &str = if cfg!(target_os = "macos") { "Hiện trong Finder" } else { "Mở thư mục" };
 
@@ -35,10 +34,10 @@ pub fn open(job: &Job, window: &mut Window, cx: &mut App) {
         LogView { job: job.id.clone(), lines: lines_of(job), live: job.phase.is_active(), scroll: ScrollHandle::new(), _queue: queue }
     });
     let there = Path::new(&path).exists();
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let path = path.clone();
         let reveal = Button::new("reveal-log").outline().label(REVEAL).disabled(!there).on_click(move |_, _, cx| cx.reveal_path(Path::new(&path)));
-        dialog.title("Nhật ký lõi dịch").w(px(680.0)).child(view.clone()).footer(DialogFooter::new().child(reveal))
+        ui::dialog(dialog, "Nhật ký lõi dịch", view.clone(), cx).w(px(680.0)).footer(ui::footer(cx).child(reveal))
     });
 }
 

@@ -65,7 +65,7 @@ fn chapters_and_typed_pages_are_added_up(cx: &mut TestAppContext) {
     ui.with_core();
     chapters(&mut ui);
     ui.open_translate(Want::Rest);
-    ui.click("scope-pick");
+    ui.click("Chọn trang");
     ui.click("chapter-1");
     ui.click("translate-pages");
     ui.type_text("40");

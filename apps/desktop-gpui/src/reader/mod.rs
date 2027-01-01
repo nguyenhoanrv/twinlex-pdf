@@ -67,7 +67,7 @@ use sidebar::Panel;
 use sync::SyncScroll;
 
 /// Height of the title bar, and of the line with the name of a pane.
-const BAR: f32 = 44.0;
+const BAR: f32 = 52.0;
 const HEAD: f32 = 32.0;
 /// Between the pages and the edge of the window.
 const MARGIN: f32 = 8.0;

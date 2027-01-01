@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use gpui_kit::base::{AutoScroll, VirtualListScrollHandle, v_virtual_list};
-use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, scroll::Scrollbar, v_flex};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::prelude::*;
@@ -26,6 +25,7 @@ use super::preview;
 use crate::edits::Marked;
 use crate::page_set::PageSet;
 use crate::theme::ReaderColors;
+use crate::ui::{self, Button};
 
 /// The pointer may move this far between press and release and still be a click.
 const CLICK_SLOP: f32 = 4.0;
@@ -739,11 +739,9 @@ impl Pane {
             .gap(px(6.0))
             .p(px(16.0))
             .rounded(theme.radius_lg)
-            .border_1()
-            .border_color(theme.border)
             .bg(theme.popover)
             .text_color(theme.popover_foreground)
-            .shadow_lg()
+            .shadow(ui::floating(cx))
             .child(div().text_center().font_weight(FontWeight::SEMIBOLD).child(title))
             .child(div().text_color(theme.muted_foreground).child(text))
             .child(Button::new(("translate-page", page)).outline().small().label(action).on_click(cx.listener(move |_, _, _, cx| {

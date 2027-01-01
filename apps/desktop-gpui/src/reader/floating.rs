@@ -1,8 +1,7 @@
 //! The bar over selected text, and the card of a paragraph or a highlight.
 
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::label::Label;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::TestSupportExt as _;
@@ -23,6 +22,7 @@ use crate::notes::text::clean;
 use crate::notes::{COLORS, ColorLabel as _, Highlight, HighlightColor, boxes_of, page_of};
 use crate::safe_markdown::safe_markdown;
 use crate::theme::{ReaderColors, SERIF};
+use crate::ui::{self, Button};
 
 const CARD_WIDTH: f32 = 420.0;
 const CARD_HEIGHT: f32 = 520.0;
@@ -326,9 +326,7 @@ impl Reader {
             .p(px(4.0))
             .rounded(cx.theme().radius_lg)
             .bg(cx.theme().popover)
-            .border_1()
-            .border_color(cx.theme().border)
-            .shadow_lg()
+            .shadow(ui::floating(cx))
             .child(self.swatches(None, cx))
             .child(
                 Button::new("bar-note")
@@ -486,9 +484,7 @@ impl Reader {
             .rounded(cx.theme().radius_lg)
             .bg(cx.theme().popover)
             .text_color(cx.theme().popover_foreground)
-            .border_1()
-            .border_color(cx.theme().border)
-            .shadow_lg();
+            .shadow(ui::floating(cx));
         // A narrow window has no room beside the text: the card is a drawer at the bottom.
         if self.narrow {
             let height = (self.area.size.height.as_f32() * 0.7).min(CARD_HEIGHT);
@@ -552,7 +548,7 @@ impl Reader {
         v_flex()
             .flex_none()
             .gap_2()
-            .child(Textarea::new(&self.note).aria_label("Ghi chú của bạn").h(px(96.0)))
+            .child(ui::textarea(&self.note, cx).aria_label("Ghi chú của bạn").h(px(96.0)))
             .children(error.map(|why| div().id("note-error").test_support().text_size(px(12.0)).text_color(cx.theme().danger).child(why)))
             .child(
                 h_flex()

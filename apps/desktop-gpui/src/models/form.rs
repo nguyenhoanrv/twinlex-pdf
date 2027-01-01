@@ -15,12 +15,11 @@ use desktop_core::translate::normalize_model;
 use desktop_core::onboarding;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::form::{Field, field, v_form};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::link::Link;
 use gpui_kit::component::searchable_list::{SearchableGroup, SearchableListItem, SearchableVec};
-use gpui_kit::component::select::{Select, SelectEvent, SelectState};
+use gpui_kit::component::select::{SelectEvent, SelectState};
 use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tag::Tag;
@@ -35,6 +34,7 @@ use super::sign_in::account_row;
 use crate::state::{AppState, CoreStatus};
 use crate::theme::MONO;
 use crate::translate::plans::plan_of;
+use crate::ui::{self, Button};
 
 /// The key file is looked at this long after the last letter of a model name.
 const CHECK_AFTER: Duration = Duration::from_millis(250);
@@ -679,7 +679,7 @@ impl ModelForm {
         let busy = self.busy.is_some();
         let listed = self.listed.models.as_ref().is_some_and(|models| !models.is_empty());
         let control = if listed {
-            Select::new(&self.model_select)
+            ui::select(&self.model_select, cx)
                 .id("model-list")
                 .accessibility_label("Model dịch")
                 .placeholder("Chọn model")
@@ -687,7 +687,7 @@ impl ModelForm {
                 .disabled(busy)
                 .into_any_element()
         } else {
-            Input::new(&self.model_input).id("model-name").aria_label("Model dịch").disabled(busy).into_any_element()
+            ui::input(&self.model_input, cx).id("model-name").aria_label("Model dịch").disabled(busy).into_any_element()
         };
         let plan = plan_of(Some(&format!("{}/x", provider.prefix))).filter(|_| is_account(provider) && Accounts::global(cx).read(cx).signed_in(&provider.id));
         let (hint, list_error) = (self.model_hint(provider, cx), self.list_error.clone());
@@ -724,7 +724,7 @@ impl ModelForm {
                     let _ = form.update(cx, |form, cx| form.clear_key(&var, window, cx));
                 };
                 h_flex().gap_2().child(label.clone()).when(saved, |row| {
-                    row.child(Tag::secondary().small().child(if single { "Đã lưu key" } else { "Đã lưu" })).child(
+                    row.child(ui::badge(Tag::secondary()).child(if single { "Đã lưu key" } else { "Đã lưu" })).child(
                         Button::new(("clear-key", at))
                             .ghost()
                             .xsmall()
@@ -736,7 +736,7 @@ impl ModelForm {
                 })
             })
             .when_some(help, |field, help| field.description(help))
-            .child(Input::new(input).id(("key", at)).aria_label(name).disabled(busy))
+            .child(ui::input(input, cx).id(("key", at)).aria_label(name).disabled(busy))
     }
 
     /// Where to get the key when the ordinary one is not the right one, or when the user may already have paid for it.
@@ -812,7 +812,7 @@ impl Render for ModelForm {
         let state = self.state.read(cx);
         let legacy = settings::is_legacy_env_file(state.settings().env_file.as_deref(), &state.backend().model_config_path().path);
         let busy = self.busy.is_some();
-        let choose = Select::new(&self.provider_select)
+        let choose = ui::select(&self.provider_select, cx)
             .id("model-provider")
             .accessibility_label("Nhà cung cấp")
             .placeholder("Chọn nhà cung cấp")
@@ -828,7 +828,7 @@ impl Render for ModelForm {
                     .label("Địa chỉ máy chủ")
                     .description("Ollama, LM Studio, vLLM… Thường kết thúc bằng /v1.")
                     .when_some(error, Field::error)
-                    .child(Input::new(&self.address_input).id("api-base").aria_label("Địa chỉ máy chủ").disabled(busy)),
+                    .child(ui::input(&self.address_input, cx).id("api-base").aria_label("Địa chỉ máy chủ").disabled(busy)),
             );
         }
         if is_account(&provider) {

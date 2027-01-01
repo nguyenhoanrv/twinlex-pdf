@@ -3,8 +3,7 @@
 use std::time::Duration;
 
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleVariants as _};
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::separator::Separator;
 use gpui_kit::component::tooltip::Tooltip;
@@ -15,6 +14,7 @@ use gpui_kit::{Context, Entity, Focusable as _, Pixels, Point, Role, Subscriptio
 
 use super::layout::ZOOM_STEP;
 use crate::page_set::PageSet;
+use crate::ui::{self, Button};
 use super::{HEAD, Reader, Side};
 use crate::actions::hint;
 use crate::theme::{MONO, ReaderColors};
@@ -116,7 +116,7 @@ impl Reader {
     pub(super) fn focus_exit(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         (self.focus_mode && self.exit_shown.is_some()).then(|| {
             div().absolute().top(px(HEAD + 12.0)).left_0().right_0().flex().justify_center().child(
-                div().id("focus-exit").test_support().occlude().p_1().rounded(cx.theme().radius_lg).bg(cx.theme().popover).border_1().border_color(cx.theme().border).shadow_lg().child(
+                div().id("focus-exit").test_support().occlude().p_1().rounded(cx.theme().radius_lg).bg(cx.theme().popover).shadow(ui::floating(cx)).child(
                     Button::new("leave-focus")
                         .ghost()
                         .small()
@@ -152,9 +152,7 @@ impl Reader {
             .p_1()
             .rounded(cx.theme().radius_lg)
             .bg(cx.theme().popover)
-            .border_1()
-            .border_color(cx.theme().border)
-            .shadow_lg()
+            .shadow(ui::floating(cx))
             .children(strip)
             .child(
                 Button::new("previous-page")
@@ -166,7 +164,7 @@ impl Reader {
                     .disabled(page == 0)
                     .on_click(cx.listener(|this, _, _, cx| this.turn_page(false, cx))),
             )
-            .child(Input::new(&input).small().aria_label("Số trang").w(px(52.0)).font_family(MONO))
+            .child(ui::input(&input, cx).aria_label("Số trang").w(px(52.0)).font_family(MONO))
             .child(div().font_family(MONO).text_sm().text_color(cx.theme().muted_foreground).child(format!("/ {pages}")))
             .child(
                 Button::new("next-page")
@@ -211,13 +209,13 @@ impl Reader {
             })
             .when(self.document.is_translated() && !self.narrow, |bar| {
                 bar.child(line()).child(
-                    Toggle::new("sync")
+                    Button::new("sync")
                         .ghost()
                         .small()
                         .icon(Icon::new(IconName::Link2))
                         .tooltip(hint("Cuộn đồng bộ hai khung", &["⇧", "⌘", "L"]))
-                        .checked(self.sync.enabled())
-                        .on_click(cx.listener(|this, on: &bool, _, cx| this.set_sync(*on, cx))),
+                        .toggled(self.sync.enabled())
+                        .on_click(cx.listener(|this, _, _, cx| this.set_sync(!this.sync.enabled(), cx))),
                 )
             });
         let area = self.area;

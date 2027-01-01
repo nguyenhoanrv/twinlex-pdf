@@ -5,7 +5,6 @@ use desktop_core::contracts::assist_request::AskRequestScope;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::TextSelection as WindowSelection;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -22,6 +21,7 @@ use crate::notes::{LONGEST_NOTE, Status};
 use crate::reader::document::{SelectedPart, TextSelection};
 use crate::safe_markdown::safe_markdown;
 use crate::toasts::Message;
+use crate::ui::Button;
 
 /// What is sent of the selected text, as much as the core takes.
 const LONGEST: usize = 4000;

@@ -5,8 +5,6 @@ use std::sync::Arc;
 
 use desktop_core::recents::{Probe, RecentEntry};
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, SharedString, Task, Window};
 use serde_json::Value;
@@ -15,6 +13,7 @@ use super::document::Document;
 use super::editing::copy_name;
 use super::outline::{self, Outline};
 use crate::page_set::PageSet;
+use crate::ui::{self, Button};
 use super::pane::Partial;
 use super::paragraph_map::ParagraphMap;
 use super::{Reader, ReaderEvent, Side};
@@ -436,9 +435,9 @@ impl Reader {
             return;
         }
         let this = cx.weak_entity();
-        window.open_dialog(cx, move |dialog, _, _| {
+        window.open_dialog(cx, move |dialog, _, cx| {
             let (save, rebuild) = (this.clone(), this.clone());
-            let footer = DialogFooter::new()
+            let footer = ui::footer(cx)
                 .child(Button::new("copy-as-is").outline().label("Lưu bản hiện có").on_click(move |_, window, cx| {
                     window.close_dialog(cx);
                     let _ = save.update(cx, |this, cx| this.pick_copy(window, cx));
@@ -447,10 +446,9 @@ impl Reader {
                     window.close_dialog(cx);
                     let _ = rebuild.update(cx, |this, cx| this.open_rebuild(window, cx));
                 }));
-            dialog
-                .title(format!("Còn {waiting} chỗ sửa chưa vào file PDF"))
+            let why = "Bản lưu lấy từ file PDF hiện có. Dựng lại trước thì bản lưu có đủ chỗ sửa.";
+            ui::dialog(dialog, format!("Còn {waiting} chỗ sửa chưa vào file PDF"), why, cx)
                 .on_ok(|_, _, _| false)
-                .child("Bản lưu lấy từ file PDF hiện có. Dựng lại trước thì bản lưu có đủ chỗ sửa.")
                 .footer(footer)
         });
     }

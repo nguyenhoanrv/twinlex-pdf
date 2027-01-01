@@ -2,7 +2,6 @@
 
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::collapsible::Collapsible;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::link::Link;
@@ -17,6 +16,7 @@ use super::words::{self, RELEASES, megabytes, parts, percent, plain};
 use super::{News, Stage, Step, Updates};
 use crate::safe_markdown::safe_markdown;
 use crate::toasts::{self, Message};
+use crate::ui::{self, Button};
 
 /// The messages about updates: a newer one takes the place of the one before.
 const SCOPE: &str = "app-update";
@@ -55,8 +55,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, move |dialog, _, cx| {
         // It is about to go away with the app.
         let locked = matches!(self::updates(cx).stage, Stage::Installing(_));
-        dialog
-            .title(title(&self::updates(cx).stage))
+        ui::dialog(dialog, title(&self::updates(cx).stage), view.clone(), cx)
             .w(px(480.0))
             .close_button(!locked)
             .keyboard(!locked)
@@ -64,7 +63,6 @@ pub fn open(window: &mut Window, cx: &mut App) {
             .on_close(|_, _, cx| left(cx))
             // Enter does not press anything here.
             .on_ok(|_, _, _| false)
-            .child(view.clone())
             .when_some(footer(cx), |dialog, footer| dialog.footer(footer))
     });
 }
@@ -98,7 +96,7 @@ fn footer(cx: &App) -> Option<DialogFooter> {
             window.close_dialog(cx);
         })
     };
-    let footer = DialogFooter::new();
+    let footer = ui::footer(cx);
     Some(match &updates.stage {
         Stage::Idle | Stage::Looking | Stage::UpToDate | Stage::Unsupported(_) => footer.child(close("Đóng")),
         Stage::Available(_) => footer
@@ -240,11 +238,9 @@ fn whats_new(version: &str, text: &str, window: &mut Window, cx: &mut App) {
             flip.update(cx, |full, _| *full = !*full);
             window.refresh();
         });
-        dialog
-            .title(title.clone())
+        ui::dialog(dialog, title.clone(), notes(&text, *full.read(cx), Some(toggle), cx), cx)
             .w(px(480.0))
-            .child(div().text_sm().child(notes(&text, *full.read(cx), Some(toggle), cx)))
-            .footer(DialogFooter::new().child(Button::new("close-news").outline().label("Đóng").on_click(|_, window, cx| window.close_dialog(cx))))
+            .footer(ui::footer(cx).child(Button::new("close-news").outline().label("Đóng").on_click(|_, window, cx| window.close_dialog(cx))))
     });
 }
 

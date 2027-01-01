@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, FontWeight, Window, div, px};
 
 use crate::actions::{SHORTCUTS, platform_keys};
+use crate::ui;
 
 const MAC: bool = cfg!(target_os = "macos");
 
@@ -13,8 +14,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
     window.open_dialog(cx, |dialog, _, cx| {
         let quiet = cx.theme().muted_foreground;
         let intro = format!("Phím không có {} không chạy khi đang gõ trong ô nhập.", platform_keys(&["⌘"], MAC)[0]);
-        dialog.title("Phím tắt").w(px(560.0)).child(
-            v_flex().gap_4().child(div().text_sm().text_color(quiet).child(intro)).children(SHORTCUTS.map(|(title, rows)| {
+        let rows = v_flex().gap_4().child(div().text_sm().text_color(quiet).child(intro)).children(SHORTCUTS.map(|(title, rows)| {
                 v_flex()
                     .gap_1p5()
                     .child(div().text_sm().font_weight(FontWeight::MEDIUM).text_color(quiet).child(title))
@@ -26,7 +26,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
                         });
                         h_flex().justify_between().gap_4().child(div().flex_1().min_w_0().child(*label)).child(h_flex().flex_none().gap_1p5().children(keys))
                     }))
-            })),
-        )
+            }));
+        ui::dialog(dialog, "Phím tắt", rows, cx).w(px(560.0))
     });
 }

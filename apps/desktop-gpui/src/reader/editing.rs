@@ -6,7 +6,6 @@ use std::time::Instant;
 
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::popover::Popover;
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
@@ -29,6 +28,7 @@ use crate::state::AppState;
 use crate::toasts::Message;
 use crate::translate::estimate::{Basis, Estimate};
 use crate::translate::source_lang::Lang;
+use crate::ui::Button;
 
 #[derive(Default)]
 pub(super) struct Editing {

@@ -13,7 +13,7 @@ use desktop_core::recents::RecentEntry;
 use gpui_kit::FontWeight;
 use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Pixels, Subscription, Window, div, px};
+use gpui_kit::{Action, AnyElement, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, Hsla, PathPromptOptions, Pixels, Subscription, Window, div, px};
 
 use crate::actions::{self, About, CheckForUpdates, OpenPdf, OpenSettings, ShowShortcuts, ShowWelcome};
 use crate::library::Library;
@@ -34,10 +34,10 @@ use crate::theme::SERIF;
 use crate::toasts::{self, Message};
 use crate::translate::{Want, batch};
 use crate::translate::dialog::{self, Target};
+use crate::ui;
 use crate::update::{self, News, Updates};
 pub use sidebar::Room;
 
-pub const LOGO: &str = "icons/book-open-text.svg";
 pub const INSTALL_COMMAND: &str = "uv tool install --from /đường/dẫn/tới/twinlex twinlex";
 /// The toast that says the core is missing, closed once it is found.
 const CORE_SCOPE: &str = "core-missing";
@@ -63,13 +63,21 @@ pub fn library_title(entry: &RecentEntry) -> String {
 
 /// Beside the content of a screen of the sidebar.
 pub fn page_margin(window: &Window) -> Pixels {
-    px(if Room::of(window.viewport_size().width.into()) == Room::Bar { 16.0 } else { 40.0 })
+    px(match Room::of(window.viewport_size().width.into()) {
+        Room::Full => 40.0,
+        Room::Icons => 24.0,
+        Room::Bar => 16.0,
+    })
 }
 
 /// The top of a screen of the sidebar, in the width its content takes.
 pub fn page_header(title: &'static str, window: &Window) -> gpui_kit::Div {
-    let heading = div().font_family(SERIF).text_size(px(28.0)).font_weight(FontWeight::SEMIBOLD).child(title);
-    v_flex().flex_none().w_full().max_w(px(1200.0)).mx_auto().px(page_margin(window)).pt(px(32.0)).pb_3().gap_4().child(heading)
+    let narrow = Room::of(window.viewport_size().width.into()) == Room::Bar;
+    let margin = page_margin(window);
+    let size = if narrow { 30.0 } else { 36.0 };
+    let heading = div().font_family(SERIF).text_size(px(size)).line_height(px(size * 1.25)).font_weight(FontWeight::SEMIBOLD).child(title);
+    let row = h_flex().flex_none().w_full().max_w(px(1200.0)).mx_auto().flex_wrap().justify_between().gap_x_4().gap_y_3();
+    row.px(margin).pt(margin.min(px(32.0))).pb_6().child(heading)
 }
 
 /// A screen of the sidebar.
@@ -139,7 +147,7 @@ impl Shell {
         on_command::<actions::Palette>(cx, Self::open_palette);
         on_command::<ShowWelcome>(cx, Self::show_welcome);
         on_command::<About>(cx, |_, window, cx| {
-            window.open_alert_dialog(cx, |dialog, _, _| dialog.title(crate::APP_NAME).description(concat!("Phiên bản ", env!("CARGO_PKG_VERSION"))));
+            window.open_dialog(cx, |dialog, _, cx| ui::dialog(dialog, crate::APP_NAME, concat!("Phiên bản ", env!("CARGO_PKG_VERSION")), cx).w(px(360.0)));
         });
         let subscriptions = vec![
             follow_system_theme(window),
@@ -474,6 +482,19 @@ impl Shell {
     }
 }
 
+/// Where the system draws the buttons of the window over its left corner, they lie on the column of the sidebar and the screen beside it takes the
+/// whole height.
+const TITLE_ABOVE_COLUMN: bool = cfg!(target_os = "macos");
+
+fn title_bar(background: Hsla) -> TitleBar {
+    TitleBar::new().bg(background).border_color(gpui_kit::transparent_black()).h(px(38.0))
+}
+
+fn column(sidebar: AnyElement, background: Hsla) -> impl IntoElement {
+    let title = TITLE_ABOVE_COLUMN.then(|| title_bar(background));
+    v_flex().flex_none().h_full().children(title).child(div().flex_1().min_h_0().child(sidebar))
+}
+
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let room = Room::of(window.viewport_size().width.into());
@@ -488,7 +509,7 @@ impl Render for Shell {
             .children(self.library.as_ref().map(|(library, _)| library.clone()))
             .children(self.stats.as_ref().map(|(stats, _)| stats.clone()))
             .children(self.queue.as_ref().map(|(queue, _)| queue.clone()))
-            .when(room != Room::Bar, |page| page.mb_2().mr_2().rounded(theme.radius_lg).border_1().border_color(theme.border));
+            .when(room != Room::Bar, |page| page.mb_2().mr_2().rounded(theme.radius_lg).shadow(ui::sheet(cx)).when(TITLE_ABOVE_COLUMN, |page| page.mt_2()));
         let drop = div()
             .absolute()
             .inset_0()
@@ -514,14 +535,18 @@ impl Render for Shell {
             .relative()
             .size_full()
             .bg(background)
+            .text_size(px(14.0))
             .text_color(foreground)
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.open_paths(paths.paths(), window, cx)))
-            .when(reader.is_none(), |root| root.child(TitleBar::new().bg(background).border_color(gpui_kit::transparent_black()).h(px(38.0))))
+            .when(reader.is_none() && (!TITLE_ABOVE_COLUMN || (room == Room::Bar && welcome.is_none())), |root| root.child(title_bar(background)))
             .map(|root| match (reader, room) {
                 (Some(reader), _) => root.child(reader),
-                (None, _) if welcome.is_some() => root.child(div().flex_1().min_h_0().children(welcome)),
+                (None, _) if welcome.is_some() => {
+                    let title = TITLE_ABOVE_COLUMN.then(|| div().absolute().top_0().left_0().right_0().child(title_bar(gpui_kit::transparent_black())));
+                    root.child(div().relative().flex_1().min_h_0().children(welcome).children(title))
+                }
                 (None, Room::Bar) => root.child(page).child(sidebar),
-                (None, _) => root.child(h_flex().flex_1().min_h_0().items_stretch().child(sidebar).child(page.h_auto())),
+                (None, _) => root.child(h_flex().flex_1().min_h_0().items_stretch().child(column(sidebar, background)).child(page.h_auto())),
             })
             .child(drop)
     }

@@ -4,8 +4,6 @@ use std::rc::Rc;
 
 use desktop_core::sidecar_files::{ReviewEntry, ReviewStatus};
 use gpui_kit::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -15,6 +13,7 @@ use super::Reader;
 use super::paragraph_map::ParagraphMap;
 use super::report::{Reviewed, reviewed};
 use crate::edits::guard::readable;
+use crate::ui::{self, Button};
 
 /// Of a paragraph that is no longer in the document there is none.
 type Page = Option<usize>;
@@ -47,9 +46,9 @@ pub fn open(reader: Entity<Reader>, map: &ParagraphMap, entries: &[ReviewEntry],
     }
     let list = ListState::new(rows.len(), ListAlignment::Top, px(600.0));
     let view = cx.new(|_| ReviewDialog { reader, shown: (0..rows.len()).collect(), rows: Rc::new(rows), pages, page: None, all: map.len(), list });
-    window.open_dialog(cx, move |dialog, _, _| {
+    window.open_dialog(cx, move |dialog, _, cx| {
         let close = Button::new("close-review").primary().label("Đóng danh sách").on_click(|_, window, cx| window.close_dialog(cx));
-        dialog.title("Các chỗ lượt soát đã sửa").w(px(760.0)).child(view.clone()).footer(DialogFooter::new().child(close))
+        ui::dialog(dialog, "Các chỗ lượt soát đã sửa", view.clone(), cx).w(px(760.0)).footer(ui::footer(cx).child(close))
     });
 }
 

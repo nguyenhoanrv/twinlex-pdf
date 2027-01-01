@@ -6,9 +6,8 @@ use std::collections::HashSet;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::dialog::DialogFooter;
-use gpui_kit::component::input::{InlineToken, InputContent, InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{InlineToken, InputContent, InputEvent, TextareaState};
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -21,6 +20,7 @@ use crate::reader::Reader;
 use crate::reader::paragraph_map::Paragraph;
 use crate::theme::SERIF;
 use crate::toasts::Message;
+use crate::ui::{self, Button};
 
 /// A window narrower than this shows the two texts one above the other.
 const SIDE_BY_SIDE: f32 = 760.0;
@@ -84,13 +84,11 @@ pub fn open(reader: Entity<Reader>, paragraph: Paragraph, window: &mut Window, c
     });
     let input = view.read(cx).input.clone();
     window.open_dialog(cx, move |dialog, window, cx| {
-        let title = h_flex().gap_2().child("Sửa bản dịch").when(view.read(cx).edited, |title| title.child(Tag::secondary().small().child("Đã sửa tay")));
-        dialog
-            .title(title)
+        let title = h_flex().gap_2().child("Sửa bản dịch").when(view.read(cx).edited, |title| title.child(ui::badge(Tag::secondary()).child("Đã sửa tay")));
+        ui::titled_dialog(dialog, "Sửa bản dịch", title, view.clone(), cx)
             .w(px(if window.viewport_size().width < px(SIDE_BY_SIDE) { 560.0 } else { 880.0 }))
             // Enter belongs to the text.
             .on_ok(|_, _, _| false)
-            .child(view.clone())
             .footer(view.update(cx, |this, cx| this.footer(cx)))
     });
     // A dialog takes the focus for itself when it opens.
@@ -176,7 +174,7 @@ impl EditDialog {
                 .disabled(locked)
                 .on_click(cx.listener(|this, _, window, cx| this.restore(window, cx)))
         });
-        DialogFooter::new()
+        ui::footer(cx)
             .items_center()
             .children(restore)
             .child(div().flex_1())
@@ -269,7 +267,7 @@ impl Render for EditDialog {
             .gap_2()
             .child(heading("Bản dịch"))
             .children(self.chips(cx))
-            .child(Textarea::new(&self.input).aria_label("Bản dịch").h(px(220.0)))
+            .child(ui::textarea(&self.input, cx).aria_label("Bản dịch").h(px(220.0)))
             .child(div().text_xs().text_color(quiet).child("Giữ nguyên các con số và ký hiệu như bản gốc, nếu không lõi dịch sẽ từ chối chỗ sửa."))
             .children(why.map(|why| div().id("edit-problem").test_support().role(Role::Alert).text_sm().text_color(cx.theme().danger).child(why)));
         let narrow = window.viewport_size().width < px(SIDE_BY_SIDE);

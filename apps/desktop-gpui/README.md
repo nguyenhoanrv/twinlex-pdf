@@ -7,6 +7,9 @@ opened after the other; do not run both at once. It is not released yet.
 What the app does is described in [docs/reader-app.md](../../docs/reader-app.md). Everything that needs no window (running the core, the
 assistant, accounts, files) is in [packages/desktop-core](../../packages/desktop-core), which both apps use.
 
+Buttons, fields, switchers and dialogs come from `src/ui.rs`, which gives the controls of GPUI Kit the look of the app; colours and fonts are in
+`src/theme.rs`. Do not style a control of the kit in a screen.
+
 ## Layout of `src/`
 
 | Path | What it holds |

@@ -6,10 +6,8 @@ use desktop_core::export_notes::ExportReport;
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::alert::Alert;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::scroll::Scrollbar;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -20,6 +18,7 @@ use crate::notes::{COLORS, ColorLabel as _, Highlight, HighlightColor, Status, i
 use crate::safe_markdown::safe_markdown;
 use crate::state::AppState;
 use crate::theme::{ReaderColors, SERIF};
+use crate::ui::{self, Button};
 
 /// Reasons for highlights left out of an exported file that are listed.
 const MOST_REASONS: usize = 10;
@@ -118,11 +117,11 @@ impl Reader {
             .flex_1()
             .min_h_0()
             .gap_2()
-            .child(self.export_form(cx))
+            .children(self.export_form(cx))
             .child(h_flex().px_3().gap_1().flex_wrap().children(filters))
             .child(
-                h_flex().px_3().child(
-                    Switch::new("notes-with-note").small().label("Chỉ hiện mục có ghi chú").checked(only_with_note).on_click(cx.listener(|this, on, _, cx| {
+                h_flex().px_3().justify_between().child(div().text_color(muted).child("Chỉ hiện mục có ghi chú")).child(
+                    ui::switch("notes-with-note").accessibility_label("Chỉ hiện mục có ghi chú").checked(only_with_note).on_click(cx.listener(|this, on, _, cx| {
                         this.notes_tab.only_with_note = *on;
                         cx.notify();
                     })),
@@ -149,7 +148,7 @@ impl Reader {
         let (page, id) = (h.page, SharedString::from(h.id.clone()));
         let side = Side::from(h.side).label().to_lowercase();
         let button = |name: &'static str, icon: IconName, label: String, tip: &'static str| {
-            Button::new((name, i)).ghost().xsmall().icon(Icon::new(icon)).accessibility_label(label).tooltip(tip)
+            Button::new((name, i)).ghost().small().icon(Icon::new(icon)).accessibility_label(label).tooltip(tip)
         };
         let (go, edit, delete) = (id.clone(), id.clone(), id);
         let row = v_flex()
@@ -168,7 +167,7 @@ impl Reader {
                     .text_color(theme.muted_foreground)
                     .child(dot(h.color, cx))
                     .child(h.color.meaning())
-                    .when(h.needs_review == Some(true), |line| line.child(Tag::warning().outline().small().child("Đã mở rộng thành cả đoạn"))),
+                    .when(h.needs_review == Some(true), |line| line.child(ui::badge(Tag::warning().outline()).child("Đã mở rộng thành cả đoạn"))),
             )
             .child(quoted(h, 3, cx).id(("note-text", i)).test_support().cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
                 this.go_to_highlight(&go, cx);
@@ -195,15 +194,21 @@ impl Reader {
         div().px_3().pb_2().child(row).into_any_element()
     }
 
-    fn export_form(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(export) = &self.notes_tab.export else {
-            let open = Button::new("export-notes").outline().xsmall().icon(Icon::new(IconName::Download)).label("Xuất PDF");
-            let open = open.tooltip("Ghi các đoạn đánh dấu thành chú thích trong một file PDF mới").on_click(cx.listener(|this, _, _, cx| {
+    /// Opens the form that writes the notes into a PDF, while there are notes and it is not open.
+    pub(super) fn export_button(&self, cx: &mut Context<Self>) -> Option<Button> {
+        let notes = self.notes()?.read(cx);
+        let can = matches!(notes.status(), Status::Ready) && !notes.items().is_empty() && self.notes_tab.export.is_none();
+        let open = Button::new("export-notes").ghost().small().icon(Icon::new(IconName::Download)).label("Xuất PDF");
+        can.then(|| {
+            open.tooltip("Ghi các đoạn đánh dấu thành chú thích trong một file PDF mới").on_click(cx.listener(|this, _, _, cx| {
                 this.notes_tab.export = Some(Export::Choosing);
                 cx.notify();
-            }));
-            return h_flex().px_3().child(open).into_any_element();
-        };
+            }))
+        })
+    }
+
+    fn export_form(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let export = self.notes_tab.export.as_ref()?;
         let running = matches!(export, Export::Running);
         let result = match export {
             Export::Failed(why) => Some(Alert::error("export-failed", why.clone()).into_any_element()),
@@ -234,7 +239,7 @@ impl Reader {
             _ => None,
         };
         let theme = cx.theme();
-        v_flex()
+        let form = v_flex()
             .mx_3()
             .p_3()
             .gap_2()
@@ -267,7 +272,8 @@ impl Reader {
                     }))),
             )
             .children(result)
-            .into_any_element()
+            .into_any_element();
+        Some(form)
     }
 
     fn pick_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {

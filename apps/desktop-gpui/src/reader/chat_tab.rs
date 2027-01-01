@@ -3,8 +3,7 @@
 use desktop_core::contracts::chat::{ChatCitation, ChatEntry, ChatRole, ChatScope};
 use gpui_kit::TestSupportExt as _;
 use gpui_kit::assets::IconName;
-use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup, ToggleVariants as _};
-use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::spinner::Spinner;
@@ -22,6 +21,7 @@ use crate::notes::Status;
 use crate::safe_markdown::{Cite, Cites, cited_markdown};
 use crate::theme::ReaderColors;
 use crate::translate::Want;
+use crate::ui::{self, Button};
 
 const SUGGESTIONS: [&str; 3] = ["Tóm tắt ý chính của tài liệu này", "Giải thích các thuật ngữ quan trọng", "Tài liệu đưa ra kết luận gì?"];
 
@@ -259,16 +259,13 @@ impl Reader {
                     )))
             }))
             .child(
-                ToggleGroup::new("chat-scope")
-                    .segmented()
-                    .outline()
-                    .single()
-                    .small()
+                ui::segmented("chat-scope", cx)
+                    .w_full()
                     .accessibility_label("Phạm vi câu hỏi")
-                    .children(SCOPES.map(|(scope, label)| Toggle::new(label).label(label).checked(scope == tab.scope)))
+                    .children(SCOPES.map(|(scope, label)| ui::segment(label, None, scope == tab.scope, cx).flex_1()))
                     .on_click(cx.listener(|this, checked: &Vec<bool>, window, cx| this.ask_the_book(checked.get(1) == Some(&true), window, cx))),
             )
-            .child(Textarea::new(&tab.input).aria_label("Câu hỏi").disabled(locked))
+            .child(ui::textarea(&tab.input, cx).aria_label("Câu hỏi").disabled(locked))
             .child(
                 h_flex()
                     .gap_2()
