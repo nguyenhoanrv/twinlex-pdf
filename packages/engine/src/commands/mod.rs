@@ -4,6 +4,8 @@ pub mod annotate;
 pub mod assist;
 pub mod catalog;
 pub mod check;
+pub mod glossary;
+mod model_args;
 pub mod translate;
 
 use std::ffi::OsString;
@@ -18,7 +20,7 @@ use crate::redact::log;
 
 // What argparse, which reads the arguments of the other commands, allows too: a shortened option, and one given twice.
 #[derive(Parser)]
-#[command(name = "twinlex", version, infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
+#[command(name = "twinlex", version, about = "Dịch PDF sang tiếng Việt và làm việc với bản dịch", infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -35,6 +37,8 @@ enum Command {
     Catalog(catalog::Args),
     /// kiểm file cấu hình và kết nối tới model bằng một yêu cầu rẻ nhất; in một dòng JSON {ok, model, latency_s, price_known, error}
     Check(check::Args),
+    /// chỉ rút và soát bảng thuật ngữ của một PDF, không dịch
+    Glossary(glossary::Args),
     /// dịch PDF sang tiếng Việt, giữ nguyên bố cục
     Translate(Box<translate::Args>),
 }
@@ -86,6 +90,7 @@ pub fn run(args: &[OsString]) -> i32 {
             Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
             Err(e) => (Err(e.to_string()), false),
         },
+        Command::Glossary(args) => return glossary::run(args, variables),
         Command::Translate(args) => return translate::run(args, variables),
         Command::Check(args) => match runtime() {
             Ok(runtime) => {

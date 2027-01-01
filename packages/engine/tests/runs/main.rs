@@ -28,5 +28,6 @@ mod secrets;
 mod server;
 mod stop_and_continue;
 mod stub;
+mod terms;
 
 use twinlex_engine::{book, drawing, embed_model, env, json, out_dir, pages, paragraphs};

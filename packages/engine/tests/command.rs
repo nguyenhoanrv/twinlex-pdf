@@ -69,6 +69,17 @@ fn check_and_catalog_print_one_line() {
     assert_eq!(serde_json::from_str::<Value>(&stdout).unwrap()["ok"], false);
 }
 
+#[test]
+fn the_help_lists_what_this_engine_does() {
+    for help in ["--help", "-h"] {
+        let (code, stdout, stderr) = run(&[help]);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""));
+        let commands = stdout.split_once("Commands:").unwrap().1.split_once("Options:").unwrap().0;
+        let names: Vec<&str> = commands.lines().filter_map(|line| line.split_whitespace().next()).collect();
+        assert_eq!(names, ["annotate", "assist", "catalog", "check", "glossary", "translate"], "{stdout}");
+    }
+}
+
 /// The app knows a core that is new enough by this text.
 #[test]
 fn the_help_of_translate_needs_no_python() {
@@ -80,11 +91,9 @@ fn the_help_of_translate_needs_no_python() {
 /// The commands this engine does not know run in the repository's Python core.
 #[test]
 fn another_command_runs_in_the_python_core() {
-    let (code, stdout, stderr) = run(&["glossary", "--help"]);
-    assert!(code == Some(0) && stdout.contains("--core"), "{stderr}");
-    assert!(stderr.starts_with("lõi Python chạy lệnh glossary\n"), "{stderr}");
-    let (code, stdout, _) = run(&["--help"]);
-    assert!(code == Some(0) && stdout.contains("translate") && stdout.contains("annotate"));
+    let (code, stdout, stderr) = run(&["ocr", "--help"]);
+    assert!(code == Some(0) && stdout.contains("--lang"), "{stderr}");
+    assert!(stderr.starts_with("lõi Python chạy lệnh ocr\n"), "{stderr}");
     assert_eq!(run(&["khong-co"]).0, Some(2));
     assert_eq!(run(&["translate", "/khong-co.pdf", "--progress-json"]).0, Some(1));
 }
@@ -370,7 +379,7 @@ fn a_package_without_the_python_core_says_so() {
     std::fs::remove_file(core.path().join("launch.py")).unwrap();
     let run = |args: &[&str]| Command::new(core.path().join("bin/twinlex")).args(args).output().unwrap();
     assert!(run(&["translate", "--help"]).status.success());
-    let out = run(&["glossary", "x.pdf"]);
+    let out = run(&["ocr", "x.pdf", "y.pdf"]);
     let log = String::from_utf8(out.stderr).unwrap();
     assert_eq!((out.status.code(), log.lines().last().unwrap().contains("không có lõi Python")), (Some(1), true), "{log}");
 }

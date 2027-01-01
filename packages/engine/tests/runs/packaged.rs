@@ -168,9 +168,13 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     assert!(code == Some(0) && report.contains("\"skipped\": []") && marked.is_file(), "{report} {stderr}");
 
     let settings = format!("OPENAI_API_KEY=stub\nTWINLEX_MODEL=openai/stub\nTWINLEX_API_BASE={}\n", provider.url());
-    let (code, report, stderr) = run(&["check", "--env-file", &path(&folder.write("settings.txt", settings))]);
+    let settings = path(&folder.write("settings.txt", settings));
+    let (code, report, stderr) = run(&["check", "--env-file", &settings]);
     let report: Value = serde_json::from_str(&report).unwrap();
     assert!(code == Some(0) && report["ok"] == true, "{report} {stderr}");
+    let table = folder.beside("terms.csv");
+    let (code, _, stderr) = run(&["glossary", &path(&folder.pdf), "--out", &path(&table), "--env-file", &settings]);
+    assert!(code == Some(0) && table.is_file(), "{stderr}");
     let (code, catalog, stderr) = run(&["catalog"]);
     let catalog: Value = serde_json::from_str(&catalog).unwrap();
     assert!(code == Some(0) && !catalog["providers"].as_array().unwrap().is_empty(), "{stderr}");
