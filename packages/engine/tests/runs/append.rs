@@ -6,6 +6,7 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 use serde_json::{Value, json};
 use twinlex_engine::edits::{APPLIED_FILE, changed_terms, load_applied, load_user_glossary};
 use twinlex_engine::glossary::sha256_of;
+use twinlex_engine::pdf_store;
 
 use crate::command::{MODEL, Translate};
 use crate::documents::{ALL_TERMS, FIXTURES, Folder, LATE_TERM, PAGES, Results, TERMS, add_pages, marked, open, pages_of};
@@ -146,7 +147,7 @@ fn what_does_not_belong_to_the_book_is_refused() {
     other.save(path.to_str().unwrap()).unwrap();
     refused(with(&path), &add, "không phải cuốn sách");
 
-    let mut short = PdfDocument::new();
+    let mut short = pdf_store::new();
     add_pages(&mut short, &open(&paper.pdf), 0..5);
     short.save(path.to_str().unwrap()).unwrap();
     let change = |key: &str, value: Value| {
@@ -173,7 +174,7 @@ fn what_does_not_belong_to_the_book_is_refused() {
 
 #[test]
 fn a_contents_page_in_a_new_part_is_drawn_again() {
-    let (paper, mut mixed) = (Folder::paper(), PdfDocument::new());
+    let (paper, mut mixed) = (Folder::paper(), pdf_store::new());
     add_pages(&mut mixed, &open(&paper.pdf), 0..2);
     add_pages(&mut mixed, &open(&std::path::Path::new(FIXTURES).join("toc.pdf")), 0..1);
     add_pages(&mut mixed, &open(&paper.pdf), 2..4);

@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use crate::drawing::PageText;
 use crate::env::Env;
+use crate::pdf_store;
 
 pub const TEXT_PDF: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/golden/fixtures/text.pdf");
 
@@ -257,7 +258,7 @@ pub fn put(document: &mut PdfDocument, page: i32, lines: &[(f32, f32, f32, &str)
 pub fn reopened(document: &PdfDocument) -> PdfDocument {
     let mut bytes = Vec::new();
     document.write_to(&mut bytes).unwrap();
-    PdfDocument::from_bytes(&bytes).unwrap()
+    pdf_store::from_bytes(&bytes).unwrap()
 }
 
 /// The lines of a page, in the order of the alphabet.
@@ -276,7 +277,7 @@ pub struct Writer {
 
 impl Writer {
     pub fn new(pages: usize, size: Size) -> Self {
-        let mut document = PdfDocument::new();
+        let mut document = pdf_store::new();
         for _ in 0..pages {
             document.new_page(size).unwrap();
         }

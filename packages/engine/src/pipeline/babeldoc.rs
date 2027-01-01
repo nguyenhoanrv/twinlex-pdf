@@ -13,6 +13,7 @@ use crate::file_errors::open_pdf;
 use crate::glossary::table::for_babeldoc;
 use crate::layout::Model;
 use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations};
+use crate::pdf_store;
 use crate::source::{hidden_text, math_rules};
 use crate::source_lang::{JAPANESE, system_prompt};
 use crate::text::strip;
@@ -78,6 +79,7 @@ impl Pass<'_> {
     /// `started` is called when the source is ready, just before BabelDOC reads it.
     pub fn run(self, started: impl FnOnce()) -> anyhow::Result<Translated> {
         let prepared = self.work.join("prepared.pdf");
+        pdf_store::use_own(); // BabelDOC opens documents itself
         let boxes = around::prepare(self.source, &prepared)?;
         let has_filled_rules = self.repair(&prepared)?;
         self.blocking.check()?;

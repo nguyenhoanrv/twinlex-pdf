@@ -13,6 +13,7 @@ use mupdf::pdf::PdfDocument;
 
 use crate::downloads::{DownloadError, EnsureError};
 use crate::llm::LlmError;
+use crate::pdf_store;
 
 /// Ends the `producer` of every translated PDF.
 pub const AI_MARK: &str = "Translation_generated_by_AI,please_carefully_discern";
@@ -55,7 +56,7 @@ pub fn check_input(pdf: &Path) -> Result<(), InputError> {
 
 /// Opens a PDF; MuPDF takes paths as text.
 pub fn open_pdf(pdf: &Path) -> Result<PdfDocument, mupdf::Error> {
-    PdfDocument::open(pdf.to_string_lossy().as_ref())
+    pdf_store::open(pdf.to_string_lossy().as_ref())
 }
 
 /// `disk_full` or `file_access` when the error, or what caused it, is about a file.

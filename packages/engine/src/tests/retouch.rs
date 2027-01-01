@@ -19,6 +19,7 @@ use crate::cancel::CancellationToken;
 use crate::drawing::page_swap::{add_links, links};
 use crate::drawing::page_text::Span;
 use crate::drawing::{Canvas, Face, Faces, PageText, Run, place_of, wrap};
+use crate::pdf_store;
 use crate::retouch::{Options, Report, is_heading, is_reference_entry, is_reference_list, paragraphs_of, reference_rows, retouch};
 
 const HEADING: &str = "Find affected keys";
@@ -82,7 +83,7 @@ fn save(document: &PdfDocument, path: &Path) {
 }
 
 fn open(path: &Path) -> PdfDocument {
-    PdfDocument::from_bytes(&std::fs::read(path).unwrap()).unwrap()
+    pdf_store::from_bytes(&std::fs::read(path).unwrap()).unwrap()
 }
 
 fn change(path: &Path, change: impl FnOnce(&mut PdfDocument)) {

@@ -1,8 +1,9 @@
 //! What is refused before anything is paid for, and documents that need care.
 
 use mupdf::Size;
-use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
+use mupdf::pdf::{Encryption, PdfWriteOptions};
 use serde_json::json;
+use twinlex_engine::pdf_store;
 
 use crate::command::{MODEL, Translate, twinlex};
 use crate::documents::Folder;
@@ -15,7 +16,7 @@ fn a_document_that_cannot_be_translated_has_a_code_and_leaves_nothing() {
     let mut options = PdfWriteOptions::default();
     options.set_encryption(Encryption::Aes256).set_owner_password("owner").set_user_password("secret");
     let locked = folder.beside("locked.pdf");
-    PdfDocument::open(folder.pdf.to_str().unwrap()).unwrap().save_with_options(locked.to_str().unwrap(), options).unwrap();
+    pdf_store::open(folder.pdf.to_str().unwrap()).unwrap().save_with_options(locked.to_str().unwrap(), options).unwrap();
     let out = folder.beside("locked-vi");
     let ended = Translate::at(&locked, &out, &provider.url(), MODEL).run();
     ended.assert_failed("mật khẩu");

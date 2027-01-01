@@ -8,12 +8,13 @@ use crate::drawing::erase::{What, erase};
 use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
 use crate::drawing::page_text::dominant;
 use crate::drawing::{Canvas, Face, Faces, PageText, Run};
+use crate::pdf_store;
 
 const SERIF: Face = Face { is_serif: true, is_bold: false };
 const BLACK: [f32; 3] = [0.0; 3];
 
 fn document(pages: usize) -> PdfDocument {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     for _ in 0..pages {
         document.new_page(Size::new(400.0, 300.0)).unwrap();
     }

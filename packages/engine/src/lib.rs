@@ -40,6 +40,7 @@ pub mod pages;
 pub mod panics;
 pub mod paragraphs;
 pub mod parallel;
+pub mod pdf_store;
 pub mod pipeline;
 pub mod polish;
 pub mod python_core;

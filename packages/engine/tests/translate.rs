@@ -6,12 +6,12 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 
-use mupdf::pdf::PdfDocument;
 use mupdf::shape::{Shape, TextOptions};
 use mupdf::{Colorspace, InsertImageOptions, PageImageSource, Pixmap, Point, Rect, Size};
 use serde_json::{Value, json};
 use twinlex_engine::env::Env;
 use twinlex_engine::{CHOICE, Engine, engine_for};
+use twinlex_engine::pdf_store;
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/golden/fixtures");
 
@@ -69,7 +69,7 @@ fn a_change_of_a_translation_goes_to_the_engine_that_can_do_it() {
 
 /// A PDF with a picture of `side` points, with `text` over it.
 fn picture(folder: &Path, side: f32, text: &str) -> String {
-    let mut pdf = PdfDocument::new();
+    let mut pdf = pdf_store::new();
     pdf.new_page(Size::new(600.0, 800.0)).unwrap();
     let mut page = pdf.load_pdf_page(0).unwrap();
     let mut pixels = Pixmap::new_with_w_h(&Colorspace::device_rgb(), 40, 40, false).unwrap();

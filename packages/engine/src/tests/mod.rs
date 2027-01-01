@@ -21,6 +21,7 @@ mod merge;
 mod models;
 mod number_check;
 mod paragraphs;
+mod pdf_store;
 mod progress;
 mod redact;
 mod request_glossary;

@@ -9,6 +9,7 @@ use mupdf::Rect;
 use serde_json::{Value, json};
 use twinlex_engine::cancel::CancellationToken;
 use twinlex_engine::downloads;
+use twinlex_engine::pdf_store;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::command::Translate;
@@ -71,7 +72,7 @@ fn names_of_east_asia() -> PdfDocument {
         font(5, "STSong-Light", "UniGB-UTF16-H", "GB1"),
         font(7, "HYSMyeongJo-Medium", "UniKS-UTF16-H", "Korea1"),
     );
-    let mut document = PdfDocument::from_bytes(file.as_bytes()).unwrap();
+    let mut document = pdf_store::from_bytes(file.as_bytes()).unwrap();
     let mut page = document.load_pdf_page(0).unwrap();
     let mut shape = Shape::new(&mut page).unwrap();
     for (top, bottom) in [(72.0, 200.0), (260.0, 400.0)] {
