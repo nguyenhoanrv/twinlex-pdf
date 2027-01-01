@@ -173,7 +173,7 @@ impl Sum {
 
     /// Share of the paragraphs the review had to change.
     pub fn changed_share(&self) -> Option<f64> {
-        (self.reviewed > 0).then(|| self.changed as f64 / self.reviewed as f64)
+        (self.reviewed > 0).then_some(self.changed as f64 / self.reviewed as f64)
     }
 
     /// Nothing but subscriptions paid: that is not the same as free.

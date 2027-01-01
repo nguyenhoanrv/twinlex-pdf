@@ -202,5 +202,5 @@ fn rate(runs: &[&RunRecord], value: &dyn Fn(&RunRecord) -> Option<f64>, unit: im
             units += unit(run);
         }
     }
-    (units > 0.0).then(|| values / units)
+    (units > 0.0).then_some(values / units)
 }
