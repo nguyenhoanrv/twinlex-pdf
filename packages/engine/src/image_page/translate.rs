@@ -18,7 +18,7 @@ use super::without_marks;
 use crate::files::write_atomic;
 use crate::glossary::sha256_hex;
 use crate::json::{indented, line, text};
-use crate::llm::{LlmError, TRUNCATED};
+use crate::llm::LlmError;
 use crate::review::requests::{BATCH_MARKER, GLOSSARY_HEADER, GlossaryRows, parse_json_array};
 use crate::source_lang::{ENGLISH, system_prompt};
 use crate::text::strip;
@@ -159,15 +159,27 @@ impl<'a> PageTranslator<'a> {
         write_atomic(&self.file, &line(&json!({"version": VERSION, "entries": *kept})))
     }
 
+    /// Asks for each block alone. One that is refused again has the translation from before this run, or none.
+    fn ask_alone(&self, blocks: &[&Block], hints: &[String]) -> Result<HashMap<usize, String>, LlmError> {
+        let mut answers = HashMap::new();
+        for block in blocks {
+            match self.ask(&[*block], hints) {
+                Ok(answer) => answers.extend(answer),
+                Err(error) if error.refuses_content() => {
+                    answers.extend(self.context.translator.take_former(&[&block.marked], &error).map(|former| (block.id, former.concat())));
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(answers)
+    }
+
     /// The answers that came, by the ids of their blocks.
     fn ask(&self, blocks: &[&Block], hints: &[String]) -> Result<HashMap<usize, String>, LlmError> {
         static ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d+$").expect("a valid pattern"));
         let page = searchable(&blocks.iter().map(|block| block.text.as_str()).collect::<Vec<_>>().join(" "));
         let terms: Vec<_> = self.terms.iter().filter(|(source, _)| occurrence(source, &page).is_some()).collect();
-        let answer = match self.context.translator.answer(&request(blocks, &terms, hints, self.context.source_lang)) {
-            Err(error) if error.code.as_deref() == Some(TRUNCATED) => return Ok(HashMap::new()), // as if the model had left them out
-            answer => answer?,
-        };
+        let answer = self.context.translator.answer(&request(blocks, &terms, hints, self.context.source_lang))?;
         let items = parse_json_array(&answer).unwrap_or_default();
         let output = |item: &Value| {
             let id = item.get("id").map(text).filter(|id| ID.is_match(id))?.parse().ok()?;
@@ -208,11 +220,23 @@ impl<'a> PageTranslator<'a> {
             false => LlmError { message: format!("không dịch được trang {}: {error}", index + 1), ..error },
         };
         for part in in_parts(&blocks) {
-            answers.extend(self.ask(&part, &hints).map_err(on_page)?);
+            let first = match self.ask(&part, &hints) {
+                // the same request would be refused or cut short again, because of one of its blocks or of them all
+                Err(error) if error.refuses_content() => {
+                    answers.extend(self.ask_alone(&part, &hints).map_err(on_page)?);
+                    continue;
+                }
+                first => first.map_err(on_page)?,
+            };
+            answers.extend(first);
             let missing: Vec<&Block> = part.into_iter().filter(|block| answers.get(&block.id).is_none_or(String::is_empty)).collect();
             if !missing.is_empty() {
-                // once more, for these alone
-                answers.extend(self.ask(&missing, &hints).map_err(on_page)?.into_iter().filter(|(_, answer)| !answer.is_empty()));
+                // once more, without the others
+                let more = match self.ask(&missing, &hints) {
+                    Err(error) if error.refuses_content() => self.ask_alone(&missing, &hints),
+                    more => more,
+                };
+                answers.extend(more.map_err(on_page)?.into_iter().filter(|(_, answer)| !answer.is_empty()));
             }
         }
         let out = finished(&blocks, &answers, false);

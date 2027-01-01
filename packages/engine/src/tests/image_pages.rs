@@ -19,7 +19,8 @@ use crate::ocr::{Bounds, Line, Word, around, slanted as slanted_corners};
 use crate::picture::Picture;
 use crate::picture::page::{PagePicture, draw_at, page_picture, to_image};
 use crate::scan::hidden_text::HiddenText;
-use crate::translator::{Setup, Translator};
+use crate::translator::{Former, Setup, Translator};
+use crate::memory::{Memory, source_key};
 
 const SANS: Face = Face { is_serif: false, is_bold: false };
 const BLACK: [f32; 3] = [0.0; 3];
@@ -366,6 +367,27 @@ fn a_request_that_fails_at_the_provider_leaves_the_translation_unfinished() {
         assert_eq!(failure.code.as_deref(), Some("unavailable"), "{failure}");
         pages.translate(1, 2, &label.each_ref(), hint).unwrap();
         assert!(translator.failure().is_none(), "a later request translated it");
+    }
+}
+
+/// Like a paragraph: what the provider refuses stays as it is, or keeps the translation it had, and the document can be finished.
+#[test]
+fn a_block_the_provider_refuses_does_not_spoil_its_page() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("cache.json");
+    let texts = [block(0, Kind::Text, "Encoder"), block(1, Kind::Text, "Decoder"), block(2, Kind::Text, "Softmax")];
+    let refused = || Err(error("content policy", "bad_request"));
+    let memory = Memory::new(None, "en");
+    memory.put(&source_key("Softmax"), "Softmax", "Hàm softmax");
+    for (former, want) in [(None, vec![1, 2]), (Some(Former { memory, translated: [source_key("Softmax")].into(), is_rebuild: false }), vec![1])] {
+        let script = Script::new([refused(), Ok(json!([{"id": 0, "output": "Bộ mã hóa"}]).to_string()), refused(), refused()]);
+        let is_known = former.is_some();
+        let translator = Translator::new(Setup { former, ..Setup::new(script.model(), None) });
+        let page = page_translator(&translator, &file, true).translate(0, 1, &texts.each_ref(), None).unwrap();
+        assert_eq!((page.outputs[&0].as_str(), page.missing), ("Bộ mã hóa", want));
+        assert_eq!(page.outputs[&2], if is_known { "Hàm softmax" } else { "Softmax" });
+        assert!(translator.failure().is_none(), "{:?}", translator.failure());
+        assert!(!file.exists(), "the next run asks again");
     }
 }
 

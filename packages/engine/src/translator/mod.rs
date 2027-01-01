@@ -290,7 +290,7 @@ impl Translator {
 
     /// The translations `sources` had before this run, when `error` is one that asking again would repeat and all of them had one. They are
     /// not partial work: the next run asks again.
-    fn take_former(&self, sources: &[&str], error: &LlmError) -> Option<Vec<String>> {
+    pub fn take_former(&self, sources: &[&str], error: &LlmError) -> Option<Vec<String>> {
         let memory = &self.setup.former.as_ref().filter(|_| error.refuses_content())?.memory;
         let found: Vec<String> = sources.iter().map(|source| memory.get(&source_key(source))).collect::<Option<_>>()?;
         for (source, translation) in sources.iter().zip(&found) {
