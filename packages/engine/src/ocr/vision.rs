@@ -23,8 +23,7 @@ pub struct VisionError(String);
 /// The lines of a picture, in the order Vision gives them, those only the second pass found last.
 pub fn read(image: &Picture, reading: Reading) -> Result<Vec<Line>, VisionError> {
     let mut lines = pass(image, reading)?;
-    let larger = |side: usize| (side as f64 * LARGER).round_ties_even() as usize;
-    let again = pass(&resize::cubic(image, larger(image.width), larger(image.height)), reading)?;
+    let again = pass(&resize::cubic(image, LARGER), reading)?;
     for line in again.into_iter().map(|line| scaled(line, 1.0 / LARGER)) {
         let same = |other: &Line| share_inside(&line.bounds, &other.bounds) > SAME_LINE || share_inside(&other.bounds, &line.bounds) > SAME_LINE;
         let hits: Vec<usize> = (0..lines.len()).filter(|n| same(&lines[*n])).collect();

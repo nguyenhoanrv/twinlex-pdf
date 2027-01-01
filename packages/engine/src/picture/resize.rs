@@ -5,18 +5,6 @@ use super::{Picture, Raster};
 const BITS: i32 = 11;
 const ONE: f32 = (1 << BITS) as f32;
 
-/// For each pixel of a line of `to` pixels: the first source pixel, and how far the centre lies beyond it.
-fn places(from: usize, to: usize) -> Vec<(i64, f32)> {
-    let scale = 1.0 / (to as f64 / from as f64);
-    (0..to)
-        .map(|n| {
-            let center = ((n as f64 + 0.5) * scale - 0.5) as f32;
-            let first = center.floor();
-            (first as i64, center - first)
-        })
-        .collect()
-}
-
 /// `INTER_LINEAR`, the default.
 pub fn linear(source: &Picture, width: usize, height: usize) -> Picture {
     if (width, height) == (source.width, source.height) {
@@ -35,15 +23,16 @@ pub fn cubic_weights(part: f32) -> [f32; 4] {
     [first, second, third, 1.0 - first - second - third]
 }
 
-/// `INTER_CUBIC`.
-pub fn cubic(source: &Picture, width: usize, height: usize) -> Picture {
+/// `INTER_CUBIC`, `factor` times as large. Places are worked out with the factor itself, not with the whole numbers of pixels.
+pub fn cubic(source: &Picture, factor: f64) -> Picture {
     let n = source.channels;
+    let (width, height) = ((source.width as f64 * factor).round_ties_even() as usize, (source.height as f64 * factor).round_ties_even() as usize);
     let steps = |from: usize, to: usize| -> Vec<([usize; 4], [i32; 4])> {
-        places(from, to)
-            .into_iter()
-            .map(|(first, part)| {
-                let at = [-1, 0, 1, 2].map(|d| (first + d).clamp(0, from as i64 - 1) as usize);
-                (at, cubic_weights(part).map(|w| (w * ONE).round_ties_even() as i32))
+        (0..to)
+            .map(|place| {
+                let center = ((place as f64 + 0.5) / factor - 0.5) as f32;
+                let at = [-1, 0, 1, 2].map(|d| (center.floor() as i64 + d).clamp(0, from as i64 - 1) as usize);
+                (at, cubic_weights(center - center.floor()).map(|w| (w * ONE).round_ties_even() as i32))
             })
             .collect()
     };
@@ -60,7 +49,7 @@ pub fn cubic(source: &Picture, width: usize, height: usize) -> Picture {
         let rows = at.map(|r| &stretched[r * stride..][..stride]);
         for (x, to) in out.row_mut(y).iter_mut().enumerate() {
             let sum: i64 = (0..4).map(|k| i64::from(rows[k][x]) * i64::from(w[k])).sum();
-            *to = ((sum + (1 << (2 * BITS - 1))) >> (2 * BITS)).clamp(0, 255) as u8;
+            *to = (sum as f64 / f64::from(1 << (2 * BITS))).round_ties_even().clamp(0.0, 255.0) as u8;
         }
     }
     out

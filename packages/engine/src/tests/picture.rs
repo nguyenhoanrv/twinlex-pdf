@@ -50,7 +50,7 @@ fn blurs_are_those_of_opencv() {
 #[test]
 fn resized_pictures_are_those_of_opencv() {
     same(&resize::linear(&picture(), 50, 57), "linear", 1.0, 0.25);
-    same(&resize::cubic(&picture(), 96, 66), "cubic", 1.0, 0.05);
+    same(&resize::cubic(&picture(), 1.5), "cubic", 1.0, 0.001);
     for (name, width, height) in [("area_down", 23, 17), ("area_mixed", 80, 30), ("area_up", 81, 53)] {
         same(&resize::area(&light(), width, height), name, 1e-4, 0.0);
     }
