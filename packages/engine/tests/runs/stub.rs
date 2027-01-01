@@ -149,6 +149,10 @@ impl Provider {
         self.server.requests().iter().map(|request| content(&request.body)).collect()
     }
 
+    pub fn bodies(&self) -> Vec<Value> {
+        self.server.requests().into_iter().map(|request| request.body).collect()
+    }
+
     pub fn count(&self) -> usize {
         self.server.requests().len()
     }

@@ -87,6 +87,7 @@ strip = true
 [workspace]
 
 [dev-dependencies]
+insta = { version = "1.49", default-features = false }
 rcgen = "0.14.12"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # The command lines of the processes of a run: no key may stand in one.

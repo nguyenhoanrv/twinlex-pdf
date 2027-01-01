@@ -7,6 +7,7 @@ mod command;
 mod documents;
 mod errors;
 mod first_run;
+mod golden;
 mod maps;
 mod progress;
 mod rebuild;
