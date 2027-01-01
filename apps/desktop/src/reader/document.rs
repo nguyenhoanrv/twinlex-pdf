@@ -104,16 +104,25 @@ enum Caret {
 }
 
 impl Document {
+    /// Windows does not let anyone replace a file MuPDF has open, and a rebuild replaces the translation while it is read: there a translation
+    /// is read into memory. Originals are never replaced, and they are the large files, so they stay on disk.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::open_inner(path).with_context(|| format!("Không mở được {}", path.display()))
+        let is_translation = path.as_os_str().to_string_lossy().ends_with(".vi.mono.pdf");
+        if cfg!(windows) && is_translation { Self::read_whole(path) } else { Self::open_with(path, open_file) }
     }
 
-    fn open_inner(path: &Path) -> Result<Self> {
+    /// Opens without keeping the file open.
+    pub fn read_whole(path: &Path) -> Result<Self> {
+        Self::open_with(path, |path| Ok(mupdf::Document::from_bytes(&std::fs::read(path)?, "application/pdf")?))
+    }
+
+    fn open_with(path: &Path, open: fn(&Path) -> Result<mupdf::Document>) -> Result<Self> {
+        Self::open_inner(path, open).with_context(|| format!("Không mở được {}", path.display()))
+    }
+
+    fn open_inner(path: &Path, open: fn(&Path) -> Result<mupdf::Document>) -> Result<Self> {
         ensure!(path.is_file(), "không có file này");
-        // MuPDF opens UTF-8 names on Windows and any bytes elsewhere.
-        #[cfg(windows)]
-        let path = path.to_str().context("tên file có ký tự hỏng")?;
-        let doc = mupdf::Document::open(path)?;
+        let doc = open(path)?;
         if doc.needs_password()? {
             bail!("file có mật khẩu");
         }
@@ -423,6 +432,13 @@ fn chars_of(text: &TextPage, page: &Bounds) -> Vec<Letter> {
         }
     }
     chars
+}
+
+fn open_file(path: &Path) -> Result<mupdf::Document> {
+    // MuPDF opens UTF-8 names on Windows and any bytes elsewhere.
+    #[cfg(windows)]
+    let path = path.to_str().context("tên file có ký tự hỏng")?;
+    Ok(mupdf::Document::open(path)?)
 }
 
 /// Size and origin of a displayed page in MuPDF's coordinates.
