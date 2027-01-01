@@ -34,7 +34,7 @@ const MAX_CHARS: usize = 6000;
 
 const PAGE_RULES: &str = include_str!("../../../core/src/twinlex/prompts/image-page-vi.txt");
 /// BabelDOC's rules.
-const STRUCTURE_RULES: &str = include_str!("structure-rules.txt");
+const STRUCTURE_RULES: &str = include_str!("prompts/structure-rules.txt");
 
 /// The blocks of one page or figure after the translation.
 #[derive(Clone, Debug, Default)]
