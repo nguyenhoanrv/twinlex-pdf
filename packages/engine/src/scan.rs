@@ -16,20 +16,21 @@ use crate::drawing::place_of;
 use crate::drawing::save::save_over;
 use crate::file_errors::open_pdf;
 use crate::ocr::order::reading_order;
-use crate::ocr::rapid::{PAGES, Rapid};
+use crate::ocr::rapid::{Detection, PAGES, Rapid};
 use crate::ocr::{Line, Reading};
 use crate::onnx::OnnxError;
 use crate::parallel;
 use crate::picture::page::{PagePicture, draw_at, own_resolution};
 use hidden_text::HiddenText;
 
-/// How many pages are read at once. Finding the lines of a page takes about 1 GB for a moment.
+/// How many pages are read at once. The lines of only one of them are looked for at a time, see [`Detection`].
 const READERS: usize = 4;
 
 /// Lends readers of pictures to threads; loads one when all are in use.
 pub struct Readers<'a> {
     home: &'a Path,
     threads: usize,
+    detection: Mutex<Option<Detection>>,
     free: Mutex<Vec<Rapid>>,
 }
 
@@ -37,12 +38,20 @@ impl<'a> Readers<'a> {
     /// For `count` threads that share the processor.
     pub fn new(home: &'a Path, count: usize) -> Self {
         let all = std::thread::available_parallelism().map_or(1, usize::from);
-        Self { home, threads: (all / count.max(1)).max(1), free: Mutex::default() }
+        Self { home, threads: (all / count.max(1)).max(1), detection: Mutex::default(), free: Mutex::default() }
+    }
+
+    fn detection(&self) -> Result<Detection, OnnxError> {
+        let mut shared = self.detection.lock().unwrap_or_else(PoisonError::into_inner);
+        if shared.is_none() {
+            *shared = Some(Detection::load(self.home)?);
+        }
+        Ok(shared.clone().expect("just set"))
     }
 
     pub fn with<T>(&self, work: impl FnOnce(&mut Rapid) -> Result<T, OnnxError>) -> Result<T, OnnxError> {
         let free = self.free.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let mut reader = free.map_or_else(|| Rapid::load(self.home, Some(self.threads)), Ok)?;
+        let mut reader = free.map_or_else(|| Rapid::load(self.home, self.detection()?, Some(self.threads)), Ok)?;
         let done = work(&mut reader);
         self.free.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
         done
@@ -135,12 +144,14 @@ fn read_page(source: &Path, index: usize, reading: Reading, readers: &Readers<'_
     let mut page = straighten(&mut document, index, 0.0)?;
     let dpi = own_resolution(&page)?;
     let mut image = draw_at(&page, dpi)?;
-    let angle = readers.with(|reader| reader.skew(&image))?;
+    let mut found = readers.with(|reader| reader.find(&image, PAGES))?;
+    let angle = found.skew(&image);
     if angle != 0.0 {
         page = straighten(&mut document, index, angle)?;
         image = draw_at(&page, dpi)?;
+        found = readers.with(|reader| reader.find(&image, PAGES))?;
     }
-    let lines = readers.with(|reader| reader.read(&image, PAGES, reading))?;
+    let lines: Vec<Line> = readers.with(|reader| reader.read_found(&image, &found, reading))?.into_iter().map(|(line, _)| line).collect();
     let order = reading_order(&lines.iter().map(|line| line.bounds).collect::<Vec<_>>());
     let mut lines: Vec<Option<Line>> = lines.into_iter().map(Some).collect();
     let lines = order.into_iter().filter_map(|n| lines[n].take()).collect();
