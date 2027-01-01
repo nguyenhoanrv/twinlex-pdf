@@ -5,6 +5,7 @@
 //! expects every channel from -1 to 1; text cells that stand close together then come out as one line.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ort::session::Session;
 use ort::value::TensorRef;
@@ -33,10 +34,30 @@ const DETECTION_SIDE: f64 = 736.0;
 const LINE: (usize, usize) = (320, 48);
 const MIN_CONFIDENCE: f64 = 0.5;
 
+/// The model that finds lines. It needs about 1 GB for a moment to look at a page, so all readers of a run share one and take turns; it uses
+/// every core for itself.
+#[derive(Clone)]
+pub struct Detection(Arc<Mutex<Session>>);
+
+impl Detection {
+    /// `home`: the folder that holds the downloaded models, see [`OCR_MODELS`].
+    pub fn load(home: &Path) -> Result<Self, OnnxError> {
+        Ok(Self(Arc::new(Mutex::new(open(home, OCR_MODELS.files[0].name, None)?))))
+    }
+}
+
 /// Both models, ready to run. One of them serves one thread at a time.
 pub struct Rapid {
-    detection: Session,
-    recognition: Option<(Session, Vec<String>)>,
+    detection: Detection,
+    recognition: Session,
+    characters: Vec<String>,
+}
+
+/// The lines on a picture, not read yet.
+pub struct Found {
+    prepared: Prepared,
+    /// In pixels of the prepared picture.
+    lines: Vec<Corners>,
 }
 
 /// A line as the models give it.
@@ -47,21 +68,14 @@ struct Raw {
 }
 
 impl Rapid {
-    /// `home`: the folder that holds the downloaded models, see [`OCR_MODELS`]. `threads`: for one picture; `None` leaves it to ONNX Runtime.
-    pub fn load(home: &Path, threads: Option<usize>) -> Result<Self, OnnxError> {
-        let mut out = Self::load_detection(home, threads)?;
-        let session = open(home, OCR_MODELS.files[1].name, threads)?;
-        let names = session.metadata().map_err(OnnxError::of)?.custom("character");
+    /// `threads`: for reading the lines of one picture; `None` leaves it to ONNX Runtime.
+    pub fn load(home: &Path, detection: Detection, threads: Option<usize>) -> Result<Self, OnnxError> {
+        let recognition = open(home, OCR_MODELS.files[1].name, threads)?;
+        let names = recognition.metadata().map_err(OnnxError::of)?.custom("character");
         let names = names.ok_or_else(|| OnnxError("model đọc chữ không có bảng chữ".into()))?;
         // class 0 is no character, and the last one is the blank
         let characters = std::iter::once("").chain(names.lines()).chain([" "]).map(str::to_owned).collect();
-        out.recognition = Some((session, characters));
-        Ok(out)
-    }
-
-    /// Only for [`Rapid::skew`].
-    pub fn load_detection(home: &Path, threads: Option<usize>) -> Result<Self, OnnxError> {
-        Ok(Self { detection: open(home, OCR_MODELS.files[0].name, threads)?, recognition: None })
+        Ok(Self { detection, recognition, characters })
     }
 
     /// The lines of a picture, in rows from the top. `unclip`: [`PAGES`] or [`PICTURES`].
@@ -71,55 +85,46 @@ impl Rapid {
 
     /// Like [`Rapid::read`], and whether the boxes of the words come from the model.
     pub fn read_raw(&mut self, image: &Picture, unclip: f64, reading: Reading) -> Result<Vec<(Line, bool)>, OnnxError> {
-        let raw = self.recognized(image, unclip)?;
+        let found = self.find(image, unclip)?;
+        self.read_found(image, &found, reading)
+    }
+
+    /// Reads the lines found on `image`.
+    pub fn read_found(&mut self, image: &Picture, found: &Found, reading: Reading) -> Result<Vec<(Line, bool)>, OnnxError> {
+        let raw = self.recognized(image, found)?;
         Ok(raw.into_iter().filter_map(|raw| line(raw, reading)).collect())
     }
 
-    /// How much a page is turned, in degrees, positive when its lines go down to the right: the middle one of its long lines. 0 when there
-    /// are fewer than three.
-    pub fn skew(&mut self, image: &Picture) -> Result<f64, OnnxError> {
-        let (prepared, lines) = self.detect(image, PAGES)?;
-        let long = lines.into_iter().map(|corners| prepared.back(corners, image)).filter_map(|c| {
-            let (dx, dy) = (c[1].0 - c[0].0, c[1].1 - c[0].1);
-            (dx > 3.0 * length(c[3], c[0]).max(1.0)).then(|| dy.atan2(dx).to_degrees())
-        });
-        let mut angles: Vec<f64> = long.collect();
-        Ok(if angles.len() >= 3 { crate::picture::median(&mut angles) } else { 0.0 })
-    }
-
-    /// The picture as the detection saw it, and the lines in pixels of that picture.
-    fn detect(&mut self, image: &Picture, unclip: f64) -> Result<(Prepared, Vec<Corners>), OnnxError> {
+    /// `unclip`: as for [`Rapid::read`].
+    pub fn find(&self, image: &Picture, unclip: f64) -> Result<Found, OnnxError> {
         let prepared = Prepared::of(image);
         let (width, height) = (prepared.image.width, prepared.image.height);
         let scale = (DETECTION_SIDE / width.min(height) as f64).max(1.0);
         let (to_width, to_height) = (in_steps(width as f64 * scale), in_steps(height as f64 * scale));
         if to_width == 0 || to_height == 0 {
-            return Ok((prepared, Vec::new()));
+            return Ok(Found { prepared, lines: Vec::new() });
         }
         let small = resize::linear(&prepared.image, to_width, to_height);
         let mut input = vec![0f32; 3 * to_width * to_height];
         normalize(&small, to_width, &mut input);
         let input = TensorRef::from_array_view(([1, 3, to_height, to_width], &*input)).map_err(OnnxError::of)?;
-        let answer = self.detection.run(ort::inputs![input]).map_err(OnnxError::of)?;
+        let mut detection = self.detection.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let answer = detection.run(ort::inputs![input]).map_err(OnnxError::of)?;
         let (_, sure) = answer[0].try_extract_tensor::<f32>().map_err(OnnxError::of)?;
         let sure = Raster::from_data(to_width, to_height, 1, sure.to_vec());
         let lines = rapid_boxes::lines(&sure, width, height, unclip);
-        Ok((prepared, lines))
+        Ok(Found { prepared, lines })
     }
 
-    fn recognized(&mut self, image: &Picture, unclip: f64) -> Result<Vec<Raw>, OnnxError> {
-        let (prepared, lines) = self.detect(image, unclip)?;
-        let Some((session, characters)) = &mut self.recognition else {
-            return Err(OnnxError("chưa nạp model đọc chữ".into()));
-        };
+    fn recognized(&mut self, image: &Picture, Found { prepared, lines }: &Found) -> Result<Vec<Raw>, OnnxError> {
         let mut out = Vec::new();
         for corners in lines {
-            let Some(cut) = cut_out(&prepared.image, &corners) else { continue };
-            let decoded = recognize(session, characters, &cut)?;
+            let Some(cut) = cut_out(&prepared.image, corners) else { continue };
+            let decoded = recognize(&mut self.recognition, &self.characters, &cut)?;
             if decoded.text.trim().is_empty() || decoded.confidence < MIN_CONFIDENCE {
                 continue;
             }
-            let corners = prepared.back(corners, image);
+            let corners = prepared.back(*corners, image);
             let (width, height) = ((cut.width as f64 * prepared.ratio.0).round_ties_even(), (cut.height as f64 * prepared.ratio.1).round_ties_even());
             let words = decoded.words(&corners, width, height);
             out.push(Raw { corners, decoded, words });
@@ -134,6 +139,19 @@ fn open(home: &Path, name: &str, threads: Option<usize>) -> Result<Session, Onnx
         options = options.with_intra_threads(threads).map_err(OnnxError::of)?;
     }
     options.commit_from_file(home.join(OCR_MODELS.folder).join(name)).map_err(OnnxError::of)
+}
+
+impl Found {
+    /// How much a page is turned, in degrees, positive when its lines go down to the right: the middle one of its long lines. 0 when there
+    /// are fewer than three.
+    pub fn skew(&self, image: &Picture) -> f64 {
+        let long = self.lines.iter().map(|corners| self.prepared.back(*corners, image)).filter_map(|c| {
+            let (dx, dy) = (c[1].0 - c[0].0, c[1].1 - c[0].1);
+            (dx > 3.0 * length(c[3], c[0]).max(1.0)).then(|| dy.atan2(dx).to_degrees())
+        });
+        let mut angles: Vec<f64> = long.collect();
+        if angles.len() >= 3 { crate::picture::median(&mut angles) } else { 0.0 }
+    }
 }
 
 /// The nearest multiple of 32, which the detection model needs.

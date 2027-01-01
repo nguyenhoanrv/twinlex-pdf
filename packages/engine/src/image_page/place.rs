@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use super::ink::{Color, Pixels};
 use super::layout::{Align, Block, Layout};
+use super::{BOLD, has_marks};
 use crate::drawing::{Face, Faces};
 use crate::ocr::Bounds;
 use crate::picture::{Picture, Plane, Raster, filter};
@@ -28,16 +29,17 @@ const NOISE: f64 = 0.0015;
 /// A word, and whether it is bold.
 pub type StyledWord = (String, bool);
 
-/// The words of a translation. Text in `<b>…</b>` is bold; other tags are dropped.
-pub fn words(text: &str, is_bold: bool) -> Vec<StyledWord> {
+/// The words of a translation of the block. Those in `<b>…</b>` are bold.
+pub fn words(block: &Block, text: &str) -> Vec<StyledWord> {
+    let is_bold = block.style.face.is_bold;
     let (mut out, mut bold, mut rest) = (Vec::new(), is_bold, text);
-    let mut add = |part: &str, bold: bool| out.extend(super::without_tags(part).split_whitespace().map(|word| (word.to_owned(), bold)));
-    loop {
-        let next = ["<b>", "</b>"].iter().filter_map(|tag| Some((rest.find(tag)?, *tag))).min();
-        let Some((at, tag)) = next else { break };
+    let mut add = |part: &str, bold: bool| out.extend(part.split_whitespace().map(|word| (word.to_owned(), bold)));
+    while has_marks(block) {
+        let next = BOLD.iter().filter_map(|mark| Some((rest.find(mark)?, *mark))).min();
+        let Some((at, mark)) = next else { break };
         add(&rest[..at], bold);
-        bold = tag == "<b>" || is_bold;
-        rest = &rest[at + tag.len()..];
+        bold = mark == BOLD[0] || is_bold;
+        rest = &rest[at + mark.len()..];
     }
     add(rest, bold);
     out
@@ -299,7 +301,7 @@ impl<'a> Placer<'a> {
     /// The font keeps its size while there is room to the side. Then it shrinks, first with the number of lines of the source, then with more
     /// lines.
     pub fn place(&mut self, block: &Block, text: &str) -> Option<Placement> {
-        let words = words(text, block.style.face.is_bold);
+        let words = words(block, text);
         if words.is_empty() {
             return None;
         }
@@ -327,19 +329,5 @@ impl<'a> Placer<'a> {
         });
         self.taken.push(placement.bounds);
         Some(placement)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::words;
-
-    #[test]
-    fn bold_words_are_told_from_their_tags() {
-        let found = |text, bold| words(text, bold).into_iter().map(|(word, bold)| if bold { word.to_uppercase() } else { word }).collect::<Vec<_>>().join(" ");
-        assert_eq!(found("chạy <b>bài thử</b> ngay", false), "chạy BÀI THỬ ngay");
-        assert_eq!(found("chạy <b>bài</b> ngay", true), "CHẠY BÀI NGAY", "the text around is bold itself");
-        assert_eq!(found("a <i>b</i>\n c", false), "a b c");
-        assert_eq!(found("<b></b>", false), "");
     }
 }

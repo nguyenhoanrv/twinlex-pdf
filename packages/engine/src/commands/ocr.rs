@@ -43,7 +43,8 @@ fn add_text(args: &Args, home: &Path, blocking: &Blocking) -> anyhow::Result<()>
         Reading::English
     };
     let progress = |done, total| log(format!("đã đọc {done}/{total} trang"));
-    let read = scan::add_text(&args.pdf, &args.out, &pages, reading, home, blocking, progress)?;
+    let readers = scan::Readers::for_pages(home, pages.len());
+    let read = scan::add_text(&args.pdf, &args.out, &pages, reading, &readers, blocking, progress)?;
     say(format!("ghi {}; lớp chữ đã đưa lên trên ảnh ở {} trang", args.out.display(), read.len()));
     Ok(())
 }

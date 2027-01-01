@@ -11,6 +11,7 @@ use super::support::{put, reopened, text_of};
 use crate::drawing::{Canvas, Face, Faces, PageText, Run};
 use crate::image_page::figures;
 use crate::image_page::layout::{Align, Block, Kind, Style};
+use crate::image_page::place::words;
 use crate::image_page::render::{Outputs, Rendering};
 use crate::image_page::slanted::{self, Texts};
 use crate::image_page::translate::{Context, PageTranslator, join_caches};
@@ -127,6 +128,60 @@ fn a_slide_is_painted_over_and_written_again() {
     assert!(after.crop(1250, 1000, 1350, 1060).data.iter().any(|v| *v < 100), "so does the number");
 }
 
+/// Only the marks around bold words are ours: everything else between `<` and `>` is text.
+#[test]
+fn signs_of_comparison_and_tags_in_a_text_are_drawn() {
+    let outputs = [
+        ("Latency and throughput", "Độ trễ < 5 ms và thông lượng > 300"),
+        ("Use the tag <main> here", "Dùng <b>thẻ</b> <main> ở đây"),
+        ("The tag <b> makes text bold", "Thẻ <b> làm chữ đậm"),
+        ("x<y and y>z", "x<y and y>z"),
+    ];
+    let runs: Vec<Run> = (0..).zip(outputs).map(|(n, (text, _))| Run::new(text, Point::new(40.0, 50.0 + 60.0 * n as f32), 16.0, SANS, BLACK)).collect();
+    let mut slide = photographed(&document(|canvas| {
+        canvas.fill(&Rect::new(0.0, 0.0, SIZE.width, SIZE.height), [1.0; 3]);
+        runs.iter().for_each(|run| canvas.text(run).unwrap());
+    }));
+    let (picture, texts) = read(&slide, &runs);
+    redrawn(&mut slide, &picture, &texts, &outputs);
+    assert_eq!(text_of(&slide, 0), ["Dùng thẻ<main> ở đây", "Thẻ <b> làm chữ đậm", "Độ trễ < 5 ms và thông lượng > 300"]);
+    let page = PageText::read(&reopened(&slide).load_page(0).unwrap()).unwrap();
+    let bold: Vec<&str> = page.spans().filter(|span| span.font.contains("Bold")).map(|span| span.text.trim()).collect();
+    assert_eq!(bold, ["thẻ"]);
+}
+
+/// What no font has must not become an empty box: the old text stays, and is said to. The unit tests have only the Noto fonts.
+#[test]
+fn a_text_with_a_character_no_font_has_leaves_the_old_one() {
+    let texts = ["Latency below the limit", "Nothing special here"];
+    let angle = 0.6f32;
+    let runs = [
+        Run::new(texts[0], Point::new(40.0, 50.0), 16.0, SANS, BLACK),
+        Run::new(texts[1], Point::new(40.0, 100.0), 16.0, SANS, BLACK),
+        Run { angle, ..Run::new("along the arrow", Point::new(200.0, 150.0), 12.0, SANS, BLACK) },
+    ];
+    let mut slide = photographed(&document(|canvas| {
+        canvas.fill(&Rect::new(0.0, 0.0, SIZE.width, SIZE.height), [1.0; 3]);
+        runs.iter().for_each(|run| canvas.text(run).unwrap());
+    }));
+    let before = picture_of(&slide);
+    let (picture, read) = read(&slide, &runs);
+    let outputs = [(texts[0], "Độ trễ ≤ 200 ms"), (texts[1], "Không có gì\u{FE0F}"), ("along the arrow", "theo → này")];
+    let rendering = redrawn(&mut slide, &picture, &read, &outputs);
+    assert_eq!(text_of(&slide, 0), ["Không có gì"]);
+    assert_eq!(rendering.refused.len(), 2);
+    let kinds = rendering.warnings.iter().map(|warning| warning["type"].as_str().unwrap()).collect::<Vec<_>>();
+    assert_eq!(kinds, ["missing_character"; 2], "{:?}", rendering.warnings);
+    let after = picture_of(&slide);
+    let part = |image: &Picture, [x0, y0, x1, y1]: [f64; 4]| {
+        let [x0, y0, x1, y1] = [x0, y0, x1, y1].map(|v| (v * SCALE) as usize);
+        image.crop(x0, y0, x1, y1).data
+    };
+    for place in [[30.0, 30.0, 300.0, 60.0], [190.0, 130.0, 320.0, 230.0]] {
+        assert_eq!(part(&after, place), part(&before, place), "the old text is still there");
+    }
+}
+
 /// Two arrows with a label along each.
 #[test]
 fn a_label_along_an_arrow_keeps_its_slope_and_the_arrow() {
@@ -222,6 +277,20 @@ fn block(id: usize, kind: Kind, text: &str) -> Block {
         ink: Vec::new(),
         room: [0; 4],
     }
+}
+
+#[test]
+fn bold_words_are_told_from_their_marks() {
+    let found = |text, is_bold| {
+        let mut block = block(0, Kind::Text, "anything");
+        block.style.face.is_bold = is_bold;
+        let words = words(&block, text).into_iter().map(|(word, bold)| if bold { word.to_uppercase() } else { word });
+        words.collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(found("chạy <b>bài thử</b> ngay", false), "chạy BÀI THỬ ngay");
+    assert_eq!(found("chạy <b>bài</b> ngay", true), "CHẠY BÀI NGAY", "the text around is bold itself");
+    assert_eq!(found("a <i>b</i>\n c", false), "a <i>b</i> c");
+    assert_eq!(found("<b></b>", false), "");
 }
 
 fn page_translator<'a>(translator: &'a Translator, file: &std::path::Path, forget: bool) -> PageTranslator<'a> {

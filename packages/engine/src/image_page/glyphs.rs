@@ -35,6 +35,11 @@ struct Letter {
     top: i32,
 }
 
+/// FreeType counts in the C type `long`, which has 32 bits on Windows and 64 elsewhere.
+fn wide(units: impl Into<i64>) -> i64 {
+    units.into()
+}
+
 const fn pixels(units: i64) -> i32 {
     ((units + 32) >> 6) as i32
 }
@@ -64,7 +69,7 @@ pub fn draw(text: &str, face: Face, size: f64) -> Result<Option<Drawn>, freetype
             let (width, pitch) = (bitmap.width() as usize, bitmap.pitch().unsigned_abs() as usize);
             let dots = bitmap.buffer().chunks(pitch.max(1)).flat_map(|row| &row[..width.min(row.len())]).copied().collect();
             letters.push(Letter { width, dots, left: pixels(pen) + slot.bitmap_left(), top: -slot.bitmap_top() });
-            pen += slot.metrics().horiAdvance;
+            pen += wide(slot.metrics().horiAdvance);
         }
         Ok(compose(&letters))
     })

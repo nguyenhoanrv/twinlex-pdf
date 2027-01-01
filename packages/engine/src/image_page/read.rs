@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::ink;
 use crate::env::Env;
-use crate::ocr::rapid::{PICTURES, Rapid};
+use crate::ocr::rapid::{Detection, PICTURES, Rapid};
 use crate::ocr::{Bounds, Line, Reading, Word};
 use crate::onnx::OnnxError;
 use crate::picture::{Picture, median};
@@ -81,7 +81,7 @@ impl Reader {
     pub fn open(engine: Engine, home: &Path) -> Result<Self, ReadError> {
         Ok(match engine {
             Engine::Vision => Self::Vision,
-            Engine::Rapid => Self::Rapid(Box::new(Rapid::load(home, None)?)),
+            Engine::Rapid => Self::Rapid(Box::new(Rapid::load(home, Detection::load(home)?, None)?)),
         })
     }
 

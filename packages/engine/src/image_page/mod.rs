@@ -13,12 +13,18 @@ pub mod render;
 pub mod slanted;
 pub mod translate;
 
-use std::borrow::Cow;
-use std::sync::LazyLock;
+use layout::Block;
 
-use regex::Regex;
+/// The marks put around bold words for the model, which keeps them.
+const BOLD: [&str; 2] = ["<b>", "</b>"];
 
-fn without_tags(text: &str) -> Cow<'_, str> {
-    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]+>").expect("a valid pattern"));
-    TAG.replace_all(text, "")
+/// Whether [`BOLD`] in a translation of the block means bold words. It is text when the source itself shows it, as a page about HTML does;
+/// all other tags are text everywhere.
+fn has_marks(block: &Block) -> bool {
+    !BOLD.iter().any(|mark| block.text.contains(mark))
+}
+
+/// A translation of the block as it is read.
+fn without_marks(block: &Block, translation: &str) -> String {
+    if has_marks(block) { BOLD.iter().fold(translation.to_owned(), |text, mark| text.replace(mark, "")) } else { translation.to_owned() }
 }

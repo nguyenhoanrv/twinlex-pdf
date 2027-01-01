@@ -378,7 +378,9 @@ impl Job<'_> {
             self.time("translate_s", self.translating);
         }
         // no step after this one asks a model: a translation with gaps is not a finished one, and the next run fills them
-        self.check_all_translated(&translator)?;
+        if let Some(error) = translator.failure() {
+            return Err(error.into());
+        }
         let records = self.paragraphs(&prepared, &translated, contents)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
         self.put_in_place(&prepared, &translated, records, &translator, &work.0)

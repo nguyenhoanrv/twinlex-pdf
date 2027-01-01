@@ -14,6 +14,7 @@ use twinlex_contracts::term_match::{occurrence, searchable};
 
 use super::layout::{Block, Kind};
 use super::render::Outputs;
+use super::without_marks;
 use crate::files::write_atomic;
 use crate::glossary::sha256_hex;
 use crate::json::{indented, line, text};
@@ -70,10 +71,6 @@ fn key_of_terms(terms: &GlossaryRows) -> String {
     sha256_hex(line(&json!(sorted)).as_bytes())[..16].to_owned()
 }
 
-fn without_bold_tags(text: &str) -> String {
-    text.replace("<b>", "").replace("</b>", "")
-}
-
 /// One request for `blocks`.
 pub fn request(blocks: &[&Block], terms: &[&(String, String)], hints: &[String], source_lang: &str) -> String {
     let mut parts = vec![strip(system_prompt(source_lang)).to_owned(), strip(PAGE_RULES).to_owned(), STRUCTURE_RULES.to_owned()];
@@ -114,7 +111,7 @@ fn finished(blocks: &[&Block], answers: &HashMap<usize, String>, is_cached: bool
     let mut out = Translated { is_cached, ..Translated::default() };
     for block in blocks {
         let answer = answers.get(&block.id).map_or("", String::as_str);
-        let plain = without_bold_tags(answer);
+        let plain = without_marks(block, answer);
         if strip(&plain).is_empty() {
             out.missing.push(block.id);
             out.outputs.insert(block.id, block.marked.clone()); // better its own text than none
@@ -254,7 +251,7 @@ mod tests {
         Block {
             id,
             lines: Vec::new(),
-            text: without_bold_tags(text),
+            text: text.replace("<b>", "").replace("</b>", ""),
             marked: text.into(),
             bounds: [0; 4],
             place: [0.0; 4],

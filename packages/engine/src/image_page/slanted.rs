@@ -3,6 +3,7 @@
 
 use mupdf::Point;
 
+use super::figures::with_plain_punctuation;
 use super::layout::{self, Block, Layout};
 use super::place::{ASCENT, DESCENT, MIN_SCALE, SCALE_STEP, STRONG, bgr, width, words};
 use super::render::{self, Drawn, Outputs, Rendering, change, margin, parts};
@@ -162,7 +163,7 @@ fn write(out: &mut Rendering, index: usize, page: &PagePicture, labels: &[(&Labe
     for (label, text) in labels {
         let block = &label.block;
         let face = block.style.face;
-        let text = words(text, face.is_bold).into_iter().map(|(word, _)| word).collect::<Vec<_>>().join(" ");
+        let text = words(block, text).into_iter().map(|(word, _)| word).collect::<Vec<_>>().join(" ");
         if text.is_empty() {
             continue;
         }
@@ -184,8 +185,29 @@ fn write(out: &mut Rendering, index: usize, page: &PagePicture, labels: &[(&Labe
     }
 }
 
+/// The translations as they are drawn, and the blocks that keep their old text because no font has every character of the new one: an empty
+/// box would hide what stood there.
+fn drawable<'a>(texts: &'a Texts, outputs: &Outputs, faces: &Faces) -> (Outputs, Vec<&'a Block>) {
+    let plain = |block: &Block| Some((block.id, with_plain_punctuation(outputs.get(&block.id)?)));
+    let mut drawable: Outputs = texts.blocks().filter_map(plain).collect();
+    let is_refused = |block: &&Block| change(block, &drawable).is_some_and(|text| !faces.can_show(block.style.face, text));
+    let refused: Vec<&Block> = texts.blocks().filter(is_refused).collect();
+    refused.iter().for_each(|block| drop(drawable.remove(&block.id)));
+    (drawable, refused)
+}
+
 /// Draws the translations of a whole page or figure on page `index` (from 0): its level blocks, and its slanted labels.
 pub fn render(index: usize, page: &PagePicture, texts: &Texts, outputs: &Outputs, faces: &Faces) -> Rendering {
+    let (drawable, refused) = drawable(texts, outputs, faces);
+    let mut out = draw_all(index, page, texts, &drawable, faces);
+    for block in refused {
+        out.warn(index, block.id, "missing_character", outputs.get(&block.id).map_or("", String::as_str));
+        out.refused.push(block.id);
+    }
+    out
+}
+
+fn draw_all(index: usize, page: &PagePicture, texts: &Texts, outputs: &Outputs, faces: &Faces) -> Rendering {
     let labels: Vec<(&Label, &str)> = texts.labels.iter().filter_map(|label| Some((label, change(&label.block, outputs)?))).collect();
     if labels.is_empty() {
         return render::render(index, page, &texts.layout, outputs, faces);

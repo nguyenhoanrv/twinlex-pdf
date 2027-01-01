@@ -16,20 +16,21 @@ use crate::drawing::place_of;
 use crate::drawing::save::save_over;
 use crate::file_errors::open_pdf;
 use crate::ocr::order::reading_order;
-use crate::ocr::rapid::{PAGES, Rapid};
+use crate::ocr::rapid::{Detection, PAGES, Rapid};
 use crate::ocr::{Line, Reading};
 use crate::onnx::OnnxError;
 use crate::parallel;
 use crate::picture::page::{PagePicture, draw_at, own_resolution};
 use hidden_text::HiddenText;
 
-/// How many pages are read at once. Finding the lines of a page takes about 1 GB for a moment.
+/// How many pages are read at once. The lines of only one of them are looked for at a time, see [`Detection`].
 const READERS: usize = 4;
 
 /// Lends readers of pictures to threads; loads one when all are in use.
 pub struct Readers<'a> {
     home: &'a Path,
     threads: usize,
+    detection: Mutex<Option<Detection>>,
     free: Mutex<Vec<Rapid>>,
 }
 
@@ -37,12 +38,25 @@ impl<'a> Readers<'a> {
     /// For `count` threads that share the processor.
     pub fn new(home: &'a Path, count: usize) -> Self {
         let all = std::thread::available_parallelism().map_or(1, usize::from);
-        Self { home, threads: (all / count.max(1)).max(1), free: Mutex::default() }
+        Self { home, threads: (all / count.max(1)).max(1), detection: Mutex::default(), free: Mutex::default() }
+    }
+
+    /// For [`add_text`] and [`angles`] of `count` pages.
+    pub fn for_pages(home: &'a Path, count: usize) -> Self {
+        Self::new(home, READERS.min(count))
+    }
+
+    fn detection(&self) -> Result<Detection, OnnxError> {
+        let mut shared = self.detection.lock().unwrap_or_else(PoisonError::into_inner);
+        if shared.is_none() {
+            *shared = Some(Detection::load(self.home)?);
+        }
+        Ok(shared.clone().expect("just set"))
     }
 
     pub fn with<T>(&self, work: impl FnOnce(&mut Rapid) -> Result<T, OnnxError>) -> Result<T, OnnxError> {
         let free = self.free.lock().unwrap_or_else(PoisonError::into_inner).pop();
-        let mut reader = free.map_or_else(|| Rapid::load(self.home, Some(self.threads)), Ok)?;
+        let mut reader = free.map_or_else(|| Rapid::load(self.home, self.detection()?, Some(self.threads)), Ok)?;
         let done = work(&mut reader);
         self.free.lock().unwrap_or_else(PoisonError::into_inner).push(reader);
         done
@@ -130,17 +144,30 @@ fn picture_of(page: &PdfPage, image: crate::picture::Picture) -> Result<PagePict
     Ok(PagePicture { image, page: size, origin: (0.0, 0.0), pixel })
 }
 
+/// By how many degrees each of `pages` of a scan has to be turned to the left to be level.
+pub fn angles(source: &Path, pages: &[usize], readers: &Readers<'_>, blocking: &Blocking) -> anyhow::Result<BTreeMap<usize, f64>> {
+    let found = parallel::map(pages, READERS, |page| {
+        blocking.check()?;
+        let page_as_shown = straighten(&mut open_pdf(source)?, *page, 0.0)?;
+        let image = draw_at(&page_as_shown, own_resolution(&page_as_shown)?)?;
+        anyhow::Ok((*page, readers.with(|reader| reader.find(&image, PAGES))?.skew(&image)))
+    })?;
+    Ok(found.into_iter().collect())
+}
+
 fn read_page(source: &Path, index: usize, reading: Reading, readers: &Readers<'_>) -> anyhow::Result<Read> {
     let mut document = open_pdf(source)?;
     let mut page = straighten(&mut document, index, 0.0)?;
     let dpi = own_resolution(&page)?;
     let mut image = draw_at(&page, dpi)?;
-    let angle = readers.with(|reader| reader.skew(&image))?;
+    let mut found = readers.with(|reader| reader.find(&image, PAGES))?;
+    let angle = found.skew(&image);
     if angle != 0.0 {
         page = straighten(&mut document, index, angle)?;
         image = draw_at(&page, dpi)?;
+        found = readers.with(|reader| reader.find(&image, PAGES))?;
     }
-    let lines = readers.with(|reader| reader.read(&image, PAGES, reading))?;
+    let lines: Vec<Line> = readers.with(|reader| reader.read_found(&image, &found, reading))?.into_iter().map(|(line, _)| line).collect();
     let order = reading_order(&lines.iter().map(|line| line.bounds).collect::<Vec<_>>());
     let mut lines: Vec<Option<Line>> = lines.into_iter().map(Some).collect();
     let lines = order.into_iter().filter_map(|n| lines[n].take()).collect();
@@ -163,21 +190,20 @@ pub fn add_text(
     target: &Path,
     pages: &[usize],
     reading: Reading,
-    home: &Path,
+    readers: &Readers<'_>,
     blocking: &Blocking,
     progress: impl Fn(u64, u64) + Sync,
 ) -> anyhow::Result<BTreeMap<usize, f64>> {
-    let (readers, done) = (Readers::new(home, READERS.min(pages.len())), AtomicU64::new(0));
+    let done = AtomicU64::new(0);
     let read = parallel::map(pages, READERS, |page| {
         blocking.check()?;
-        let read = read_page(source, *page, reading, &readers)?;
+        let read = read_page(source, *page, reading, readers)?;
         progress(done.fetch_add(1, Ordering::Relaxed) + 1, pages.len() as u64);
         anyhow::Ok(read)
     })?;
-    drop(readers);
     blocking.check()?;
     let mut document = open_pdf(source)?;
-    let mut text = HiddenText::load(home)?;
+    let mut text = HiddenText::load(readers.home)?;
     for Read { page, angle, picture, lines } in &read {
         let mut page = straighten(&mut document, *page, *angle)?;
         text.write_words(&mut document, &mut page, picture, lines)?;
