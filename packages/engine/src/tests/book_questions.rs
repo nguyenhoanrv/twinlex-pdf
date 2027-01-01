@@ -256,6 +256,9 @@ async fn a_query_that_cannot_be_had_is_the_question_itself() {
         let arguments = run.iter().find(|event| event["type"] == "TOOL_CALL_ARGS").unwrap();
         assert_eq!(arguments["delta"], r#"{"query": "garbage collection heap pause", "keywords": []}"#);
         assert_eq!((&found(&run)["passages"][0]["page"], &run.last().unwrap()["type"]), (&json!(2), &json!("RUN_FINISHED")));
+        // What the first call cost is not known: the price of the answer alone would be too low.
+        let usage = json!({"prompt_tokens": 100, "completion_tokens": 10, "cost_usd": null, "billing": "api"});
+        assert_eq!(run.last().unwrap()["result"]["usage"], usage);
     }
     // A key that is refused would fail the answer too.
     let refusing = |_: &Request| Reply::json(401, &json!({"error": {"code": "auth", "message": "key bị từ chối"}}));

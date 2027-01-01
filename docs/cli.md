@@ -273,7 +273,8 @@ Errors go to stderr with exit code 1; keys are redacted.
   - the answer is written only from those excerpts, each fenced like the paragraph of a `passage` question. When the
     best match is below the threshold, the four closest excerpts are still sent with an instruction to say the book
     does not contain the answer if they do not. An empty index answers "Không tìm thấy…" without calling the LLM.
-  `result.usage` is the sum of the rewrite and answer calls. Every turn searches again; earlier answers are sent
+  `result.usage` is the sum of the rewrite and answer calls; `cost_usd` is null when the rewrite call failed or took
+  too long, because its price is then unknown. Every turn searches again; earlier answers are sent
   back as text only, with their `[n]` rewritten to `[tr.N]` (page N) by the app.
 - An empty `model` in the request uses `TWINLEX_MODEL` of the env file, then the core's default model (the same
   order as the translation pass).
