@@ -364,7 +364,7 @@ impl Job<'_> {
 
         self.translating = Instant::now();
         let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
-        let has_text_pages = self.text_pages().is_none_or(|pages| !pages.is_empty());
+        let has_text_pages = self.has_text_pages();
         let contents = if self.options.toc && has_text_pages { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
         if self.options.figure_labels && has_text_pages && self.pictures.scan.is_none() {
             self.figures(&prepared, &translator, &translated)?; // the figures of a scan are parts of its pictures
@@ -682,9 +682,12 @@ impl Job<'_> {
         let pdf_name = self.input.pdf.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let map = paragraphs::write(work, &pdf_name, &records, self.started_at, self.generator)?;
         let map_place = out_dir.join(paragraphs::FILE_NAME);
+        let has_text_pages = self.has_text_pages();
         let result = &mut self.run.result;
         result["outputs"] = json!([output.to_string_lossy()]);
-        result["paragraph_map_llm_items"] = 0.into();
+        if has_text_pages {
+            result["paragraph_map_llm_items"] = 0.into();
+        }
         result["paragraph_map"] = map_place.to_string_lossy().into();
         result["paragraph_count"] = records.len().into();
         self.log(format!("   {} đoạn -> {}", records.len(), map_place.display()));

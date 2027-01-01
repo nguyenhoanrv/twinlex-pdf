@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use anyhow::ensure;
@@ -114,6 +115,10 @@ impl Job<'_> {
             return self.input.selected.clone();
         }
         Some(self.wanted().into_iter().filter(|page| !self.pictures.pages.contains_key(page)).collect())
+    }
+
+    pub(super) fn has_text_pages(&self) -> bool {
+        self.text_pages().is_none_or(|pages| !pages.is_empty())
     }
 
     /// The PDF that has the text: the one to translate, or the copy of a scan.
@@ -287,7 +292,7 @@ impl Job<'_> {
         let mut target = open_pdf(&translated.pdf)?;
         ensure!(target.page_count()? as usize == total, "PDF nền có {} trang, PDF gốc có {total} trang", target.page_count()?);
         let (faces, mut reports) = (Faces::load()?, (Vec::new(), Vec::new(), Vec::new()));
-        let (mut render_s, mut done, mut all_texts) = (0.0, 0u64, Vec::new());
+        let (mut render_s, done, mut all_texts) = (0.0, Mutex::new(0u64), Vec::new());
         {
             let page_translator = self.page_translator(prepared, translator)?;
             let redraw = |(index, lines): &(&usize, &Vec<Line>)| {
@@ -309,7 +314,12 @@ impl Job<'_> {
                     answers,
                     rendering,
                 };
-                anyhow::Ok((redrawn, since.elapsed().as_secs_f64()))
+                let seconds = since.elapsed().as_secs_f64();
+                let mut done = done.lock().unwrap_or_else(PoisonError::into_inner);
+                *done += 1;
+                let share = text_share + (1.0 - text_share) * *done as f64 / pages.len() as f64;
+                self.progress.progress(TRANSLATE, TRANSLATED * share, Some((*done, pages.len() as u64)), "");
+                anyhow::Ok((redrawn, seconds))
             };
             for group in pages.iter().collect::<Vec<_>>().chunks(at_once) {
                 for (redrawn, seconds) in parallel::map(group, at_once, redraw)? {
@@ -317,7 +327,6 @@ impl Job<'_> {
                     let mut page = target.load_pdf_page(redrawn.page as i32)?;
                     redrawn.rendering.commit(&mut target, &mut page, &faces)?;
                     render_s += seconds + since.elapsed().as_secs_f64();
-                    done += 1;
                     let drawn = (redrawn.rendering.drawn.len(), redrawn.blocks);
                     let note = if redrawn.answers.is_cached { ", lấy từ lần trước" } else { "" };
                     self.log(format!("   trang {}: vẽ lại {}/{} khối chữ{note}", redrawn.page + 1, drawn.0, drawn.1));
@@ -325,8 +334,6 @@ impl Job<'_> {
                     reports.1.extend(redrawn.missing);
                     reports.2.extend(redrawn.unchanged);
                     all_texts.extend(redrawn.texts);
-                    let share = text_share + (1.0 - text_share) * done as f64 / pages.len() as f64;
-                    self.progress.progress(TRANSLATE, TRANSLATED * share, Some((done, pages.len() as u64)), "");
                 }
             }
         }
