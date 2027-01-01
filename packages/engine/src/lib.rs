@@ -36,6 +36,7 @@ pub mod onnx_temp;
 pub mod out_dir;
 pub mod page_text;
 pub mod pages;
+pub mod panics;
 pub mod paragraphs;
 pub mod parallel;
 pub mod pipeline;

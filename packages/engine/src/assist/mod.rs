@@ -34,6 +34,7 @@ use crate::gateway::{GatewayError, Gateways};
 use crate::json::round;
 use crate::llm::{Billing, CallUsage, Llm, LlmError, Options};
 use crate::out_dir::source_lang;
+use crate::panics::{Panicked, caught};
 use crate::redact::log;
 use crate::settings;
 
@@ -81,6 +82,12 @@ impl From<Elapsed> for Failure {
 
 impl From<JoinError> for Failure {
     fn from(error: JoinError) -> Self {
+        Self::new(INTERNAL, error)
+    }
+}
+
+impl From<Panicked> for Failure {
+    fn from(error: Panicked) -> Self {
         Self::new(INTERNAL, error)
     }
 }
@@ -243,7 +250,7 @@ impl Shared {
         let outcome = tokio::select! {
             biased;
             () = cancel.cancelled() => Err(Failure::new(CANCELLED, "Đã dừng theo yêu cầu")),
-            outcome = self.answer(&answer, request) => outcome,
+            outcome = caught(self.answer(&answer, request)) => outcome.unwrap_or_else(|e| Err(e.into())),
         };
         match outcome {
             Ok(usage) => {

@@ -14,7 +14,7 @@ use tokio::time::{sleep, timeout};
 use twinlex_contracts::assist_event::AssistEvent;
 
 use super::support::{FakeServer, Reply, Request, contracts, refusing, variables};
-use crate::assist::events::{BAD_REQUEST, BUSY, CANCELLED, LLM_FAILED, Run, ready, session_error, thread_id};
+use crate::assist::events::{BAD_REQUEST, BUSY, CANCELLED, INTERNAL, LLM_FAILED, Run, ready, session_error, thread_id};
 use crate::assist::prompt::{Glossary, Maps, passage_messages};
 use crate::assist::{Assistant, MAX_QUESTIONS, request};
 use crate::book::cache::BookIndexes;
@@ -513,6 +513,21 @@ async fn a_missing_key_is_named_question_by_question() {
         assistant.finish().await;
         let error = written.last("k");
         assert!(error["code"] == LLM_FAILED && parts.iter().all(|part| error["message"].as_str().unwrap().contains(part)), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn a_question_that_panics_ends_with_an_error_and_frees_its_id() {
+    let folder = tempfile::tempdir().unwrap();
+    // So long between two calls that no duration can hold it.
+    let gateways = Gateways::new(variables(&[("TWINLEX_QPS", "1e-20")]));
+    let (assistant, written) = assistant(gateways, Some("http://127.0.0.1:1/v1".into()), no_indexes());
+    let request = json!({"id": "p", "type": "ask", "mode": "explain", "model": "openai/stub", "out_dir": folder.path(), "selection": "x"});
+    for asked in 1..=2 {
+        assistant.handle(&request.to_string());
+        assistant.finish().await;
+        let error = json!({"type": "RUN_ERROR", "message": "Lỗi bên trong chương trình", "code": INTERNAL});
+        assert_eq!((written.of("p").len(), written.last("p")), (2 * asked, error));
     }
 }
 

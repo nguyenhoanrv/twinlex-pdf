@@ -504,3 +504,18 @@ async fn a_build_that_fails_tells_the_question_and_leaves_nothing() {
     assert!(matches!(outcome, Err(BookError::Unusable(message)) if message.starts_with("Không mở được file PDF gốc")));
     assert!(!indexes.is_building());
 }
+
+#[tokio::test]
+async fn a_build_that_panics_tells_every_question_and_leaves_nothing() {
+    let book = Book::new("1-3");
+    let loader = BookIndexes::with_loader(Box::new(|_, _| panic!("a loader that fails")));
+    let embedder = FakeEmbedder::with(|_| panic!("an embedder that fails"));
+    for indexes in [loader, indexes(&embedder).0] {
+        let questions = [(); 2].map(|()| ask(&indexes, &book.pdf, &book.out).0);
+        for question in questions {
+            let outcome = tokio::time::timeout(Duration::from_secs(20), question).await.expect("an end").unwrap();
+            assert!(matches!(outcome, Err(BookError::Internal(_))));
+        }
+        assert!(!indexes.is_building());
+    }
+}
