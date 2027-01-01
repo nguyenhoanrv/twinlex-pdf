@@ -3,6 +3,7 @@
 //! prints the memory it takes; `--notes` draws what its highlights look like, `--library` the shelves, the palette and the
 //! statistics of the PDFs beside it, `--chat` the assistant, `--edits` changes
 //! to its translation, which it keeps in the files of the document, `--start` the Welcome screen and what stands before a translation.
+//! `--update` draws what is seen of a new version, which a web server must give at 127.0.0.1:8899 from `<directory>/served`.
 //! Draws with the real GPU renderer, which GPUI has for macOS and Linux only.
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
@@ -24,6 +25,7 @@ mod offscreen {
     use std::time::Duration;
 
     use anyhow::{Context as _, Result};
+    use base64::Engine as _;
     use desktop_core::AppDirs;
     use desktop_core::settings::ThemeSetting;
     use gpui_kit::component::TitleBar;
@@ -40,6 +42,9 @@ mod offscreen {
     use twinlex_pdf::shell::{Shell, View};
     use twinlex_pdf::state::AppState;
     use twinlex_pdf::translate::Want;
+    use twinlex_pdf::update::Updates;
+    use twinlex_pdf::update::install::Kind;
+    use twinlex_pdf::update::package::Source;
     use twinlex_pdf::{actions, models, theme};
 
     struct Stage {
@@ -66,6 +71,7 @@ mod offscreen {
                 models::init(cx);
                 Assistant::init(cx);
                 Library::init(cx);
+                Updates::init_here(cx);
                 Library::global(cx).update(cx, Library::read);
                 actions::init(cx);
                 let options = WindowOptions {
@@ -308,6 +314,54 @@ mod offscreen {
         Ok(())
     }
 
+    /// From the message that there is a new version to the button that installs it.
+    fn update(out: &Path, document: &Path) -> Result<()> {
+        const SERVER: &str = "http://127.0.0.1:8899";
+        let encoded = |text: String| base64::prelude::BASE64_STANDARD.encode(text);
+        let keys = minisign::KeyPair::generate_unencrypted_keypair()?;
+        let package = vec![0u8; 3 << 20];
+        let signature = minisign::sign(None, &keys.sk, package.as_slice(), Some("version:9.0.0"), None)?;
+        let package_entry = serde_json::json!({ "url": format!("{SERVER}/package"), "signature": encoded(signature.to_string()), "size": package.len() });
+        let notes = "- Mở sách 700 trang nhanh hơn.\n- **Hỏi cả sách** trả lời kèm số trang.\n\n### Chi tiết\n\n- Sửa lỗi cuộn trên Linux.";
+        let list = serde_json::json!({ "version": "9.0.0", "notes": notes, "pub_date": "2027-01-02T03:04:05Z", "platforms": { "here": package_entry } });
+        let served = out.join("served");
+        std::fs::create_dir_all(&served)?;
+        std::fs::write(served.join("latest.json"), list.to_string())?;
+        std::fs::write(served.join("package"), &package)?;
+        for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
+            let mut stage = Stage::new(out.into(), width)?;
+            stage.open(document)?;
+            for theme in [ThemeSetting::Light, ThemeSetting::Dark] {
+                let source = Source {
+                    list: format!("{SERVER}/latest.json"),
+                    key: encoded(keys.pk.to_box()?.to_string()),
+                    target: "here",
+                    dir: out.join("packages"),
+                    allow_http: true,
+                };
+                source.forget()?;
+                let _ = std::fs::remove_file(out.join("update.json"));
+                stage.window(|window, cx| {
+                    AppState::global(cx).update(cx, |state, cx| state.change_settings(cx, |s| s.theme = theme));
+                    Updates::global(cx).update(cx, |updates, _| updates.use_source(source, Kind::AppImage(out.join("gone"))));
+                    twinlex_pdf::update::dialog::check(window, cx);
+                })?;
+                stage.rest()?;
+                stage.shot(&format!("update-found-{name}-{theme:?}"))?;
+                stage.window(|_, cx| Updates::global(cx).update(cx, Updates::download))?;
+                stage.rest()?;
+                stage.shot(&format!("update-ready-{name}-{theme:?}"))?;
+                // There is no app to exchange.
+                stage.window(|_, cx| Updates::global(cx).update(cx, Updates::restart))?;
+                stage.rest()?;
+                stage.shot(&format!("update-failed-{name}-{theme:?}"))?;
+                stage.press("escape")?;
+                stage.shot(&format!("update-button-{name}-{theme:?}"))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The panels about the translation, the dialogs that change it, and a page with a change.
     fn edits(out: &Path, document: &Path) -> Result<()> {
         for (name, width) in [("wide", 1400.0), ("narrow", 600.0)] {
@@ -419,6 +473,7 @@ mod offscreen {
                 Some("--notes") => notes(&out, &document),
                 Some("--edits") => edits(&out, &document),
                 Some("--chat") => chat(&out, &document),
+                Some("--update") => update(&out, &document),
                 Some("--start") => start(&out, &document),
                 Some("--library") => library(&out, &document),
                 _ => read(&out, &document),

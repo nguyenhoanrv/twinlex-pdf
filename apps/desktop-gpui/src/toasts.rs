@@ -59,6 +59,7 @@ pub struct Message {
     title: Option<SharedString>,
     scope: Option<SharedString>,
     error: bool,
+    stays: bool,
     /// Also in the notification centre of the system.
     system: bool,
     action: Option<(SharedString, Press)>,
@@ -81,6 +82,12 @@ impl Message {
 
     pub fn scope(mut self, scope: impl Into<SharedString>) -> Self {
         self.scope = Some(scope.into());
+        self
+    }
+
+    /// Until the user closes it, as an error does.
+    pub fn stays(mut self) -> Self {
+        self.stays = true;
         self
     }
 
@@ -136,7 +143,7 @@ impl Message {
         if self.system {
             note = note.in_app_and_system();
         }
-        let note = note.id1::<Toast>(id).timeout((!self.error).then_some(SHOWN_FOR)).on_close(move |_, cx| cx.default_global::<Toasts>().forget(id));
+        let note = note.id1::<Toast>(id).timeout((!self.error && !self.stays).then_some(SHOWN_FOR)).on_close(move |_, cx| cx.default_global::<Toasts>().forget(id));
         window.push_notification(note, cx);
     }
 }

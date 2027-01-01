@@ -19,6 +19,7 @@ use crate::models::sign_in::account_note;
 use crate::state::{AppState, CoreStatus};
 use crate::theme::MONO;
 use crate::translate::options::switch_row;
+use crate::update::{self, Updates};
 
 const THEMES: [(ThemeSetting, &str); 3] = [(ThemeSetting::System, "Hệ thống"), (ThemeSetting::Light, "Sáng"), (ThemeSetting::Dark, "Tối")];
 
@@ -36,7 +37,7 @@ pub struct SettingsView {
     form: Entity<ModelForm>,
     /// As it will be saved.
     review: bool,
-    _changes: [Subscription; 2],
+    _changes: [Subscription; 3],
 }
 
 pub fn open(window: &mut Window, cx: &mut App) {
@@ -84,7 +85,7 @@ impl SettingsView {
     pub fn new(tab: Tab, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = AppState::global(cx);
         let form = cx.new(|cx| ModelForm::new(Offer::All, window, cx));
-        let changes = [cx.observe(&state, |_, _, cx| cx.notify()), cx.observe(&form, |_, _, cx| cx.notify())];
+        let changes = [cx.observe(&state, |_, _, cx| cx.notify()), cx.observe(&form, |_, _, cx| cx.notify()), cx.observe(&Updates::global(cx), |_, _, cx| cx.notify())];
         let review = !state.read(cx).settings().no_review;
         Self { state, tab, form, review, _changes: changes }
     }
@@ -285,6 +286,7 @@ impl Render for SettingsView {
                 cx,
             ))
             .child(row("Hướng dẫn cài đặt", None, welcome, cx))
+            .child(update::dialog::settings_row(cx))
             .child(self.core(cx)))
     }
 }

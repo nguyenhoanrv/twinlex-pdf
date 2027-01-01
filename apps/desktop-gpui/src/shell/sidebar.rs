@@ -16,6 +16,7 @@ use crate::library::Library;
 use crate::library::model::{DocView, Filter, file_name};
 use crate::queue::{Queue, progress};
 use crate::theme::{MONO, SERIF};
+use crate::update;
 
 /// Width of the column, in px.
 const FULL: f32 = 236.0;
@@ -99,6 +100,7 @@ impl Shell {
         });
         let settings =
             item("settings", "Cài đặt", hint("Cài đặt", &["⌘", ","]), IconName::Settings, room, cx).ghost().on_click(|_, window, cx| super::settings::open(window, cx));
+        let update = update::dialog::button(full, cx).map(|button| if full { button.w_full() } else { button.size(px(40.0)) });
         if room == Room::Bar {
             return h_flex()
                 .id("sidebar")
@@ -110,6 +112,7 @@ impl Shell {
                 .bg(cx.theme().sidebar)
                 .children(views)
                 .child(open)
+                .children(update)
                 .child(settings);
         }
         let find = Button::new("palette").outline().icon(Icon::new(IconName::Search)).accessibility_label("Tìm và chạy lệnh").tooltip(hint("Tìm nhanh", &["⌘", "K"]));
@@ -172,6 +175,7 @@ impl Shell {
             .children(issues)
             .child(div().flex_1())
             .children(working)
+            .children(update)
             .child(settings)
             .child(item("keys", "Phím tắt", hint("Phím tắt", &["⌘", "/"]), IconName::Keyboard, room, cx).ghost().on_click(|_, window, cx| super::shortcuts::open(window, cx)))
     }

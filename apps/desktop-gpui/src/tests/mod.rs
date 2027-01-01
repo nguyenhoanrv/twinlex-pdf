@@ -27,6 +27,8 @@ mod scrolling;
 mod shell;
 mod stats;
 mod toasts;
+#[cfg(unix)]
+mod updates;
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -46,6 +48,9 @@ use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
 use crate::models::accounts::Accounts;
+use crate::update::install::Kind;
+use crate::update::package::Source;
+use crate::update::{Memory, Updates};
 use crate::{actions, theme};
 
 /// The whole app in a headless window, with its files in a directory of its own.
@@ -60,6 +65,11 @@ struct Ui<'a> {
 
 fn dirs(home: &Path) -> AppDirs {
     AppDirs { data: home.into(), local_data: home.join("local"), config: home.join("config") }
+}
+
+/// A list of new versions that is not there.
+fn nowhere(home: &Path) -> Source {
+    Source { list: "http://127.0.0.1:9/latest.json".into(), key: String::new(), target: "test", dir: home.join("packages"), allow_http: true }
 }
 
 impl<'a> Ui<'a> {
@@ -80,6 +90,7 @@ impl<'a> Ui<'a> {
             crate::models::init(cx);
             Assistant::init(cx);
             Library::init(cx);
+            Updates::init(nowhere(home.path()), Kind::AppImage(home.path().join("app")), Memory(home.path().join("update.json")), cx);
             Library::global(cx).update(cx, Library::read);
             actions::init(cx);
             let options = WindowOptions {
@@ -137,6 +148,7 @@ impl<'a> Ui<'a> {
                 Queue::global(cx).update(cx, |queue, cx| queue.hear(cx));
                 Accounts::global(cx).update(cx, |accounts, cx| accounts.hear(cx));
                 Assistant::global(cx).update(cx, |assistant, cx| assistant.hear(cx));
+                Updates::global(cx).update(cx, |updates, cx| updates.hear(cx));
                 window.render_frame(cx);
             });
             self.cx.executor().advance_clock(Duration::from_millis(150));

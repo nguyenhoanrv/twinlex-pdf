@@ -54,6 +54,7 @@ impl Reader {
                 .pr_3()
                 .child(icon("close-document", IconName::ArrowLeft, "Về Thư viện").tooltip("Về Thư viện").on_click(cx.listener(|_, _, _, cx| cx.emit(ReaderEvent::Close))))
                 .child(title)
+                .children(crate::update::dialog::button(!self.narrow, cx).map(|button| button.small()))
                 .children(self.standing_button(cx))
                 .when(translated || !self.narrow, |bar| bar.child(self.view_mode(cx)))
                 .when(translated, |bar| {

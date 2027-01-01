@@ -15,7 +15,7 @@ use gpui_kit::component::{ActiveTheme as _, TitleBar, WindowExt as _, h_flex, v_
 use gpui_kit::prelude::*;
 use gpui_kit::{Action, AnyWindowHandle, App, Context, Entity, ExternalPaths, FocusHandle, Focusable, PathPromptOptions, Pixels, Subscription, Window, div, px};
 
-use crate::actions::{self, About, OpenPdf, OpenSettings, ShowShortcuts, ShowWelcome};
+use crate::actions::{self, About, CheckForUpdates, OpenPdf, OpenSettings, ShowShortcuts, ShowWelcome};
 use crate::library::Library;
 use crate::library::model::Filter;
 use crate::library::screen::{LibraryEvent, LibraryScreen};
@@ -34,6 +34,7 @@ use crate::theme::SERIF;
 use crate::toasts::{self, Message};
 use crate::translate::{Want, batch};
 use crate::translate::dialog::{self, Target};
+use crate::update::{self, News, Updates};
 pub use sidebar::Room;
 
 pub const LOGO: &str = "icons/book-open-text.svg";
@@ -133,6 +134,7 @@ impl Shell {
         window.focus(&focus, cx);
         on_command::<OpenPdf>(cx, Self::pick_pdf);
         on_command::<OpenSettings>(cx, |_, window, cx| settings::open(window, cx));
+        on_command::<CheckForUpdates>(cx, |_, window, cx| update::dialog::check(window, cx));
         on_command::<ShowShortcuts>(cx, |_, window, cx| shortcuts::open(window, cx));
         on_command::<actions::Palette>(cx, Self::open_palette);
         on_command::<ShowWelcome>(cx, Self::show_welcome);
@@ -145,6 +147,8 @@ impl Shell {
             cx.observe(&Library::global(cx), |_, _, cx| cx.notify()),
             cx.observe(&Queue::global(cx), |_, _, cx| cx.notify()),
             cx.subscribe_in(&Queue::global(cx), window, |this, _, QueueEvent::Ended(job), window, cx| this.job_ended(job, window, cx)),
+            cx.observe(&Updates::global(cx), |_, _, cx| cx.notify()),
+            cx.subscribe_in(&Updates::global(cx), window, |this, _, news, window, cx| this.update_news(news, window, cx)),
             // Keys go to the focused element: when that one is gone, back to the window
             cx.on_focus_lost(window, |this, window, cx| this.take_focus(window, cx)),
         ];
@@ -299,6 +303,7 @@ impl Shell {
     fn close_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((reader, _)) = self.reader.take() else { return };
         let path = reader.read(cx).path().to_owned();
+        Updates::global(cx).update(cx, |updates, _| updates.set_document(None));
         reader.update(cx, |reader, cx| reader.release(window, cx));
         // Their buttons work on a document that is no longer open.
         toasts::close_scope(&path, window, cx);
@@ -327,6 +332,7 @@ impl Shell {
         });
         self.reader = Some((reader, events));
         self.screen = Screen::Reader;
+        Updates::global(cx).update(cx, |updates, _| updates.set_document(Some(path.into())));
         cx.notify();
     }
 
@@ -388,6 +394,16 @@ impl Shell {
                     Message::error(text).title("Chưa tìm thấy lõi dịch twinlex").scope(CORE_SCOPE).action("Mở Cài đặt", settings::open).show(window, cx);
                 }
             }
+        }
+    }
+
+    fn update_news(&mut self, news: &News, window: &mut Window, cx: &mut Context<Self>) {
+        update::dialog::tell(news, window, cx);
+        if let News::Updated { doc: Some(doc), .. } | News::Incomplete { doc: Some(doc), .. } = news
+            && self.reader.is_none()
+            && Path::new(doc).is_file()
+        {
+            self.open_document(doc, None, window, cx);
         }
     }
 

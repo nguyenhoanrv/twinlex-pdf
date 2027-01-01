@@ -11,7 +11,7 @@ use super::core::Core;
 use crate::queue::Queue;
 use crate::queue::jobs::{Options, Order, Phase};
 
-fn order(pdf: &Path) -> Order {
+pub fn order(pdf: &Path) -> Order {
     Order {
         pdf: pdf.to_str().unwrap().into(),
         out_dir: pdf.with_file_name(format!("{}-vi", pdf.file_stem().unwrap().to_str().unwrap())).to_str().unwrap().into(),

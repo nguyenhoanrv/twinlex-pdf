@@ -1,6 +1,7 @@
 //! What every screen shares: the backend, the settings, the translation core that was found.
 
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,6 +38,7 @@ pub enum AppEvent {
 
 pub struct AppState {
     backend: Backend,
+    data_dir: PathBuf,
     /// Runs the backend's work, which is made for Tokio. Taken out when the app quits.
     runtime: Option<Runtime>,
     saver: Saver,
@@ -92,7 +94,9 @@ impl AppState {
         theme::apply(settings.get().theme, cx);
         let assist_words = Inbox::default();
         let (failures, unsaved) = mpsc::unbounded_channel();
+        let data_dir = dirs.data.clone();
         let state = cx.new(|_| AppState {
+            data_dir,
             backend: Backend::new(dirs, Arc::new(AssistSink(assist_words.sender()))),
             runtime: Some(runtime),
             saver: Saver::new(failures),
@@ -138,6 +142,11 @@ impl AppState {
 
     pub fn backend(&self) -> &Backend {
         &self.backend
+    }
+
+    /// Where the app keeps its own files.
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     pub fn settings(&self) -> &Settings {
@@ -296,8 +305,14 @@ impl AppState {
             let found = found.await;
             let _ = this.update(cx, |this, cx| {
                 this.core = match found {
-                    Ok(info) => CoreStatus::Ready(info),
-                    Err(why) => CoreStatus::Missing(why.into()),
+                    Ok(info) => {
+                        eprintln!("core: {} {}", info.version, info.command.display);
+                        CoreStatus::Ready(info)
+                    }
+                    Err(why) => {
+                        eprintln!("no core: {why}");
+                        CoreStatus::Missing(why.into())
+                    }
                 };
                 cx.emit(AppEvent::CoreChecked);
                 cx.notify();

@@ -17,6 +17,7 @@ use crate::library::Library;
 use crate::queue::Queue;
 use crate::shell::Shell;
 use crate::state::AppState;
+use crate::update::Updates;
 use crate::{APP_ID, APP_NAME, models, onboarding, theme};
 
 pub fn run() {
@@ -43,6 +44,7 @@ pub fn run() {
                 Ok(opened) => opened,
                 Err(error) => fail(&format!("Không mở được cửa sổ. Máy cần trình điều khiển đồ họa mới hơn (Metal, Direct3D 11 hoặc Vulkan). Chi tiết: {error:#}")),
             };
+            cx.update(|cx| Updates::global(cx).update(cx, Updates::watch));
             while let Some(paths) = opened.recv().await {
                 // Fails only when the window is gone.
                 let _ = window.update(cx, |_, window, cx| shell.update(cx, |shell, cx| shell.open_paths(&paths, window, cx)));
@@ -65,6 +67,7 @@ fn prepare(cx: &mut App) -> Result<()> {
     models::init(cx);
     Assistant::init(cx);
     Library::init(cx);
+    Updates::init_here(cx);
     AppState::global(cx).update(cx, |state, cx| {
         state.check_core(cx);
         state.check_model(cx);
