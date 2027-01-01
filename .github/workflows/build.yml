@@ -208,8 +208,8 @@ jobs:
           - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 76, release: true }
           - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 99, release: true }
           # the oldest system the release supports: glibc 2.35
-          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 99, release: true }
-          - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 99, release: false }
+          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 95, release: true }
+          - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 93, release: false }
     env:
       OLD: 0.4.10
       VERSION: ${{ needs.version.outputs.version }}
