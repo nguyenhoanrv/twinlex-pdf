@@ -39,6 +39,7 @@ pub mod page_text;
 pub mod pages;
 pub mod paragraphs;
 pub mod parallel;
+pub mod picture;
 pub mod pipeline;
 pub mod polish;
 pub mod python_core;

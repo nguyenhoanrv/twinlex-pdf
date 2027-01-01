@@ -3,7 +3,7 @@
 //! It runs on Core ML on macOS and on the processor elsewhere. Core ML compiles the model every time it is loaded (about 5 s), so the compiled
 //! one (about 180 MB) is kept in the user's cache. [`Model`] is dropped after the last page: the run then waits minutes for the translation.
 
-mod picture;
+pub(crate) mod picture;
 pub(crate) mod split;
 
 use std::path::Path;

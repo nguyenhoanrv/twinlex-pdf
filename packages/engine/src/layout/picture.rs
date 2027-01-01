@@ -67,7 +67,7 @@ impl Picture {
 }
 
 /// OpenCV's bilinear `resize` of a picture with three bytes a pixel.
-fn resize(source: &[u8], width: usize, height: usize, to_width: usize, to_height: usize) -> Vec<u8> {
+pub(crate) fn resize(source: &[u8], width: usize, height: usize, to_width: usize, to_height: usize) -> Vec<u8> {
     let resize = if cfg!(target_arch = "aarch64") { resize_arm } else { resize_fixed_point };
     resize(source, [width, height], [to_width, to_height])
 }
