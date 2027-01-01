@@ -348,3 +348,26 @@ fn an_append_says_before_it_costs_anything_that_a_rebuild_has_to_come_first() {
     let (error, started) = append(map_of(&[("a", "A"), ("b", "BẢN SỬA")]));
     assert!(error.contains("1 đoạn đã bỏ chỗ sửa tay") && !started, "{error}");
 }
+
+/// BabelDOC has laid out a contents page as prose, and the request for its titles failed.
+#[test]
+fn prose_does_not_take_the_place_of_a_contents_page() {
+    let map = json!({"version": 1, "paragraphs": [{"page": 1, "kind": "toc"}, {"page": 2, "kind": "body"}]});
+    let (answers, _place) = change_book(Options::default(), json!({}), &[("paragraphs.json", map)], |job| {
+        let part = || Part { home: job.home.clone(), table: PathBuf::new(), is_append: true, new_pages: BTreeSet::new(), is_spliced: true };
+        let text = job.text.clone();
+        [&[1][..], &[2], &[]].map(|skipped| {
+            let work = tempfile::tempdir().unwrap();
+            let input =
+                Input { pdf: TEXT_PDF.into(), out_dir: work.path().into(), text: text.clone(), selected: None, lang: "en", part: Some(part()) };
+            let mut answer = None;
+            let steps = |job: Job<'_>| {
+                answer = Some(job.ensure_no_prose(skipped).is_ok());
+                Ok(())
+            };
+            run_steps(input, job.tools, job.run, steps).unwrap();
+            answer.unwrap()
+        })
+    });
+    assert_eq!(answers, [false, true, true]);
+}

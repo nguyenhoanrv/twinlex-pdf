@@ -45,6 +45,7 @@ impl Job<'_> {
         finishing(self.progress, "Dựng lại trang mục lục", 0.1);
         let records = match without_panic(|| self.redraw_contents(prepared, translator, &translated.pdf)) {
             Ok((pages, skipped, texts)) => {
+                self.ensure_no_prose(&skipped)?;
                 if !pages.is_empty() {
                     self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
                 }
@@ -73,6 +74,17 @@ impl Job<'_> {
         };
         records.retain(|record| record["page"].as_u64().is_some_and(|page| !own.contains(&(page as usize).wrapping_sub(1))));
         Ok((records, &translated | &own))
+    }
+
+    /// Refuses to put the prose that BabelDOC makes of a contents page in the place of one that was drawn before. `skipped` from 1.
+    pub(super) fn ensure_no_prose(&self, skipped: &[usize]) -> anyhow::Result<()> {
+        let Some(part) = self.input.part.as_ref().filter(|_| !skipped.is_empty()) else { return Ok(()) };
+        let map = read_map(&part.home).unwrap_or_default();
+        let drawn = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten().filter(|record| record["kind"] == "toc");
+        let drawn: BTreeSet<usize> = drawn.filter_map(|record| Some(record["page"].as_u64()? as usize)).collect();
+        let lost: BTreeSet<usize> = skipped.iter().copied().filter(|page| drawn.contains(page)).collect();
+        anyhow::ensure!(lost.is_empty(), "chưa dịch được tên mục của trang mục lục {}: giữ nguyên bản dịch cũ, hãy thử lại", listed(lost));
+        Ok(())
     }
 
     /// Repairs headings, references and lists. `records` get their new places.

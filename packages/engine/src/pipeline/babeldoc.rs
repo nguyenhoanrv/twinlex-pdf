@@ -120,9 +120,6 @@ impl Pass<'_> {
             }),
         };
         let translated = engine.translate(document, &ask, hooks)?;
-        if let Some(error) = self.translator.failure() {
-            return Err(error.into()); // a translation with gaps is not a finished one; the next run fills them
-        }
         let translations = translations(&translated.tracking);
 
         let document = engine.typeset(translated.document, hooks)?;

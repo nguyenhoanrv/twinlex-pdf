@@ -35,6 +35,7 @@ use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::merge::Merger;
 use crate::page_text::count_chars;
+use crate::out_dir::read_map;
 use crate::pages::{canonical, to_spec};
 use crate::out_dir::RESULT_FILE;
 use crate::paragraphs::{self, Generator};
@@ -46,7 +47,7 @@ use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, core_table};
 use crate::splice::light_copy;
 use crate::text::one_line;
-use crate::translator::{Setup, Translator};
+use crate::translator::{Former, Setup, Translator};
 
 pub(super) const MEMORY_FILE: &str = "translations.json";
 /// The memory while the run goes; it takes the name of the old one at the end.
@@ -355,6 +356,10 @@ impl Job<'_> {
         if self.options.figure_labels {
             self.log("   lõi Rust chưa có bước dịch chữ trong hình: bỏ qua");
         }
+        // no step after this one asks a model: a translation with gaps is not a finished one, and the next run fills them
+        if let Some(error) = translator.failure() {
+            return Err(error.into());
+        }
         let records = self.paragraphs(&prepared, &translated, contents)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
         self.put_in_place(&prepared, &translated, records, &translator, &work.0)
@@ -536,6 +541,15 @@ impl Job<'_> {
             review: options.review.then(|| self.models.review.model()),
             source_lang: self.input.lang.into(),
             memory: prepared.memory.clone(),
+            former: self.input.part.as_ref().map(|part| {
+                let mut memory = Memory::new(Some(part.home.join(MEMORY_FILE)), self.input.lang);
+                memory.load(None);
+                let map = read_map(&part.home).unwrap_or_default();
+                let records = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
+                let translated = records.filter(|record| !edits::is_in_source(record));
+                let translated = translated.filter_map(|record| record["source_key"].as_str().map(str::to_owned)).collect();
+                Former { memory, translated, is_rebuild: !part.is_append }
+            }),
             overrides: prepared.overrides.clone(),
             replay: prepared.replay,
             resume: Some(self.resume.clone()),
@@ -592,6 +606,10 @@ impl Job<'_> {
             self.log(format!(
                 "   {cut} câu trả lời bị cắt ở giới hạn độ dài của model đã bị bỏ; đoạn nào không dịch lại được thì giữ nguyên văn"
             ));
+        }
+        let former = translator.stat("former");
+        if former > 0 {
+            self.log(format!("   {former} đoạn model không dịch lại được: giữ câu dịch cũ"));
         }
         self.note_refused_edits(&translator);
         self.time("translate_s", since);

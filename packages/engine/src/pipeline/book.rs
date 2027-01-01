@@ -134,11 +134,6 @@ impl Task {
             Self::RebuildPages(pages) | Self::RebuildAll(pages) => pages.clone(),
         }
     }
-
-    /// What goes on, for a message about what failed.
-    fn what(&self) -> &'static str {
-        if matches!(self, Self::Append { .. }) { "dịch thêm" } else { "dựng lại" }
-    }
 }
 
 impl<'a> Job<'a> {
@@ -257,7 +252,6 @@ impl<'a> Job<'a> {
             part: Some(Part { home: self.home.clone(), table, is_append, new_pages, is_spliced: !matches!(task, Task::RebuildAll(_)) }),
         };
         let made = run::run(input, Tools { options: &options, ..self.tools }, self.run).and_then(|resume| {
-            self.refuse_failed_requests(task)?;
             if !matches!(task, Task::RebuildAll(_)) {
                 let what = if is_append { "Ghép trang vào cuốn sách" } else { "Ghép các trang dựng lại vào cuốn sách" };
                 finishing(self.tools.progress, what, 1.0);
@@ -271,18 +265,6 @@ impl<'a> Job<'a> {
             self.note_failure(error, work);
         }
         made
-    }
-
-    /// Stricter than an ordinary run, which ends only when a paragraph has no answer: pages do not replace those of a good translation when
-    /// any request failed, also one that was repeated with success or that the provider refused.
-    fn refuse_failed_requests(&self, task: &Task) -> anyhow::Result<()> {
-        let errors = self.run.result["proxy_stats"]["errors"].as_u64().unwrap_or(0);
-        anyhow::ensure!(
-            errors == 0,
-            "{errors} request tới nhà cung cấp bị lỗi trong lúc {}; giữ nguyên bản dịch cũ",
-            task.what()
-        );
-        Ok(())
     }
 
     /// Leaves what happened in `last-run.json`; `result.json` stays that of the translation.
