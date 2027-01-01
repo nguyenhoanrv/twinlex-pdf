@@ -175,11 +175,11 @@ does (`src/onnx.rs`).
 Whole translations are tested by the Python core's tests, which then start the engine instead of the Python core:
 
 ```bash
-TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py
+TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py \
+  packages/core/tests/test_parmap.py packages/core/tests/test_rebuild.py packages/core/tests/test_append.py packages/core/tests/test_retranslate.py
 ```
 
-Only the tests that start the command `twinlex` change. Two of them fail until the engine redraws contents pages: `test_toc_map` and
-`test_toc_rows`.
+Only the tests that start the command `twinlex` change.
 
 ## Desktop tests
 
