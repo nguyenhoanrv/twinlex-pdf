@@ -31,7 +31,7 @@ unrelated = [
     "biome.jsonc",
 ]
 # Exceptions inside the folders above: files the tests do read. Add one when a test starts reading such a file.
-related = ["apps/desktop/src/translate/fixtures/"]
+related = []
 
 [[shards]]
 name = "edits"

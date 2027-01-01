@@ -177,7 +177,7 @@ fn pages_typed_by_the_user() {
 
 #[test]
 fn the_language_is_guessed_like_the_core_does() {
-    let cases: Value = serde_json::from_str(include_str!("fixtures/source-lang-cases.json")).unwrap();
+    let cases: Value = serde_json::from_str(include_str!("../../../../packages/contracts/fixtures/source-lang-cases.json")).unwrap();
     let cases = cases["cases"].as_array().unwrap();
     for case in cases {
         let found = match guess(Scripts::of(case["text"].as_str().unwrap())) {

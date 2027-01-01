@@ -2,8 +2,8 @@
 
 The core determines the language ONCE at the start of a translation (`resolve`, scans included) and then passes it on: BabelDOC's
 `--lang-in`, the OCR code, the prompt, the glossary, the cache key. Detection uses the share of kana and kanji among the PDF's
-letters, with no extra library; the app (TypeScript) computes the same rule from pdf.js text, with shared test cases in
-`apps/desktop/src/translate/fixtures/source-lang-cases.json`.
+letters, with no extra library; the app computes the same rule from the text it has read, with shared test cases in
+`packages/contracts/fixtures/source-lang-cases.json`.
 """
 
 from __future__ import annotations

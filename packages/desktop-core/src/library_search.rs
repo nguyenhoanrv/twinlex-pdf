@@ -1,7 +1,7 @@
 //! Full-text search in the paragraphs of every document in the library (the ⌘K palette). Read-only.
 //!
-//! A query typed without any diacritic matches text with or without them; a query with diacritics matches them exactly. The same rules are in
-//! `src/palette/find-match.ts`, and both run the cases of `src/palette/fold-cases.json`.
+//! A query typed without any diacritic matches text with or without them; a query with diacritics matches them exactly. The cases are in
+//! `packages/contracts/fixtures/fold-cases.json`.
 
 use crate::backend::{Backend, blocking};
 use crate::recents::RecentEntry;
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn matches_like_the_palette() {
-        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../../apps/desktop/src/palette/fold-cases.json")).unwrap();
+        let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!("../../contracts/fixtures/fold-cases.json")).unwrap();
         for case in cases {
             let text = case["text"].as_str().unwrap();
             let query = case["query"].as_str().unwrap();

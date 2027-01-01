@@ -1,9 +1,9 @@
-"""Generates the cross-check cases for the app's manual-edit guard (`apps/desktop/src/state/edits.ts`, function `overrideProblem`).
+"""Generates the cross-check cases for the app's manual-edit guard (`problem` of `apps/desktop-gpui/src/edits/guard.rs`).
 
 Runs the core's own `override_problem` (packages/core/src/twinlex/review.py) on each case and writes the results to
-`packages/contracts/fixtures/override-guard-cases.json`; the app's test reads this file and requires the TS version to return exactly that.
+`packages/contracts/fixtures/override-guard-cases.json`; the app's test reads this file and requires its own version to return exactly that.
 
-  uv run python apps/desktop/scripts/gen-override-guard-cases.py
+  uv run python packages/contracts/scripts/gen-override-guard-cases.py
 
 Note: the core checks the translation AFTER `strip()` (`edits.load_overrides`), so each case is checked with both the raw and the
 stripped text.
@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]  # apps/desktop/scripts/ -> repository root
+ROOT = Path(__file__).resolve().parents[3]  # packages/contracts/scripts/ -> repository root
 sys.path.insert(0, str(ROOT / "packages" / "core" / "src"))
 from twinlex.review import override_problem  # noqa: E402
 
@@ -96,7 +96,7 @@ def run_cases() -> list[dict]:
 def main() -> None:
     target = ROOT / "packages/contracts/fixtures/override-guard-cases.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = {"generated_by": "apps/desktop/scripts/gen-override-guard-cases.py", "cases": run_cases()}
+    payload = {"generated_by": "packages/contracts/scripts/gen-override-guard-cases.py", "cases": run_cases()}
     target.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(payload['cases'])} ca -> {target}")
 

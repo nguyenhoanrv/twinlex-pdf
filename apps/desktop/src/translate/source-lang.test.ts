@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import cases from "./fixtures/source-lang-cases.json";
+import cases from "../../../../packages/contracts/fixtures/source-lang-cases.json";
 import { detect, detectCounts, detectPages, NO_COUNTS, scriptCounts, sourceLangOf } from "./source-lang";
 
 describe("nhận ngôn ngữ nguồn", () => {

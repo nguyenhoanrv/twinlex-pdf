@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findMatch } from "./find-match";
-import cases from "./fold-cases.json";
+import cases from "../../../../packages/contracts/fixtures/fold-cases.json";
 
 describe("so khớp của bảng lệnh", () => {
   it.each(cases)("$text / $query", ({ text, query, hit }) => {
