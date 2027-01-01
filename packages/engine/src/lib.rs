@@ -42,6 +42,7 @@ pub mod pipeline;
 pub mod polish;
 pub mod python_core;
 pub mod redact;
+pub mod replace;
 pub mod resume;
 pub mod review;
 pub mod runs;

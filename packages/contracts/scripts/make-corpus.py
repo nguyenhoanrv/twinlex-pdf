@@ -341,7 +341,7 @@ REVIEW = [
 
 # ---------- translations.json, glossary-user.applied.json ----------
 
-MEMORY = {"version": 1, "model": "openai/gpt-5-mini", "source_lang": "en", "items": {
+MEMORY = {"version": 1, "model": "openai/gpt-5-mini", "source_lang": "en", "glossary_sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "items": {
     "11aaaaaaaaaaaaaa": {"src": "Sparse routing reduces the cost of {v1} translation.", "out": "Định tuyến thưa giảm chi phí dịch <style id='1'>{v1}</style>."},
     "12aaaaaaaaaaaaaa": {"src": "Table 3", "out": "Bảng 3"},
 }}
@@ -534,7 +534,7 @@ def corpus_files() -> dict[str, str]:
     f["corpus-invalid/review/missing-source-key.jsonl"] = core_lines(without(REVIEW[1], "source_key"))
     # translations.json
     f["corpus/translations/current.json"] = core(MEMORY)
-    f["corpus/translations/older-no-source-lang.json"] = core(without(MEMORY, "source_lang"))
+    f["corpus/translations/older-no-source-lang.json"] = core(without(MEMORY, "source_lang", "glossary_sha256"))
     f["corpus/translations/readable/one-broken-item.json"] = core({**MEMORY, "items": {**MEMORY["items"], "broken": {"src": "x", "out": 5}}})
     f["corpus-invalid/translations/version-string.json"] = core({**MEMORY, "version": "1"})
     f["corpus-invalid/translations/items-array.json"] = core({**MEMORY, "items": []})

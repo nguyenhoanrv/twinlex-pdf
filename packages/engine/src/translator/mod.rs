@@ -1,7 +1,8 @@
-//! Translates the paragraphs BabelDOC asks for: an edit of the user, the translation memory, the partial work of an earlier run, or the
+//! Translates the paragraphs BabelDOC asks for: an edit of the user, the partial work of an earlier run, the translation memory, or the
 //! model, in this order.
 //!
-//! An edit always wins. The memory answers only with `replay`. A reference entry stays as it is. Everything else is drafted by the model and,
+//! An edit always wins. What an unfinished run paid for is newer than the memory of the translation that is there. The memory answers only
+//! with `replay`. A reference entry stays as it is. Everything else is drafted by the model and,
 //! with the review on, checked by a second call; guards compare the result with the source, and the draft stays when they refuse it.
 //!
 //! After the first error that no later call can get past (`LlmError::stops_run`), no model is called again. BabelDOC would otherwise leave the
@@ -190,15 +191,15 @@ impl Translator {
                 Some(reason) => drop(self.state().rejected.entry(key.clone()).or_insert(reason)),
             }
         }
-        if let Some(found) = self.setup.memory.get(&key).filter(|_| self.setup.replay) {
-            return Some((found, "memory"));
-        }
         if let Some((resume, found)) = self.setup.resume.as_ref().and_then(|resume| Some((resume, resume.get(&key)?))) {
             if self.state().replayed.insert(key.clone()) {
                 resume.reviews(&key).into_iter().for_each(|review| self.write_review(review));
             }
             self.setup.memory.put(&key, source, &found); // the memory holds the whole document when the run ends
             return Some((found, "resume"));
+        }
+        if let Some(found) = self.setup.memory.get(&key).filter(|_| self.setup.replay) {
+            return Some((found, "memory"));
         }
         self.is_reference(source).then(|| {
             self.remember(source, source);

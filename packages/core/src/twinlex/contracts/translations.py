@@ -40,6 +40,10 @@ class TranslationMemoryFile(BaseModel):
     """
     Always written since 2026-11-27; missing before (then English).
     """
+    glossary_sha256: StrictStr | None = None
+    """
+    Written by the Rust engine only: sha256 of the glossary table the translations were made with, before the user's terms. That engine answers from the memory only when the table in use has the same content; without this key it compares the `glossary` of result.json and the age of the files.
+    """
     items: dict[str, MemoryItem]
     """
     `source_key` to its entry.

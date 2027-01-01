@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
-use super::run::{Input, WorkFolder, has_outputs, prune_review_log, run_steps};
+use super::run::{Input, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
 use crate::cancel::CancellationToken;
@@ -13,6 +13,7 @@ use crate::downloads::{File, Hash, Package, Source};
 use crate::file_errors::code_of;
 use crate::glossary::GlossaryError;
 use crate::llm::LlmError;
+use crate::memory::Memory;
 use crate::tests::support::{TEXT_PDF, variables};
 
 /// The events of a run.
@@ -211,4 +212,26 @@ fn a_panic_leaves_the_records_of_the_run() {
     assert_eq!((&result["status"], &result["cost_usd"]), (&json!("error"), &json!(0)));
     let ledger = std::fs::read_to_string(place.path().join("runs.jsonl")).unwrap();
     assert_eq!(ledger.lines().count(), 1, "{ledger}");
+}
+
+#[test]
+fn the_memory_answers_only_for_the_table_it_was_made_with() {
+    let result = |glossary: &Path| json!({"status": "ok", "finished_at": "t", "glossary": glossary}).to_string();
+    let place = folder(&[("a.glossary.csv", "source,target\n".into()), ("other.csv", "source,target\n".into())]);
+    std::fs::write(place.path().join("translations.json"), "{}").unwrap();
+    let (own, other) = (place.path().join("a.glossary.csv"), place.path().join("other.csv"));
+    let mut memory = Memory::new(None, "en");
+    let fits = |memory: &Memory, glossary: &Path| is_made_with(memory, glossary, "h1", place.path());
+
+    memory.glossary = Some("h1".into());
+    assert!(fits(&memory, &own) && fits(&memory, &other), "the content counts, not the file");
+    memory.glossary = Some("h0".into());
+    assert!(!fits(&memory, &own));
+
+    memory.glossary = None; // made by the Python core
+    assert!(!fits(&memory, &own), "no finished translation");
+    std::fs::write(place.path().join("result.json"), result(Path::new("/moved/a.glossary.csv"))).unwrap();
+    assert!(fits(&memory, &own) && !fits(&memory, &other));
+    std::fs::File::options().write(true).open(&own).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(9)).unwrap();
+    assert!(!fits(&memory, &own), "the table was made again since");
 }

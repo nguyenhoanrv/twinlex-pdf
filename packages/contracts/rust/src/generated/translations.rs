@@ -15,6 +15,9 @@ pub struct MemoryItem {
 #[doc = "`<out>/translations.json`, the translation memory (`memory.TranslationMemory.save`): source text the proxy received to its final translation. Written by the core (atomic, compact); read by the core (`load`: whole file refused on another version, model or source language; items that are not two strings are dropped one by one) and by Rust (`load_rebuild_baseline`, read only: `version` 1, then `out` of each item, other items dropped)."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, PartialEq)]
 pub struct TranslationMemoryFile {
+    #[doc = "Written by the Rust engine only: sha256 of the glossary table the translations were made with, before the user's terms. That engine answers from the memory only when the table in use has the same content; without this key it compares the `glossary` of result.json and the age of the files."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub glossary_sha256: ::std::option::Option<::std::string::String>,
     #[doc = "`source_key` to its entry."]
     pub items: ::std::collections::BTreeMap<::std::string::String, MemoryItem>,
     #[doc = "Always written: model that produced the translations; may be null."]

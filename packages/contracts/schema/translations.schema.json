@@ -9,6 +9,7 @@
     "version": { "description": "Always 1.", "type": "integer", "minimum": 0 },
     "model": { "description": "Always written: model that produced the translations; may be null.", "type": ["string", "null"] },
     "source_lang": { "description": "Always written since 2026-11-27; missing before (then English).", "type": "string", "enum": ["en", "ja"] },
+    "glossary_sha256": { "description": "Written by the Rust engine only: sha256 of the glossary table the translations were made with, before the user's terms. That engine answers from the memory only when the table in use has the same content; without this key it compares the `glossary` of result.json and the age of the files.", "type": "string" },
     "items": {
       "description": "`source_key` to its entry.",
       "type": "object",

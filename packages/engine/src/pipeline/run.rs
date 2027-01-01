@@ -38,6 +38,7 @@ use crate::page_text::count_chars;
 use crate::pages::{canonical, to_spec};
 use crate::paragraphs::{self, Generator};
 use crate::redact::redact;
+use crate::replace::{Replacement, replace_all};
 use crate::resume::Resume;
 use crate::runs::{self, Run};
 use crate::settings::Settings;
@@ -48,6 +49,7 @@ use crate::translator::{Setup, Translator};
 const MEMORY_FILE: &str = "translations.json";
 /// The memory while the run goes; it takes the name of the old one at the end.
 const NEW_MEMORY_FILE: &str = ".translations.new.json";
+const RESULT_FILE: &str = "result.json";
 const REVIEW_FILE: &str = "review.jsonl";
 const WORK_FOLDER: &str = ".map-work";
 
@@ -198,13 +200,13 @@ pub(super) fn run_steps(
     let result = &mut run.result;
     if let Some(models) = &models {
         run.usage = models.usage();
-        if result.get("usage").is_none() {
+        if finished.is_err() {
             set_costs(result, &run.usage); // a failed run has spent money too
         }
     }
     let log = |message: String| progress.log(message);
     match &finished {
-        Ok(()) => result["status"] = "ok".into(),
+        Ok(()) => {} // its result is in place with the other files
         Err(_) if blocking.cancel.is_cancelled() => result["status"] = "cancelled".into(),
         Err(error) => {
             result["error"] = redact(&format!("{error:#}")).into();
@@ -222,12 +224,13 @@ pub(super) fn run_steps(
     if let Some(Err(e)) = resume.as_ref().map(|resume| resume.save(true)) {
         log(format!("   cảnh báo: không ghi được phần dở dang: {e}"));
     }
-    result["elapsed_s"] = elapsed(clock, run.download_s).into();
-    result["finished_at"] = runs::now().into();
-    let is_ok = result["status"] == "ok";
-    // a failed or cancelled run must not hide the good translation that is there
-    let hides = !is_ok && read_result(&out_dir).is_some_and(|old| is_good(&old) && has_outputs(&old));
-    write_atomic(&out_dir.join(if hides { "last-run.json" } else { "result.json" }), &indented(result, 2))?;
+    if finished.is_err() {
+        result["elapsed_s"] = elapsed(clock, run.download_s).into();
+        result["finished_at"] = runs::now().into();
+        // it must not hide the good translation that is there
+        let hides = read_result(&out_dir).is_some_and(|old| is_good(&old) && has_outputs(&old));
+        write_atomic(&out_dir.join(if hides { "last-run.json" } else { RESULT_FILE }), &indented(result, 2))?;
+    }
     finished?;
     if let Err(e) = prune_review_log(&out_dir, &run.run_id) {
         log(format!("   cảnh báo: không dọn được nhật ký soát cũ: {e}")); // the app only reads the lines of the run
@@ -285,6 +288,20 @@ pub(super) fn prune_review_log(out_dir: &Path, run_id: &str) -> io::Result<()> {
     write_atomic(&path, &text.lines().filter(is_kept).map(|line| format!("{line}\n")).collect::<String>())
 }
 
+/// Whether the translations of the finished translation in `out_dir` were made with `glossary`, the table in use, whose content has this hash.
+pub(super) fn is_made_with(memory: &Memory, glossary: &Path, hash: &str, out_dir: &Path) -> bool {
+    if let Some(made_with) = &memory.glossary {
+        return made_with == hash;
+    }
+    // the Python core does not note it: the result then has to name this table, and the memory must not be older
+    let result = read_result(out_dir).filter(is_good);
+    let Some(named) = result.as_ref().and_then(|result| result["glossary"].as_str()).map(Path::new) else { return false };
+    let is_own = glossary.parent() == Some(out_dir) && named.file_name() == glossary.file_name(); // the folder may have been moved
+    let changed = |path: &Path| path.metadata().and_then(|found| found.modified());
+    let is_newer = || matches!((changed(glossary), changed(&out_dir.join(MEMORY_FILE))), (Ok(table), Ok(memory)) if table <= memory);
+    (is_own || named == glossary) && is_newer()
+}
+
 impl Job<'_> {
     fn log(&self, message: impl std::fmt::Display) {
         let message = message.to_string();
@@ -318,7 +335,7 @@ impl Job<'_> {
             }
         }
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
-        self.put_in_place(&prepared, &translated)
+        self.put_in_place(&prepared, &translated, &work.0)
     }
 
     fn open_partial_work(&self) -> anyhow::Result<()> {
@@ -408,24 +425,20 @@ impl Job<'_> {
         Ok(path)
     }
 
-    /// Whether the translations in the memory were made with the table in use.
-    fn memory_fits(&self, memory: &Path) -> bool {
-        let Some(given) = &self.options.glossary else { return self.run.result["glossary_reused"] == true };
-        let changed = |path: &Path| path.metadata().and_then(|found| found.modified());
-        matches!((changed(given), changed(memory)), (Ok(table), Ok(memory)) if table <= memory)
-    }
-
     /// The translation memory, and the user's edits over the glossary and the paragraphs.
     ///
-    /// The memory answers when the same model made it with the same glossary, so that translating again costs nothing; and always when there
-    /// are edits, which belong to its paragraphs.
+    /// The memory answers when the same model made it with the same glossary, so that translating again costs nothing.
     fn load_memory(&mut self, mut glossary: PathBuf) -> anyhow::Result<Prepared> {
         let out_dir = self.input.out_dir.clone();
         let old = out_dir.join(MEMORY_FILE);
         let mut memory = Memory::new(Some(old.clone()), self.input.lang);
-        let has_edits = !edits::load_overrides(&out_dir, |_| None).0.is_empty();
-        let replay = !self.options.ignore_cache && (has_edits || self.memory_fits(&old)) && memory.load(Some(&self.settings.model));
-        memory.model = Some(self.settings.model.clone());
+        let hash = sha256_of(&glossary)?;
+        let is_loaded = !self.options.ignore_cache && memory.load(Some(&self.settings.model));
+        let replay = is_loaded && is_made_with(&memory, &glossary, &hash, &out_dir);
+        if !replay {
+            memory.clear();
+        }
+        (memory.model, memory.glossary) = (Some(self.settings.model.clone()), Some(hash));
         memory.path = Some(out_dir.join(NEW_MEMORY_FILE));
 
         let user_terms = edits::load_user_glossary(&out_dir);
@@ -541,7 +554,8 @@ impl Job<'_> {
         self.run.result["override_rejected"] = all.into();
     }
 
-    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated) -> anyhow::Result<()> {
+    /// Writes everything that belongs to the translation into `work`, and then puts it in place as a whole.
+    fn put_in_place(&mut self, prepared: &Prepared, translated: &Translated, work: &Path) -> anyhow::Result<()> {
         let (since, out_dir) = (Instant::now(), self.input.out_dir.clone());
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
@@ -549,24 +563,15 @@ impl Job<'_> {
         prepared.memory.save(true)?;
 
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));
-        std::fs::rename(&translated.pdf, &output)?;
         let pdf_name = self.input.pdf.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let map = paragraphs::write(&out_dir, &pdf_name, &records, self.started_at, self.generator);
+        let map = paragraphs::write(work, &pdf_name, &records, self.started_at, self.generator)?;
+        let map_place = out_dir.join(paragraphs::FILE_NAME);
         let result = &mut self.run.result;
         result["outputs"] = json!([output.to_string_lossy()]);
         result["paragraph_map_llm_items"] = 0.into();
-        match &map {
-            Ok(path) => {
-                result["paragraph_map"] = path.to_string_lossy().into();
-                result["paragraph_count"] = records.len().into();
-                self.log(format!("   {} đoạn -> {}", records.len(), path.display()));
-            }
-            Err(e) => {
-                let _ = remove_if_there(&out_dir.join(paragraphs::FILE_NAME)); // the map of another PDF
-                result["paragraph_map_error"] = e.to_string().into();
-                self.log(format!("   cảnh báo: không ghi được bản đồ đoạn: {e}"));
-            }
-        }
+        result["paragraph_map"] = map_place.to_string_lossy().into();
+        result["paragraph_count"] = records.len().into();
+        self.log(format!("   {} đoạn -> {}", records.len(), map_place.display()));
         self.time("map_s", since);
 
         finishing(self.progress, "Ghi kết quả", 1.0);
@@ -579,13 +584,26 @@ impl Job<'_> {
         if result["cost_usd"].is_null() && result["billing"] == "api" {
             result["cost_note"] = "có lượt không biết giá (nhà cung cấp không báo giá và danh mục không có giá của model)".into();
         }
-        edits::save_applied(&out_dir, &prepared.user_terms)?;
-        std::fs::rename(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE))?;
+        result["status"] = "ok".into();
+        result["finished_at"] = runs::now().into();
         result["elapsed_s"] = elapsed(self.clock, self.run.download_s).into();
         let total = self.input.text.len();
         let pages = self.input.selected.as_ref().and_then(|selected| canonical(selected, total));
         let segment = segment_of(result, pages, &runs::now());
         result["segments"] = json!([segment]);
+        let result_file = work.join(RESULT_FILE);
+        write_atomic(&result_file, &indented(result, 2))?;
+        edits::save_applied(work, &prepared.user_terms)?;
+
+        let put = |new: PathBuf, place: PathBuf| Replacement { new: Some(new), place };
+        let files = [
+            put(translated.pdf.clone(), output.clone()),
+            put(map, map_place),
+            put(work.join(edits::APPLIED_FILE), out_dir.join(edits::APPLIED_FILE)),
+            put(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE)),
+            put(result_file, out_dir.join(RESULT_FILE)), // last: it says that the translation is good
+        ];
+        replace_all(&files, &work.join("old"))?;
 
         let tokens = |of: fn(&crate::llm::Usage) -> u64| self.run.usage.iter().map(|(_, usage)| of(usage)).sum::<u64>();
         let cost = self.run.result["cost_usd"].as_f64().map(|cost| format!(" | ≈ {cost:.4} USD")).unwrap_or_default();

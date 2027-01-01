@@ -7,6 +7,7 @@ use crate::edits::Overrides;
 use crate::json::line;
 use crate::memory::Memory;
 use crate::merge::Merger;
+use crate::resume::Resume;
 use crate::review::requests::{split_batch, with_items};
 use crate::translator::{Setup, Translator};
 
@@ -157,4 +158,17 @@ fn a_cut_review_keeps_the_draft() {
     let model = Script::new([Ok("Bản nháp đầy đủ.".into()), Err(error("bị cắt", "truncated"))]);
     let translator = Translator::new(Setup::new(model.model(), Some(model.model())));
     assert_eq!(translator.answer(&single("A sentence.")).unwrap(), "Bản nháp đầy đủ.");
+}
+
+#[test]
+fn work_an_unfinished_run_paid_for_is_newer_than_the_memory() {
+    let home = tempfile::tempdir().unwrap();
+    let resume = Arc::new(Resume::new(home.path(), json!({})));
+    resume.put(&key("alpha"), "alpha", "MỚI", vec![]);
+    let memory = Arc::new(Memory::new(None, "en"));
+    memory.put(&key("alpha"), "alpha", "CŨ");
+    let (model, prompts) = echo(&[]);
+    let translator = Translator::new(Setup { memory: memory.clone(), resume: Some(resume), replay: true, ..Setup::new(model, None) });
+    assert_eq!(translator.answer(&single("alpha")).unwrap(), "MỚI");
+    assert!(memory.get(&key("alpha")).as_deref() == Some("MỚI") && prompts.lock().unwrap().is_empty());
 }

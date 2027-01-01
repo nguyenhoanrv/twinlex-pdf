@@ -145,6 +145,12 @@ The translation memory: source text the proxy received (key `source_key`) → fi
 model that translated it and the source language. It is written to a temporary file during the run and replaces
 `translations.json` only when the run succeeds, so a cancel or a failure midway does not lose the old memory.
 
+The Rust engine also writes `glossary_sha256`, the hash of the glossary table the translations were made with. A later
+run with the same model and the same table answers from the memory and calls no model; with another table it does not.
+What an unfinished run has paid for (`.resume.json`) is asked first, because it is newer. Turning the review on for a
+translation that is there reviews nothing, as with the Python core: only paragraphs that are translated again are
+reviewed.
+
 ### `overrides.json`
 
 Paragraphs the user edited: `{"version": 1, "items": {paragraph id: {"source_key", "src_text", "translation"}}}`.

@@ -112,3 +112,17 @@ fn a_file_is_replaced_in_one_step() {
     write_atomic(&path, "hai").unwrap();
     assert_eq!((std::fs::read_to_string(&path).unwrap().as_str(), names(folder.path()).len()), ("hai", 1));
 }
+
+#[test]
+fn the_glossary_it_was_made_with_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("translations.json");
+    let mut memory = at(&path);
+    memory.glossary = Some("h1".into());
+    memory.put("k", "a", "b");
+    memory.save(false).unwrap();
+    let mut again = at(&path);
+    assert!(again.load(None) && again.glossary.as_deref() == Some("h1"));
+    again.clear();
+    assert!(again.is_empty() && again.get("k").is_none());
+}

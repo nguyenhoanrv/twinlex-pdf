@@ -40,6 +40,8 @@ pub struct Memory {
     pub source_lang: String,
     /// The model that made the translations.
     pub model: Option<String>,
+    /// The sha256 of the glossary table they were made with; the files of the Python core do not say it.
+    pub glossary: Option<String>,
     state: Mutex<State>,
     /// Held while writing: an older state must not replace a newer one.
     writing: Mutex<()>,
@@ -55,7 +57,7 @@ fn source(item: &Value) -> &str {
 
 impl Memory {
     pub fn new(path: Option<PathBuf>, source_lang: &str) -> Self {
-        Self { path, source_lang: source_lang.to_owned(), model: None, state: Mutex::default(), writing: Mutex::default() }
+        Self { path, source_lang: source_lang.to_owned(), model: None, glossary: None, state: Mutex::default(), writing: Mutex::default() }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -80,6 +82,11 @@ impl Memory {
             state.items.insert(key.to_owned(), item);
             state.dirty = true;
         }
+    }
+
+    /// Forgets everything.
+    pub fn clear(&self) {
+        *self.state() = State { dirty: true, ..State::default() };
     }
 
     /// The source text of `key`.
@@ -113,6 +120,7 @@ impl Memory {
         let Some(Value::Object(mut items)) = data.remove("items") else { return false };
         items.retain(|_, item| item.get("src").is_some_and(Value::is_string) && translation(item).is_some());
         self.model = made_by;
+        self.glossary = data.get("glossary_sha256").and_then(Value::as_str).map(str::to_owned);
         *self.state() = State { items, dirty: false };
         true
     }
@@ -127,7 +135,12 @@ impl Memory {
                 return Ok(());
             }
             state.dirty = false;
-            line(&json!({"version": VERSION, "model": self.model, "source_lang": self.source_lang, "items": state.items}))
+            let mut content = json!({"version": VERSION, "model": self.model, "source_lang": self.source_lang});
+            if let Some(glossary) = &self.glossary {
+                content["glossary_sha256"] = glossary.as_str().into();
+            }
+            content["items"] = Value::Object(state.items.clone());
+            line(&content)
         };
         write_atomic(path, &text).inspect_err(|_| self.state().dirty = true)
     }
