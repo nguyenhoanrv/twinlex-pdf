@@ -84,20 +84,66 @@ def ocr_pdf(src: Path, dst: Path, lang: str = "eng", deskew: dict[int, float] | 
         return text_on_top(raw, dst)
 
 
-def text_on_top(src: Path, dst: Path) -> int:
+def buried_text_pages(pdf: Path, pages: list[int] | None) -> list[int]:
+    """The pages (0-based; `pages` limits the search) of a searchable scan whose hidden text was drawn before the picture that covers it.
+    BabelDOC translates that text in its place, so nobody would see the translation."""
+    import pymupdf
+
+    found = []
+    with pymupdf.open(str(pdf)) as doc:
+        for index in range(len(doc)) if pages is None else pages:
+            page = doc[index]
+            if not page.get_images():
+                continue
+            drawn = page.get_bboxlog()
+            texts = [i for i, (kind, _) in enumerate(drawn) if kind.endswith("-text")]
+            hidden = [i for i in texts if drawn[i][0] == "ignore-text"]
+            covers = [
+                i
+                for i, (kind, box) in enumerate(drawn)
+                if kind == "fill-image" and abs(pymupdf.Rect(box) & page.rect) > 0.5 * abs(page.rect)
+            ]
+            if hidden and len(hidden) == len(texts) and covers and covers[-1] > hidden[0]:
+                found.append(index)
+    return found
+
+
+MOVABLE = {"q", "Do", "BMC", "BDC", "EMC", "MP", "DP"}  # what may start a group of `text_on_top` that is drawn before the text
+
+
+def _without_frame(instructions: list) -> list:
+    """The instructions without the `q` ... `Q` that wraps all of them."""
+    depth = 0
+    for i, (_, op) in enumerate(instructions):
+        depth += {"q": 1, "Q": -1}.get(str(op), 0)
+        if depth == 0:
+            return _without_frame(instructions[1:-1]) if i == len(instructions) - 1 > 0 else instructions
+    return instructions
+
+
+def text_on_top(src: Path, dst: Path, pages: list[int] | None = None) -> int:
+    """Draws the text layer of the pages of `src` after their pictures. By default the text layer is a form, as OCRmyPDF makes it; on
+    `pages` (from `buried_text_pages`) it may also be text of the page itself. Returns how many pages changed."""
     import pikepdf
     from pikepdf import Name, Operator, parse_content_stream, unparse_content_stream
 
     moved = 0
     with pikepdf.open(str(src)) as pdf:
-        for page in pdf.pages:
+        for index, page in enumerate(pdf.pages):
+            if pages is not None and index not in pages:
+                continue
             groups, current, depth = [], [], 0
-            for operands, op in parse_content_stream(page):
+            instructions = list(parse_content_stream(page))
+            if pages is not None:
+                instructions = _without_frame(instructions)
+            for operands, op in instructions:
                 current.append((operands, op))
                 if op == Operator("q"):
                     depth += 1
                 elif op == Operator("Q"):
                     depth -= 1
+                elif op in (Operator("BT"), Operator("ET")):
+                    depth += 1 if op == Operator("BT") else -1
                 if depth == 0:
                     groups.append(current)
                     current = []
@@ -107,6 +153,8 @@ def text_on_top(src: Path, dst: Path) -> int:
 
             def is_text_group(group):
                 for operands, op in group:
+                    if pages is not None and op == Operator("BT"):
+                        return True
                     if op == Operator("Do") and operands:
                         xo = xobjects.get(operands[0])
                         if xo is not None and xo.get("/Subtype") == Name.Form:
@@ -115,6 +163,10 @@ def text_on_top(src: Path, dst: Path) -> int:
 
             text_groups = [g for g in groups if is_text_group(g)]
             other_groups = [g for g in groups if not is_text_group(g)]
+            if pages is not None and text_groups:
+                later = groups[groups.index(text_groups[0]) :]
+                if any(not is_text_group(g) and str(g[0][1]) not in MOVABLE for g in later):
+                    continue  # the page changes its coordinates or state in between: another order would draw it differently
             if text_groups and groups != other_groups + text_groups:
                 page.Contents = pdf.make_stream(unparse_content_stream([i for g in other_groups + text_groups for i in g]))
                 moved += 1

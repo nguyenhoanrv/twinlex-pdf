@@ -9,7 +9,7 @@ import secrets
 import shutil
 import sys
 import time
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from ...file_errors import file_code_of
 from ...glossary import glossary_terms, reference_region
 from ...llm import LLMError
 from ...math_rules import fill_rules
+from ...ocr import buried_text_pages, text_on_top
 from ...pages import parse_pages
 from ...review import Proxy, ProxyState
 from ...text_runs import join_characters, restore_order
@@ -186,6 +187,19 @@ class BabeldocPass:
     span: float = TRANSLATED
 
 
+def _uncover_text(source: Path, pages: list[int] | None, copy: Path, log: Callable[[str], None]) -> Path:
+    """The PDF to translate: `source`, or `copy` where the hidden text of a searchable scan is drawn above its picture (the translation
+    takes the place of that text)."""
+    buried = buried_text_pages(source, pages)
+    if not buried:
+        return source
+    lifted = copy.with_name("lifted.pdf")  # `source` may be `copy` itself
+    text_on_top(source, lifted, buried)
+    for index in buried_text_pages(lifted, buried):
+        log(f"   trang {index + 1}: không đưa được lớp chữ lên trên ảnh quét, bản dịch của trang có thể bị ảnh che")
+    return lifted.replace(copy)
+
+
 def babeldoc_run(
     job: BabeldocPass, settings: Settings, opts: TranslateOptions, glossary: Path, state: ProxyState, progress: Progress
 ) -> None:
@@ -200,6 +214,7 @@ def babeldoc_run(
     if pages and opts.spliced:  # BabelDOC works through every page of its input, also those it does not translate: empty those
         splice.light_copy(job.source, pages, copy)
         source = copy
+    source = _uncover_text(source, pages, copy, log)
     filled = 0
     try:
         filled = fill_rules(source, pages, copy)

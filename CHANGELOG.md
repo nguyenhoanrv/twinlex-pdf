@@ -11,6 +11,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Lần dịch đầu tiên sau khi cập nhật cần mạng để tải thêm 75 đến 106 MB, có hiện tiến độ và chỉ tải một lần. Sách tiếng Nhật tải thêm 27 MB font.
 - Từ ở cuối dòng không còn bị cắt làm đôi (ví dụ "liê" ở dòng trên, "n quan" ở dòng dưới).
 - Chữ xoay dọc ở lề và chữ chìm nằm nghiêng của bản gốc không còn bị mất trong bản dịch. Chúng được giữ nguyên, không dịch.
+- Bản scan đã có sẵn lớp chữ giờ dịch được, trước đây app báo lỗi "Scanned PDF detected".
 
 ### Chi tiết
 
