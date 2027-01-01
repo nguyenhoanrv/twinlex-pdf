@@ -26,7 +26,7 @@ use crate::source_lang::{ENGLISH, JAPANESE, core_table, system_prompt};
 use crate::translator::{Setup, Translator};
 
 /// The contents of a published guidebook (Public Data License 1.0), as its text layer has them.
-const GUIDEBOOK: &str = include_str!("../../../core/tests/fixtures/ja/digital-guidebook-toc.json");
+const GUIDEBOOK: &str = include_str!("fixtures/ja/digital-guidebook-toc.json");
 const SIZE: f32 = 12.0;
 /// Where the page numbers of the guidebook start.
 const FOLIO: f32 = 503.9;

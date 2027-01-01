@@ -116,12 +116,12 @@ re-laid-out furigana, and Chinese or other source languages are not supported.
 - **Recorded language.** The language is written to `result.json` (`source_lang`), `translations.json` and
   `runs.jsonl`. Rebuild and append always use the language of the existing translation (passing a different flag
   fails); an old translation without the key is English.
-- **Translation rules** (prompt `packages/core/src/twinlex/prompts/system-vi.ja.txt`): person names are written
+- **Translation rules** (prompt `packages/engine/src/prompts/system-vi.ja.txt`): person names are written
   in the romaji found in the document (otherwise Hepburn, with the original characters in brackets the first time);
   company and product names use their official Latin form; katakana and kanji terms are translated into the usual
   Vietnamese term, with the English original in brackets the first time; references stay verbatim; short headings such
   as 概要 and はじめに are translated. The Japanese→Vietnamese domain table is
-  `packages/core/src/twinlex/data/ai-vi.ja.csv`.
+  `packages/engine/src/data/ai-vi.ja.csv`.
 - **Line-break spaces.** BabelDOC inserts a space at every line break, including between two Japanese characters. The
   proxy handles it: the text sent to the LLM has stray spaces between two CJK characters removed, and terms that
   straddle a line break are added to the request's glossary section (the translation memory key, `review.jsonl` and

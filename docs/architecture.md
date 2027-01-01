@@ -117,7 +117,7 @@ on a thread of its own that stops at the next batch when the last waiter is canc
 `<out>/book-index/` ([file-formats.md](file-formats.md#book-index)).
 
 The Python core still has the same assistant (`assist.py`, `book_index.py`, `embed_model.py`), which only `uv run twinlex assist` runs.
-Both read and write the same index folder and send the same prompts, the files in `packages/core/src/twinlex/prompts/`, which the
+Both read and write the same index folder and send the same prompts, the files in `packages/engine/src/assist/prompts/`, which the
 engine is compiled with: change one of the two assistants only together with the other.
 
 ### Pipeline

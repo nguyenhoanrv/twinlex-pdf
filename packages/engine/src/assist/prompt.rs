@@ -24,10 +24,10 @@ use crate::source_lang::{JAPANESE, name};
 use crate::text::{clip, strip};
 
 // The Python core sends the same prompts: both engines take them from its folder, so that there is one copy.
-const EXPLAIN: &str = include_str!("../../../core/src/twinlex/prompts/explain-vi.txt");
-const CHAT: &str = include_str!("../../../core/src/twinlex/prompts/chat-vi.txt");
-pub const BOOK: &str = include_str!("../../../core/src/twinlex/prompts/book-vi.txt");
-pub const BOOK_QUERY: &str = include_str!("../../../core/src/twinlex/prompts/book-query.txt");
+const EXPLAIN: &str = include_str!("prompts/explain-vi.txt");
+const CHAT: &str = include_str!("prompts/chat-vi.txt");
+pub const BOOK: &str = include_str!("prompts/book-vi.txt");
+pub const BOOK_QUERY: &str = include_str!("prompts/book-query.txt");
 const OF_JAPANESE: &str = "\n\nBản gốc là tiếng Nhật: tên người viết theo romaji; khi nhắc một thuật ngữ tiếng Nhật thì kèm chữ gốc trong ngoặc ở lần đầu.";
 
 /// The quote the app puts before a question. The app leaves no blank line inside it, so the first one after a `"` is its end. Without an end,

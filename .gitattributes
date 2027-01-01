@@ -7,6 +7,4 @@ packages/core/src/twinlex/contracts/** text eol=lf
 packages/desktop-core/src/contracts/** text eol=lf
 # Prompts are sent byte by byte as they are here.
 packages/engine/src/**/prompts/*.txt text eol=lf
-# The engine is compiled with these files, and both engines must send the same bytes.
-packages/core/src/twinlex/prompts/** text eol=lf
-packages/core/src/twinlex/data/*.csv text eol=lf
+packages/engine/src/data/*.csv text eol=lf

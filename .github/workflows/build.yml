@@ -22,8 +22,6 @@ on:
       - packages/desktop-core/**
       - packages/engine/**
       - packages/gateway/**
-      - packages/core/src/twinlex/prompts/**
-      - packages/core/src/twinlex/data/*.csv
       - tools/build-core/**
       - tools/make-update-list.py
       - .cargo/config.toml

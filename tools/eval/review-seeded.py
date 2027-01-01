@@ -12,7 +12,7 @@ Each case is sent through the review pass of the Rust engine as a single passage
 
 Usage: uv run --project tools/eval python tools/eval/review-seeded.py [--system vi-layer-v1] [--prompt vi-rules] [--workers 4]
   --prompt NAME: take the rules from the system part of tools/eval/prompts/NAME.txt instead of
-  packages/core/src/twinlex/prompts/system-vi.txt   (key and model from .env)
+  packages/engine/src/prompts/system-vi.txt   (key and model from .env)
 """
 import argparse
 import json
@@ -22,7 +22,7 @@ from pathlib import Path
 from engine import ask_model
 
 ROOT = Path(__file__).resolve().parents[2]  # repository root (tools/eval/ -> root)
-RULES = ROOT / "packages/core/src/twinlex/prompts/system-vi.txt"
+RULES = ROOT / "packages/engine/src/prompts/system-vi.txt"
 
 WORD_SWAPS = [("dịch máy", "dịch máu"), ("hai chiều", "một chiều"), ("bên trái", "bên phải"), ("trái", "phải"), ("tăng", "giảm"), ("ít hơn", "nhiều hơn"), ("không ", "")]
 

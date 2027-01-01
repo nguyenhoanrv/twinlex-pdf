@@ -408,7 +408,7 @@ python3 tools/check-doc-links.py   # every relative link and anchor in README.md
 - Code comments, docstrings, READMEs and `docs/` are in English.
 - In Vietnamese, on purpose: app UI strings (toasts, labels), CLI messages, logs and errors users see, the
   argparse help and the docstring of `packages/core/src/twinlex/cli.py` (it is the head of
-  `twinlex --help`), LLM prompts in `packages/core/src/twinlex/prompts/` (their hashes are locked by a
+  `twinlex --help`), LLM prompts in `packages/engine/src/prompts/` (their hashes are locked by a
   test), and the data tables `data/*.csv`.
 - Working notes kept outside git (plans, reports, journals) may be in any language.
 - Directives in comments (`# noqa`, `# type: ignore`, `// biome-ignore…`, `#[allow]`) keep their
