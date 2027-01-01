@@ -44,6 +44,9 @@ pub struct PagePicture {
 /// Files that take longer to draw than this are given up: the pictures after them wait.
 const MOST_TIME: Duration = Duration::from_secs(10);
 
+/// How long a file stays open after a picture of it. Windows lets nobody move or delete a file that is open.
+const KEPT_OPEN: Duration = Duration::from_millis(500);
+
 pub struct PagePictures {
     /// The oldest first. `None` when there is nothing to show.
     drawn: VecDeque<(Shot, Option<PagePicture>)>,
@@ -53,6 +56,7 @@ pub struct PagePictures {
     drawing: Option<Task<()>>,
     /// The file last drawn from: the next picture is most likely of it too.
     open: Option<(String, Document)>,
+    closing: Option<Task<()>>,
     /// Files that could not be opened.
     broken: HashSet<String>,
     authors: HashMap<String, String>,
@@ -60,7 +64,7 @@ pub struct PagePictures {
 
 impl PagePictures {
     pub fn new(most: usize) -> Self {
-        Self { drawn: VecDeque::new(), most, dropped: Vec::new(), drawing: None, open: None, broken: HashSet::new(), authors: HashMap::new() }
+        Self { drawn: VecDeque::new(), most, dropped: Vec::new(), drawing: None, open: None, closing: None, broken: HashSet::new(), authors: HashMap::new() }
     }
 
     /// Who wrote the document, known once a page of it was drawn.
@@ -83,6 +87,7 @@ impl PagePictures {
             return None;
         }
         let scale = window.scale_factor();
+        self.closing = None;
         let (open, wanted) = (self.open.take(), shot.clone());
         let drawing = cx.background_spawn(async move {
             let document = match open {
@@ -104,6 +109,10 @@ impl PagePictures {
                             this.authors.insert(open.0.clone(), author);
                         }
                         this.open = Some(open);
+                        this.closing = Some(cx.spawn(async move |this, cx| {
+                            cx.background_executor().timer(KEPT_OPEN).await;
+                            let _ = this.update(cx, |this, _| this.open = None);
+                        }));
                         Some(PagePicture { image, ratio })
                     }
                     // What it is a picture of is said in words as well.
