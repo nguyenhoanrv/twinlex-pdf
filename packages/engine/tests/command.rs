@@ -1,7 +1,7 @@
 //! The command as the app runs it: output, exit codes, and what happens to the other processes.
 //! Needs the model gateway (`npm run build --workspace @twinlex/gateway`) and the Python environment of the repository (`uv sync`).
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
@@ -101,6 +101,7 @@ fn a_killed_engine_takes_the_python_core_with_it() {
     stdout.read_line(&mut first).unwrap();
     assert!(first.starts_with('{'), "the Python core answers: {first}");
     engine.kill().unwrap();
+    engine.wait().unwrap();
     let (done, ended) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut rest = Vec::new();
@@ -197,7 +198,7 @@ while :; do sleep 0.05; done"#,
     let launcher = core.path().canonicalize().unwrap().join("launch.py");
     let passed: Vec<String> = lines.by_ref().take(6).collect();
     assert_eq!(passed, ["-B", "-s", launcher.to_str().unwrap(), "translate", "a b.pdf", "--pages=1"]);
-    engine.stdin.as_mut().unwrap().write_all(b"a question\n").unwrap();
+    std::io::Write::write_all(engine.stdin.as_mut().unwrap(), b"a question\n").unwrap();
     assert_eq!(lines.next().unwrap(), "got a question", "streamed while it runs");
     assert_eq!(lines.next().unwrap(), "ready");
     // SAFETY: the process is a child that has not been waited for.
