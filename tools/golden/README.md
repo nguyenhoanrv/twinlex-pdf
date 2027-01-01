@@ -2,12 +2,13 @@
 
 `golden.py` answers one question: does the pipeline still write exactly what it wrote when the baseline was
 last recorded (an intended change, such as a new BabelDOC version, records it again)?
-It drives `uv run twinlex` against the fake LLM server (`packages/core/tests/support/stub_llm.py`), so it costs nothing. See the
+It drives the command `twinlex` against the fake LLM server (`packages/core/tests/support/stub_llm.py`), so it costs nothing. See the
 docstring of `golden.py` for the cases and the normalisation rules.
 
 ```sh
 uv run python tools/golden/golden.py compare          # exit 0 = same as the baseline of this platform
 uv run python tools/golden/golden.py compare --only text --keep /tmp/snap   # one fixture, keep the fresh snapshot
+uv run python tools/golden/golden.py compare --engine rust   # the Rust engine (built first) against the same baseline; needs cargo
 uv run python tools/golden/golden.py record           # overwrite the baseline (only for an intended change)
 uv run python tools/check-no-personal-data.py         # run before committing a baseline
 ```

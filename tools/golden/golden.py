@@ -1,14 +1,15 @@
 """Golden check: does the translation pipeline still produce exactly what it produced before a refactor?
 
   uv run python tools/golden/golden.py record  [--baseline DIR] [--only text,toc]
-  uv run python tools/golden/golden.py compare [--baseline DIR] [--only text,toc] [--keep DIR]
+  uv run python tools/golden/golden.py compare [--engine python|rust] [--baseline DIR] [--only text,toc] [--keep DIR]
 
 No real LLM is called. Every run goes to the fake OpenAI-compatible server (packages/core/tests/support/stub_llm.py, `--stub` to point
 elsewhere), which logs each request body, so the golden sees the prompts, the glossary block and the review requests
 even though the stub's answers only echo the source text.
 
-The script only drives the CLI as a subprocess (`uv run twinlex`) and never imports the core, so it keeps
-working when the core moves to another directory.
+The script only drives the CLI as a subprocess and never imports the core, so it keeps working when the core moves to another
+directory. `--engine python` (the default) runs `uv run twinlex`; `--engine rust` builds packages/engine and runs its `twinlex`, which
+hands the commands it does not have yet to the Python core. Both are compared with the same baseline, which only Python records.
 
 Cases, for every fixture in tools/golden/fixtures/:
   a-translate   plain translation (`--ignore-cache`, so the machine-wide pdf2zh_next cache is never hit)
@@ -289,8 +290,23 @@ def stub_server(stub: Path, log: Path) -> Iterator[int]:
             proc.wait()
 
 
+def engine_command(engine: str) -> list[str]:
+    """The command under test; the Rust one is built first, so that a compare never runs an old executable."""
+    if engine == "python":
+        return ["uv", "run", "twinlex"]
+    manifest = ROOT / "packages" / "engine" / "Cargo.toml"
+    built = subprocess.run(["cargo", "build", "--locked", "--message-format=json-render-diagnostics", "--manifest-path", str(manifest)],
+                           stdout=subprocess.PIPE, text=True, check=True)
+    for line in built.stdout.splitlines():
+        message = json.loads(line)
+        if message.get("executable") and message["target"]["name"] == "twinlex":
+            return [message["executable"]]
+    raise GoldenError("cargo did not say where it put the executable twinlex")
+
+
 class Runner:
-    def __init__(self, stub_port: int, stub_log: Path, work_root: Path):
+    def __init__(self, command: list[str], stub_port: int, stub_log: Path, work_root: Path):
+        self.command = command
         self.stub_port = stub_port
         self.stub_log = stub_log
         self.work_root = work_root
@@ -302,7 +318,7 @@ class Runner:
 
     def translate(self, pdf: Path, out_dir: Path, *extra: str) -> tuple[subprocess.CompletedProcess, list[str]]:
         before = len(self.log_lines())
-        cmd = ["uv", "run", "twinlex", "translate", str(pdf), "--out", str(out_dir),
+        cmd = [*self.command, "translate", str(pdf), "--out", str(out_dir),
                "--model", STUB, "--review-model", STUB, "--glossary-model", STUB,
                "--api-base", f"http://127.0.0.1:{self.stub_port}/v1", "--env-file", os.devnull,
                "--port", str(free_port()), "--progress-json", *extra]
@@ -336,11 +352,11 @@ def write_user_edits(fixture: str, out_dir: Path) -> None:
     (out_dir / "glossary-user.csv").write_text(buf.getvalue(), encoding="utf-8")
 
 
-def run_cases(fixtures: list[str], stub: Path, work_root: Path) -> dict[str, dict[str, Any]]:
+def run_cases(command: list[str], fixtures: list[str], stub: Path, work_root: Path) -> dict[str, dict[str, Any]]:
     """{"<fixture>/<case>": {file name: normalised content}}."""
     results: dict[str, dict[str, Any]] = {}
     with stub_server(stub, work_root / "stub.jsonl") as port:
-        runner = Runner(port, work_root / "stub.jsonl", work_root)
+        runner = Runner(command, port, work_root / "stub.jsonl", work_root)
         for fixture in fixtures:
             pdf = FIXTURES / f"{fixture}.pdf"
             out = work_root / fixture / f"{fixture}-vi"
@@ -501,11 +517,14 @@ def parse_only(value: str | None) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("command", choices=["record", "compare"])
+    ap.add_argument("--engine", choices=["python", "rust"], default="python", help="compare: which twinlex to run (default: python)")
     ap.add_argument("--baseline", type=Path, default=None, help="baseline directory (default: tools/golden/baseline-<platform>)")
     ap.add_argument("--only", help="comma-separated fixtures (default: every fixture of this platform)")
     ap.add_argument("--stub", type=Path, default=DEFAULT_STUB, help="fake LLM server script")
     ap.add_argument("--keep", type=Path, help="compare: also write the fresh snapshot here, for inspection")
     args = ap.parse_args(argv)
+    if args.command == "record" and args.engine != "python":
+        ap.error("the baseline is recorded with --engine python")
     baseline = (args.baseline or default_baseline()).resolve()
     fixtures = parse_only(args.only)
     missing = [f for f in fixtures if not (FIXTURES / f"{f}.pdf").is_file()]
@@ -518,8 +537,8 @@ def main(argv: list[str] | None = None) -> int:
     with tempfile.TemporaryDirectory(prefix="golden-") as tmp:
         work_root = Path(tmp).resolve()
         try:
-            results = run_cases(fixtures, args.stub.resolve(), work_root)
-        except (GoldenError, subprocess.TimeoutExpired, OSError, ValueError) as e:
+            results = run_cases(engine_command(args.engine), fixtures, args.stub.resolve(), work_root)
+        except (GoldenError, subprocess.SubprocessError, OSError, ValueError) as e:
             log(f"golden: run failed: {e}")
             return 2
         if args.command == "record":
