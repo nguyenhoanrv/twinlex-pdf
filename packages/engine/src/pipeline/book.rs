@@ -25,6 +25,7 @@ use super::{Options, segment_of};
 use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, load_overrides};
 use crate::file_errors::{code_of, open_pdf};
 use crate::files::write_atomic;
+use crate::image_page::translate::{CACHE_FILE, join_caches};
 use crate::glossary::{merge_reports, report_path, sha256_of};
 use crate::json::indented;
 use crate::memory::Memory;
@@ -320,6 +321,9 @@ impl<'a> Job<'a> {
             let report = |folder: &Path| report_path(&folder.join(format!("{}.glossary.csv", self.name)));
             let read = |folder: &Path| Value::Object(read_object(&report(folder)).unwrap_or_default());
             write_atomic(&report(work), &indented(&merge_reports(read(&self.home), read(work), &to_spec(new)), 2))?;
+        }
+        if !matches!(task, Task::RebuildAll(_)) {
+            join_caches(&self.home.join(CACHE_FILE), &work.join(CACHE_FILE))?;
         }
         let reviews = |folder: &Path| std::fs::read_to_string(folder.join(REVIEW_FILE)).unwrap_or_default();
         let all = reviews(&self.home) + &reviews(work);

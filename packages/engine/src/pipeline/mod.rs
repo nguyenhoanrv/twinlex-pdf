@@ -11,6 +11,7 @@ mod babeldoc;
 mod book;
 pub mod calls;
 mod fonts;
+mod pictures;
 mod rebuild;
 mod run;
 mod run_log;
@@ -25,13 +26,16 @@ use serde_json::Value;
 
 use crate::blocking::Blocking;
 use crate::events::Progress;
+use crate::downloads::{self, OCR_MODELS};
 use crate::file_errors::check_input;
 use crate::gateway::Gateways;
+use crate::image_page;
 use crate::json::truthy;
 use crate::out_dir::{RESULT_FILE, read_object};
 use crate::page_text;
 use crate::pages::{self, canonical, covered, to_spec};
 use crate::runs::Run;
+use crate::scan;
 use crate::settings::Settings;
 use crate::source_lang;
 use run::{Input, Tools};
@@ -74,6 +78,19 @@ impl Work {
     }
 }
 
+/// The stage in which pictures are read.
+const OCR: &str = "ocr";
+
+/// Whether scans are read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OcrMode {
+    /// A PDF whose pages have almost no text is.
+    #[default]
+    Auto,
+    Force,
+    Skip,
+}
+
 /// What the user asks for.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -87,7 +104,11 @@ pub struct Options {
     pub review: bool,
     /// `None` finds it out.
     pub source_lang: Option<&'static str>,
+    pub ocr: OcrMode,
+    /// `auto`, `overlay` or `babeldoc`.
     pub image_mode: &'static str,
+    /// What reads image pages and figures.
+    pub image_engine: image_page::read::Engine,
     pub pages: Option<String>,
     pub ignore_cache: bool,
     pub work: Work,
@@ -161,7 +182,20 @@ pub fn translate(
     let text = page_text::read(&pdf)?;
     let selected = pages::parse(options.pages.as_deref(), text.len())?;
     let lang = if options.work == Work::Translate {
-        let (lang, how) = source_lang::resolve(options.source_lang, &text, selected.as_ref(), |line| progress.log(line))?;
+        let read_pictures = |pages: &[usize]| {
+            progress.log("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan");
+            let home = downloads::home()?;
+            if !assets::get(&OCR_MODELS, &home, progress, blocking).map_err(|(e, _)| e)?.is_zero() {
+                progress.stage(OCR, "Nhận ngôn ngữ của bản scan"); // or the app would go on showing a finished download
+            }
+            let readers = scan::Readers::new(&home, 1);
+            source_lang::detect_pictures(pages, |page| {
+                blocking.check()?;
+                scan::quick_text(&pdf, page, &readers)
+            })
+        };
+        let read_pictures = (options.ocr != OcrMode::Skip).then_some(read_pictures);
+        let (lang, how) = source_lang::resolve(options.source_lang, &text, selected.as_ref(), |line| progress.log(line), read_pictures)?;
         progress.log(format!("== Ngôn ngữ nguồn: {} ({how})", source_lang::name(lang)));
         check_not_overwriting(&out_dir, text.len(), options.pages.as_deref())?;
         lang

@@ -3,9 +3,9 @@
 //!
 //! What was translated is kept in a file beside the translation: after a change that only concerns the drawing, no model is called again.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use regex::Regex;
@@ -155,7 +155,8 @@ impl<'a> PageTranslator<'a> {
     }
 
     fn keep(&self, key: String, outputs: &Outputs) -> io::Result<()> {
-        let outputs: Map<String, Value> = outputs.iter().map(|(id, output)| (id.to_string(), output.as_str().into())).collect();
+        let sorted: BTreeMap<_, _> = outputs.iter().collect();
+        let outputs: Map<String, Value> = sorted.into_iter().map(|(id, output)| (id.to_string(), output.as_str().into())).collect();
         let mut kept = self.kept();
         kept.insert(key, json!({"outputs": outputs}));
         write_atomic(&self.file, &line(&json!({"version": VERSION, "entries": *kept})))
@@ -224,4 +225,19 @@ impl<'a> PageTranslator<'a> {
         }
         Ok(out)
     }
+}
+
+/// Adds what is kept in the file `old` to `new`, whose own translations count more. Files of another version are left alone.
+pub fn join_caches(old: &Path, new: &Path) -> io::Result<()> {
+    let read = |path: &Path| -> Option<Map<String, Value>> {
+        let mut found: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        (found["version"] == VERSION).then(|| found["entries"].as_object_mut().map(std::mem::take))?
+    };
+    let Some(mut entries) = read(old) else { return Ok(()) };
+    match read(new) {
+        Some(more) => entries.extend(more),
+        None if new.exists() => return Ok(()),
+        None => {}
+    }
+    write_atomic(new, &line(&json!({"version": VERSION, "entries": entries})))
 }

@@ -46,10 +46,10 @@ fn with_name(args: &[OsString]) -> impl Iterator<Item = OsString> {
     std::iter::once(OsString::from("twinlex")).chain(args.iter().cloned())
 }
 
-/// Whether this engine does all of the translation these arguments ask for; with `without_figures` also when it leaves out the text in
-/// pictures. Arguments it cannot read are for the Python core to judge.
-pub fn can_translate(args: &[OsString], without_figures: bool) -> bool {
-    matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if translate::is_ours(&args, without_figures))
+/// Whether this engine does the translation these arguments ask for; `all` gives it every document. Arguments it cannot read are for the
+/// Python core to judge.
+pub fn can_translate(args: &[OsString], all: bool) -> bool {
+    matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if all || translate::is_ours(&args))
 }
 
 /// The assistant writes its lines itself.

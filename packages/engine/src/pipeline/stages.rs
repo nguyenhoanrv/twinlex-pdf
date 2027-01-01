@@ -11,7 +11,7 @@ use crate::events::Progress;
 pub const TRANSLATE: &str = "translate";
 /// The translate stage reaches this percentage when the PDF is written; the rest is for what follows. The app knows the number too:
 /// `FINISHING_FROM` in apps/desktop/src/queue/progress.rs.
-const TRANSLATED: f64 = 95.0;
+pub const TRANSLATED: f64 = 95.0;
 /// At most one event in this time, apart from the first and the last of a stage.
 const PAUSE: Duration = Duration::from_millis(100);
 
@@ -47,12 +47,14 @@ pub struct Stages<'a> {
     progress: &'a Progress,
     blocking: &'a Blocking,
     log: &'a (dyn Fn(String) + Sync),
+    /// The part of the bar that is for BabelDOC; image pages are drawn after it.
+    share: f64,
     shown: Mutex<Shown>,
 }
 
 impl<'a> Stages<'a> {
-    pub fn new(progress: &'a Progress, blocking: &'a Blocking, log: &'a (dyn Fn(String) + Sync)) -> Self {
-        Self { progress, blocking, log, shown: Mutex::default() }
+    pub fn new(progress: &'a Progress, blocking: &'a Blocking, log: &'a (dyn Fn(String) + Sync), share: f64) -> Self {
+        Self { progress, blocking, log, share, shown: Mutex::default() }
     }
 
     fn show(&self, step: Step, done: u64, total: u64) {
@@ -67,7 +69,7 @@ impl<'a> Stages<'a> {
         if !is_new && done < total && shown.at.is_some_and(|at| at.elapsed() < PAUSE) {
             return;
         }
-        shown.percent = shown.percent.max(TRANSLATED * (before + weight * share) / all);
+        shown.percent = shown.percent.max(TRANSLATED * self.share * (before + weight * share) / all);
         (shown.step, shown.at) = (Some(step), Some(Instant::now()));
         if is_new {
             (self.log)(format!("   [{:3.0}%] {message}", shown.percent));

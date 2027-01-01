@@ -4,6 +4,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::ensure;
+use babeldoc_engine::ir::{RenderOrder, TypesettingIrDocument, TypesettingParagraphContent};
+use babeldoc_engine::stages::stages::ocr_classification::OcrMode;
 use babeldoc_engine::translation::{Answer, AskError, Request};
 use babeldoc_engine::{Engine, Fonts, Settings, mupdf as around};
 
@@ -28,6 +30,8 @@ pub struct Pass<'a> {
     pub work: &'a Path,
     /// The pages to translate, from 0; `None` takes them all.
     pub pages: Option<&'a BTreeSet<usize>>,
+    /// The text is hidden over the picture of a scan.
+    pub is_scan: bool,
     pub source_lang: &'a str,
     pub glossary: &'a Path,
     pub fonts: Fonts,
@@ -52,10 +56,31 @@ pub struct Translated {
     pub drawn: HashMap<String, [f64; 4]>,
 }
 
+impl Translated {
+    /// The PDF as it is, to draw image pages on.
+    pub fn untouched(source: &Path, work: &Path) -> std::io::Result<Self> {
+        let pdf = work.join("translated.pdf");
+        std::fs::copy(source, &pdf)?;
+        Ok(Self { pdf, pages: Vec::new(), translations: Vec::new(), drawn: HashMap::new() })
+    }
+}
+
 /// An answer without what some models say while they think.
 fn without_thoughts(answer: &str) -> &str {
     let answer = strip(answer);
     answer.strip_prefix("<think>").and_then(|rest| rest.split_once("</think>")).map_or(answer, |(_, answer)| strip(answer))
+}
+
+/// Over the picture of a scan BabelDOC draws the first letter of every paragraph, then every second one, and so on. That looks right, but text
+/// that is selected, searched or copied would be a jumble.
+fn write_one_after_another(document: &mut TypesettingIrDocument) {
+    for page in document.pages_mut() {
+        let letters = page.paragraphs_mut().iter_mut().flat_map(|paragraph| paragraph.content_mut());
+        let letters = letters.filter_map(|part| if let TypesettingParagraphContent::RenderedCharacter { value } = part { Some(value) } else { None });
+        for (n, letter) in letters.filter(|letter| matches!(letter.render_order(), RenderOrder::OcrForeground { .. })).enumerate() {
+            letter.set_render_order(RenderOrder::OcrForeground { sub: n as i64 + 1 });
+        }
+    }
 }
 
 impl Pass<'_> {
@@ -95,6 +120,9 @@ impl Pass<'_> {
                 boxes_as_before: self.generator == Generator::PythonCore,
                 // filled shapes that belong to no formula are deleted; a rule left where it was is better than a lost one
                 remove_non_formula_lines: !has_filled_rules,
+                // white boxes cover the picture under the translation; what was read says nothing about bold and italic
+                ocr_mode: if self.is_scan { OcrMode::On } else { OcrMode::Auto },
+                rich_text: !self.is_scan,
                 ..Default::default()
             },
         );
@@ -125,7 +153,10 @@ impl Pass<'_> {
         }
         let translations = translations(&translated.tracking);
 
-        let document = engine.typeset(translated.document, hooks)?;
+        let mut document = engine.typeset(translated.document, hooks)?;
+        if self.is_scan {
+            write_one_after_another(&mut document);
+        }
         let drawn = drawn_boxes(&document);
         let whole = self.work.join("whole-fonts.pdf");
         let written = engine.write(document, &prepared, &whole, hooks)?;

@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 use super::babeldoc::{Pass, Translated};
 use super::calls::Models;
+use super::pictures::Pictures;
 use super::run_log::RunLog;
 use super::stages::{Stages, TRANSLATE, finishing};
 use super::{Options, assets, fonts, is_good, read_result, segment_of};
@@ -27,6 +28,7 @@ use crate::events::Progress;
 use crate::file_errors::{code_of, open_pdf};
 use crate::files::{remove_if_there, write_atomic};
 use crate::gateway::Gateways;
+use crate::glossary::document::{clean_page, split_references};
 use crate::glossary::table::{Terms, add_terms, for_babeldoc};
 use crate::glossary::{self, GlossaryError, fingerprint, is_reusable, rows_for_requests, sha256_hex, sha256_of};
 use crate::install;
@@ -37,15 +39,15 @@ use crate::merge::Merger;
 use crate::page_text::count_chars;
 use crate::pages::{canonical, to_spec};
 use crate::out_dir::RESULT_FILE;
-use crate::paragraphs::{self, Generator};
+use crate::paragraphs::{self, Generator, drawn_records};
 use crate::redact::redact;
 use crate::replace::{Replacement, replace_all};
 use crate::resume::Resume;
 use crate::runs::{self, Run};
 use crate::settings::Settings;
-use crate::source_lang::{ENGLISH, core_table};
+use crate::source_lang::{ENGLISH, JAPANESE, core_table};
 use crate::splice::light_copy;
-use crate::text::one_line;
+use crate::text::{one_line, squeeze};
 use crate::translator::{Setup, Translator};
 
 pub(super) const MEMORY_FILE: &str = "translations.json";
@@ -104,12 +106,15 @@ pub(super) struct Job<'a> {
     generator: Generator,
     run_log: RunLog,
     /// The PDF's name without its ending.
-    name: String,
+    pub(super) name: String,
     /// The table of the document's field, as CSV.
     core: String,
-    home: PathBuf,
+    pub(super) home: PathBuf,
     clock: Instant,
+    /// When the translation began.
+    translating: Instant,
     started_at: DateTime<Local>,
+    pub(super) pictures: Pictures,
 }
 
 /// A folder that is gone when the run ends, however it ends.
@@ -137,7 +142,7 @@ impl Drop for WorkFolder {
 pub(super) struct Prepared {
     pub(super) glossary: PathBuf,
     memory: Arc<Memory>,
-    overrides: Overrides,
+    pub(super) overrides: Overrides,
     user_terms: Terms,
     replay: bool,
 }
@@ -210,6 +215,8 @@ pub(super) fn run_steps(
                 #[rustfmt::skip]
                 let job = Job {
                     input, options, settings, progress, blocking, run, models, resume, generator, run_log, name, core, home, clock, started_at,
+                    translating: clock,
+                    pictures: Pictures::default(),
                 };
                 without_panic(|| steps(job))
             });
@@ -325,6 +332,12 @@ pub(super) fn is_made_with(memory: &Memory, glossary: &Path, hash: &str, out_dir
     (is_own || named == glossary) && is_newer()
 }
 
+/// The list of references of a Japanese document without blanks, to know its entries by: nobody translates those.
+fn reference_region(pages: &[String]) -> String {
+    let pages: Vec<String> = pages.iter().map(|page| clean_page(page)).collect();
+    squeeze(&split_references(&pages, JAPANESE).1)
+}
+
 impl Job<'_> {
     pub(super) fn log(&self, message: impl std::fmt::Display) {
         let message = message.to_string();
@@ -341,17 +354,26 @@ impl Job<'_> {
         let cache = self.home.join(".cache/babeldoc");
         self.blocking.finish(copy_babeldoc_assets(bundled.as_deref(), &cache, &self.blocking.cancel))?;
         self.open_partial_work()?;
+        let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
+        self.read_pictures(&work.0)?;
+        self.blocking.check()?;
         let with_japanese = self.get_downloads()?; // the last of them, and still before the first paid call
         let glossary = self.make_glossary()?;
         self.blocking.check()?;
         let prepared = self.load_memory(glossary)?;
 
-        let work = WorkFolder::new(self.input.out_dir.join(WORK_FOLDER))?;
+        self.translating = Instant::now();
         let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
-        let contents = if self.options.toc { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
-        if self.options.figure_labels {
-            self.log("   lõi Rust chưa có bước dịch chữ trong hình: bỏ qua");
+        let has_text_pages = self.text_pages().is_none_or(|pages| !pages.is_empty());
+        let contents = if self.options.toc && has_text_pages { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
+        if self.options.figure_labels && has_text_pages && self.pictures.scan.is_none() {
+            self.figures(&prepared, &translator, &translated)?; // the figures of a scan are parts of its pictures
         }
+        if !self.pictures.pages.is_empty() {
+            self.redraw_image_pages(&prepared, &translator, &translated)?;
+            self.time("translate_s", self.translating);
+        }
+        self.check_all_translated(&translator)?;
         let records = self.paragraphs(&prepared, &translated, contents)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
         self.put_in_place(&prepared, &translated, records, &translator, &work.0)
@@ -369,7 +391,7 @@ impl Job<'_> {
         Ok(())
     }
 
-    fn get(&mut self, package: &Package) -> anyhow::Result<()> {
+    pub(super) fn get(&mut self, package: &Package) -> anyhow::Result<()> {
         let (done, took) = match assets::get(package, &self.home, self.progress, self.blocking) {
             Ok(took) => (Ok(()), took),
             Err((e, took)) => (Err(e), took),
@@ -383,8 +405,12 @@ impl Job<'_> {
         if !self.resume.earlier_models().is_empty() {
             self.run.result["models"] = self.resume.all_models().into();
         }
+        let selected = self.text_pages();
+        if selected.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Ok(false); // no page goes through BabelDOC
+        }
         self.get(&LAYOUT_MODEL)?;
-        let is_selected = |page: usize| self.input.selected.as_ref().is_none_or(|selected| selected.contains(&page));
+        let is_selected = |page: usize| selected.as_ref().is_none_or(|selected| selected.contains(&page));
         let pages = self.input.text.iter().enumerate().filter(|(page, _)| is_selected(*page)).map(|(_, text)| text);
         // fonts that are there are used, so they must be intact even when this document does not need them
         let with_japanese = fonts::japanese_are_there(&self.home) || fonts::needs_japanese(self.input.lang, pages);
@@ -524,8 +550,7 @@ impl Job<'_> {
         work: &Path,
         with_japanese: bool,
     ) -> anyhow::Result<(Translated, Translator)> {
-        let since = Instant::now();
-        let (options, settings) = (self.options, self.settings);
+        let (options, settings, since) = (self.options, self.settings, self.translating);
         let at_once = (settings.qps as usize).max(1);
         let merge_batches = settings.merge_batches.max(1);
         let translator = Translator::new(Setup {
@@ -537,7 +562,7 @@ impl Job<'_> {
             replay: prepared.replay,
             resume: Some(self.resume.clone()),
             glossary: rows_for_requests(&prepared.glossary)?,
-            reference_region: None, // for Japanese documents, which the Python core translates
+            reference_region: (self.input.lang == JAPANESE).then(|| reference_region(&self.input.text)),
             review_log: Some(self.input.out_dir.join(REVIEW_FILE)),
             run_id: self.run.run_id.clone(),
             merger: Some(Merger::new(at_once, merge_batches)),
@@ -547,19 +572,28 @@ impl Job<'_> {
             run_log.add(&message);
             progress.log(message);
         };
-        let stages = Stages::new(self.progress, self.blocking, &log);
+        let pages = self.text_pages();
+        if pages.as_ref().is_some_and(BTreeSet::is_empty) {
+            return Ok((Translated::untouched(&self.input.pdf, work)?, translator));
+        }
+        let share = pages.as_ref().filter(|_| !self.pictures.pages.is_empty()).map_or(1.0, |pages| {
+            pages.len() as f64 / (pages.len() + self.pictures.pages.len()) as f64
+        });
+        let stages = Stages::new(self.progress, self.blocking, &log, share);
         let light = work.join("light.pdf");
         let source = match (&self.input.part, &self.input.selected) {
-            (Some(part), Some(pages)) if part.is_spliced => {
-                light_copy(&self.input.pdf, pages, &light)?;
+            // image pages are drawn on the whole PDF
+            (Some(part), Some(pages)) if part.is_spliced && self.pictures.pages.is_empty() => {
+                light_copy(self.with_text(), pages, &light)?;
                 &light
             }
-            _ => &self.input.pdf,
+            _ => self.with_text(),
         };
         let pass = Pass {
             source,
             work,
-            pages: self.input.selected.as_ref(),
+            pages: pages.as_ref(),
+            is_scan: self.pictures.scan.is_some(),
             source_lang: self.input.lang,
             glossary: &prepared.glossary,
             fonts: fonts::load(&self.home, with_japanese)?,
@@ -621,9 +655,12 @@ impl Job<'_> {
         let redrawn: BTreeSet<Option<u64>> = contents.iter().map(|record| record["page"].as_u64()).collect();
         records.retain(|record| !redrawn.contains(&record["page"].as_u64())); // those of the pages BabelDOC laid out as prose
         records.extend(contents);
+        records.extend(drawn_records("image", std::mem::take(&mut self.pictures.texts), &records));
+        self.place_in_scan(&mut records)?;
         paragraphs::sort(&mut records);
         self.time("map_s", since);
-        if self.options.retouch && !records.is_empty() {
+        if self.options.retouch && !translated.pages.is_empty() && self.pictures.scan.is_none() {
+            // the letters of a scan are a picture, so their style is not known
             self.retouch(&translated.pdf, &mut records, prepared.overrides.keys().cloned().collect())?;
         }
         Ok(records)
@@ -682,6 +719,7 @@ impl Job<'_> {
             edits::save_applied(work, &prepared.user_terms)?;
             files.push(put(work.join(edits::APPLIED_FILE), out_dir.join(edits::APPLIED_FILE)));
         }
+        files.append(&mut self.pictures.files);
         files.push(put(result_file, out_dir.join(RESULT_FILE))); // last: it says that the translation is good
         replace_all(&files, &work.join("old"))?;
 

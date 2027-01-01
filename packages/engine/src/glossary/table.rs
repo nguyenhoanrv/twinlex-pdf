@@ -53,6 +53,11 @@ pub fn terms_of(table: &str) -> io::Result<Terms> {
     Ok(rows.filter(|(source, target)| !source.is_empty() && !target.is_empty()).map(|row| (norm(&row.0), row)).collect())
 }
 
+/// The terms of a table that have a translation, all of them in the order of the table.
+pub fn read_terms_in_order(path: &Path) -> io::Result<Vec<(String, String)>> {
+    Ok(read_rows(path)?.into_iter().filter(|(source, target)| !source.is_empty() && !target.is_empty()).collect())
+}
+
 pub fn read_terms(path: &Path) -> io::Result<Terms> {
     terms_of(&std::fs::read_to_string(path)?)
 }

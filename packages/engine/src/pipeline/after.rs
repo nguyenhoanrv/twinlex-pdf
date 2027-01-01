@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::babeldoc::Translated;
 use super::run::{Job, Prepared, without_panic};
 use super::stages::finishing;
-use crate::contents_pages::{self, ContentsPage, translate::split_number};
+use crate::contents_pages::{self, ContentsPage, redraw, translate::split_number};
 use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
 use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
@@ -28,11 +28,11 @@ fn listed(pages: impl IntoIterator<Item = usize>) -> String {
 
 impl Job<'_> {
     /// An error that ends the run, out of a step that can be left out.
-    fn ends_run(&self, error: &anyhow::Error) -> bool {
+    pub(super) fn ends_run(&self, error: &anyhow::Error) -> bool {
         self.blocking.cancel.is_cancelled() || error.downcast_ref::<LlmError>().is_some_and(LlmError::stops_run)
     }
 
-    /// Draws the contents pages again. Returns their paragraphs for the map, and the pages (from 1) they are on.
+    /// Draws the contents pages again. Returns their paragraphs for the map.
     pub(super) fn contents_pages(
         &mut self,
         prepared: &Prepared,
@@ -40,13 +40,15 @@ impl Job<'_> {
         translated: &Translated,
     ) -> anyhow::Result<Vec<Value>> {
         let since = Instant::now();
-        finishing(self.progress, "Dựng lại trang mục lục", 0.1);
+        if self.pictures.pages.is_empty() {
+            finishing(self.progress, "Dựng lại trang mục lục", 0.1); // image pages are still to be translated otherwise
+        }
         let records = match without_panic(|| self.redraw_contents(prepared, translator, &translated.pdf)) {
             Ok((pages, skipped, texts)) => {
                 if !pages.is_empty() {
                     self.log(format!("== Mục lục: đã dựng lại trang {}", listed(pages.iter().copied())));
                 }
-                self.run.result["toc"] = json!({"pages": pages, "skipped": skipped, "scanned": false});
+                self.run.result["toc"] = json!({"pages": pages, "skipped": skipped, "scanned": self.pictures.scan.is_some()});
                 drawn_records("toc", texts, &[])
             }
             Err(e) if self.ends_run(&e) => return Err(e),
@@ -96,9 +98,9 @@ impl Job<'_> {
         translator: &Translator,
         translated: &Path,
     ) -> anyhow::Result<(Vec<usize>, Vec<usize>, Vec<DrawnText>)> {
-        let source = open_pdf(&self.input.pdf)?;
-        let all: BTreeSet<usize> = (0..self.input.text.len()).collect();
-        let found = contents_pages::find(&source, self.input.selected.as_ref().unwrap_or(&all).iter().copied(), false)?;
+        let (source, is_scan) = (open_pdf(self.with_text())?, self.pictures.scan.is_some());
+        let pages = self.text_pages().unwrap_or_else(|| (0..self.input.text.len()).collect());
+        let found = contents_pages::find(&source, pages, is_scan)?;
         let rules = system_prompt(self.input.lang);
         let names = contents_pages::translate::translate(&found, translator, &prepared.glossary, rules, self.settings.workers)?;
         let (mut pages, mut skipped) = (Vec::new(), Vec::new());
@@ -118,8 +120,13 @@ impl Job<'_> {
         anyhow::ensure!(target.page_count()? == source.page_count()?, "số trang khác PDF gốc");
         let (faces, mut texts) = (Faces::load()?, Vec::new());
         let mut work = copy_pages(&source, pages.iter().map(|(page, _)| page.index))?;
-        for (n, (page, names)) in pages.iter().enumerate() {
-            for part in contents_pages::redraw::redraw(&mut work, n as i32, page, names, &faces)? {
+        for (n, (page, names)) in pages.iter_mut().enumerate() {
+            let left = if is_scan {
+                redraw::redraw_scan(&mut work, n as i32, page, names, &faces)?
+            } else {
+                redraw::redraw(&mut work, n as i32, page, names, &faces)?
+            };
+            for part in left {
                 let what = page.text_of(part);
                 self.log(format!("   trang {}: mục \"{what}\" không vừa chỗ hoặc có ký hiệu font không có, giữ nguyên văn", page.index + 1));
             }

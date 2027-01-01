@@ -68,8 +68,8 @@ pub enum Engine {
     Python,
 }
 
-/// For development: `python` leaves every translation to the Python core, and `rust` also gives this engine the documents with pictures whose
-/// text it does not translate yet.
+/// For development: `python` leaves every translation to the Python core, and `rust` gives this engine every document, also scans, pages that
+/// are pictures, figures and Japanese.
 pub const CHOICE: &str = "TWINLEX_ENGINE";
 
 /// Which engine runs the command in `args` (without the program's name), in the given environment.

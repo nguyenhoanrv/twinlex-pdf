@@ -18,9 +18,11 @@ const INK_MARGIN: f64 = 0.06;
 /// PP-OCR's word boxes end too early; as a part of the line's height.
 const WORD_PAD: f64 = 0.16;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Engine {
+    #[cfg_attr(target_os = "macos", default)]
     Vision,
+    #[cfg_attr(not(target_os = "macos"), default)]
     Rapid,
 }
 
@@ -44,7 +46,7 @@ impl Engine {
     pub fn choose(env: &Env) -> Result<Self, ReadError> {
         let named = env.get(ENGINE).unwrap_or_default().trim().to_lowercase();
         match named.as_str() {
-            "" => Ok(if cfg!(target_os = "macos") { Self::Vision } else { Self::Rapid }),
+            "" => Ok(Self::default()),
             "rapid" => Ok(Self::Rapid),
             "vision" if cfg!(target_os = "macos") => Ok(Self::Vision),
             "vision" => Err(ReadError::Missing),

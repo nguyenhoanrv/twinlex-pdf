@@ -8,10 +8,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use mupdf::Matrix;
+use mupdf::{Matrix, Rect};
 use mupdf::pdf::{PdfDocument, PdfPage};
 
 use crate::blocking::Blocking;
+use crate::drawing::place_of;
 use crate::drawing::save::save_over;
 use crate::file_errors::open_pdf;
 use crate::ocr::order::reading_order;
@@ -95,13 +96,21 @@ fn straighten(document: &mut PdfDocument, index: usize, degrees: f64) -> Result<
 
 /// Where a place of a page that was turned by `degrees` was before, both as the paragraph map has them: parts of the page from its top left
 /// corner. `size` is that of the page.
-pub fn before_turn(place: &[f64; 4], degrees: f64, (width, height): (f64, f64)) -> [f64; 4] {
+fn before_turn(place: &[f64; 4], degrees: f64, (width, height): (f64, f64)) -> [f64; 4] {
     let (sin, cos) = degrees.to_radians().sin_cos();
     let corners = [(place[0], place[1]), (place[2], place[1]), (place[0], place[3]), (place[2], place[3])].map(|(x, y)| {
         let (x, y) = (x * width - width / 2.0, y * height - height / 2.0);
         ((x * cos - y * sin + width / 2.0) / width, (x * sin + y * cos + height / 2.0) / height)
     });
     crate::ocr::around(&corners).map(|v| crate::json::round(v.clamp(0.0, 1.0), 5))
+}
+
+/// [`before_turn`] for the page as the user's PDF has it, which may also be stored on its side. `place` lies on the upright page.
+pub fn place_before(page: &PdfPage, place: [f64; 4], degrees: f64) -> Result<[f64; 4], mupdf::Error> {
+    let bounds = page.bounds()?;
+    let (width, height) = (f64::from(bounds.width()), f64::from(bounds.height()));
+    let [x0, y0, x1, y1] = before_turn(&place, degrees, (width, height));
+    place_of(page, &Rect::new((x0 * width) as f32, (y0 * height) as f32, (x1 * width) as f32, (y1 * height) as f32))
 }
 
 /// A page that was read.
@@ -138,6 +147,13 @@ fn read_page(source: &Path, index: usize, reading: Reading, readers: &Readers<'_
     let mut picture = picture_of(&page, image)?;
     picture.image = crate::picture::Raster::new(0, 0, 3); // no longer needed, and large
     Ok(Read { page: index, angle, picture, lines })
+}
+
+/// The text of one page, read quickly to find its language.
+pub fn quick_text(source: &Path, page: usize, readers: &Readers<'_>) -> anyhow::Result<String> {
+    let image = draw_at(&open_pdf(source)?.load_page(page as i32)?, 150.0)?;
+    let lines = readers.with(|reader| reader.read(&image, PAGES, Reading::Japanese))?; // which also reads Latin letters
+    Ok(lines.into_iter().map(|line| line.text).collect::<Vec<_>>().join("\n"))
 }
 
 /// Writes a copy of `source` to `target` in which `pages` (from 0) are level and have hidden text. Returns the degrees each of them was turned
