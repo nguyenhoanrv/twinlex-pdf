@@ -38,9 +38,9 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
 | `TWINLEX_GATEWAY` | Path of the `twinlex-gateway` executable. Without it the core takes the one bundled with it, then the repository's build |
 | `TWINLEX_ACCOUNTS_FILE` | File with the tokens of signed-in [accounts](#accounts) (default `~/.config/twinlex/accounts.json`, or below `$XDG_CONFIG_HOME`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json`) |
-| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives the Rust engine documents with figures too, without translating the labels in them ([which documents it takes](architecture.md#translation-in-the-engine)) |
+| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives every document to the Rust engine ([which ones it takes without it](architecture.md#translation-in-the-engine)) |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
-| `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` |
+| `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` (Python core) |
 
 Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
 loaded. The value of every variable that holds a secret is redacted from `run.log`, stderr and the JSONL events.

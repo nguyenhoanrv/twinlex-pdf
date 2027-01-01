@@ -181,6 +181,9 @@ TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py
 
 Only the tests that start the command `twinlex` change.
 
+Reading pictures is tested with the real engines by hand, because CI has neither the models nor Apple Vision. The first translation of a scan
+downloads the models; a Mac tests both engines: `cargo test --lib reading:: -- --ignored`.
+
 ## Desktop tests
 
 ```bash

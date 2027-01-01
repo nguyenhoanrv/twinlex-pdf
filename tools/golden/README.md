@@ -15,9 +15,10 @@ uv run python tools/check-no-personal-data.py         # run before committing a 
 
 A full macOS run takes about 4 minutes.
 
-With `--engine rust` the engine translates what it can (`TWINLEX_ENGINE=rust`). Its differences from the Python baseline are known: `figures`
-and its time are missing, `glossary_sha256` is new, `requests` does not count pdf2zh_next's two "Hello" probes, `chars` counts a line break once, and the
-places of the translated text differ a little. `requests.json`, `translations.json` and every `source_key` must be the same.
+With `--engine rust` the engine translates everything (`TWINLEX_ENGINE=rust`). Its differences from the Python baseline are known: `glossary_sha256`
+is new, `requests` does not count pdf2zh_next's two "Hello" probes, `chars` counts a line break once, and the places of the translated text
+differ a little. On `scan`, the glossary report names the PDF itself and not its copy with text, and one formula has its spaces elsewhere in
+two requests. Otherwise `requests.json`, `translations.json` and every `source_key` must be the same.
 
 ## Layout
 
