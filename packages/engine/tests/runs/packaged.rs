@@ -9,10 +9,10 @@ use std::time::SystemTime;
 
 use serde_json::{Value, json};
 use twinlex_engine::cancel::CancellationToken;
-use twinlex_engine::downloads::{self, EMBEDDING_MODEL, LAYOUT_MODEL, Package};
+use twinlex_engine::downloads::{self, EMBEDDING_MODEL, LAYOUT_MODEL, OCR_MODELS, Package};
 
 use crate::command::{NO_FILE, Translate, twinlex};
-use crate::documents::{Folder, names_in};
+use crate::documents::{Folder, names_in, pages_of};
 use crate::first_run::{NO_NETWORK, shipped_fonts};
 use crate::stub::{Provider, Stub};
 
@@ -107,6 +107,7 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let core = package();
     let exe = std::env::consts::EXE_SUFFIX;
     let mut wanted = vec![format!("bin/twinlex{exe}"), format!("gateway/twinlex-gateway{exe}"), "gateway/THIRD-PARTY-LICENSES.txt".into()];
+    wanted.push("THIRD-PARTY-NOTICES.md".into());
     wanted.extend(shipped_fonts().iter().map(|name| format!("models/babeldoc/fonts/{name}")));
     if cfg!(target_os = "linux") {
         wanted.push("bin/libonnxruntime.so".into());
@@ -119,6 +120,10 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let mut found: Vec<String> = found.collect();
     found.sort();
     assert_eq!(found, wanted);
+    let notices = std::fs::read_to_string(core.join("THIRD-PARTY-NOTICES.md")).unwrap();
+    for name in ["BabelDOC", "MuPDF", "OpenCV", "PaddleOCR", "ONNX Runtime", "Noto"] {
+        assert!(notices.contains(name), "{name}");
+    }
     let licenses = std::fs::read_to_string(core.join("gateway/THIRD-PARTY-LICENSES.txt")).unwrap();
     for name in ["@earendil-works/pi-ai", "GNU LIBRARY GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE"] {
         assert!(licenses.contains(name), "{name}"); // Bun links LGPL code
@@ -175,6 +180,10 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     let table = folder.beside("terms.csv");
     let (code, _, stderr) = run(&["glossary", &path(&folder.pdf), "--out", &path(&table), "--env-file", &settings]);
     assert!(code == Some(0) && table.is_file(), "{stderr}");
+    provide(&OCR_MODELS, &home);
+    let (scan, read) = (Folder::fixture("scan"), folder.beside("read.pdf"));
+    let (code, _, stderr) = run(&["ocr", &path(&scan.pdf), &path(&read)]);
+    assert!(code == Some(0) && pages_of(&read)[0].contains("Routing"), "{stderr}");
     let (code, catalog, stderr) = run(&["catalog"]);
     let catalog: Value = serde_json::from_str(&catalog).unwrap();
     assert!(code == Some(0) && !catalog["providers"].as_array().unwrap().is_empty(), "{stderr}");
