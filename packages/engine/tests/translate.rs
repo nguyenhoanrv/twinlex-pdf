@@ -33,15 +33,15 @@ fn a_translation_goes_to_the_engine_that_can_do_it() {
     assert_eq!((engine(None, "text", &[]), engine(Some("python"), "text", &[])), (Engine::Rust, Engine::Python));
     let arguments = ["--out", "x", "--pages", "1", "--progress-json", "--port", "9", "--no-review", "--qps", "4", "--ocr", "skip"];
     assert_eq!((engine(rust, "text", &[]), engine(rust, "text", &arguments)), (Engine::Rust, Engine::Rust));
-    let of_python: [&[&str]; 7] = [
+    let of_python: [&[&str]; 6] = [
         &["--ocr", "force"],
         &["--image-mode", "overlay"],
         &["--source-lang", "ja"],
         &["--ocr-lang", "eng"],
         &["--", "--x"],
-        &["--help"],
         &["--khong-co"],
     ];
+    assert_eq!((engine(None, "text", &["--help"]), engine(Some("python"), "text", &["--help"])), (Engine::Rust, Engine::Python));
     for more in of_python {
         assert_eq!(engine(rust, "text", more), Engine::Python, "{more:?}");
     }

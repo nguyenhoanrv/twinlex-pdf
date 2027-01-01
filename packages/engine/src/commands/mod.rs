@@ -9,6 +9,7 @@ pub mod translate;
 use std::ffi::OsString;
 use std::io::{self, Write};
 
+use clap::error::ErrorKind;
 use clap::{Parser, Subcommand};
 
 use crate::env::Env;
@@ -47,9 +48,13 @@ fn with_name(args: &[OsString]) -> impl Iterator<Item = OsString> {
 }
 
 /// Whether this engine does all of the translation these arguments ask for; with `without_figures` also when it leaves out the text in
-/// pictures. Arguments it cannot read are for the Python core to judge.
+/// pictures. The help is its own; other arguments it cannot read are for the Python core to judge.
 pub fn can_translate(args: &[OsString], without_figures: bool) -> bool {
-    matches!(Cli::try_parse_from(with_name(args)), Ok(Cli { command: Command::Translate(args) }) if translate::is_ours(&args, without_figures))
+    match Cli::try_parse_from(with_name(args)) {
+        Ok(Cli { command: Command::Translate(args) }) => translate::is_ours(&args, without_figures),
+        Ok(_) => false,
+        Err(e) => e.kind() == ErrorKind::DisplayHelp,
+    }
 }
 
 /// The assistant writes its lines itself.
