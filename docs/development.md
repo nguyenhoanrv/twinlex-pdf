@@ -117,7 +117,7 @@ seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
 | `test_secrets_stay_inside.py` | A run with an account: its token and the keys are in no command line, event, log or output file |
 | `test_saved_configuration.py` | Configurations saved by the versions before the model gateway |
 | `test_custom_endpoint_key.py` | Which key a self-chosen endpoint receives |
-| `test_assist.py` | The reading assistant |
+| `test_assist.py`, `test_book_index.py`, `test_embed_model.py` | The Python core's reading assistant and search in a book; the app uses those of the engine |
 | `test_annotate.py` | Annotation export |
 | `test_toc_page.py` | Contents pages; set `TOC_CHECK_PDF=<pdf>` to print the contents pages detected in a real PDF |
 | `test_figure_labels.py` | Text inside image figures |
@@ -161,7 +161,13 @@ cd packages/engine && cargo test
 ```
 
 They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
-also for a command handed to the Python core (played by a script).
+also for a command handed to the Python core (played by a script). One test needs the real embedding model in `~/.cache/twinlex/embed`:
+`cargo test the_real_model -- --ignored`. `uv run python tools/eval/book-retrieval.py --engine rust` scores the search in a book on a
+question set, `--engine python` the Python core's, both without a model call.
+
+ONNX Runtime is linked into the executable: the crate `ort` downloads it when it is first compiled. That build needs glibc 2.38, so on an
+older Linux compile with `--features onnxruntime-beside` and put Microsoft's `libonnxruntime.so` next to the executable, as `build-core.py`
+does (`src/onnx.rs`).
 
 Whole translations are tested by the Python core's tests, which then start the engine instead of the Python core:
 
@@ -255,7 +261,7 @@ ditto "installers/Twinlex PDF.app" "/Applications/Twinlex PDF.app"   # macOS, wi
 
 Delete `installers/Twinlex PDF.app` afterwards, or Launchpad shows two icons.
 
-The app carries that core in `Contents/Resources/core` (about 470 MB, about 185 MB compressed: the engine, portable Python,
+The app carries that core in `Contents/Resources/core` (about 495 MB, about 195 MB compressed: the engine with ONNX Runtime, portable Python,
 libraries, the model gateway and BabelDOC fonts; models are downloaded on first use) and uses it before the repository's `uv run twinlex` and an
 install on PATH, so the repository can be moved or deleted after installing. To make the app run the repository's code,
 set the core path in Settings. The core must have `--progress-json` and the `assist` and `annotate` commands; older
@@ -275,9 +281,11 @@ uv run python tools/build-core/checks/bundled-core-check.py --trace  # every com
 - The bundled core carries no Python bytecode: the first translation is about 3 seconds slower while it compiles into
   `~/Library/Caches/twinlex/pycache` (Windows: `%LOCALAPPDATA%\twinlex\pycache`; about 60 MB); later runs
   are normal.
-- The layout and OCR models are downloaded into `packages/core/.build-cache/home` for the check only, not put into the core.
+- The layout, OCR and embedding models are downloaded into `packages/core/.build-cache/home` for the check only, not put into the core.
   `bundled-core-check.py` first runs without them and without network, on a user folder as version 0.4.10 left it.
-- libpython and libonnxruntime are removed only when no binary links to them: some builds of uv's portable Python need libpython,
+- On Linux the engine loads `bin/libonnxruntime.so`, which `build-core.py` takes from Microsoft's release (version and sha256 are fixed
+  there); on macOS and Windows ONNX Runtime is part of `bin/twinlex`.
+- libpython and the libonnxruntime of the Python package are removed only when no binary links to them: some builds of uv's portable Python need libpython,
   others do not.
 - The check fails when two files over 1 MB are identical, when a symlink leads nowhere
   and, on macOS, when any symlink is left (an installer holds a copy of its target). `--max-packed-mb`

@@ -1,7 +1,7 @@
 # Command line
 
-The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`), which does `annotate`, `catalog`
-and `check` itself and hands the other commands to the Python core (`packages/core`) beside it; `uv run twinlex` is the Python core alone.
+The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`), which does `annotate`,
+`assist`, `catalog` and `check` itself and hands the other commands to the Python core (`packages/core`) beside it; `uv run twinlex` is the Python core alone.
 The options, output and exit codes are the same, and the first line on stderr says which of the two ran. Its `--help` text, messages and errors are in
 Vietnamese; this page describes them in English. The authority for the exact flags is
 `uv run twinlex <command> --help`, built in `packages/core/src/twinlex/cli.py`.
@@ -242,7 +242,7 @@ Errors go to stderr with exit code 1; keys are redacted.
   question otherwise.
 - Events stream as JSONL on stdout. `{"type": "ready", "version"}` comes once, and `{"type": "error", "message"}`
   reports a line that belongs to no question (not JSON, too large, no `id`). Everything about a question is an
-  [AG-UI](https://docs.ag-ui.com) event, built with the `ag-ui-protocol` package (camelCase keys), in the envelope
+  [AG-UI](https://docs.ag-ui.com) event (camelCase keys) in the envelope
   `{"id": "<request id>", "event": {...}}`: the envelope is needed because several questions share one stdout and
   AG-UI text events carry no run id. Shape of the envelope: `packages/contracts/schema/assist-event.schema.json`.
 - A question is one AG-UI run: `RUN_STARTED` (`threadId` is a hash of `out_dir`, `runId` is the request id),

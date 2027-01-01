@@ -5,8 +5,8 @@ the code there is the authority for behaviour, this page only says where things 
 
 | Block | Directory | Language | Role |
 |---|---|---|---|
-| Engine | `packages/engine` | Rust (MuPDF) | The `twinlex` command the app runs. Does `annotate`, `catalog` and `check` itself and hands every other command to the Python core; translates PDFs with a text layer when `TWINLEX_ENGINE=rust` (see [below](#translation-in-the-engine)) |
-| Core | `packages/core` | Python (uv) | The same command in Python: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant |
+| Engine | `packages/engine` | Rust (MuPDF, ONNX Runtime) | The `twinlex` command the app runs. Does `annotate`, `assist` (the reading assistant), `catalog` and `check` itself and hands every other command to the Python core; translates PDFs with a text layer when `TWINLEX_ENGINE=rust` (see [below](#translation-in-the-engine)) |
+| Core | `packages/core` | Python (uv) | The same command in Python: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy |
 | Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
 | Desktop | `apps/desktop` | Rust (GPUI Kit, MuPDF) | The side-by-side reader. Runs the core as a child process; never translates by itself |
 | Desktop core | `packages/desktop-core` | Rust | Everything the app does without its interface: finds and runs the core, the assistant and the accounts, the library, the files next to a translation. Depends on no UI toolkit |
@@ -96,14 +96,18 @@ line in `runs.jsonl` and one `done` event) → `pipeline/orchestrator.py` (one r
 share a `RunContext` (`pipeline/context.py`); `pipeline/rebuild.py` is the rebuild path and `book.py` with `splice.py`
 the append path. `contracts_io.py` is the only place joining the generated types with the core's handling of bad data.
 
-The reading assistant (`assist.py`, `twinlex assist --stdio`) answers from the paragraph being read. Whole-book search
-lives in `book_index.py`: it splits every page of the original PDF into chunks (on scanned pages, the OCR text of the
-translated paragraphs), embeds them once with a small multilingual model run locally by onnxruntime (`embed_model.py`:
-int8 multilingual-e5-small, downloaded on first use from a Release of this repository and checked by sha256), and
-ranks chunks by reciprocal rank fusion of the embedding and BM25 (`rank-bm25`) over a query written in the book's
-language. Vectors are compared with numpy; there is no vector database. `BookIndexes` builds an index lazily, once per
-book even when several questions wait for it, in a worker thread that stops at the next batch when the last waiter is
-cancelled. The index is stored in `<out>/book-index/` ([file-formats.md](file-formats.md#book-index)).
+The reading assistant (`twinlex assist --stdio`) is part of the engine: `packages/engine/src/assist/` answers from the paragraph being
+read. Whole-book search lives in `packages/engine/src/book/`: it splits every page of the original PDF into chunks (on scanned
+pages, the OCR text of the translated paragraphs), embeds them once with a small multilingual model run locally by ONNX Runtime
+(`embed_model.rs`: int8 multilingual-e5-small, downloaded on first use from a Release of this repository and checked by sha256), and
+ranks chunks by reciprocal rank fusion of the embedding and BM25 over a query written in the book's language. Every vector is
+compared; there is no vector database. `BookIndexes` builds an index lazily, once per book even when several questions wait for it,
+on a thread of its own that stops at the next batch when the last waiter is cancelled. The index is stored in
+`<out>/book-index/` ([file-formats.md](file-formats.md#book-index)).
+
+The Python core still has the same assistant (`assist.py`, `book_index.py`, `embed_model.py`), which only `uv run twinlex assist` runs.
+Both read and write the same index folder and send the same prompts, the files in `packages/core/src/twinlex/prompts/`, which the
+engine is compiled with: change one of the two assistants only together with the other.
 
 ### Pipeline
 

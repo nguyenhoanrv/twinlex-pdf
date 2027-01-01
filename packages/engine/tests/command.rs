@@ -170,7 +170,13 @@ fn ask(assistant: &mut Child, folder: &Path, model: &str) {
 
 /// Reads until the text of the answer begins.
 fn until_text(lines: &mut impl Iterator<Item = std::io::Result<String>>) {
-    while event(lines)["event"]["type"] != "TEXT_MESSAGE_CONTENT" {}
+    loop {
+        let event = event(lines)["event"].take();
+        assert_ne!(event["type"], "RUN_ERROR", "{event}");
+        if event["type"] == "TEXT_MESSAGE_CONTENT" {
+            return;
+        }
+    }
 }
 
 #[test]

@@ -61,6 +61,8 @@ tokio = { version = "1", features = ["signal"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 # The ONNX Runtime for macOS always holds Core ML; this also links what Core ML needs.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
+# With the processor's SHA-256 instructions, which this version uses by itself on x86 only: the models are checked at every start.
+sha2 = { version = "0.10", features = ["asm"] }
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"

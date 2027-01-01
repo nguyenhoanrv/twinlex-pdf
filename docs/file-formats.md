@@ -158,9 +158,9 @@ Paragraphs the user edited: `{"version": 1, "items": {paragraph id: {"source_key
 
 ### `book-index/`
 
-The search index of the whole book, written by `packages/core/src/twinlex/book_index.py` the first time the reading
-assistant is asked about the whole book. Only the core reads it (the app never does), so it has no schema in
-`packages/contracts`; its own `format_version` guards it instead. Rebuilds and appends swap files only, so the folder
+The search index of the whole book, written by the engine (`packages/engine/src/book/store.rs`) the first time the reading
+assistant is asked about the whole book; the Python core (`book_index.py`) reads and writes the same folder. The app never
+reads it, so it has no schema in `packages/contracts`; its own `format_version` guards it instead. Rebuilds and appends swap files only, so the folder
 survives them; deleting it only means the next whole-book question builds it again.
 
 - `current.json`: `{"format_version": 1, "dir": "<version folder>"}`, replaced atomically when a new version is
@@ -174,7 +174,7 @@ survives them; deleting it only means the next whole-book question builds it aga
     `page_count`, `book_rev` (of `result.json` when written), `skipped_pages` (no text layer and not translated yet),
     `ocr_pages`, `chunk_count`, `created_at`.
 
-An index with another `format_version` or `model` is ignored and built again. When `book_rev` changed (an append or a
+An index with another `format_version` or `model`, or one that cannot be read, is ignored and built again. When `book_rev` changed (an append or a
 rebuild), the scanned pages translated since are added without embedding the rest again.
 
 ## Versions and compatibility
@@ -206,5 +206,5 @@ Checklist when raising a version: add the `upgrade` step for the old version, ad
 | `~/.cache/twinlex/coreml` | | macOS only: BabelDOC's layout model as compiled by Core ML (about 180 MB), written by the first translation. Deleting it only makes the next one start about 5 s later |
 | `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (31 MB); see [First downloads](reader-app.md#first-downloads) |
 | `~/.cache/babeldoc` | | BabelDOC's files: `models` (layout model, 75 MB) and three Japanese fonts in `fonts` are downloaded on first use; the other `fonts`, `cmap` and `tiktoken` are copied from the app. Deleting it only makes the next translation fetch them again |
-| `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `embed_model.py`. Without network, download both files from that Release by hand and put them here |
+| `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `packages/engine/src/downloads.rs` and in the Python core's `embed_model.py`. Without network, download both files from that Release by hand and put them here |
 | `~/.cache/pdf2zh_next/cache.v1.db` | | pdf2zh_next's machine-wide translation cache. A cache hit bypasses the review proxy, so tests and golden runs use `--ignore-cache` |

@@ -2,7 +2,7 @@
 //!
 //! Contract with the core (JSONL over stdin/stdout): the schemas
 //! `packages/contracts/schema/assist-request.schema.json` and `assist-event.schema.json`, read in
-//! `packages/core/src/twinlex/assist.py`. Stdout lines (`ready`, session errors, AG-UI events in the `{id, event}` envelope) are
+//! `packages/engine/src/assist/`. Stdout lines (`ready`, session errors, AG-UI events in the `{id, event}` envelope) are
 //! forwarded to the UI verbatim; a question ends only at its `RUN_FINISHED` or `RUN_ERROR`.
 //! The interface never sends a raw string to stdin: `assist_ask` takes a typed `AskRequest`, checks every limit, checks that `out_dir` is a known translation directory (`sidecar_files::known_out_dir`), then Rust serializes it itself into
 //! exactly one JSON line. A whole-book question (`scope: "book"`) also carries the book's original PDF, which Rust fills in itself
@@ -150,7 +150,7 @@ impl AssistConfig {
     }
 }
 
-/// The `ask` line sent to the core (snake_case keys, as `assist.py` reads them).
+/// The `ask` line sent to the core (snake_case keys).
 #[derive(Serialize)]
 struct CoreAsk<'a> {
     id: &'a str,
