@@ -1,10 +1,10 @@
 //! Opening the app, and saying why when it cannot open.
 
 use std::panic::catch_unwind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use cargo_packager_resource_resolver::{current_format, resources_dir};
+use cargo_packager_resource_resolver::{PackageFormat, current_format, resources_dir};
 use desktop_core::{AppDirs, core_locator};
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
@@ -56,8 +56,8 @@ pub fn run() {
 
 /// Everything the window needs, in the order it needs it.
 fn prepare(cx: &mut App) -> Result<()> {
-    // A build that did not come out of the packager has no resources; the core is then found elsewhere.
-    if let Ok(dir) = current_format().and_then(resources_dir) {
+    // Without them the core is found elsewhere.
+    if let Some(dir) = resources() {
         core_locator::set_resource_dir(dir);
     }
     gpui_kit::init(cx);
@@ -83,6 +83,19 @@ fn prepare(cx: &mut App) -> Result<()> {
     })
     .detach();
     Ok(())
+}
+
+/// Where the packager put what comes with the app. `None` for a build that it did not make.
+fn resources() -> Option<PathBuf> {
+    match current_format().ok()? {
+        PackageFormat::AppImage => appimage_resources(&std::env::current_exe().ok()?),
+        format => resources_dir(format).ok(),
+    }
+}
+
+/// The resolver knows only an AppImage that is mounted. Without FUSE it unpacks itself into another folder and runs from there.
+pub(crate) fn appimage_resources(exe: &Path) -> Option<PathBuf> {
+    Some(exe.parent()?.parent()?.join("lib").join(exe.file_name()?))
 }
 
 fn open_window(cx: &mut App) -> gpui_kit::Task<Result<(AnyWindowHandle, Entity<Shell>)>> {

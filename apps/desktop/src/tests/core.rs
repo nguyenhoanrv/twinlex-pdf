@@ -202,3 +202,11 @@ impl Ui<'_> {
         core
     }
 }
+
+#[test]
+fn the_core_of_an_appimage_is_found_wherever_it_was_unpacked() {
+    for root in ["/tmp/.mount_appXYZ", "/tmp/appimage_extracted_1f2e", "/home/a/squashfs-root"] {
+        let exe = Path::new(root).join("usr/bin/app");
+        assert_eq!(crate::startup::appimage_resources(&exe), Some(Path::new(root).join("usr/lib/app")));
+    }
+}
