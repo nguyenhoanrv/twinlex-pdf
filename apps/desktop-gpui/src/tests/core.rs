@@ -34,7 +34,8 @@ if [ "$1" = assist ]; then
         echo "{\"id\":\"$id\",\"event\":{\"type\":\"RUN_ERROR\",\"message\":\"đã dừng\",\"code\":\"cancelled\"}}" ;;
       *)
         say "$here/begin"
-        (while [ ! -e "$here/finish" ]; do sleep 0.02; done; say "$here/finish"; rm "$here/finish") &
+        # Not left behind by a core that was killed: `$$` is that core, also in here.
+        (while [ ! -e "$here/finish" ]; do kill -0 $$ 2>/dev/null || exit; sleep 0.02; done; say "$here/finish"; rm "$here/finish") &
         waiting=$! ;;
     esac
   done
@@ -45,7 +46,7 @@ trap 'echo "{\"type\":\"error\",\"message\":\"Đã hủy\",\"log_path\":null,\"c
 echo '{"type":"stage","stage":"glossary","message":"Rút thuật ngữ","cost_usd":0}'
 echo "dòng nhật ký" >&2
 echo '{"type":"progress","stage":"translate","percent":40,"current":1,"total":2,"message":"Translate Paragraphs","cost_usd":0.02}'
-while [ ! -e "$here/go" ]; do sleep 0.02; done
+while [ ! -e "$here/go" ]; do [ -d "$here" ] || exit 1; sleep 0.02; done
 rm "$here/go"
 if [ -e "$here/failure" ]; then cat "$here/failure"; rm "$here/failure"; exit 1; fi
 cp -R "$here/made/." "$(cat "$here/out")"
