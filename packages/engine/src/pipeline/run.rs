@@ -228,6 +228,7 @@ pub(super) fn run_steps(
         Ok(()) => {} // its result is in place with the other files
         Err(_) if blocking.cancel.is_cancelled() => result["status"] = "cancelled".into(),
         Err(error) => {
+            result["status"] = "error".into(); // the files of a finished translation may not have got in place
             result["error"] = redact(&format!("{error:#}")).into();
             if let Some(code) = code_of(error.as_ref()) {
                 if let (true, Some(resume)) = (error.is::<LlmError>(), &resume) {
@@ -248,7 +249,9 @@ pub(super) fn run_steps(
         result["finished_at"] = runs::now().into();
         // it must not hide the good translation that is there
         let hides = read_result(&out_dir).is_some_and(|old| is_good(&old) && has_outputs(&old));
-        write_atomic(&out_dir.join(if hides { "last-run.json" } else { RESULT_FILE }), &indented(result, 2))?;
+        if let Err(e) = write_atomic(&out_dir.join(if hides { "last-run.json" } else { RESULT_FILE }), &indented(result, 2)) {
+            log(format!("   cảnh báo: không ghi được kết quả của lần chạy hỏng: {e}")); // why the run ended says more
+        }
     }
     finished?;
     if let Err(e) = prune_review_log(&out_dir, &run.run_id) {
@@ -674,8 +677,8 @@ impl Job<'_> {
         write_atomic(&result_file, &indented(result, 2))?;
         let put = |new: PathBuf, place: PathBuf| Replacement { new: Some(new), place };
         let mut files = vec![
+            put(map, map_place), // first, as in `book::files_to_place`
             put(translated.pdf.clone(), output.clone()),
-            put(map, map_place),
             put(out_dir.join(NEW_MEMORY_FILE), out_dir.join(MEMORY_FILE)),
         ];
         if self.input.part.as_ref().is_none_or(|part| !part.is_append) {

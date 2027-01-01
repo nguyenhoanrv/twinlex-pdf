@@ -380,15 +380,7 @@ impl<'a> Job<'a> {
     /// Puts the files of `work` in place, all of them or none.
     fn put_in_place(&mut self, task: &Task, work: &Path) -> anyhow::Result<()> {
         let result = self.result(task, work)?;
-        let mut files = Vec::new();
-        for entry in std::fs::read_dir(work)? {
-            let entry = entry?;
-            let (path, name) = (entry.path(), entry.file_name());
-            let is_waiting = name == APPLIED_FILE && matches!(task, Task::Append { .. }); // the edits of terms wait for a rebuild
-            if path.is_file() && !is_waiting && !NOT_MOVED.iter().any(|not_moved| name == *not_moved) {
-                files.push(Replacement { new: Some(path), place: self.home.join(name) });
-            }
-        }
+        let mut files = files_to_place(work, &self.home, matches!(task, Task::Append { .. }))?;
         let new_result = work.join(".result.new.json");
         write_atomic(&new_result, &indented(&result, 2))?;
         files.push(Replacement { new: Some(new_result), place: self.home.join(RESULT_FILE) }); // last: it says that the translation is good
@@ -407,6 +399,22 @@ impl<'a> Job<'a> {
     pub fn has_translation(&self) -> bool {
         open_pdf(&self.translation()).and_then(|pdf| Ok(pdf.page_count()? as usize == self.total())).unwrap_or(false)
     }
+}
+
+/// The files of `work` that take their places in `home`. The paragraph map goes first and `result.json` is added last: both have the number
+/// of the change, so that a kill at any moment in between is seen later.
+pub(super) fn files_to_place(work: &Path, home: &Path, is_append: bool) -> std::io::Result<Vec<Replacement>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(work)? {
+        let entry = entry?;
+        let (path, name) = (entry.path(), entry.file_name());
+        let is_waiting = name == APPLIED_FILE && is_append; // the edits of terms wait for a rebuild
+        if path.is_file() && !is_waiting && !NOT_MOVED.iter().any(|not_moved| name == *not_moved) {
+            files.push(Replacement { new: Some(path), place: home.join(name) });
+        }
+    }
+    files.sort_by_key(|file| file.place != home.join(paragraphs::FILE_NAME));
+    Ok(files)
 }
 
 /// `result` with the files named where they will be.

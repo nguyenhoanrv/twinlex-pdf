@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex};
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
-use super::run::{Job, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
+use super::book::files_to_place;
+use super::run::{Job, Part, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
 use crate::cancel::CancellationToken;
@@ -173,23 +174,32 @@ fn what_is_there_is_not_downloaded_and_what_cannot_be_had_ends_the_run() {
     assert_eq!(out.events().len(), seen, "nothing is said when nothing is missing");
 }
 
-/// A run into `out` whose steps are `work`, its error, and what it left in `result.json` or `last-run.json`.
-fn failed_run(out: &Path, work: impl FnOnce(Job<'_>) -> anyhow::Result<()> + Send) -> (anyhow::Error, Value) {
+/// What `work` returns with the tools of a run.
+fn with_tools<T: Send>(options: &Options, work: impl FnOnce(Tools<'_>) -> T + Send) -> T {
+    let settings = Settings::from_variables(&mut variables(&[("OPENAI_API_KEY", "stub")]), Some("openai/stub")).unwrap();
+    in_a_run(&CancellationToken::new(), |blocking| {
+        let (gateways, progress) = (Gateways::new(variables(&[])), Progress::writing_to(Out::default()));
+        work(Tools { options, settings: &settings, gateways: &gateways, progress: &progress, blocking })
+    })
+}
+
+/// The error of a run into `out` whose steps are `work`.
+fn error_of_run(out: &Path, work: impl FnOnce(Job<'_>) -> anyhow::Result<()> + Send) -> anyhow::Error {
     let pdf = PathBuf::from(TEXT_PDF);
     let text = page_text::read(&pdf).unwrap();
-    let settings = Settings::from_variables(&mut variables(&[("OPENAI_API_KEY", "stub")]), Some("openai/stub")).unwrap();
-    let error = in_a_run(&CancellationToken::new(), |blocking| {
-        let gateways = Gateways::new(variables(&[]));
+    with_tools(&Options { image_mode: "auto", ..Options::default() }, |tools| {
         let input = Input { pdf, out_dir: out.to_owned(), text, selected: None, lang: "en", part: None };
-        let (progress, mut run) = (Progress::writing_to(Out::default()), Run::new("translate", Some(out.to_owned())));
-        let options = Options { image_mode: "auto", ..Options::default() };
-        let tools = Tools { options: &options, settings: &settings, gateways: &gateways, progress: &progress, blocking };
+        let mut run = Run::new("translate", Some(out.to_owned()));
         let finished = run_steps(input, tools, &mut run, work);
         run.write("error").unwrap();
         finished.map(drop).unwrap_err()
-    });
-    let result = std::fs::read_to_string(out.join("result.json")).unwrap();
-    (error, serde_json::from_str(&result).unwrap())
+    })
+}
+
+/// The same with what the run left in `result.json`.
+fn failed_run(out: &Path, work: impl FnOnce(Job<'_>) -> anyhow::Result<()> + Send) -> (anyhow::Error, Value) {
+    let error = error_of_run(out, work);
+    (error, serde_json::from_str(&std::fs::read_to_string(out.join("result.json")).unwrap()).unwrap())
 }
 
 #[test]
@@ -249,4 +259,34 @@ fn the_memory_answers_only_for_the_table_it_was_made_with() {
     assert!(fits(&memory, &own) && !fits(&memory, &other));
     std::fs::File::options().write(true).open(&own).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(9)).unwrap();
     assert!(!fits(&memory, &own), "the table was made again since");
+}
+
+#[test]
+fn files_that_cannot_be_put_in_place_make_no_good_translation() {
+    let place = folder(&[]);
+    let (_, result) = failed_run(place.path(), |job| {
+        job.run.result["status"] = "ok".into(); // as just before the files are put in place
+        anyhow::bail!("không thay được a.vi.mono.pdf")
+    });
+    assert!(result["status"] == "error" && !is_good(&result), "{result}");
+}
+
+#[test]
+fn a_record_that_cannot_be_written_does_not_hide_why_the_run_ended() {
+    let place = folder(&[]);
+    std::fs::create_dir_all(place.path().join("result.json/inside")).unwrap(); // nothing can take its place
+    let error = error_of_run(place.path(), |_| {
+        Err(LlmError { message: "hết lượt".into(), code: Some("plan_limit".into()), retry_after: None }.into())
+    });
+    assert_eq!(code_of(error.as_ref()).as_deref(), Some("plan_limit"), "{error:#}");
+}
+
+#[test]
+fn the_map_takes_its_place_first() {
+    let names = ["a.vi.mono.pdf", "paragraphs.json", "zz.json", "notes.json", "run.log", "glossary-user.applied.json", "translations.json"];
+    let work = folder(&names.map(|name| (name, String::new())));
+    for (is_append, count) in [(true, 4), (false, 5)] {
+        let files = files_to_place(work.path(), Path::new("home"), is_append).unwrap();
+        assert_eq!((files[0].place.as_path(), files.len()), (Path::new("home/paragraphs.json"), count));
+    }
 }
