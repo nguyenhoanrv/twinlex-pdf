@@ -1,6 +1,7 @@
 //! Throwaway probe: can Twinlex's Python core be replaced by Rust on BabelDOC's own crates? See README.md.
 
 mod hidden_text;
+mod images;
 mod into_writer;
 mod layout;
 mod pdf;
@@ -45,6 +46,8 @@ fn main() -> Result<()> {
             std::fs::write(options.out.join("timing.json"), serde_json::to_vec_pretty(&report)?)?;
             println!("{report}");
         }
+        ["read", models, out, pictures @ ..] => images::read(models.as_ref(), out.as_ref(), pictures)?,
+        ["image-ops", recorded] => images::repeat(recorded.as_ref())?,
         ["layout", source, out] => {
             let out = PathBuf::from(out);
             let cache = out.parent().unwrap_or(&out).join("coreml-rust");

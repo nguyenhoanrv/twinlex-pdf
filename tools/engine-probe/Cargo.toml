@@ -11,7 +11,11 @@ description = "Throwaway: can Twinlex's Python core be replaced by Rust on Babel
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-sha1 = "0.10"
+oar-ocr = "0.12.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+cv-core = { version = "0.1.0", package = "opencv-no-c-core" }
+cv-imgproc = { version = "0.1.0", package = "opencv-no-c-imgproc" }
+cv-photo = { version = "0.1.0", package = "opencv-no-c-photo" }
 regex = "1"
 log = "0.4"
 babeldoc-ir = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "9db85baad07e55dfd896f7b55507f9099925c9dd" }
