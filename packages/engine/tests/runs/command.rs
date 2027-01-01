@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -41,7 +41,10 @@ impl Drop for Turn {
 /// The command, without the keys and settings a developer may have and with accounts of its own. No document goes to another engine.
 pub fn twinlex() -> Command {
     static ACCOUNTS: LazyLock<tempfile::TempDir> = LazyLock::new(|| tempfile::tempdir().unwrap());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_twinlex"));
+    // The app on Windows gives its path in the canonical form, with `\\?\` in front.
+    let packaged = std::env::var_os("TWINLEX_PACKAGE").map(|core| Path::new(&core).join("bin").canonicalize().expect("the folder of a core"));
+    let built = || PathBuf::from(env!("CARGO_BIN_EXE_twinlex"));
+    let mut command = Command::new(packaged.map_or_else(built, |bin| bin.join(format!("twinlex{}", std::env::consts::EXE_SUFFIX))));
     command.env_clear();
     command.envs(Env::of_this_process().without_secrets().iter().filter(|(name, _)| !name.starts_with("TWINLEX_")));
     command.envs([("TWINLEX_ACCOUNTS_FILE", ACCOUNTS.path().join("accounts.json").as_os_str()), ("TWINLEX_ENGINE", OsStr::new("rust"))]);
@@ -92,6 +95,10 @@ impl Translate {
     pub fn variables<V: AsRef<OsStr> + Clone>(mut self, variables: &[(&str, V)]) -> Self {
         self.command.envs(variables.iter().cloned());
         self
+    }
+
+    pub fn command(&mut self) -> &mut Command {
+        &mut self.command
     }
 
     pub fn in_folder(mut self, folder: &Path) -> Self {

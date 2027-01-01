@@ -1,5 +1,6 @@
-//! Integration tests of `translate.rs` with the real core and a mock LLM server.
-//! Run: `cargo test translate_integration -- --ignored --nocapture --test-threads=1` (needs `uv`, a few minutes).
+//! Integration tests of `translate.rs` with the real core and a mock LLM server, both compiled from `packages/engine`.
+//! Run: `cargo test translate_integration -- --ignored --nocapture --test-threads=1` (after `cargo build` in
+//! `packages/engine`, and with samples/; a few minutes).
 //! `--test-threads=1` is required: one test sets environment variables of the test process itself.
 use crate::core_locator::{self, locate};
 use crate::proc_tree;
@@ -28,7 +29,6 @@ pub(crate) struct Stub(std::process::Child);
 
 impl Drop for Stub {
     fn drop(&mut self) {
-        // `uv run` spawns a child Python process: stop the whole group, not just uv.
         proc_tree::kill(self.0.id() as i32);
         let _ = self.0.wait();
     }
@@ -37,16 +37,16 @@ impl Drop for Stub {
 pub(crate) fn start_stub(port: u16, extra: &[&str]) -> Stub {
     use std::os::unix::process::CommandExt;
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "cổng {port} đang bị tiến trình khác giữ; dừng nó rồi chạy lại");
-    let mut child = std::process::Command::new("uv")
+    let mut child = std::process::Command::new(env!("CARGO"))
         .process_group(0)
-        .args(["run", "python", "packages/core/tests/support/stub_llm.py", "--port", &port.to_string()])
+        .args(["run", "--quiet", "--example", "stub_llm", "--", "--port", &port.to_string()])
         .args(extra)
         .env("PATH", core_locator::extended_path())
-        .current_dir(repo())
+        .current_dir(repo().join("packages/engine"))
         .stdout(Stdio::null())
         .spawn()
-        .expect("không chạy được uv");
-    for _ in 0..100 {
+        .expect("không chạy được cargo");
+    for _ in 0..1800 {  // the first time it is compiled
         if let Ok(Some(status)) = child.try_wait() {
             panic!("stub LLM thoát sớm ({status})");
         }
@@ -252,7 +252,7 @@ async fn without_env_file_parent_keys_do_not_leak_into_the_core() {
 #[ignore]
 async fn wrong_key_does_not_leak_into_events_or_logs() {
     const WRONG_KEY: &str = "sk-wrong-key-0123456789abcdef";
-    let _stub = start_stub(FAIL401_PORT, &["--fail401"]);
+    let _stub = start_stub(FAIL401_PORT, &["--fails-after", "0", "--status", "401"]);
     let dir = fresh_dir("twinlex-rs-redact");
     let out = dir.join("out");
     let options = TranslateOptions {
@@ -505,12 +505,13 @@ async fn export_notes_writes_annotations_and_refuses_strange_paths() {
         assert_eq!(report.skipped[0].id, "h3");
         assert!(report.skipped[0].reason.contains("ngoài tài liệu"), "{:?}", report.skipped);
         assert_eq!(PathBuf::from(&report.out_path), dunce::canonicalize(&target).unwrap());
-        // Count the annotations in the output file with PyMuPDF.
-        let script = "import sys, pymupdf\nd = pymupdf.open(sys.argv[1])\nn, h, c = 0, 0, []\nfor p in d:\n    for x in p.annots():\n        n += 1\n        h += x.type[1] == 'Highlight'\n        c.append(x.info.get('content', ''))\nprint(n, h, '|'.join(c))";
-        let o = std::process::Command::new("uv").args(["run", "python", "-c", script]).arg(&target).current_dir(repo()).env("PATH", core_locator::extended_path()).output().unwrap();
-        let text = String::from_utf8_lossy(&o.stdout).trim().to_string();
-        assert!(text.starts_with("2 2 "), "{side:?}: {text} {}", String::from_utf8_lossy(&o.stderr));
-        assert!(text.contains("Ghi chú có dấu: đúng"), "{text}");
+        let written = lopdf::Document::load(&target).unwrap();
+        let kind = |d: &lopdf::Dictionary| d.get(b"Subtype").and_then(lopdf::Object::as_name).unwrap_or_default().to_vec();
+        let annotations = written.objects.values().filter_map(|object| object.as_dict().ok()).filter(|d| d.has_type(b"Annot"));
+        let marks: Vec<_> = annotations.filter(|d| kind(d) != b"Link").collect();
+        assert!(marks.len() == 2 && marks.iter().all(|d| kind(d) == b"Highlight"), "{side:?}: {marks:?}");
+        let notes: Vec<_> = marks.iter().filter_map(|d| lopdf::decode_text_string(d.get(b"Contents").ok()?).ok()).collect();
+        assert!(notes.iter().any(|note| note.contains("Ghi chú có dấu: đúng")), "{notes:?}");
     }
     // The original and the mono copy are left untouched.
     assert_eq!(std::fs::read(&pdf).unwrap(), std::fs::read(bert()).unwrap());

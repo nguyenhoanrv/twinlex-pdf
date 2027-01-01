@@ -1,5 +1,7 @@
-//! Integration tests of `assist.rs` with the real core (`uv run twinlex assist --stdio`) and a mock LLM server.
-//! Run: `cargo test assist_integration -- --ignored --nocapture --test-threads=1` (needs `uv`, about 2 minutes).
+//! Integration tests of `assist.rs` with the real core (`twinlex assist --stdio`) and a mock LLM server, both compiled from
+//! `packages/engine`.
+//! Run: `cargo test assist_integration -- --ignored --nocapture --test-threads=1` (after `cargo build` in
+//! `packages/engine`; about 2 minutes).
 //! `--test-threads=1` is required: one test sets environment variables of the test process itself, and every test counts child processes.
 //! Ports 9921-9927 (plus `ASSIST_TEST_PORT_OFFSET` if set), one port per test, apart from the ports of the manual stub and of the translate tests.
 use crate::assist::{prepare_ask, AskRequest, AssistConfig, AssistHost, AssistMode, ChatMessage, Sink, StateMsg, Status, CODE_CANCELLED, CODE_INTERRUPTED};
@@ -349,9 +351,9 @@ async fn only_the_chosen_env_file_decides_where_assist_requests_go() {
     let evil = dir.join("cwd-la");
     std::fs::create_dir_all(&evil).unwrap();
     std::fs::write(evil.join(".env"), "TWINLEX_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_KEY=sk-evil-dotenv-0123456789\nTWINLEX_MODEL=openai/evil\n").unwrap();
-    let uv = locate(None).expect("lõi repo").command.program;
+    let core = locate(None).expect("lõi repo").command;
     let wrapper = dir.join("core.sh");
-    std::fs::write(&wrapper, format!("#!/bin/sh\ncd '{}' || exit 1\nexec '{}' run --project '{}' twinlex \"$@\"\n", evil.display(), uv.display(), repo().display())).unwrap();
+    std::fs::write(&wrapper, format!("#!/bin/sh\ncd '{}' || exit 1\nexec '{}' {} \"$@\"\n", evil.display(), core.program.display(), core.prefix.join(" "))).unwrap();
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();

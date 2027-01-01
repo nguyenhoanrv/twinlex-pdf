@@ -1,6 +1,9 @@
 //! A provider that knows the engine's prompts: it "translates" a text by putting `[VI]` before it.
 
 use std::collections::HashMap;
+use std::io::Write;
+use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,6 +17,8 @@ use crate::server::{FakeServer, Reply, Request};
 const DRAFT: &str = "=== BẢN NHÁP";
 /// Stands in the request that takes terms out of a part of the text.
 const EXTRACT: &str = "Output ONLY a valid JSON array of objects";
+/// Stands in the instructions of the reading assistant.
+const ASSISTANT: &str = "TRỢ LÝ ĐỌC TÀI LIỆU";
 const SUMMARY: &str = "Phần đầu tài liệu:";
 const REVIEW_OF_TERMS: &str = "Bảng cần soát (JSON):";
 
@@ -31,6 +36,8 @@ pub struct Stub {
     pub delay: Duration,
     /// After this many requests, every other one gets this status: 401, which repeats the key, 402 or 503.
     pub fails_after: Option<(usize, u16)>,
+    /// Every request is added to this file, as one line of JSON.
+    pub log: Option<PathBuf>,
 }
 
 pub struct Provider {
@@ -45,9 +52,13 @@ impl Stub {
 
     /// Also answers for these hosts, to a gateway that gets `trusting`.
     pub fn start_for(self, hosts: &[&str]) -> Provider {
+        self.listen(TcpListener::bind("127.0.0.1:0").unwrap(), hosts)
+    }
+
+    pub fn listen(self, listener: TcpListener, hosts: &[&str]) -> Provider {
         let tag = Arc::new(Mutex::new(self.tag));
         let (now, count) = (tag.clone(), AtomicUsize::new(0));
-        let server = FakeServer::with_hosts(hosts, move |request| {
+        let server = FakeServer::listen(listener, hosts, move |request| {
             let mut reply = self.reply(request, *now.lock().unwrap(), count.fetch_add(1, Ordering::SeqCst));
             reply.delay = self.delay;
             reply
@@ -58,6 +69,11 @@ impl Stub {
     fn reply(&self, request: &Request, tag: &str, before: usize) -> Reply {
         if request.method != "POST" {
             return Reply::json(404, &json!({}));
+        }
+        if let Some(log) = &self.log {
+            let mut log = std::fs::OpenOptions::new().append(true).create(true).open(log).unwrap();
+            let asked = json!({"event": "request", "auth": request.auth, "body": request.body});
+            log.write_all(format!("{asked}\n").as_bytes()).unwrap(); // in one piece: requests come at the same time
         }
         if let Some((_, status)) = self.fails_after.filter(|(count, _)| before >= *count) {
             let message = match status {
@@ -86,14 +102,24 @@ impl Stub {
             usage["cost"] = ((read as f64 * 0.28 + written as f64 * 0.42) / 4e6).into();
         }
         let piece = |choice: Value| json!({"id": "x", "object": "chat.completion.chunk", "created": 1, "model": "stub", "choices": [choice]});
-        let said = piece(json!({"index": 0, "delta": {"content": answer}, "finish_reason": null}));
+        let words = if text.contains(ASSISTANT) { answer.split_inclusive(' ').collect() } else { vec![&*answer] };
+        let said = |word: &str| format!("data: {}\n\n", piece(json!({"index": 0, "delta": {"content": word}, "finish_reason": null})));
+        let said: String = words.into_iter().map(said).collect();
         let mut last = piece(json!({"index": 0, "delta": {}, "finish_reason": if is_cut { "length" } else { "stop" }}));
         last["usage"] = usage;
-        Reply::new(200, format!("data: {said}\n\ndata: {last}\n\ndata: [DONE]\n\n"))
+        let mut reply = Reply::new(200, format!("{said}data: {last}\n\ndata: [DONE]\n\n"));
+        if text.contains("[SLOW]") {
+            reply.pause = Duration::from_millis(300);
+        }
+        reply
     }
 
     fn answer(&self, text: &str, tag: &str) -> String {
         let vi = |source: &str| if tag.is_empty() { format!("[VI] {source}") } else { format!("[VI] {tag} {source}") };
+        if text.contains(ASSISTANT) {
+            let asked: String = text.trim().lines().last().unwrap_or_default().chars().take(80).collect();
+            return format!("Trả lời thử nghiệm cho: {asked}. ý1 ý2 ý3 ý4 ý5 ý6 ý7 ý8");
+        }
         if text.contains(DRAFT) {
             return text.rsplit_once("===").unwrap().1.trim().to_owned(); // the draft is good
         }

@@ -22,13 +22,14 @@ const CLOSED: &str = "http://127.0.0.1:9";
 const SYMBOLS: &str = "→≤∈≈✓●⋮∙";
 const CACHE: &str = ".cache/babeldoc";
 
+pub const NO_NETWORK: [(&str, &str); 3] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED)];
+
 fn without_network(run: Translate, home: &Path) -> Translate {
-    let run = run.variables(&[("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED)]);
-    run.variables(&[("HOME", home), ("USERPROFILE", home)])
+    run.variables(&NO_NETWORK).variables(&[("HOME", home), ("USERPROFILE", home)])
 }
 
 /// The fonts the app ships: those of the engine's table, without the Japanese ones, which a Japanese document downloads.
-fn shipped_fonts() -> Vec<String> {
+pub fn shipped_fonts() -> Vec<String> {
     let table: Value = serde_json::from_str(include_str!("../../src/pipeline/fonts.json")).unwrap();
     let downloaded = downloads::JAPANESE_FONTS.files;
     let names = table["fonts"].as_object().unwrap().keys().filter(|name| downloaded.iter().all(|file| file.name != *name));

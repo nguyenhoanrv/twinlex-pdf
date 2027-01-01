@@ -16,6 +16,7 @@ mod golden;
 mod index;
 mod maps;
 mod options;
+mod packaged;
 mod progress;
 mod rebuild;
 mod records;
