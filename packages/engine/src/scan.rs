@@ -41,6 +41,11 @@ impl<'a> Readers<'a> {
         Self { home, threads: (all / count.max(1)).max(1), detection: Mutex::default(), free: Mutex::default() }
     }
 
+    /// For [`add_text`] and [`angles`] of `count` pages.
+    pub fn for_pages(home: &'a Path, count: usize) -> Self {
+        Self::new(home, READERS.min(count))
+    }
+
     fn detection(&self) -> Result<Detection, OnnxError> {
         let mut shared = self.detection.lock().unwrap_or_else(PoisonError::into_inner);
         if shared.is_none() {
@@ -139,6 +144,17 @@ fn picture_of(page: &PdfPage, image: crate::picture::Picture) -> Result<PagePict
     Ok(PagePicture { image, page: size, origin: (0.0, 0.0), pixel })
 }
 
+/// By how many degrees each of `pages` of a scan has to be turned to the left to be level.
+pub fn angles(source: &Path, pages: &[usize], readers: &Readers<'_>, blocking: &Blocking) -> anyhow::Result<BTreeMap<usize, f64>> {
+    let found = parallel::map(pages, READERS, |page| {
+        blocking.check()?;
+        let page_as_shown = straighten(&mut open_pdf(source)?, *page, 0.0)?;
+        let image = draw_at(&page_as_shown, own_resolution(&page_as_shown)?)?;
+        anyhow::Ok((*page, readers.with(|reader| reader.find(&image, PAGES))?.skew(&image)))
+    })?;
+    Ok(found.into_iter().collect())
+}
+
 fn read_page(source: &Path, index: usize, reading: Reading, readers: &Readers<'_>) -> anyhow::Result<Read> {
     let mut document = open_pdf(source)?;
     let mut page = straighten(&mut document, index, 0.0)?;
@@ -174,21 +190,20 @@ pub fn add_text(
     target: &Path,
     pages: &[usize],
     reading: Reading,
-    home: &Path,
+    readers: &Readers<'_>,
     blocking: &Blocking,
     progress: impl Fn(u64, u64) + Sync,
 ) -> anyhow::Result<BTreeMap<usize, f64>> {
-    let (readers, done) = (Readers::new(home, READERS.min(pages.len())), AtomicU64::new(0));
+    let done = AtomicU64::new(0);
     let read = parallel::map(pages, READERS, |page| {
         blocking.check()?;
-        let read = read_page(source, *page, reading, &readers)?;
+        let read = read_page(source, *page, reading, readers)?;
         progress(done.fetch_add(1, Ordering::Relaxed) + 1, pages.len() as u64);
         anyhow::Ok(read)
     })?;
-    drop(readers);
     blocking.check()?;
     let mut document = open_pdf(source)?;
-    let mut text = HiddenText::load(home)?;
+    let mut text = HiddenText::load(readers.home)?;
     for Read { page, angle, picture, lines } in &read {
         let mut page = straighten(&mut document, *page, *angle)?;
         text.write_words(&mut document, &mut page, picture, lines)?;
