@@ -1,0 +1,18 @@
+[package]
+name = "twinlex-contracts"
+version = "0.1.0"
+description = "The shapes of the files and streams shared by the app and the engine, and the text rules both must apply the same way"
+license = "AGPL-3.0-or-later"
+authors = ["twinlex contributors"]
+edition = "2024"
+publish = false
+
+[dependencies]
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"
+
+# Cargo looks for a workspace in the directories above; this crate stands alone.
+[workspace]

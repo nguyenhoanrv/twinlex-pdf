@@ -11,10 +11,6 @@ mod assist_integration_tests;
 mod backend;
 #[cfg(test)]
 mod contract_corpus;
-/// Types generated from `packages/contracts/schema/` (do not edit; `npm run gen --workspace @twinlex/contracts`).
-/// The generated files cannot carry the allowance themselves: the `done` event holds a whole `result.json` next to small variants.
-#[allow(clippy::large_enum_variant)]
-pub mod contracts;
 pub mod core_locator;
 pub mod env_check;
 pub mod export_notes;
@@ -33,3 +29,5 @@ pub mod translate;
 mod translate_integration_tests;
 
 pub use backend::{AppDirs, Backend};
+/// The shapes of the files and streams shared with the core.
+pub use twinlex_contracts as contracts;

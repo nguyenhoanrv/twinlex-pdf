@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 use crate::edits::glossary::{Row, changed, in_text, merge, set};
 use crate::edits::guard::{Problem, explain, norm_term, problem, readable, strip, token_label};
 use crate::edits::pending::{Fate, fate, keys_with, not_of_the_machine};
-use crate::edits::term_match::{Occurrence, occurrence, searchable};
 use crate::reader::paragraph_map::ParagraphMap;
 use crate::reader::preview::{paper_and_ink, plain};
 
@@ -39,16 +38,6 @@ fn an_edit_is_refused_when_the_core_refuses_it() {
         assert_eq!(strip(text), case["strip"].as_str().unwrap(), "{case}");
         let Some(source) = case["source"].as_str() else { continue };
         assert_eq!(problem(source, strip(text)).map(Problem::code), case["stripped"].as_str(), "{case}");
-    }
-}
-
-#[test]
-fn a_term_is_found_where_the_core_finds_it() {
-    let file = cases("term-match-cases.json");
-    for case in list(&file["cases"]) {
-        let found = occurrence(case["term"].as_str().unwrap(), &searchable(case["text"].as_str().unwrap()));
-        let found = found.map(|occurrence| if occurrence == Occurrence::Word { "word" } else { "inside" });
-        assert_eq!(found, case["expected"].as_str(), "{case}");
     }
 }
 

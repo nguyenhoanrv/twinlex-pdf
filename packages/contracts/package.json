@@ -11,7 +11,7 @@
   "scripts": {
     "gen": "node scripts/gen.mjs",
     "make-corpus": "uv run --project ../.. python scripts/make-corpus.py",
-    "test": "node --test \"test/*.test.mjs\""
+    "test": "node --test \"test/*.test.mjs\" && cargo test --locked --manifest-path rust/Cargo.toml"
   },
   "devDependencies": {
     "ajv": "8.20.0"

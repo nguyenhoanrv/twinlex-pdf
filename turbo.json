@@ -8,7 +8,7 @@
     "build": { "cache": false },
     "typecheck": {},
     "lint": {},
-    // Not cached: clippy also reads packages/desktop-core, which turbo does not know about.
+    // Not cached: clippy also reads packages/desktop-core and packages/contracts/rust, which turbo does not know about.
     "@twinlex/desktop#lint": { "cache": false },
     // Biome over the TS packages and tools/ (biome.jsonc). Never cached: hashing the whole root takes longer than the 4 s it runs.
     "//#lint": { "inputs": ["biome.jsonc"], "cache": false },

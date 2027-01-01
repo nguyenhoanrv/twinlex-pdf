@@ -6,7 +6,6 @@ pub mod glossary;
 pub mod guard;
 pub mod pending;
 pub mod rebuild;
-pub mod term_match;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;

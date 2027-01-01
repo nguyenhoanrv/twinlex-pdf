@@ -30,7 +30,7 @@ DEFAULT_PATHS = (
     "packages/contracts/corpus-invalid",
     "packages/contracts/fixtures",
     "packages/core/src/twinlex/contracts",
-    "packages/desktop-core/src/contracts",
+    "packages/contracts/rust/src/generated",
 )
 PATH_PATTERN = re.compile(rb"/Users/|/home/|/private/|C:[\\/]+Users", re.IGNORECASE)
 GENERIC_NAMES = {"runner", "root", "user", "admin", "ubuntu", "vscode", "codespace", "docker", "build"}

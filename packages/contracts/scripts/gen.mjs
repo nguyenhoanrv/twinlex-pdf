@@ -7,7 +7,7 @@
 //
 // Outputs (committed, each file starts with a "generated — do not edit" header, no timestamps):
 //   packages/core/src/twinlex/contracts/   pydantic v2 models (datamodel-code-generator, uv group `codegen`, ruff format)
-//   packages/desktop-core/src/contracts/   serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
+//   packages/contracts/rust/src/generated/ serde types (cargo-typify, maps as BTreeMap, rustfmt of a pinned toolchain)
 //
 // Every tool is pinned: datamodel-code-generator and
 // ruff in the `codegen` group of the root pyproject.toml (uv.lock), cargo-typify by `cargo install --locked --version`
@@ -33,7 +33,7 @@ export const RUSTFMT_TOOLCHAIN = "1.100.0";
 /** Output directory of each language, relative to the repository root. */
 export const OUTPUTS = {
   python: "packages/core/src/twinlex/contracts",
-  rust: "packages/desktop-core/src/contracts",
+  rust: "packages/contracts/rust/src/generated",
 };
 
 const HEADER = "generated — do not edit. Source: packages/contracts/schema/; regenerate with `npm run gen --workspace @twinlex/contracts`.";

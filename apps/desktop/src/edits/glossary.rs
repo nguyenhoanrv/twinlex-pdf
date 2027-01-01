@@ -2,10 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use desktop_core::contracts::term_match::{Occurrence, occurrence, searchable};
 use desktop_core::sidecar_files::UserTerm;
 
 use super::guard::{norm_term, strip};
-use super::term_match::{Occurrence, occurrence, searchable};
 
 /// A line of the table the user sees.
 #[derive(Clone, Debug, PartialEq)]

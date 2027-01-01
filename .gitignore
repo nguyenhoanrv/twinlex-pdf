@@ -11,7 +11,9 @@ __pycache__/
 dist/
 node_modules/
 .turbo/
+packages/contracts/rust/target/
 packages/desktop-core/target/
+packages/engine/target/
 # downloads that tools/build-core keeps between builds
 packages/core/.build-cache/
 # cargo-typify installed by packages/contracts/scripts/gen.mjs

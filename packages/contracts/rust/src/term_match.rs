@@ -6,6 +6,8 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use regex::Regex;
 
+use crate::cjk::strip_cjk_spaces;
+
 /// How a term stands in a text. The core translates paragraphs with either again after the term changed; lists for the reader take only `Word`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Occurrence {
@@ -32,8 +34,6 @@ pattern!(LETTERS, r"^\p{Latin}*");
 pattern!(DIGIT, r"^\p{Nd}$");
 pattern!(LOWER, r"^\p{Ll}$");
 pattern!(ABBREVIATION, r"\p{Latin}\p{Lu}");
-// The characters of the core's `cjk.CLASS`.
-pattern!(CJK, r"^[\p{Han}\p{Hiragana}\p{Katakana}・ー\x{3000}-\x{303F}\x{FF00}-\x{FFEF}]$");
 
 fn is(pattern: &Regex, c: Option<char>) -> bool {
     c.is_some_and(|c| pattern.is_match(c.encode_utf8(&mut [0; 4])))
@@ -41,30 +41,6 @@ fn is(pattern: &Regex, c: Option<char>) -> bool {
 
 fn is_upper(c: Option<char>) -> bool {
     c.is_some_and(char::is_uppercase)
-}
-
-/// Without the spaces a line break leaves between two Japanese characters.
-fn strip_cjk_spaces(text: &str) -> String {
-    if !text.chars().any(|c| is(&CJK, Some(c))) {
-        return text.to_owned();
-    }
-    let blank = |c: &char| matches!(c, ' ' | '\t' | '\u{a0}' | '\u{3000}');
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if !blank(&c) || !is(&CJK, out.chars().next_back()) {
-            out.push(c);
-            continue;
-        }
-        let mut run = String::from(c);
-        while let Some(c) = chars.next_if(blank) {
-            run.push(c);
-        }
-        if !is(&CJK, chars.peek().copied()) {
-            out.push_str(&run);
-        }
-    }
-    out
 }
 
 /// The text to look for terms in, from the core's raw text.
@@ -161,4 +137,20 @@ impl Term {
 /// How a term stands in a text from `searchable`.
 pub fn occurrence(term: &str, text: &str) -> Option<Occurrence> {
     Term::of(term).occurrence(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The same cases as the Python core's `test_term_match.py`.
+    #[test]
+    fn shared_cases() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!("../../fixtures/term-match-cases.json")).unwrap();
+        for case in cases["cases"].as_array().unwrap() {
+            let found = occurrence(case["term"].as_str().unwrap(), &searchable(case["text"].as_str().unwrap()));
+            let found = found.map(|found| if found == Occurrence::Word { "word" } else { "inside" });
+            assert_eq!(found, case["expected"].as_str(), "{}", case["name"]);
+        }
+    }
 }

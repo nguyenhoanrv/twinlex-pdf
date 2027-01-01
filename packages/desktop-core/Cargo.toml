@@ -14,6 +14,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 dirs = "7"
 tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "macros", "time", "sync"] }
 same-file = "1"
+twinlex-contracts = { path = "../contracts/rust" }
 unicode-normalization = "0.1"
 # std::fs::canonicalize on Windows returns the `\\?\C:\...` form; dunce returns `C:\...` when possible (on macOS it is plain std).
 dunce = "1"

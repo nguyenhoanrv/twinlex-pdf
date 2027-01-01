@@ -4,10 +4,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use desktop_core::contracts::overrides::OverrideItem;
+use desktop_core::contracts::term_match::{occurrence, searchable};
 use desktop_core::sidecar_files::{RebuildBaseline, UserTerm};
 
 use super::guard::{norm_term, problem, strip};
-use super::term_match::{occurrence, searchable};
 use crate::reader::paragraph_map::{Paragraph, ParagraphMap};
 use crate::translate::estimate::{Amount, Basis, Estimate};
 
