@@ -296,10 +296,11 @@ fn a_moved_original_is_found_again(cx: &mut TestAppContext) {
     ui.settle();
     ui.click("close-document");
     ui.frame();
+    // Work in the background may take a moment to let go of it.
     #[cfg(unix)]
-    assert!(!is_open_here(&book), "Windows would not let it be moved");
+    ui.wait_until("the app lets go of the file, or Windows would not let it be moved", |_| !is_open_here(&book));
     let moved = book.with_file_name("moved.pdf");
-    std::fs::rename(&book, &moved).unwrap();
+    ui.wait_until("the file can be moved", |_| std::fs::rename(&book, &moved).is_ok());
     ui.click("Thư viện");
     ui.wait_until("it is missed", |ui| ui.shows("issues"));
     ui.click("issues");
