@@ -31,6 +31,13 @@ pub const EXPLAIN: &str = "Giải thích phần tôi đang chọn.";
 /// A number of a passage in an answer: `[3]`, or several of them, `[1, 4]`.
 pub static MARKER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]").expect("a valid pattern"));
 
+/// The core takes the first `"` with a blank line after it for the end of a quote: what the document says after one of its own would count
+/// as the reader's words.
+fn without_blank_lines(text: &str) -> String {
+    static BLANK_LINES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\r?\n\s*\n").expect("a valid pattern"));
+    BLANK_LINES.replace_all(text, "\n").into_owned()
+}
+
 pub fn numbers(marker: &str) -> impl Iterator<Item = u32> {
     marker.split(',').filter_map(|n| n.trim().parse().ok())
 }
@@ -90,7 +97,7 @@ pub fn sent(entries: &[&ChatEntry]) -> Vec<ChatMessage> {
     let start = recent.iter().position(|e| e.role == ChatRole::User).unwrap_or(recent.len());
     let message = |e: &ChatEntry| {
         let content = match (e.role, &e.quote) {
-            (ChatRole::User, Some(quote)) => format!("Trích đoạn: \"{}\"\n\n{}", cut(quote, LONGEST_QUOTE), e.content),
+            (ChatRole::User, Some(quote)) => format!("Trích đoạn: \"{}\"\n\n{}", cut(&without_blank_lines(quote), LONGEST_QUOTE), e.content),
             (ChatRole::User, None) => e.content.clone(),
             (ChatRole::Assistant, _) => with_pages(&e.content, &e.citations),
         };

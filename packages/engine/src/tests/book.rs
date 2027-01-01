@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,6 +22,7 @@ use crate::book::store::{self, FOLDER, POINTER, Work, source_sha256};
 use crate::book::{BookError, Progress, Stage};
 use crate::cancel::CancellationToken;
 use crate::embed_model::Embedder;
+use crate::out_dir::read_map;
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -160,9 +161,16 @@ async fn an_index_is_read_back_and_a_strange_one_is_not() {
     assert_eq!(read().unwrap().vectors, index.vectors, "as the Python core writes it");
     fs::write(&vectors, numpy_file("|O", [shape[0], 1], b"\x80\x04]\x94.")).unwrap();
     assert!(read().is_none(), "a pickled array is refused, not run");
-    for damaged in [numpy_file("<f2", shape, &halves[..halves.len() - 2]), numpy_file("<f2", [1, shape[1]], &halves[..2 * shape[1]]), b"x".to_vec()] {
+    let not_a_number = [&half::f16::NAN.to_le_bytes(), &halves[2..]].concat();
+    for (what, damaged) in [
+        ("cut off", numpy_file("<f2", shape, &halves[..halves.len() - 2])),
+        ("one passage", numpy_file("<f2", [1, shape[1]], &halves[..2 * shape[1]])),
+        ("the vectors of another model", numpy_file("<f2", [shape[0], shape[1] / 2], &halves[..halves.len() / 2])),
+        ("not a number", numpy_file("<f2", shape, &not_a_number)),
+        ("not an array", b"x".to_vec()),
+    ] {
         fs::write(&vectors, damaged).unwrap();
-        assert!(read().is_none());
+        assert!(read().is_none(), "{what}");
     }
     // What cannot be read is built anew, without an error.
     assert_eq!(make(store::ensure, &book, &FakeEmbedder::new()).await.chunks, built.chunks);
@@ -183,6 +191,31 @@ async fn a_book_that_cannot_be_indexed_says_why() {
         let outcome = make_until(store::build, &book.path(name), out.path(), &FakeEmbedder::new(), &CancellationToken::new()).await;
         assert!(matches!(&outcome, Err(BookError::Unusable(message)) if message.contains(wanted)), "{name}: {:?}", outcome.err());
     }
+}
+
+#[test]
+fn a_page_that_cannot_be_read_is_left_out() {
+    let book = Book::new("3");
+    let whole = fs::read_to_string(&book.pdf).unwrap();
+    let with = |changes: &[(String, String)]| {
+        let file = changes.iter().fold(whole.clone(), |file, (from, to)| {
+            assert!(file.contains(from) && from.len() == to.len(), "{from}");
+            file.replacen(from, to, 1)
+        });
+        fs::write(&book.pdf, file).unwrap();
+        extract(&book.pdf, &BookState::read(&book.out))
+    };
+    // A page that looks for its size in its parent, which is the page itself.
+    let page = |id, parent, size| format!("{id} 0 obj\n<< /Type /Page /Parent {parent} 0 R /{size} ");
+    let loops = |id| (page(id, 2, "MediaBox"), page(id, id, "MediaBoy"));
+    let found = with(&[loops(4), loops(8)]).unwrap();
+    assert_eq!(found.skipped, [1, 4]);
+    assert_eq!(found.chunks.iter().map(|chunk| chunk.page).collect::<Vec<_>>(), [2, 2, 3, 5], "page 3 has its translation");
+
+    // A list of pages that contains itself: no page can be read.
+    fs::remove_file(book.out.join("paragraphs.json")).unwrap();
+    let message = with(&[("[4 0 R".into(), "[2 0 R".into())]).unwrap_err().to_string();
+    assert!(message.starts_with("Không mở được file PDF gốc"), "{message}");
 }
 
 #[test]
@@ -226,6 +259,36 @@ async fn scanned_pages_are_added_when_they_are_translated() {
     assert_eq!(book.versions().len(), 1);
 }
 
+/// A translation made anew from the start has the revision of the first one.
+#[tokio::test]
+async fn pages_of_a_new_translation_are_added_without_a_new_revision() {
+    let (book, embedder) = (Book::new("1-2"), FakeEmbedder::new());
+    let first = make(store::ensure, &book, &embedder).await;
+    book.translate("1-4", 1);
+    let mut map = read_map(&book.out).unwrap();
+    map["paragraphs"].as_array_mut().unwrap().retain(|paragraph| paragraph["page"] != 4); // nothing could be read from it
+    book.write("paragraphs.json", &map.into());
+    let second = make(store::ensure, &book, &embedder).await;
+    assert_eq!((&second.meta.skipped_pages[..], embedder.embedded()), (&[4][..], first.chunks.len() + 1));
+    let version = book.version();
+    make(store::ensure, &book, &embedder).await;
+    assert_eq!(book.version(), version, "a page without text is not tried again and again");
+}
+
+#[tokio::test]
+async fn another_edition_under_the_same_name_gets_an_index_of_its_own() {
+    let book = Book::new("1-3");
+    build(&book).await;
+    let text = "Second edition about vector clocks that order events without a common time. ".repeat(4);
+    write_pdf(&book.pdf, &[Page { crop: WHOLE, rotate: 0, blocks: vec![(60.0, 700.0, text.trim().to_owned())] }]);
+    book.write("paragraphs.json", &json!({"version": 1, "paragraphs": []}));
+    book.write("result.json", &json!({"status": "ok", "pages": "1", "total_pages": 1, "book_rev": 1, "source_sha256": book.sha256()}));
+    let index = make(store::ensure, &book, &FakeEmbedder::new()).await;
+    assert_eq!((index.chunks.len(), &index.meta.source_sha256), (1, &book.sha256()));
+    assert!(index.chunks[0].text.starts_with("Second edition"));
+    assert_eq!(book.versions().len(), 1);
+}
+
 #[tokio::test]
 async fn a_cancelled_build_leaves_the_index_as_it_was() {
     let book = Book::new("1-3");
@@ -237,6 +300,28 @@ async fn a_cancelled_build_leaves_the_index_as_it_was() {
     assert!(matches!(outcome, Err(BookError::Cancelled(_))));
     assert_eq!((embedder.batches(), book.versions()), (1, before), "stopped before the next batch");
     assert!(load(&book.out, FakeEmbedder::new()).is_some());
+}
+
+#[tokio::test]
+async fn an_index_is_read_while_another_process_replaces_it() {
+    let book = Book::new("1-3");
+    build(&book).await;
+    let (out, done) = (book.out.clone(), Arc::new(AtomicBool::new(false)));
+    let stop = done.clone();
+    let reader = std::thread::spawn(move || {
+        let (mut read, mut missing) = (0, 0);
+        while !stop.load(Ordering::SeqCst) {
+            read += 1;
+            missing += usize::from(load(&out, FakeEmbedder::new()).is_none());
+        }
+        (read, missing)
+    });
+    for _ in 0..150 {
+        build(&book).await;
+    }
+    done.store(true, Ordering::SeqCst);
+    let (read, missing) = reader.join().unwrap();
+    assert!(read > 0 && missing == 0, "{missing} of {read}");
 }
 
 #[tokio::test]
@@ -364,6 +449,24 @@ async fn a_build_stops_when_nobody_waits_and_the_next_question_waits_for_that() 
     assert_eq!(book.versions(), [book.version().unwrap()]);
 }
 
+/// A full disk, or a folder that is read-only.
+#[tokio::test]
+async fn an_index_that_cannot_be_saved_is_used_from_memory() {
+    let (book, embedder) = (Book::new("1-2"), FakeEmbedder::new());
+    fs::write(book.out.join(FOLDER), "no folder can be made here").unwrap();
+    let (indexes, _) = indexes(&embedder);
+    let first = ask(&indexes, &book.pdf, &book.out).0.await.unwrap().unwrap();
+    assert_eq!(first.search(&text_of("p5"), &[], 1, 2).unwrap().hits[0].chunk.page, 5);
+    let again = ask(&indexes, &book.pdf, &book.out).0.await.unwrap().unwrap();
+    assert!(Arc::ptr_eq(&first, &again) && embedder.embedded() == first.chunks.len(), "the next question builds nothing");
+
+    let cancel = CancellationToken::new();
+    let (stop, batches) = (cancel.clone(), first.chunks.len().div_ceil(store::BATCH));
+    let last = FakeEmbedder::with(move |batch| if batch == batches { stop.cancel() });
+    let outcome = make_until(store::build, &book.pdf, &book.out, &last, &cancel).await;
+    assert!(matches!(outcome, Err(BookError::Cancelled(_))), "a cancel stays a cancel");
+}
+
 #[tokio::test]
 async fn a_question_that_gives_up_stops_the_build() {
     let (book, (gate, embedder)) = (Book::new("1-3"), gate());
@@ -400,4 +503,19 @@ async fn a_build_that_fails_tells_the_question_and_leaves_nothing() {
     let outcome = ask(&indexes, &book.path("missing.pdf"), &book.out).0.await.unwrap();
     assert!(matches!(outcome, Err(BookError::Unusable(message)) if message.starts_with("Không mở được file PDF gốc")));
     assert!(!indexes.is_building());
+}
+
+#[tokio::test]
+async fn a_build_that_panics_tells_every_question_and_leaves_nothing() {
+    let book = Book::new("1-3");
+    let loader = BookIndexes::with_loader(Box::new(|_, _| panic!("a loader that fails")));
+    let embedder = FakeEmbedder::with(|_| panic!("an embedder that fails"));
+    for indexes in [loader, indexes(&embedder).0] {
+        let questions = [(); 2].map(|()| ask(&indexes, &book.pdf, &book.out).0);
+        for question in questions {
+            let outcome = tokio::time::timeout(Duration::from_secs(20), question).await.expect("an end").unwrap();
+            assert!(matches!(outcome, Err(BookError::Internal(_))));
+        }
+        assert!(!indexes.is_building());
+    }
 }

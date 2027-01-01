@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use super::prompt::{BOOK, BOOK_QUERY, Fence, Glossary, MAX_PARAGRAPH, Maps, message, selection_part, system_prompt};
+use super::prompt::{BOOK, BOOK_QUERY, Fence, Glossary, MAX_PARAGRAPH, Maps, fenced_history, message, selection_part, split_quote, system_prompt};
 use super::request::{Ask, Message};
 use crate::book::BookError;
 use crate::book::index::{Attached, BookIndex, PER_PAGE, TOP_K, attach_paragraphs};
@@ -26,8 +26,6 @@ const MAX_KEYWORDS: usize = 8;
 const MAX_KEYWORD: usize = 80;
 pub const NOT_FOUND: &str = "Không tìm thấy nội dung này trong sách.";
 
-/// The quote the app puts before a question.
-static QUOTE: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?s)\\ATrích đoạn: \"(.*?)\"\n\n").expect("a valid pattern"));
 static JSON_OBJECT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)\{.*\}").expect("a valid pattern"));
 
 pub fn low_match_note() -> String {
@@ -35,25 +33,6 @@ pub fn low_match_note() -> String {
         "\n\nLưu ý: lần tìm này khớp yếu, rất có thể các đoạn dưới đây không chứa câu trả lời. Nếu vậy, trả lời đúng một câu \
          \"{NOT_FOUND}\" và không đoán."
     )
-}
-
-/// The quote before a question, and the question.
-fn split_quote(content: &str) -> (Option<&str>, &str) {
-    match QUOTE.captures(content) {
-        Some(found) => (found.get(1).map(|quote| quote.as_str()), &content[found[0].len()..]),
-        None => (None, content),
-    }
-}
-
-/// The history, with the quotes the app took from the book between the marks.
-fn fenced_history(history: &[Message], fence: &Fence) -> Vec<Value> {
-    let fenced = |message: &Message| match split_quote(&message.content) {
-        (Some(quote), rest) if message.by_user => {
-            Message { by_user: true, content: format!("Trích đoạn:\n{}\n\n{rest}", fence.around(quote)) }.to_json()
-        }
-        _ => message.to_json(),
-    };
-    history.iter().map(fenced).collect()
 }
 
 /// What the reader wants to know, without quotes.

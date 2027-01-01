@@ -40,11 +40,12 @@ the code there is the authority for behaviour, this page only says where things 
 
 ## Translation in the engine
 
-With `TWINLEX_ENGINE=rust` the engine translates English PDFs that have a text layer. Scans, pages that are only a picture, Japanese,
-`--rebuild`, `--append`, `--retranslate`, `--ocr force`, `--image-mode overlay` and extra arguments for pdf2zh_next still go to the
-Python core (`is_ours` in `packages/engine/src/commands/translate.rs`, `is_covered` in `packages/engine/src/pipeline/scope.rs`), and the engine
-does not yet redraw contents pages, shrunk headings and the labels in figures: `run.log` says which step was left out. The variable is for
-development until it does.
+The engine translates English PDFs that have a text layer, rebuilds them and adds pages to them. What needs text read from an image still
+goes to the Python core: scans, pages that are only a picture, pages with a picture that may have labels (unless `--no-figure-labels` is
+given), and a translation that already has text drawn on pictures. So do Japanese, `--ocr force`, `--image-mode overlay` and extra arguments
+for pdf2zh_next. `is_ours` in `packages/engine/src/commands/translate.rs` and `packages/engine/src/pipeline/scope.rs` say so for
+`engine_for`. A translation made by one core can be rebuilt and extended by the other. For development, `TWINLEX_ENGINE` is `python` to leave
+all translations to the Python core, or `rust` to give the engine documents with figures too, whose labels then stay as they are.
 
 - **BabelDOC is a library.** The engine links the crate `babeldoc-engine` of our fork
   ([nguyenhoanrv/BabelDOC](https://github.com/nguyenhoanrv/BabelDOC), branch `twinlex`; the commit is pinned in `packages/engine/Cargo.toml`, and
@@ -57,6 +58,11 @@ development until it does.
   also waits for the user who cancels; `blocking.rs` joins the two, and a call in progress ends at once.
 - **Which rules found the paragraphs** is in `generator` of `paragraphs.json`. The fork measures characters better than BabelDOC does, which
   changes about one paragraph in a hundred and with it its key, so a document that the Python core translated before keeps BabelDOC's rules.
+- **After BabelDOC** (`pipeline/after.rs`) contents pages are drawn again (`contents_pages/`), then small headings, reference lists and uneven
+  numbered lists are repaired (`retouch/`). Each change is tried on a copy of the page and dropped when it would hide or remove a word beside
+  it. A failure in these steps leaves out the step, not the translation.
+- **Rebuilds and appends** (`pipeline/book.rs`) run in a folder beside the translation, with copies of its memory and edits. Their pages are
+  put into the book's PDF (`splice.rs`), and all files take their places together at the end, or none does.
 
 ## Data flow
 

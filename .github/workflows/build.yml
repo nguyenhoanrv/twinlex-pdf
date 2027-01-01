@@ -195,10 +195,10 @@ jobs:
       matrix:
         include:
           # max_core_mb: the compressed core, measured plus 5%; raise it on purpose only
-          - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 214, release: true }
-          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 246, release: true }
+          - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 215, release: true }
+          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 254, release: true }
           # the oldest system the release supports: glibc 2.35
-          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 290, release: true }
+          - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 291, release: true }
           - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 255, release: false }
     env:
       OLD: 0.4.10

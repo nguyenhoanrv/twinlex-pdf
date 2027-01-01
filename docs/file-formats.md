@@ -180,8 +180,9 @@ survives them; deleting it only means the next whole-book question builds it aga
     `page_count`, `book_rev` (of `result.json` when written), `skipped_pages` (no text layer and not translated yet),
     `ocr_pages`, `chunk_count`, `created_at`.
 
-An index with another `format_version` or `model`, or one that cannot be read, is ignored and built again. When `book_rev` changed (an append or a
-rebuild), the scanned pages translated since are added without embedding the rest again.
+An index with another `format_version` or `model`, or one that cannot be read, is ignored and built again; so is one whose
+`source_sha256` is not that of the book translated now (another edition under the same name). Scanned pages translated since are
+added without embedding the rest again.
 
 ## Versions and compatibility
 

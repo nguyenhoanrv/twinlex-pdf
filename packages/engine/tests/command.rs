@@ -323,7 +323,7 @@ while :; do sleep 0.05; done"#,
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path().canonicalize().unwrap();
     let mut command = Command::new(link);
-    command.args(["translate", "a b.pdf", "--pages=1"]).current_dir(&folder).envs([("KEPT", "kept")]);
+    command.args(["translate", "a b.pdf", "--pages=1"]).current_dir(&folder).envs([("KEPT", "kept"), ("TWINLEX_ENGINE", "python")]);
     let mut engine = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let mut lines = BufReader::new(engine.stdout.take().unwrap()).lines().map(Result::unwrap);
     assert_eq!(lines.next().unwrap(), format!("{} {} kept", engine.id(), folder.display()), "the same process");
@@ -347,7 +347,7 @@ while :; do sleep 0.05; done"#,
 fn a_python_core_that_does_not_start_is_an_error() {
     let core = fake_bundle("");
     std::fs::remove_file(core.path().join("python/bin/python3")).unwrap();
-    let out = Command::new(core.path().join("bin/twinlex")).args(["translate", "x.pdf"]).output().unwrap();
+    let out = Command::new(core.path().join("bin/twinlex")).args(["translate", "x.pdf"]).env("TWINLEX_ENGINE", "python").output().unwrap();
     assert_eq!(out.status.code(), Some(1));
     assert!(String::from_utf8(out.stderr).unwrap().lines().last().unwrap().starts_with("lỗi: không chạy được lõi Python"));
 }

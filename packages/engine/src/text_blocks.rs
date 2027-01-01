@@ -87,7 +87,7 @@ fn direction(line: &TextLine<'_>) -> (f32, f32) {
         let quad = c.quad();
         let (dx, dy) = (quad.lr.x - quad.ll.x, quad.lr.y - quad.ll.y);
         let length = dx.hypot(dy);
-        (length > 0.0 && !c.char().is_some_and(char::is_whitespace)).then(|| (dx / length, dy / length))
+        (length > 0.0 && !c.char().is_some_and(char::is_whitespace)).then_some((dx / length, dy / length))
     };
     line.chars().find_map(run).unwrap_or((1.0, 0.0))
 }

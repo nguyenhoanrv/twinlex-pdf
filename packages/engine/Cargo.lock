@@ -3246,6 +3246,7 @@ dependencies = [
  "dunce",
  "fancy-regex 0.19.2",
  "freetype-rs",
+ "futures-util",
  "half",
  "indexmap",
  "jpeg-encoder",

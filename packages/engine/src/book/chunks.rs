@@ -11,6 +11,7 @@ use super::BookError;
 use super::state::{BookState, Box4, Paragraph};
 use crate::file_errors::open_pdf;
 use crate::json::round;
+use crate::redact::log;
 use crate::text::{one_line, strip};
 use crate::text_blocks;
 
@@ -120,14 +121,13 @@ pub fn check_count(count: usize) -> Result<(), BookError> {
 #[derive(Debug)]
 pub struct Extracted {
     pub chunks: Vec<Chunk>,
-    /// Pages without text that are not translated yet.
+    /// Pages without text, or that cannot be read, which are not translated yet.
     pub skipped: Vec<u32>,
     pub page_count: u32,
 }
 
 pub fn extract(pdf: &Path, state: &BookState) -> Result<Extracted, BookError> {
     let refused = |reason: &dyn std::fmt::Display| BookError::Unusable(format!("Không mở được file PDF gốc {}: {reason}", pdf.display()));
-    let damaged = |e: mupdf::Error| BookError::Internal(e.to_string());
     // MuPDF names neither case in words a reader knows.
     std::fs::File::open(pdf).map_err(|e| refused(&e))?;
     let document = open_pdf(pdf).map_err(|e| refused(&e))?;
@@ -138,10 +138,15 @@ pub fn extract(pdf: &Path, state: &BookState) -> Result<Extracted, BookError> {
     if count > MAX_PAGES {
         return Err(BookError::Unusable(format!("sách có {count} trang, quá giới hạn {MAX_PAGES} trang của tìm kiếm cả sách")));
     }
-    let (mut chunks, mut skipped) = (Vec::new(), Vec::new());
+    let (mut chunks, mut skipped, mut unreadable) = (Vec::new(), Vec::new(), Vec::new());
     for index in 0..count {
         let number = index.unsigned_abs() + 1;
-        let mut found = of_page(number, text_pieces(&document, index).map_err(damaged)?, Source::Pdf);
+        let pieces = text_pieces(&document, index).unwrap_or_else(|e| {
+            log(format!("bỏ qua trang {number} của sách, không đọc được: {e}"));
+            unreadable.push(e);
+            Vec::new()
+        });
+        let mut found = of_page(number, pieces, Source::Pdf);
         if found.is_empty() && state.translated.contains(&number) {
             found = of_scan(number, &state.paragraphs);
         }
@@ -150,6 +155,9 @@ pub fn extract(pdf: &Path, state: &BookState) -> Result<Extracted, BookError> {
         }
         chunks.append(&mut found);
         check_count(chunks.len())?;
+    }
+    if let Some(e) = unreadable.first().filter(|_| chunks.is_empty() && unreadable.len() == count as usize) {
+        return Err(refused(e));
     }
     Ok(Extracted { chunks, skipped, page_count: count.unsigned_abs() })
 }

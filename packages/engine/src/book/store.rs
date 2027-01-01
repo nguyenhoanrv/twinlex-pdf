@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::chunks::{self, Chunk, Extracted, Source};
 use super::index::{BookIndex, Meta, Vectors};
-use super::state::{BookState, book_rev, read_box};
+use super::state::{BookState, read_box};
 use super::{BookError, Progress, Stage};
 use crate::cancel::{self, CancellationToken};
 use crate::downloads::{EnsureError, FolderLock};
@@ -26,6 +26,7 @@ use crate::files::write_atomic;
 use crate::glossary::{report_path, sha256_of};
 use crate::json::{indented, line};
 use crate::out_dir::{read_object, read_result};
+use crate::redact::log;
 
 const FORMAT_VERSION: u64 = 1;
 pub const FOLDER: &str = "book-index";
@@ -42,17 +43,22 @@ pub struct Work<'a> {
     pub cancel: &'a CancellationToken,
 }
 
-/// The index of the book `pdf`, whose translation is in the folder: read, built the first time, or extended after the translation changed.
-/// Blocks; must run inside a Tokio runtime, on a thread that may block.
+/// The index of the book `pdf`, whose translation is in the folder: read, or built when there is none of this book. Scanned pages that were
+/// translated since are added. Blocks; must run inside a Tokio runtime, on a thread that may block.
 pub fn ensure(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     match load(work.out_dir, work.embedder) {
-        None => build(pdf, work),
-        Some(index) if index.meta.book_rev != book_rev(&read_result(work.out_dir)) => extend(index, work),
-        Some(index) => Ok(index),
+        Some(index) if is_of_book(&index, pdf, work.out_dir) => update(index, work),
+        _ => build(pdf, work),
     }
 }
 
-/// Indexes the whole book. Whatever goes wrong, the index that was there stays.
+/// A new edition may have taken the place of the PDF and of its translation. Where no hash is known and the PDF is gone, nothing speaks
+/// against the index.
+fn is_of_book(index: &BookIndex, pdf: &Path, out_dir: &Path) -> bool {
+    source_sha256(pdf, out_dir).map_or(true, |hash| hash == index.meta.source_sha256)
+}
+
+/// Indexes the whole book. Whatever goes wrong, the index that was on the disk stays.
 pub fn build(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let state = BookState::read(work.out_dir);
     let Extracted { chunks, skipped, page_count } = chunks::extract(pdf, &state)?;
@@ -67,15 +73,20 @@ pub fn build(pdf: &Path, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let source_sha256 = source_sha256(pdf, work.out_dir)?;
     let vectors = embed_all(&chunks, work)?;
     let meta = Meta { source_sha256, page_count, book_rev: state.book_rev, skipped_pages: skipped };
-    commit(&meta, &chunks, &vectors, work)?;
+    save(&meta, &chunks, &vectors, work)?;
     Ok(BookIndex::new(meta, chunks, vectors, work.embedder.clone()))
 }
 
 /// Adds the scanned pages that were translated since. Needs no PDF, and embeds nothing else again.
-fn extend(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
+///
+/// The revision alone does not tell: a translation made anew from the start has the same one as the first.
+fn update(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
     let state = BookState::read(work.out_dir);
     let todo: BTreeSet<u32> = index.meta.skipped_pages.iter().copied().filter(|page| state.translated.contains(page)).collect();
     let added: Vec<Chunk> = todo.into_iter().flat_map(|page| chunks::of_scan(page, &state.paragraphs)).collect();
+    if added.is_empty() && index.meta.book_rev == state.book_rev {
+        return Ok(index);
+    }
     chunks::check_count(index.chunks.len() + added.len())?;
     let done: BTreeSet<u32> = added.iter().map(|chunk| chunk.page).collect();
     let new = embed_all(&added, work)?;
@@ -88,7 +99,7 @@ fn extend(index: BookIndex, work: &Work<'_>) -> Result<BookIndex, BookError> {
     rows.sort_by_key(|(chunk, _)| chunk.page);
     let vectors = Vectors { width: index.vectors.width, values: rows.iter().flat_map(|(_, vector)| vector.iter().copied()).collect() };
     let chunks: Vec<Chunk> = rows.into_iter().map(|(chunk, _)| chunk).collect();
-    commit(&meta, &chunks, &vectors, work)?;
+    save(&meta, &chunks, &vectors, work)?;
     Ok(BookIndex::new(meta, chunks, vectors, work.embedder.clone()))
 }
 
@@ -140,6 +151,20 @@ pub fn source_sha256(pdf: &Path, out_dir: &Path) -> Result<String, BookError> {
         Ok(hash)
     };
     hash().map_err(|e| BookError::Unusable(format!("Không mở được file PDF gốc {}: {e}", pdf.display())))
+}
+
+/// An index that cannot be written (a full disk, a folder that is read-only) is used all the same: it took minutes, and this process keeps it
+/// in memory.
+fn save(meta: &Meta, chunks: &[Chunk], vectors: &Vectors, work: &Work<'_>) -> Result<(), BookError> {
+    cancel::check(work.cancel)?;
+    match commit(meta, chunks, vectors, work) {
+        Err(BookError::Cancelled(cancelled)) => Err(cancelled.into()),
+        Err(e) => {
+            log(format!("không lưu được chỉ mục sách vào {}: {e}", work.out_dir.join(FOLDER).display()));
+            Ok(())
+        }
+        Ok(()) => Ok(()),
+    }
 }
 
 /// Writes a new version and makes it the current one.
@@ -200,13 +225,29 @@ fn write_version(folder: &Path, model: &str, meta: &Meta, chunks: &[Chunk], vect
 /// anew. It is read as a whole, so a later version that replaces the files does not affect it.
 pub fn load(out_dir: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let root = out_dir.join(FOLDER);
+    let mut name = current_version(&root)?;
+    loop {
+        if let Some(index) = read_version(&root.join(&name), embedder) {
+            return Some(index);
+        }
+        // Another process may have replaced this version while it was read.
+        let now = current_version(&root)?;
+        if now == name {
+            return None;
+        }
+        name = now;
+    }
+}
+
+/// The folder that the pointer names.
+fn current_version(root: &Path) -> Option<String> {
     let pointer = read_object(&root.join(POINTER))?;
     let name = pointer.get("dir")?.as_str()?;
     let inside = Path::new(name).file_name().is_some_and(|file| file == name) && !name.starts_with('.');
-    if pointer.get("format_version")? != FORMAT_VERSION || !inside {
-        return None;
-    }
-    let folder = root.join(name);
+    (pointer.get("format_version")? == FORMAT_VERSION && inside).then(|| name.to_owned())
+}
+
+fn read_version(folder: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let about = Value::Object(read_object(&folder.join("meta.json"))?);
     if about["format_version"] != FORMAT_VERSION || about["model"] != embedder.model_id() {
         return None;
@@ -215,7 +256,8 @@ pub fn load(out_dir: &Path, embedder: &Arc<dyn Embedder>) -> Option<BookIndex> {
     let rows: Vec<Value> = serde_json::from_slice(&fs::read(folder.join("chunks.json")).ok()?).ok()?;
     let chunks: Vec<Chunk> = rows.iter().map(read_chunk).collect::<Option<_>>()?;
     let vectors = read_vectors(&folder.join("vectors.npy"))?;
-    (!chunks.is_empty() && vectors.rows().len() == chunks.len()).then(|| BookIndex::new(meta, chunks, vectors, embedder.clone()))
+    let fits = vectors.width == embedder.width() && vectors.rows().len() == chunks.len() && vectors.values.iter().all(|value| value.is_finite());
+    (!chunks.is_empty() && fits).then(|| BookIndex::new(meta, chunks, vectors, embedder.clone()))
 }
 
 fn read_chunk(row: &Value) -> Option<Chunk> {

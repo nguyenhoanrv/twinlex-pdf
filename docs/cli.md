@@ -38,7 +38,7 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
 | `TWINLEX_GATEWAY` | Path of the `twinlex-gateway` executable. Without it the core takes the one bundled with it, then the repository's build |
 | `TWINLEX_ACCOUNTS_FILE` | File with the tokens of signed-in [accounts](#accounts) (default `~/.config/twinlex/accounts.json`, or below `$XDG_CONFIG_HOME`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json`) |
-| `TWINLEX_ENGINE` | For development: `rust` lets the Rust engine translate what it can ([which documents](architecture.md#translation-in-the-engine)); the rest still goes to the Python core |
+| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives the Rust engine documents with figures too, without translating the labels in them ([which documents it takes](architecture.md#translation-in-the-engine)) |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
 | `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` |
 
@@ -255,8 +255,10 @@ Errors go to stderr with exit code 1; keys are redacted.
   The app itself writes `interrupted` when the process stops or restarts under a question (nothing is kept), and
   turns a `cancelled` the user did not ask for into `interrupted`.
 - The context sent to the LLM holds the source paragraph and its translation (from `paragraphs.json`), the glossary
-  terms found in the paragraph, and the document's summary and domain. Text taken from the document is wrapped in
-  delimiters with a random code, and the prompt states that it is data, not instructions.
+  terms found in the paragraph, and the document's summary and domain. Text taken from the document, also what the reader
+  quotes in this question and in earlier ones, is wrapped in delimiters with a random code, and the prompt states that it is data, not instructions.
+  Such a message starts with `Trích đoạn: "`; the quote ends at the first `"` followed by a blank line, so the app removes
+  blank lines inside it. A message without that end is a quote as a whole.
 - A `book` question adds, before the answer text, one tool call `search_book` (`toolCallId` `<id>.search`, parent
   `<id>.answer`) that the core runs itself:
   - the book index (small embedding model on the machine plus BM25, built once per output folder and extended when
@@ -273,7 +275,8 @@ Errors go to stderr with exit code 1; keys are redacted.
   - the answer is written only from those excerpts, each fenced like the paragraph of a `passage` question. When the
     best match is below the threshold, the four closest excerpts are still sent with an instruction to say the book
     does not contain the answer if they do not. An empty index answers "Không tìm thấy…" without calling the LLM.
-  `result.usage` is the sum of the rewrite and answer calls. Every turn searches again; earlier answers are sent
+  `result.usage` is the sum of the rewrite and answer calls; `cost_usd` is null when the rewrite call failed or took
+  too long, because its price is then unknown. Every turn searches again; earlier answers are sent
   back as text only, with their `[n]` rewritten to `[tr.N]` (page N) by the app.
 - An empty `model` in the request uses `TWINLEX_MODEL` of the env file, then the core's default model (the same
   order as the translation pass).

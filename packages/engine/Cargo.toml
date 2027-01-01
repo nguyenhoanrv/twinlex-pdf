@@ -30,6 +30,7 @@ dunce = "1"
 fancy-regex = "0.19"
 # draws letters to compare them with those of a picture; BabelDOC's engine uses it too
 freetype-rs = "0.38"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 half = "2"
 indexmap = "2"
 # the pictures that cover old text on a scan stored as JPEG would be many times as large without it
