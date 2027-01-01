@@ -177,10 +177,10 @@ pub fn translate(
         run::run(Input { pdf, out_dir, text, selected, lang, part: None }, tools, &mut run).map(Some)
     } else {
         let mut job = book::Job::new(tools, &mut run, pdf, out_dir, text, lang);
-        match options.work {
+        run::without_panic(|| match options.work {
             Work::Append { retranslate } => job.append(retranslate).map(Some),
             _ => job.rebuild(),
-        }
+        })
     };
     let status = match &finished {
         Ok(_) => "ok",

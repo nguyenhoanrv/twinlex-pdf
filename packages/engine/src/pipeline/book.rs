@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
-use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed};
+use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed, without_panic};
 use super::stages::finishing;
 use super::{Options, segment_of};
 use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, lost_keys};
@@ -251,16 +251,22 @@ impl<'a> Job<'a> {
             lang: self.lang,
             part: Some(Part { home: self.home.clone(), table, is_append, new_pages, is_spliced: !matches!(task, Task::RebuildAll(_)) }),
         };
-        let made = run::run(input, Tools { options: &options, ..self.tools }, self.run).and_then(|resume| {
+        self.noting_failure(work, |job| {
+            let resume = run::run(input, Tools { options: &options, ..job.tools }, job.run)?;
             if !matches!(task, Task::RebuildAll(_)) {
                 let what = if is_append { "Ghép trang vào cuốn sách" } else { "Ghép các trang dựng lại vào cuốn sách" };
-                finishing(self.tools.progress, what, 1.0);
+                finishing(job.tools.progress, what, 1.0);
             }
-            self.join(task, work)?;
-            self.tools.blocking.check()?; // the last time
-            self.put_in_place(task, work)?;
+            job.join(task, work)?;
+            job.tools.blocking.check()?; // the last time
+            job.put_in_place(task, work)?;
             Ok(resume)
-        });
+        })
+    }
+
+    /// Does `steps`, and leaves a record when they fail or panic.
+    pub(super) fn noting_failure<T>(&mut self, work: &Path, steps: impl FnOnce(&mut Self) -> anyhow::Result<T>) -> anyhow::Result<T> {
+        let made = without_panic(|| steps(self));
         if let Err(error) = &made {
             self.note_failure(error, work);
         }

@@ -3,15 +3,23 @@
 use std::ffi::OsString;
 use std::process::exit;
 
+use twinlex_engine::cancel::{CancellationToken, listen_in_background};
 use twinlex_engine::env::Env;
 use twinlex_engine::redact::log;
-use twinlex_engine::{Engine, commands, engine_for, python_core};
+use twinlex_engine::{Engine, commands, python_core};
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    exit(match engine_for(&args, &Env::of_this_process()) {
-        Engine::Rust => commands::run(&args),
-        Engine::Python => {
+    let cancel = CancellationToken::new();
+    if args.first().is_some_and(|first| first == "translate")
+        && let Err(e) = listen_in_background(&cancel)
+    {
+        log(format!("cảnh báo: không theo dõi được lệnh dừng: {e}"));
+    }
+    exit(match commands::choose(&args, Env::of_this_process(), &cancel) {
+        None => commands::translate::cancelled(args.iter().any(|arg| arg == "--progress-json")),
+        Some(Engine::Rust) => commands::run(&args, &cancel),
+        Some(Engine::Python) => {
             if let Some(command) = args.first().filter(|first| !first.to_string_lossy().starts_with('-')) {
                 log(format!("lõi Python chạy lệnh {}", command.to_string_lossy()));
             }

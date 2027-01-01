@@ -186,23 +186,26 @@ pub fn is_ours(args: &Args, without_figures: bool) -> bool {
     !wants_more && pipeline::is_covered(&options) && (without_figures || !pipeline::has_figures(&options))
 }
 
-/// Runs the command and returns the exit code.
-pub fn run(args: &Args, mut variables: Env) -> i32 {
+/// Says that the user stopped the command, and returns the exit code for it.
+pub fn cancelled(as_events: bool) -> i32 {
+    let progress = Progress::new(as_events);
+    progress.error("Đã hủy", None, true, None);
+    progress.log("đã hủy");
+    CANCELLED
+}
+
+/// Runs the command until `cancel` is cancelled, and returns the exit code.
+pub fn run(args: &Args, mut variables: Env, cancel: &CancellationToken) -> i32 {
     onnx_temp::sweep(); // what runs that were killed left behind
     let progress = Arc::new(Progress::new(args.progress_json));
-    let cancel = CancellationToken::new();
     let finished = match super::runtime() {
-        Ok(runtime) => runtime.block_on(work(args, &mut variables, &progress, &cancel)),
+        Ok(runtime) => runtime.block_on(work(args, &mut variables, &progress, cancel)),
         Err(e) => Err(e.into()),
     };
     onnx_temp::sweep();
     match finished {
         Ok(()) => 0,
-        Err(_) if cancel.is_cancelled() => {
-            progress.error("Đã hủy", None, true, None);
-            progress.log("đã hủy");
-            CANCELLED
-        }
+        Err(_) if cancel.is_cancelled() => cancelled(args.progress_json),
         Err(e) => {
             let (message, run_log) = (format!("{e:#}"), args.options().out_dir().join("run.log"));
             let run_log: Option<&Path> = run_log.exists().then_some(&run_log);
@@ -213,9 +216,8 @@ pub fn run(args: &Args, mut variables: Env) -> i32 {
     }
 }
 
-/// The translation has a thread of its own; this one drives its model calls and listens for the user who cancels.
+/// The translation has a thread of its own; this one drives its model calls.
 async fn work(args: &Args, variables: &mut Env, progress: &Arc<Progress>, cancel: &CancellationToken) -> anyhow::Result<()> {
-    cancel::listen(cancel)?;
     if args.cancel_on_stdin_eof {
         cancel::on_eof(cancel::take_stdin()?, cancel);
     }

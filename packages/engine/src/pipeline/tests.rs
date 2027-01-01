@@ -349,6 +349,17 @@ fn an_append_says_before_it_costs_anything_that_a_rebuild_has_to_come_first() {
     assert!(error.contains("1 đoạn đã bỏ chỗ sửa tay") && !started, "{error}");
 }
 
+#[test]
+fn a_panic_while_pages_are_joined_leaves_a_record() {
+    let (error, place) = change_book(Options::default(), json!({}), &[], |job| {
+        job.run.result = json!({"status": "ok", "cost_usd": 0.5, "error": null});
+        job.noting_failure::<()>(Path::new("work"), |_| panic!("trang lạ")).unwrap_err()
+    });
+    assert!(error.to_string().contains("trang lạ"), "{error:#}");
+    let record: Value = serde_json::from_str(&std::fs::read_to_string(place.path().join("text-vi/last-run.json")).unwrap()).unwrap();
+    assert_eq!((&record["status"], &record["cost_usd"]), (&json!("error"), &json!(0.5)));
+}
+
 /// BabelDOC has laid out a contents page as prose, and the request for its titles failed.
 #[test]
 fn prose_does_not_take_the_place_of_a_contents_page() {
