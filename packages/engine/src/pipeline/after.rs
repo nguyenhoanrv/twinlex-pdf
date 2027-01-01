@@ -16,6 +16,8 @@ use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
 use crate::file_errors::open_pdf;
 use crate::llm::LlmError;
+use crate::out_dir::{read_map, read_result};
+use crate::pages::covered;
 use crate::paragraphs::{DrawnText, drawn_records};
 use crate::retouch;
 use crate::source_lang::system_prompt;
@@ -60,6 +62,19 @@ impl Job<'_> {
         Ok(records)
     }
 
+    /// What the translation has on the pages that are not in this run, and all pages that are translated, those of this run included.
+    fn other_pages(&self) -> anyhow::Result<(Vec<Value>, BTreeSet<usize>)> {
+        let total = self.input.text.len();
+        let own = self.input.selected.clone().unwrap_or_else(|| (0..total).collect());
+        let Some(part) = &self.input.part else { return Ok((Vec::new(), own)) };
+        let translated = covered(read_result(&part.home).get("pages").and_then(Value::as_str), total)?;
+        let Some(Value::Array(mut records)) = read_map(&part.home).and_then(|mut map| map.remove("paragraphs")) else {
+            return Ok((Vec::new(), own));
+        };
+        records.retain(|record| record["page"].as_u64().is_some_and(|page| !own.contains(&(page as usize).wrapping_sub(1))));
+        Ok((records, &translated | &own))
+    }
+
     /// Repairs headings, references and lists. `records` get their new places.
     pub(super) fn retouch(&mut self, translated: &Path, records: &mut [Value], edited: HashSet<String>) -> anyhow::Result<()> {
         let since = Instant::now();
@@ -67,7 +82,8 @@ impl Job<'_> {
             let (text, part) = (format!("Chỉnh tiêu đề và tài liệu tham khảo ({done}/{total} trang)"), done as f64 / total as f64);
             finishing(self.progress, &text, 0.6 + 0.4 * part);
         };
-        let options = retouch::Options { edited: &edited, cancel: &self.blocking.cancel, progress: &progress };
+        let (others, known) = self.other_pages()?;
+        let options = retouch::Options { edited: &edited, others: &others, known: &known, cancel: &self.blocking.cancel, progress: &progress };
         match without_panic(|| retouch::retouch(&self.input.pdf, translated, records, &options)) {
             Ok(Some(report)) => {
                 for (pages, what) in [

@@ -68,11 +68,11 @@ pub fn is_reference_list(text: &str) -> bool {
     text[..start].trim().is_empty() && is_numbered && entries.all(|entry| URL.is_match(entry) && entry.chars().count() <= MAX_ENTRY)
 }
 
-/// The page and the area of every title of a references section up to page `last`. An entry "References" of a contents page is neither bold
-/// nor larger than the text.
-fn section_titles(source: &PdfDocument, last: usize) -> Result<Vec<(usize, Rect)>, Error> {
+/// The page and the area of every title of a references section on `pages`. An entry "References" of a contents page is neither bold nor larger
+/// than the text.
+fn section_titles(source: &PdfDocument, pages: impl Iterator<Item = usize>) -> Result<Vec<(usize, Rect)>, Error> {
     let mut found = Vec::new();
-    for index in 0..=last {
+    for index in pages {
         let text = PageText::read(&source.load_page(index as i32)?)?;
         let mut lines = text.lines.iter().filter(|line| is_heading(&line.text())).peekable();
         if lines.peek().is_none() {
@@ -90,12 +90,25 @@ fn section_titles(source: &PdfDocument, last: usize) -> Result<Vec<(usize, Rect)
 }
 
 /// The rows of the paragraphs to show as in the source, out of `paragraphs`, which are in reading order.
-pub fn reference_rows(source: &PdfDocument, paragraphs: &[Paragraph]) -> Result<BTreeSet<usize>, Error> {
+///
+/// A section goes on over the pages until the next title, which may be on a page that is not in this run: `others` are the paragraphs the
+/// rest of the translation has, and `known` all pages whose paragraphs are in one of the two lists. Where a page in between is not known, the
+/// section may have ended there, and what follows is not taken for its entries.
+pub fn reference_rows(
+    source: &PdfDocument,
+    paragraphs: &[Paragraph],
+    others: &[Paragraph],
+    known: &BTreeSet<usize>,
+) -> Result<BTreeSet<usize>, Error> {
     let mut rows = BTreeSet::new();
     let Some(last) = paragraphs.last() else { return Ok(rows) };
-    for (index, title) in section_titles(source, last.page)? {
+    let mut all: Vec<(&Paragraph, bool)> =
+        paragraphs.iter().map(|paragraph| (paragraph, true)).chain(others.iter().map(|paragraph| (paragraph, false))).collect();
+    all.sort_by_key(|(paragraph, _)| paragraph.page);
+    for (index, title) in section_titles(source, known.range(..=last.page).copied())? {
         let page = source.load_pdf_page(index as i32)?;
-        for paragraph in paragraphs.iter().filter(|paragraph| paragraph.page >= index) {
+        let end = (index..).find(|page| !known.contains(page)).unwrap_or(index);
+        for &(paragraph, is_own) in all.iter().filter(|(paragraph, _)| (index..end).contains(&paragraph.page)) {
             if paragraph.page == index {
                 let area = area_of(&page, &paragraph.place)?;
                 let is_under = area.y0 >= title.y1 - 1.0 && area.x0 < title.x1 && area.x1 > title.x0;
@@ -106,7 +119,7 @@ pub fn reference_rows(source: &PdfDocument, paragraphs: &[Paragraph]) -> Result<
             if paragraph.is_title {
                 break; // the next section
             }
-            if is_reference_entry(&paragraph.source) {
+            if is_own && is_reference_entry(&paragraph.source) {
                 rows.insert(paragraph.row);
             }
         }
