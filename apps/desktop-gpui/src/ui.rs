@@ -1,5 +1,7 @@
 //! The controls of the app. Their behaviour is GPUI Kit's; how they look is decided here only, so that every screen looks the same.
 
+use std::time::Duration;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{self, spring};
 use gpui_kit::component::button::{self, ButtonCustomVariant, ButtonVariants as _, Toggle, ToggleGroup};
@@ -10,6 +12,7 @@ use gpui_kit::component::select::{Select, SelectDelegate, SelectState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tag::Tag;
 use gpui_kit::component::{ActiveTheme as _, Disableable, Icon, Selectable, Sizable, Size, StyledExt as _, h_flex, v_flex};
+use gpui_kit::TestSupportExt as _;
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, BoxShadow, ClickEvent, ElementId, Entity, FontWeight, Hsla, Interactivity, Pixels, Role, SharedString, StyleRefinement, Window, div, px, rgba,
@@ -489,6 +492,45 @@ impl RenderOnce for Switch {
             .when(by_keyboard, |track| track.shadow(vec![ring]))
             .child(div().absolute().top(px(2.0)).left(left).size(px(18.0)).rounded_full().bg(knob));
         self.base.track_focus(&focus).flex_none().cursor_pointer().child(track)
+    }
+}
+
+/// How long files may take to be read before the app says what it may be waiting for.
+pub const SLOW_READ: Duration = Duration::from_secs(3);
+
+/// Stands where files are being read. Shows nothing at first; when they take long it says why that may be: until macOS is told whether the app
+/// may read a folder, opening a file there does not return.
+#[derive(IntoElement)]
+pub struct SlowRead {
+    id: ElementId,
+}
+
+impl SlowRead {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self { id: id.into() }
+    }
+}
+
+impl RenderOnce for SlowRead {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let slow = window.use_keyed_state(self.id.clone(), cx, |_, cx| {
+            cx.spawn(async move |slow, cx| {
+                cx.background_executor().timer(SLOW_READ).await;
+                let _ = slow.update(cx, |slow, cx| {
+                    *slow = true;
+                    cx.notify();
+                });
+            })
+            .detach();
+            false
+        });
+        let why = if cfg!(target_os = "macos") {
+            "Đọc file lâu hơn bình thường. Nếu macOS đang hỏi quyền đọc thư mục, hãy bấm Cho phép (Allow)."
+        } else {
+            "Đọc file lâu hơn bình thường. Có thể ổ đĩa hoặc thư mục mạng đang trả lời chậm."
+        };
+        let shown = *slow.read(cx);
+        div().when(shown, |place| place.child(div().id(self.id).test_support().text_sm().text_color(cx.theme().muted_foreground).child(why)))
     }
 }
 

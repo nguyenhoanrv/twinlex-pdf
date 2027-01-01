@@ -204,7 +204,7 @@ impl Queue {
                 Phase::Done(result) => RecentEntry::translated(&pdf, &result),
                 // A translation that is there stays as good as it was.
                 Phase::Failed(_) if kind == Kind::Translate => {
-                    let known = backend.list_recents().await?.into_iter().map(|view| view.entry).find(|entry| entry.pdf == pdf);
+                    let known = backend.known_recent(pdf.clone()).await?;
                     let first = known.as_ref().is_none_or(|entry| entry.status == RecentStatus::New);
                     RecentEntry::untranslated(&pdf, known).filter(|_| first).map(|entry| RecentEntry { status: RecentStatus::Error, date: now_iso(), ..entry })
                 }

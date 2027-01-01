@@ -63,6 +63,13 @@ impl Library {
         });
     }
 
+    /// As before the file was read.
+    #[cfg(test)]
+    pub fn forget(&mut self, cx: &mut Context<Self>) {
+        (self.entries, self.reading) = (None, Task::ready(()));
+        cx.notify();
+    }
+
     pub fn is_read(&self) -> bool {
         self.entries.is_some()
     }

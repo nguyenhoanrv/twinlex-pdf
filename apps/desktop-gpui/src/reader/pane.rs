@@ -25,7 +25,7 @@ use super::preview;
 use crate::edits::Marked;
 use crate::page_set::PageSet;
 use crate::theme::ReaderColors;
-use crate::ui::{self, Button};
+use crate::ui::{self, Button, SlowRead};
 
 /// The pointer may move this far between press and release and still be a click.
 const CLICK_SLOP: f32 = 4.0;
@@ -833,8 +833,8 @@ impl Render for Pane {
         let colors = ReaderColors::of(cx);
         let content = match &self.state {
             State::Empty => div().into_any_element(),
-            State::Loading => message("Đang mở file…".into(), cx),
-            State::Failed(error) => message(error.clone(), cx),
+            State::Loading => message(v_flex().gap_2().child("Đang mở file…").child(SlowRead::new("pane-slow")).into_any_element(), cx),
+            State::Failed(error) => message(error.clone().into_any_element(), cx),
             State::Open(_) => v_virtual_list(cx.entity(), "pages", self.slots.clone(), move |this, pages, window, cx| {
                 let selection = cx.theme().selection;
                 pages.clone().for_each(|page| this.look_at_edits(page, window));
@@ -892,7 +892,7 @@ fn wavy_line(color: Hsla) -> impl IntoElement {
     canvas(|_, _, _| (), paint).size_full()
 }
 
-fn message(text: SharedString, cx: &App) -> AnyElement {
+fn message(content: AnyElement, cx: &App) -> AnyElement {
     div()
         .size_full()
         .flex()
@@ -906,7 +906,7 @@ fn message(text: SharedString, cx: &App) -> AnyElement {
                 .rounded(cx.theme().radius_lg)
                 .bg(cx.theme().popover)
                 .text_color(cx.theme().popover_foreground)
-                .child(text),
+                .child(content),
         )
         .into_any_element()
 }

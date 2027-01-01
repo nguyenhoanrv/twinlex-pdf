@@ -465,6 +465,16 @@ impl Backend {
         blocking(move || Ok(app.trusted_recents().into_iter().map(view_of).collect())).await
     }
 
+    /// The library item of one document. Reads the files of no other one: they may be in a folder the app is not allowed to read yet.
+    pub async fn known_recent(&self, pdf: String) -> Result<Option<RecentEntry>, String> {
+        let app = self.clone();
+        blocking(move || {
+            let list = read_recents(&app.dirs.recents_file()).into_iter().filter(|entry| entry.pdf == pdf).collect();
+            Ok(trusted(list, &app.known.snapshot()).into_iter().next().map(|entry| view_of(entry).entry))
+        })
+        .await
+    }
+
     pub async fn add_recent(&self, mut entry: RecentEntry) -> Result<(), String> {
         entry.title = entry.title.as_deref().and_then(clean_title);
         entry.title_vi = entry.title_vi.as_deref().and_then(clean_title);
@@ -513,6 +523,28 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    struct Silent;
+
+    impl crate::assist::Sink for Silent {
+        fn event(&self, _: serde_json::Value) {}
+        fn state(&self, _: crate::assist::StateMsg) {}
+    }
+
+    #[test]
+    fn one_document_is_found_without_the_others() {
+        let home = scratch("one");
+        let dirs = crate::backend::AppDirs { data: home.clone(), local_data: home.join("local"), config: home.join("config") };
+        let backend = Backend::new(dirs, std::sync::Arc::new(Silent));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let at = |pdf: &str, out_dir: &str| RecentEntry { out_dir: out_dir.into(), ..entry(pdf) };
+        let list = [at("/a.pdf", "/a-vi"), at("/b.pdf", "/b-vi"), at("/c.pdf", "/elsewhere")];
+        fs::write(backend.dirs.recents_file(), serde_json::to_vec(&list).unwrap()).unwrap();
+        let found = |pdf: &str| runtime.block_on(backend.known_recent(pdf.into())).unwrap().map(|entry| entry.pdf);
+        assert_eq!(found("/b.pdf").as_deref(), Some("/b.pdf"));
+        assert_eq!((found("/c.pdf"), found("/d.pdf")), (None, None));
+        fs::remove_dir_all(&home).unwrap();
     }
 
     #[test]

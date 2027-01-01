@@ -281,3 +281,15 @@ fn a_large_page_is_drawn_in_tiles_as_sharp_as_a_small_one(cx: &mut TestAppContex
     assert!(whole < 1.0, "the picture under the tiles is a coarse one: {whole}");
     assert!(ui.read(|reader, cx| reader.pane(Side::Source).read(cx).tiles_in_view() > 0));
 }
+
+#[gpui_kit::test]
+fn a_file_that_takes_long_to_open_says_why_that_may_be(cx: &mut TestAppContext) {
+    let mut ui = Ui::reading(cx);
+    let reader = ui.reader();
+    ui.window(|_, cx| reader.read(cx).pane(Side::Source).clone().update(cx, |pane, cx| pane.set_loading(cx)));
+    ui.frame();
+    assert!(!ui.shows("pane-slow"));
+    ui.cx.executor().advance_clock(crate::ui::SLOW_READ);
+    ui.frame();
+    assert!(ui.shows("pane-slow"));
+}

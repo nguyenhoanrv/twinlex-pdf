@@ -28,7 +28,7 @@ use crate::state::AppState;
 use crate::theme::SERIF;
 use crate::toasts::Message;
 use crate::translate::batch::BatchDoc;
-use crate::ui::{self, Button};
+use crate::ui::{self, Button, SlowRead};
 
 /// The widest the content gets, in px.
 const WIDEST: f32 = 1360.0;
@@ -570,7 +570,8 @@ impl Render for LibraryScreen {
             }
             if !library.is_read() {
                 let place = || Skeleton::new().w(px(shelves.book)).h(px(shelves.book / BOOK));
-                return page.child(h_flex().gap(px(shelves.gap)).px(px(shelves.margin)).children((0..shelves.columns).map(|_| place())));
+                let places = h_flex().gap(px(shelves.gap)).px(px(shelves.margin)).children((0..shelves.columns).map(|_| place()));
+                return page.child(places).child(div().px(px(shelves.margin)).pt_6().child(SlowRead::new("library-slow")));
             }
             let why = "Kéo thả PDF vào cửa sổ hoặc bấm Mở PDF. Thả nhiều file thì chúng được thêm vào Thư viện; mỗi bài được dịch qua hộp thoại Dịch.";
             let open = Button::new("library-open").primary().icon(Icon::new(IconName::Plus)).label("Mở PDF").on_click(cx.listener(|_, _, _, cx| cx.emit(LibraryEvent::PickPdf)));

@@ -13,8 +13,10 @@ use super::jobs::order;
 use super::reader::source_page;
 use crate::library::model::{DocView, Filter, Status, fold, reading_now, sort};
 use crate::library::screen::Shelves;
+use crate::library::Library;
 use crate::queue::jobs::Jobs;
 use crate::shell::{Screen, View};
+use crate::ui::SLOW_READ;
 
 pub fn recent(pdf: &str, change: impl FnOnce(&mut RecentView)) -> RecentView {
     let entry = RecentEntry {
@@ -195,6 +197,20 @@ fn an_empty_library_says_how_to_fill_it(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_folder_that_does_not_answer_is_said(cx: &mut TestAppContext) {
+    let mut ui = Ui::new(cx);
+    ui.window(|_, cx| Library::global(cx).update(cx, |library, cx| library.forget(cx)));
+    ui.frame();
+    assert!(!ui.shows("library-empty") && !ui.shows("library-slow"));
+    ui.cx.executor().advance_clock(SLOW_READ);
+    ui.frame();
+    assert!(ui.shows("library-slow"));
+    ui.window(|_, cx| Library::global(cx).update(cx, Library::read));
+    ui.wait_until("it is read", |ui| ui.shows("library-empty"));
+    assert!(!ui.shows("library-slow"));
+}
+
+#[gpui_kit::test]
 fn a_book_opens_from_the_shelf_and_the_shelf_keeps_its_order(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
     ui.shelf(&["mot.pdf", "hai.pdf", "ba.pdf"]);
@@ -261,6 +277,17 @@ fn the_document_being_read_is_at_the_top(cx: &mut TestAppContext) {
     assert_eq!(ui.page(), 4);
 }
 
+/// Whether the app still has the file open.
+#[cfg(unix)]
+fn is_open_here(file: &std::path::Path) -> bool {
+    use std::os::unix::fs::MetadataExt as _;
+    let wanted = std::fs::metadata(file).unwrap();
+    let open = std::fs::read_dir("/dev/fd").unwrap().flatten().filter_map(|fd| fd.file_name().to_str()?.parse().ok());
+    // SAFETY: only asks about the descriptor; one closed in between answers with an error.
+    open.filter_map(|fd| rustix::fs::fstat(unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }).ok())
+        .any(|found| i128::from(found.st_dev) == i128::from(wanted.dev()) && found.st_ino == wanted.ino())
+}
+
 #[gpui_kit::test]
 fn a_moved_original_is_found_again(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
@@ -268,6 +295,9 @@ fn a_moved_original_is_found_again(cx: &mut TestAppContext) {
     ui.open(&book);
     ui.settle();
     ui.click("close-document");
+    ui.frame();
+    #[cfg(unix)]
+    assert!(!is_open_here(&book), "Windows would not let it be moved");
     let moved = book.with_file_name("moved.pdf");
     std::fs::rename(&book, &moved).unwrap();
     ui.click("Thư viện");

@@ -442,12 +442,10 @@ impl Shell {
         let backend = state.read(cx).backend().clone();
         let count = pdfs.len();
         let adding = state.read(cx).run(async move {
-            let known = backend.list_recents().await?;
             for pdf in pdfs {
-                let entry = known.iter().find(|view| view.entry.pdf == pdf).map(|view| view.entry.clone());
                 let entry = match backend.probe_translation(pdf.clone()).await? {
                     Some(probe) => RecentEntry::translated(&pdf, &probe.result),
-                    None => RecentEntry::untranslated(&pdf, entry),
+                    None => RecentEntry::untranslated(&pdf, backend.known_recent(pdf.clone()).await?),
                 };
                 if let Some(entry) = entry {
                     backend.add_recent(entry).await?;

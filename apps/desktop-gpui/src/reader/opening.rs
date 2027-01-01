@@ -130,7 +130,7 @@ impl Reader {
         let backend = state.read(cx).backend().clone();
         let pdf = self.document.pdf.clone();
         let looking = state.read(cx).run(async move {
-            let known = backend.list_recents().await?.into_iter().map(|view| view.entry).find(|entry| entry.pdf == pdf);
+            let known = backend.known_recent(pdf.clone()).await?;
             let translation = backend.probe_translation(pdf.clone()).await?;
             let entry = match &translation {
                 Some(probe) => RecentEntry::translated(&pdf, &probe.result),
