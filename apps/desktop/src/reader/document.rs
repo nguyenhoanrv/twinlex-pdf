@@ -1,5 +1,6 @@
 //! One open PDF on MuPDF: page pictures, text selection, search, the table of contents. Everything here blocks, so callers run it off the UI thread.
 
+use std::ops::{Deref, DerefMut};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -73,8 +74,67 @@ pub struct Found {
     pub after: String,
 }
 
+/// Held while MuPDF reads, opens or closes any document. It compares fonts and colour spaces written in a page with those of every other open
+/// document and then reads that document too, so a lock for each document is not enough: the app crashed when another thread closed one.
+/// Drawing a display list reads no document and needs no lock.
+static READING: Mutex<()> = Mutex::new(());
+
+fn reading() -> MutexGuard<'static, ()> {
+    READING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// An open file, closed under the lock. It is there until then.
+struct Pdf(Option<Opened>);
+
+struct Opened(mupdf::Document);
+
+// SAFETY: as for `Handle`.
+unsafe impl Send for Opened {}
+
+impl Deref for Pdf {
+    type Target = mupdf::Document;
+
+    fn deref(&self) -> &mupdf::Document {
+        &self.0.as_ref().expect("closed only when it is dropped").0
+    }
+}
+
+impl Drop for Pdf {
+    fn drop(&mut self) {
+        let opened = self.0.take();
+        // The window closes documents too, and must not wait for a page that is being read.
+        match READING.try_lock() {
+            Ok(_reading) => drop(opened),
+            Err(_) => drop(std::thread::spawn(move || {
+                let _reading = reading();
+                drop(opened);
+            })),
+        }
+    }
+}
+
+/// The document while nothing else reads one.
+struct Reading<'a> {
+    handle: MutexGuard<'a, Handle>,
+    _others_wait: MutexGuard<'static, ()>,
+}
+
+impl Deref for Reading<'_> {
+    type Target = Handle;
+
+    fn deref(&self) -> &Handle {
+        &self.handle
+    }
+}
+
+impl DerefMut for Reading<'_> {
+    fn deref_mut(&mut self) -> &mut Handle {
+        &mut self.handle
+    }
+}
+
 struct Handle {
-    doc: mupdf::Document,
+    doc: Pdf,
     /// The page text was last read from: a drag asks for the same page many times.
     text: Option<(usize, TextPage)>,
     /// The page tiles were last drawn of: a page in view needs several.
@@ -82,7 +142,7 @@ struct Handle {
 }
 
 // SAFETY: MuPDF lets any thread use a document as long as only one does at a time and each has its own context. The `mupdf` crate gives
-// every thread a context of its own, and `Handle` is only reached through the mutex in `Shared`.
+// every thread a context of its own, and `Handle` is only reached through `Document::handle`.
 unsafe impl Send for Handle {}
 
 struct Shared {
@@ -122,7 +182,12 @@ impl Document {
 
     fn open_inner(path: &Path, open: fn(&Path) -> Result<mupdf::Document>) -> Result<Self> {
         ensure!(path.is_file(), "không có file này");
-        let doc = open(path)?;
+        // For each step on its own, so a long document does not keep the pages in view waiting.
+        let doc = {
+            let _reading = reading();
+            Pdf(Some(Opened(open(path)?)))
+        };
+        let first_look = reading();
         if doc.needs_password()? {
             bail!("file có mật khẩu");
         }
@@ -130,8 +195,10 @@ impl Document {
         // MuPDF repairs a truncated file into a document without pages.
         let count = doc.page_count()?;
         ensure!(count > 0, "file không có trang nào");
+        drop(first_look);
         let pages: Vec<PageInfo> = (0..count)
             .map(|i| {
+                let _reading = reading();
                 let page = PdfPage::try_from(doc.load_page(i)?)?;
                 let bounds = page.bounds()?;
                 Ok(PageInfo {
@@ -148,9 +215,10 @@ impl Document {
         &self.0.pages
     }
 
-    fn handle(&self) -> MutexGuard<'_, Handle> {
+    fn handle(&self) -> Reading<'_> {
+        let others_wait = reading();
         // A panic while the lock was held leaves nothing half-written: the text page is replaced as a whole.
-        self.0.handle.lock().unwrap_or_else(PoisonError::into_inner)
+        Reading { handle: self.0.handle.lock().unwrap_or_else(PoisonError::into_inner), _others_wait: others_wait }
     }
 
     /// Picture of a page at `scale` pixels per point, at most `MAX_PIXELS`. `None` when `cancelled` was set before it was drawn.

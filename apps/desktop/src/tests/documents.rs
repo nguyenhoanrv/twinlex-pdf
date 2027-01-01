@@ -119,6 +119,38 @@ fn an_open_translation_can_be_replaced_and_is_read_on() {
     }
 }
 
+/// The app crashed when one thread read a page while another closed a document whose pages name the same fonts.
+#[test]
+fn documents_with_equal_fonts_are_read_and_closed_on_several_threads() {
+    const THREADS: usize = 8;
+    let files = Files::new();
+    // The font stands in the page itself, not in an object of its own.
+    let fonts: String = ["Helvetica", "Times-Roman", "Courier", "Symbol", "Times-Bold", "Helvetica-Bold"]
+        .map(|name| format!("/{name} << /Type /Font /Subtype /Type1 /BaseFont /{name} >>"))
+        .concat();
+    let text = "BT /Helvetica 12 Tf 20 20 Td (one) Tj /Times-Roman 12 Tf (two) Tj /Courier 12 Tf (three) Tj /Times-Bold 12 Tf (four) Tj ET";
+    let path = files.write(
+        "a.pdf",
+        format!(
+            "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+             3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /Font << {fonts} >> >> >>\nendobj\n\
+             4 0 obj\n<< /Length {} >>\nstream\n{text}\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n",
+            text.len()
+        ),
+    );
+    let start = std::sync::Barrier::new(THREADS);
+    std::thread::scope(|scope| {
+        for _ in 0..THREADS {
+            scope.spawn(|| {
+                start.wait();
+                for _ in 0..40 {
+                    assert_eq!(Document::open(&path).unwrap().page_text(0).unwrap(), "onetwothreefour");
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn files_that_cannot_be_read_are_errors() {
     let files = Files::new();
