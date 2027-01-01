@@ -26,26 +26,24 @@ fn engine(choice: Option<&str>, fixture: &str, more: &[&str]) -> Engine {
     engine_for(&args, &variables)
 }
 
-/// The Python core gets what this engine cannot do yet, and everything when the variable asks for it.
+/// The Python core still gets scans, pictures and Japanese, unless the variable names one engine for everything.
 #[test]
-fn a_translation_goes_to_the_engine_that_can_do_it() {
+fn a_translation_goes_to_the_engine_for_its_document() {
     let rust = Some("rust");
     assert_eq!((engine(None, "text", &[]), engine(Some("python"), "text", &[])), (Engine::Rust, Engine::Python));
     let arguments = ["--out", "x", "--pages", "1", "--progress-json", "--port", "9", "--no-review", "--qps", "4", "--ocr", "skip"];
     assert_eq!((engine(rust, "text", &[]), engine(rust, "text", &arguments)), (Engine::Rust, Engine::Rust));
-    let of_python: [&[&str]; 7] = [
-        &["--ocr", "force"],
-        &["--image-mode", "overlay"],
-        &["--source-lang", "ja"],
-        &["--ocr-lang", "eng"],
-        &["--", "--x"],
-        &["--help"],
-        &["--khong-co"],
-    ];
-    for more in of_python {
+    let by_choice: [&[&str]; 4] = [&["--ocr", "force"], &["--image-mode", "overlay"], &["--source-lang", "ja"], &["--ocr-lang", "eng"]];
+    for more in by_choice {
+        assert_eq!((engine(None, "text", more), engine(rust, "text", more)), (Engine::Python, Engine::Rust), "{more:?}");
+    }
+    for fixture in ["scan", "slides", "ja"] {
+        assert_eq!((engine(None, fixture, &[]), engine(rust, fixture, &[])), (Engine::Python, Engine::Rust), "{fixture}");
+    }
+    let unreadable: [&[&str]; 4] = [&["--", "--x"], &["--help"], &["--khong-co"], &["--ocr-lang", "vie"]];
+    for more in unreadable {
         assert_eq!(engine(rust, "text", more), Engine::Python, "{more:?}");
     }
-    assert_eq!(["scan", "slides", "ja"].map(|fixture| engine(rust, fixture, &[])), [Engine::Python; 3], "scans, pictures, Japanese");
     assert_eq!(engine(rust, "khong-co", &[]), Engine::Rust, "a file nobody can translate needs no other engine");
 }
 
@@ -88,7 +86,7 @@ fn picture(folder: &Path, side: f32, text: &str) -> String {
     path.to_str().unwrap().to_owned()
 }
 
-/// The text in a picture is not translated here yet.
+/// Its text is translated by the Python core.
 #[test]
 fn a_document_with_a_picture_goes_to_the_python_core() {
     let folder = tempfile::tempdir().unwrap();

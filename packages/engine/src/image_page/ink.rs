@@ -115,3 +115,23 @@ pub fn stroke(dark: &Plane<f32>) -> f64 {
     let spine = distance.data.iter().zip(&highest.data).filter(|(own, near)| **own > 0.9 && **own >= **near - 1e-6);
     2.0 * median(&mut spine.map(|(own, _)| f64::from(*own)).collect::<Vec<_>>())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ink_of_the_line_above_is_dropped() {
+        let plane = |bands: &[(usize, usize)]| {
+            let mut plane = Plane::<f32>::new(30, 40, 1);
+            bands.iter().flat_map(|(from, to)| *from..*to).for_each(|y| plane.row_mut(y)[5..25].fill(1.0));
+            plane
+        };
+        let mut dark = plane(&[(0, 5), (12, 36)]);
+        drop_neighbours(&mut dark, 8, 0);
+        assert_eq!(dark.data, plane(&[(12, 36)]).data);
+        let mut only = plane(&[(0, 20)]);
+        drop_neighbours(&mut only, 8, 0);
+        assert_eq!(only.data, plane(&[(0, 20)]).data, "the line itself");
+    }
+}

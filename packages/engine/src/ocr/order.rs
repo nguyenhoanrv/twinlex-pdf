@@ -57,3 +57,42 @@ fn widest_gap(spans: impl Iterator<Item = (f64, f64)>) -> (f64, f64) {
     }
     best
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Bounds, reading_order};
+
+    fn rows(x0: f64, x1: f64, y0: f64, count: usize) -> Vec<Bounds> {
+        (0..count).map(|n| [x0, y0 + 30.0 * n as f64, x1, y0 + 30.0 * n as f64 + 20.0]).collect()
+    }
+
+    /// The parts of a page in the order they are read, when their lines come from top to bottom as the engine gives them.
+    fn read(parts: &[Vec<Bounds>]) -> Vec<usize> {
+        let mut lines: Vec<(usize, Bounds)> = parts.iter().enumerate().flat_map(|(n, part)| part.iter().map(move |line| (n, *line))).collect();
+        lines.sort_by(|a, b| a.1[1].total_cmp(&b.1[1]).then(a.1[0].total_cmp(&b.1[0])));
+        let boxes: Vec<Bounds> = lines.iter().map(|(_, line)| *line).collect();
+        let mut names: Vec<usize> = reading_order(&boxes).into_iter().map(|n| lines[n].0).collect();
+        names.dedup();
+        names
+    }
+
+    #[test]
+    fn a_column_is_read_to_its_end() {
+        let mut one = rows(50.0, 550.0, 50.0, 6);
+        assert_eq!(reading_order(&one), [0, 1, 2, 3, 4, 5]);
+        one.reverse();
+        assert_eq!(reading_order(&one), [5, 4, 3, 2, 1, 0]);
+        let (left, right) = (rows(50.0, 280.0, 50.0, 6), rows(320.0, 550.0, 50.0, 6));
+        assert_eq!(read(&[left.clone(), right.clone()]), [0, 1]);
+        assert_eq!(read(&[vec![[50.0, 10.0, 550.0, 35.0]], left, right]), [0, 1, 2], "a title over both");
+        let page = [
+            rows(50.0, 280.0, 50.0, 4),
+            rows(320.0, 550.0, 50.0, 4),
+            vec![[50.0, 190.0, 550.0, 210.0]],
+            rows(50.0, 280.0, 230.0, 4),
+            rows(320.0, 550.0, 230.0, 4),
+        ];
+        assert_eq!(read(&page), [0, 1, 2, 3, 4], "a caption in the middle");
+        assert_eq!((reading_order(&[]), reading_order(&[[0.0, 0.0, 10.0, 10.0]])), (vec![], vec![0]));
+    }
+}

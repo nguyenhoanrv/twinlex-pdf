@@ -139,3 +139,50 @@ pub(super) fn in_rows(mut lines: Vec<Line>) -> Vec<Line> {
     }
     lines
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, bounds: Bounds) -> Line {
+        Line { text: text.into(), confidence: 0.9, bounds, corners: None, words: Vec::new() }
+    }
+
+    #[test]
+    fn the_environment_names_the_engine() {
+        let choose = |name: &str| {
+            let mut env = Env::default();
+            env.set(ENGINE, name);
+            Engine::choose(&env)
+        };
+        let is_mac = cfg!(target_os = "macos");
+        assert_eq!(choose("").unwrap(), if is_mac { Engine::Vision } else { Engine::Rapid });
+        assert_eq!(choose(" Rapid ").unwrap(), Engine::Rapid);
+        assert_eq!(choose("vision").is_ok(), is_mac, "a named engine is never replaced by the other one");
+        assert!(choose("paddle").unwrap_err().to_string().contains("vision hoặc rapid"));
+    }
+
+    #[test]
+    fn pages_of_documents_are_told_from_slides() {
+        let image = Picture::new(1400, 2000, 3);
+        for (engine, count, height, is_document) in [
+            (Engine::Rapid, 34, 0.0164, false),
+            (Engine::Rapid, 50, 0.0127, true),
+            (Engine::Rapid, 104, 0.0191, true),
+            (Engine::Rapid, 60, 0.03, false),
+            (Engine::Vision, 25, 0.015, true),
+            (Engine::Vision, 19, 0.015, false),
+        ] {
+            let lines: Vec<Line> = (0..count).map(|n| line("x", [0.0, 10.0 * n as f64, 100.0, 10.0 * n as f64 + 2000.0 * height])).collect();
+            assert_eq!(engine.is_document_page(&image, &lines), is_document, "{engine:?} {count} {height}");
+        }
+    }
+
+    #[test]
+    fn rows_are_told_from_lines_that_touch() {
+        let order = |lines: Vec<Line>| in_rows(lines).into_iter().map(|line| line.text).collect::<Vec<_>>();
+        let (upper, lower) = (line("upper", [1779.0, 1004.0, 2392.0, 1058.0]), line("lower", [1779.0, 1047.0, 2299.0, 1105.0]));
+        assert_eq!(order(vec![lower, upper]), ["upper", "lower"]);
+        assert_eq!(order(vec![line("right", [400.0, 506.0, 600.0, 548.0]), line("left", [100.0, 500.0, 300.0, 540.0])]), ["left", "right"]);
+    }
+}

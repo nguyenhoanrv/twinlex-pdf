@@ -241,3 +241,47 @@ fn line(raw: Raw, reading: Reading) -> Option<(Line, bool)> {
     let corners = slanted(&bounds, &raw.corners);
     Some((Line { text, confidence: raw.decoded.confidence, bounds, corners, words }, from_model))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line as the model gives it: a column of its answer for each character, with a blank column between two.
+    fn raw(text: &str) -> Raw {
+        let characters: Vec<String> = [String::new()].into_iter().chain(text.chars().map(String::from)).collect();
+        let classes = characters.len();
+        let mut answer = Vec::new();
+        for class in 1..classes {
+            for sure in [class, 0] {
+                answer.extend((0..classes).map(|n| if n == sure { 0.9 } else { 0.0 }));
+            }
+        }
+        let corners = [(50.0, 50.0), (250.0, 50.0), (250.0, 70.0), (50.0, 70.0)];
+        let decoded = rapid_text::decode(&answer, classes, &characters, 1.0);
+        let words = decoded.words(&corners, 200.0, 20.0);
+        Raw { corners, decoded, words }
+    }
+
+    #[test]
+    fn only_lines_the_language_can_have_are_kept() {
+        for text in ["你好世界", "Katakana カタカナ", "Hangul 한국어"] {
+            assert!(line(raw(text), Reading::English).is_none(), "{text}");
+            assert_eq!(line(raw(text), Reading::Japanese).expect(text).0.text, text);
+        }
+        let (english, from_model) = line(raw("Hello world"), Reading::English).unwrap();
+        assert!(from_model && english.corners.is_none());
+        assert_eq!(english.words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>(), ["Hello", "world"]);
+        assert!(english.words.iter().all(|word| word.bounds[0] >= 49.0 && word.bounds[2] <= 251.0));
+        let (japanese, _) = line(raw("APIの設計と機械学習"), Reading::Japanese).unwrap();
+        assert_eq!(japanese.words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>(), ["API", "の設計と機械学習"]);
+    }
+
+    #[test]
+    fn a_line_without_boxes_is_cut_up() {
+        for (text, reading, words) in [("one two", Reading::English, ["one", "two"]), ("APIの設計", Reading::Japanese, ["API", "の設計"])] {
+            let (found, from_model) = line(Raw { words: Vec::new(), ..raw(text) }, reading).unwrap();
+            assert!(!from_model);
+            assert_eq!(found.words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>(), words);
+        }
+    }
+}

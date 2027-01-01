@@ -64,3 +64,36 @@ pub fn by_length(text: &str, words: &[&str], line: &Bounds) -> Vec<Word> {
     };
     words.iter().map(word).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn letters(text: &str) -> Vec<Word> {
+        let word = |(n, c): (usize, char)| Word { text: c.into(), bounds: [50.0 + 20.0 * n as f64, 50.0, 70.0 + 20.0 * n as f64, 70.0] };
+        text.chars().enumerate().filter(|(_, c)| !c.is_whitespace()).map(word).collect()
+    }
+
+    fn texts(words: &[Word]) -> Vec<&str> {
+        words.iter().map(|word| word.text.as_str()).collect()
+    }
+
+    #[test]
+    fn characters_become_words_by_their_script() {
+        let line = "APIの設計と機械学習";
+        let words = by_script(line, letters(line));
+        assert_eq!(texts(&words), ["API", "の設計と機械学習"]);
+        assert_eq!((words[0].bounds, words[1].bounds), ([50.0, 50.0, 110.0, 70.0], [110.0, 50.0, 270.0, 70.0]));
+        assert_eq!(texts(&by_script("Hi you", letters("Hi you"))), ["Hi", "you"], "a blank parts words");
+        assert_eq!(script_runs("APIの設計 2024年版 v1.0"), ["API", "の設計", "2024", "年版", "v1.0"]);
+    }
+
+    #[test]
+    fn without_boxes_a_line_is_cut_by_its_characters() {
+        let line = [50.0, 50.0, 250.0, 70.0];
+        let words = by_length("Hello world", &["Hello", "world"], &line);
+        assert_eq!((texts(&words), words[0].bounds[0]), (vec!["Hello", "world"], 50.0));
+        assert!(words[1].bounds[0] > words[0].bounds[2] && (words[1].bounds[2] - 250.0).abs() < 1e-9);
+        assert_eq!(texts(&by_length("APIの設計", &script_runs("APIの設計"), &line)), ["API", "の設計"]);
+    }
+}

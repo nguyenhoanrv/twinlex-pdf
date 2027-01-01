@@ -573,3 +573,69 @@ pub fn analyze(page: &PagePicture, lines: &[Line]) -> Result<Layout, freetype::E
     blocks.iter_mut().enumerate().for_each(|(id, block)| block.id = id);
     Ok(Layout { areas, blocks })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str, bounds: Bounds) -> Line {
+        Line { text: text.into(), confidence: 0.99, bounds, corners: None, words: vec![Word { text: text.into(), bounds }] }
+    }
+
+    fn words(texts: &[&str]) -> Vec<Word> {
+        texts.iter().map(|text| Word { text: (*text).into(), bounds: [0.0, 0.0, 1.0, 1.0] }).collect()
+    }
+
+    #[test]
+    fn lines_and_words_are_joined_by_their_script() {
+        let joined = |texts: &[&str]| join(&texts.iter().map(|text| line(text, [0.0; 4])).collect::<Vec<_>>());
+        assert_eq!(joined(&["テキスト生成", "AIの利活用"]), "テキスト生成AIの利活用");
+        assert_eq!(joined(&["Hello wor-", "ld again", "next"]), "Hello wor-ld again next");
+        let japanese = words(&["テキスト生成", "AI", "の利活用", "Web", "API"]);
+        assert_eq!(mark_bold(&japanese, &[false, true, true, false, false]), "テキスト生成<b>AIの利活用</b>Web API");
+        let english = words(&["a", "b", "c", "d"]);
+        assert_eq!(mark_bold(&english, &[false, true, true, false]), "a <b>b c</b> d");
+        assert_eq!(mark_bold(&english, &[true, true, false, false]), "<b>a b</b> c d");
+        assert_eq!(mark_bold(&english, &[false, false, false, true]), "a b c <b>d</b>");
+        assert!(is_short("目的とスコープ") && is_short("Run tests"));
+        assert!(!is_short("テキスト生成AIの利活用について社会的期待が高まる一方で") && !is_short("one two three four five"));
+    }
+
+    #[test]
+    fn neighbours_that_reach_into_a_line_are_known() {
+        let (upper, lower) = ([1779.0, 1004.0, 2392.0, 1058.0], [1779.0, 1047.0, 2299.0, 1105.0]);
+        assert_eq!(reaching_in(&lower, [upper].into_iter()), (Some(1058.0), None));
+        assert_eq!(reaching_in(&upper, [lower].into_iter()), (None, Some(1047.0)));
+    }
+
+    /// Lines of one size and colour, each with its left and right end and its top.
+    fn groups(lines: &[(&str, i64, i64, i64)]) -> Vec<Vec<usize>> {
+        let measured = |(text, x0, x1, y): &(&str, i64, i64, i64)| {
+            let found = Match { score: 1.0, size: 40.0, width: 1.0, baseline: (y + 32) as f64 };
+            let mut matches: Matches = [None; 4];
+            matches[fit::FACES.iter().position(|face| !face.is_serif && !face.is_bold).unwrap()] = Some(found);
+            Measured {
+                line: line(text, [*x0 as f64, *y as f64, *x1 as f64, (y + 40) as f64]),
+                ink: [*x0, *y, *x1, y + 40],
+                area: Some(1),
+                color: [0; 3],
+                ground: [255; 3],
+                matches,
+                strokes: vec![None],
+                is_sign: false,
+            }
+        };
+        group(&lines.iter().map(measured).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn japanese_paragraphs_have_an_indented_first_line() {
+        let (first, middle, last) = (("日本語の段落の最初の行です", 268, 1409, 367), ("二行目は左端から始まる", 238, 1426, 418), ("最後の短い行。", 238, 900, 469));
+        assert_eq!(groups(&[first, middle, last]), [[0, 1, 2]]);
+        assert_eq!(groups(&[first, middle, last, ("次の段落の最初の行です", 268, 1409, 520)]), [vec![0, 1, 2], vec![3]], "after a short line");
+        assert_eq!(groups(&[first, middle, ("次の段落の最初の行です", 268, 1409, 469)]), [vec![0, 1], vec![2]], "an indented line");
+        assert_eq!(groups(&[first, ("短い二行目", 238, 700, 418)]), [[0, 1]]);
+        let english = [("First line of an indented paragraph", 268, 1409, 367), ("short second", 238, 700, 418)];
+        assert_eq!(groups(&english), [[0], [1]], "the rule is for Japanese alone");
+    }
+}

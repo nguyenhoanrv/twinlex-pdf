@@ -73,3 +73,21 @@ fn quad(corners: &Corners) -> Quad {
 pub fn around(points: &[(f64, f64)]) -> Bounds {
     points.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |b, (x, y)| [b[0].min(*x), b[1].min(*y), b[2].max(*x), b[3].max(*y)])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_slopes_are_slanted_and_trembling_corners_are_not() {
+        let slanted = |width: f64, height: f64, degrees: f64| {
+            let (sin, cos) = degrees.to_radians().sin_cos();
+            let (across, down) = ((width * cos, width * sin), (-height * sin, height * cos));
+            let corners = [(0.0, 0.0), across, (across.0 + down.0, across.1 + down.1), down];
+            slanted(&around(&corners), &corners).is_some()
+        };
+        assert!([3.0, -5.0, 38.0, 70.0].into_iter().all(|degrees| slanted(400.0, 40.0, degrees)));
+        assert!(!slanted(60.0, 40.0, 3.0), "a short word");
+        assert!(!slanted(400.0, 40.0, 1.0) && !slanted(400.0, 40.0, 90.0), "level, and upright");
+    }
+}

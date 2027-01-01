@@ -241,3 +241,72 @@ pub fn join_caches(old: &Path, new: &Path) -> io::Result<()> {
     }
     write_atomic(new, &line(&json!({"version": VERSION, "entries": entries})))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::layout::{Align, Style};
+    use super::*;
+    use crate::drawing::Face;
+    use crate::translator::Setup;
+
+    fn block(id: usize, kind: Kind, text: &str) -> Block {
+        let face = Face { is_serif: false, is_bold: false };
+        Block {
+            id,
+            lines: Vec::new(),
+            text: without_bold_tags(text),
+            marked: text.into(),
+            bounds: [0; 4],
+            place: [0.0; 4],
+            area: None,
+            style: Style { face, color: [0; 3], ground: [255; 3], size: 40.0, width: 1.0, score: 1.0 },
+            align: Align::Left,
+            kind,
+            translate: true,
+            pitch: 50.0,
+            baseline: 30.0,
+            ink: Vec::new(),
+            room: [0; 4],
+        }
+    }
+
+    #[rustfmt::skip]
+    const KEYS: [(&str, Option<&str>, bool, &str); 8] = [
+        ("en", None, true, "6a0573140a84d15cf4c7a5a9d25bc0b5af8663d7fd638d5a77c2cb6bdc3b9556"),
+        ("en", None, false, "fe55c0e5209bf2c1573acb4042d9a965cf7793d6e75b6e0dd4ee681dbb16dede"),
+        ("en", Some("Labels of a figure"), true, "480de6f30d90a1576d5e880b0caec135a1909af36f85f00d0280d7035c0b1feb"),
+        ("en", Some("Labels of a figure"), false, "91e8db00e76a4769177f958ff479f00a96c3e1a9ca5380c433bed5861fc0c4fa"),
+        ("ja", None, true, "2768cc851c14306535a780c8190ae3c7f3c74b4541f3f17f163c07a50e7f9aa9"),
+        ("ja", None, false, "2f19feea34d5d035bf03515167f059197640f6c564d130c1bea5511901553d97"),
+        ("ja", Some("Labels of a figure"), true, "cd566243720dc6a6e03a8a2c673676835bc91b5e8fa86929ae0be80d28be56ad"),
+        ("ja", Some("Labels of a figure"), false, "9f3c485f507adb4ce55ee9a274f022477a35b2004adfb8e67c8040ed26a08970"),
+    ];
+    #[rustfmt::skip]
+    const REQUESTS: [(&str, &str, &str); 2] = [
+        ("en", "96236bf72b58e93a2f2dec9f966414c6c309ec7fa9060f313b7e2e2fbc62696c", "909f9e3ddfb24cbfc25fc5b020338b0f087592d6da9df3d8681195bf5618d6de"),
+        ("ja", "cc4a88e77a7031ebb7c7fbabac16808779f87ffd15064390d0c4ed2c6e9b630e", "a091364914d48978f9ebfff44560306a9a4f8415cb869de8507a6d745a661019"),
+    ];
+
+    /// Both come from the Python core: another request would be another translation, and another key would pay for a page again.
+    #[test]
+    fn requests_and_keys_are_those_of_the_python_core() {
+        let blocks = [
+            block(0, Kind::Title, "Model routing"),
+            block(3, Kind::Text, "The <b>router</b> is “fast” — ≤ 2 s"),
+            block(4, Kind::Label, "テキスト生成AI"),
+        ];
+        let blocks: Vec<&Block> = blocks.iter().collect();
+        let terms: GlossaryRows = vec![("router".into(), "bộ định tuyến".into()), ("テキスト生成AI".into(), "AI tạo sinh".into())];
+        let translator = Translator::new(Setup::new(std::sync::Arc::new(|_: &str| Ok(String::new())), None));
+        for (lang, hint, is_reviewed, want) in KEYS {
+            let context = Context { translator: &translator, source_lang: lang, model: "openai/stub", review_model: is_reviewed.then_some("openai/big") };
+            let pages = PageTranslator::new(context, terms.clone(), "none".into(), true);
+            assert_eq!(pages.key(&blocks, hint), want, "{lang} {hint:?} {is_reviewed}");
+        }
+        let hints = ["This is page 1 of 3.".to_owned(), "Title of this page: Model routing".to_owned()];
+        for (lang, full, bare) in REQUESTS {
+            assert_eq!(sha256_hex(request(&blocks, &terms.iter().collect::<Vec<_>>(), &hints, lang).as_bytes()), full, "{lang}");
+            assert_eq!(sha256_hex(request(&blocks, &[], &[], lang).as_bytes()), bare, "{lang}");
+        }
+    }
+}
