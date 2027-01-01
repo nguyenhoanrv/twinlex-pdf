@@ -40,6 +40,8 @@ pub struct Request {
     pub path: String,
     /// The `Authorization` header; empty when there is none.
     pub auth: String,
+    /// The `User-Agent` header; empty when there is none.
+    pub agent: String,
     pub body: Value,
 }
 
@@ -157,19 +159,20 @@ fn read_request(stream: &mut impl BufRead) -> Option<Request> {
     let first = line()?;
     let mut words = first.split(' ');
     let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
-    let (mut auth, mut length) = (String::new(), 0);
+    let (mut auth, mut agent, mut length) = (String::new(), String::new(), 0);
     loop {
         let header = line()?;
         let Some((name, value)) = header.split_once(':') else { break };
         match name.to_lowercase().as_str() {
             "authorization" => auth = value.trim().to_owned(),
+            "user-agent" => agent = value.trim().to_owned(),
             "content-length" => length = value.trim().parse().ok()?,
             _ => {}
         }
     }
     let mut body = vec![0; length];
     stream.read_exact(&mut body).ok()?;
-    Some(Request { method, path, auth, body: serde_json::from_slice(&body).unwrap_or_default() })
+    Some(Request { method, path, auth, agent, body: serde_json::from_slice(&body).unwrap_or_default() })
 }
 
 fn answer(stream: &mut impl Write, request: Request, handler: &Arc<Handler>, requests: &Mutex<Vec<Request>>) -> Option<()> {

@@ -24,6 +24,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// The pauses before trying an address again.
 const PAUSES: [Duration; 2] =
     if cfg!(test) { [Duration::from_millis(1); 2] } else { [Duration::from_secs(1), Duration::from_secs(2)] };
+/// ModelScope refuses requests without this header. It names the HTTP library and not this program: the hosts need not know who asks.
+pub const USER_AGENT: &str = "reqwest";
 const LOCK_POLL: Duration = Duration::from_millis(50);
 pub(crate) const TEMP_PREFIX: &str = ".download-";
 const MB: f64 = 1_000_000.0;
@@ -430,7 +432,8 @@ pub async fn ensure(
     if wanted.is_empty() {
         return Ok(folder);
     }
-    let http = Client::builder().connect_timeout(TIMEOUT).read_timeout(TIMEOUT).build().map_err(|e| DownloadError(causes(&e)))?;
+    let http = Client::builder().user_agent(USER_AGENT).connect_timeout(TIMEOUT).read_timeout(TIMEOUT);
+    let http = http.build().map_err(|e| DownloadError(causes(&e)))?;
     let total = wanted.iter().map(|i| package.files[*i].size).sum();
     let mut meter = Meter { report, total, done: 0, highest: 0 };
     let mut reasons = Vec::new();
