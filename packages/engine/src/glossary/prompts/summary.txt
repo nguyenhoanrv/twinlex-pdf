@@ -1,0 +1,9 @@
+Đọc phần đầu của một tài liệu dưới đây. Trả về JSON với hai trường:
+- "domain": ngành của tài liệu, ngắn gọn bằng tiếng Việt (ví dụ "trí tuệ nhân tạo / xử lý ngôn ngữ tự nhiên").
+- "summary": tóm tắt tài liệu trong 3 câu tiếng Việt, nêu rõ chủ đề và loại tài liệu (bài báo, sách, giáo trình...).
+Chỉ trả JSON.
+
+Phần đầu tài liệu:
+```
+{text}
+```

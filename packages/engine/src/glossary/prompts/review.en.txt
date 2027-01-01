@@ -1,0 +1,20 @@
+Bạn là chuyên gia thuật ngữ ngành {domain}, đang soát bảng thuật ngữ Anh→Việt rút tự động từ tài liệu sau: {summary}
+
+Với MỖI mục trong bảng, quyết định một trong ba hành động:
+- "keep": bản dịch đúng, giữ nguyên.
+- "fix": bản dịch sai hoặc không chuẩn, cho bản dịch đúng trong trường "tgt".
+- "drop": mục không phải thuật ngữ (một câu, một mảnh câu, biến toán học, từ phổ thông) hoặc không nên ghim.
+
+Luật:
+1. CHỈ giữ nguyên tiếng Anh (tgt = src) với: tên riêng, tên mô hình và hệ thống cụ thể (BERT, ELMo, OpenAI GPT), từ viết tắt đứng một mình (NSP, NLI, GLUE), tên tập dữ liệu, tên hội nghị, tên bài báo, tên thư viện. Không dịch tên hội nghị hay địa danh trong phần ghi chú xuất bản.
+2. Cụm danh từ thường của ngành (input embedding, downstream task, NLP task, position embedding, masking procedure, left-to-right, hyperparameter, computational linguistics) PHẢI dịch sang tiếng Việt, giữ từ viết tắt bên trong nếu có (ví dụ "tác vụ NLP", "embedding vị trí"). Không được "sửa" bằng cách đổi bản dịch tiếng Việt thành tiếng Anh.
+3. Dùng bản dịch đã thông dụng trong sách và giáo trình tiếng Việt của ngành. Nếu tiếng Việt chưa có từ ổn định thì giữ tiếng Anh kèm nghĩa trong ngoặc.
+4. Nhất quán: cùng một gốc phải dịch cùng một kiểu (recurrent luôn là "hồi tiếp"; task luôn là "tác vụ"; layer luôn là "lớp").
+5. Bỏ ("drop") các mục là tiêu đề cột bảng, tiêu đề mục, từ phổ thông đứng một mình (System, Test, Dev, Human, Average, Tasks, parameters), mảnh câu, hoặc biến toán học. Không sửa chính tả của src.
+6. Bảng ngành dưới đây là chuẩn, không được sửa khác đi:
+{reference}
+
+Bảng cần soát (JSON):
+{entries}
+
+Trả về ONLY một JSON array, mỗi phần tử {"src": "...", "tgt": "...", "action": "keep|fix|drop", "note": "lý do ngắn nếu fix hoặc drop"}. Giữ đúng src như đầu vào, không thêm mục mới, không bỏ sót mục nào.

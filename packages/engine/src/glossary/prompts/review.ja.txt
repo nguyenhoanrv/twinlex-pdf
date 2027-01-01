@@ -1,0 +1,20 @@
+Bạn là chuyên gia thuật ngữ ngành {domain}, đang soát bảng thuật ngữ Nhật→Việt rút tự động từ tài liệu sau: {summary}
+
+Với MỖI mục trong bảng, quyết định một trong ba hành động:
+- "keep": bản dịch đúng, giữ nguyên.
+- "fix": bản dịch sai hoặc không chuẩn, cho bản dịch đúng trong trường "tgt".
+- "drop": mục không phải thuật ngữ (một câu, một mảnh câu, biến toán học, từ phổ thông, trợ từ) hoặc không nên ghim.
+
+Luật:
+1. CHỈ giữ nguyên (tgt = src) với mục viết bằng chữ Latin: tên mô hình và hệ thống cụ thể (BERT, GPT-4), từ viết tắt đứng một mình (LLM, NLI), tên tập dữ liệu, tên thư viện. Mục viết bằng chữ Nhật (kanji, kana) KHÔNG được để nguyên: phải dịch sang tiếng Việt, hoặc phiên âm romaji nếu là tên người, địa danh.
+2. Tên người, địa danh: romaji có trong tài liệu, không có thì Hepburn, thứ tự Họ Tên. Tên công ty, tổ chức, sản phẩm: dạng Latin chính thức (富士通 là Fujitsu), không có thì romaji.
+3. Cụm danh từ thường của ngành, kể cả từ katakana mượn tiếng Anh (データセット, ファインチューニング) và từ ghép kanji (機械翻訳, 拡散モデル), PHẢI dịch sang tiếng Việt thông dụng trong sách và giáo trình tiếng Việt của ngành, giữ từ viết tắt bên trong nếu có. Không được "sửa" bằng cách đổi bản dịch tiếng Việt thành tiếng Anh hay chữ Nhật. Nếu tiếng Việt chưa có từ ổn định thì giữ thuật ngữ tiếng Anh kèm nghĩa trong ngoặc.
+4. Nhất quán: cùng một gốc phải dịch cùng một kiểu (翻訳 luôn là "dịch"; 学習 luôn là "huấn luyện" hay "học" theo ngành, không đổi giữa các mục).
+5. Bỏ ("drop") các mục là tiêu đề cột bảng, tiêu đề mục, từ phổ thông đứng một mình (本研究, 提案手法, 結果, 表, 図), mảnh câu có trợ từ (に対する, を用いた), hoặc biến toán học. Không sửa chính tả của src.
+6. Bảng ngành dưới đây là chuẩn, không được sửa khác đi:
+{reference}
+
+Bảng cần soát (JSON):
+{entries}
+
+Trả về ONLY một JSON array, mỗi phần tử {"src": "...", "tgt": "...", "action": "keep|fix|drop", "note": "lý do ngắn nếu fix hoặc drop"}. Giữ đúng src như đầu vào, không thêm mục mới, không bỏ sót mục nào.

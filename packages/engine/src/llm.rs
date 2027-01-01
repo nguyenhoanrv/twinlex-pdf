@@ -19,7 +19,9 @@ use crate::redact::{log, redact};
 
 /// The run cannot go on, whatever is asked next: the key or sign-in is refused, the plan's quota or the money is used up, or there is no
 /// gateway to call. Every other error concerns one request.
-const STOP_CODES: [&str; 4] = ["auth", "plan_limit", "billing", "gateway"];
+const STOP_CODES: [&str; 5] = ["auth", "plan_limit", "billing", "gateway", CANCELLED];
+/// The user stopped the run while it waited for an answer.
+pub const CANCELLED: &str = "cancelled";
 /// Trying the same request again gives the same answer, as it does for [`STOP_CODES`].
 const FINAL_CODES: [&str; 2] = ["bad_request", "gateway_token"];
 /// The answer was cut at the length limit. Like `bad_request`, it is about one request's content: asking again gives the same.
@@ -67,7 +69,13 @@ impl LlmError {
         self.code.as_deref().is_some_and(|code| STOP_CODES.contains(&code))
     }
 
-    fn is_final(&self) -> bool {
+    /// The provider does not translate this text, whoever asks again.
+    pub fn refuses_content(&self) -> bool {
+        self.code.as_deref().is_some_and(|code| code == "bad_request" || code == TRUNCATED)
+    }
+
+    /// Asking the same again gives the same answer.
+    pub fn is_final(&self) -> bool {
         self.stops_run() || self.code.as_deref().is_some_and(|code| FINAL_CODES.contains(&code))
     }
 

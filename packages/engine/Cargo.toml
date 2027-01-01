@@ -14,17 +14,32 @@ name = "twinlex_engine"
 name = "twinlex"
 path = "src/main.rs"
 
+[features]
+# Takes ONNX Runtime from a library beside the program. The one linked by default needs glibc 2.38, newer than Ubuntu 22.04 has.
+onnxruntime-library = ["ort/load-dynamic"]
+
 [dependencies]
+anyhow = "1"
+babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837", features = ["mupdf"] }
+bigdecimal = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
+csv = "1"
 dunce = "1"
-mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts"] }
+fancy-regex = "0.19"
+indexmap = "2"
+log = "0.4"
+lopdf = { version = "0.45", default-features = false }
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
+# Which devices it may use is chosen in src/onnx.rs, never by itself.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls", "copy-dylibs", "api-31"] }
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: files and events keep the order their keys were written in, as the Python core's do
 serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
 tempfile = "3"
@@ -32,15 +47,23 @@ thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", default-features = false }
 twinlex-contracts = { path = "../contracts/rust" }
+unicode-normalization = "0.1"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 tokio = { version = "1", features = ["signal"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
+
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Threading"] }
+
+# The fork's own version of the crate. A patch only counts in the workspace that is built, so the fork's does not reach here.
+[patch.crates-io]
+lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "be8fc1af3c4e3b772a7c3b5d62a5bfd2fd2f6837" }
 
 [profile.dev]
 debug = 0

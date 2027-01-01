@@ -4,7 +4,7 @@ use std::io::{self, Write};
 
 use serde::Serialize;
 use serde_json::Value;
-use serde_json::ser::{Formatter, Serializer};
+use serde_json::ser::{Formatter, PrettyFormatter, Serializer};
 
 /// `json.dumps(value, ensure_ascii=False)`: one line, with a space after `,` and `:`.
 pub fn line(value: &Value) -> String {
@@ -25,6 +25,47 @@ pub fn line(value: &Value) -> String {
     }
     let mut out = Vec::new();
     value.serialize(&mut Serializer::with_formatter(&mut out, Spaced)).expect("a JSON value, written to memory");
+    String::from_utf8(out).expect("JSON is UTF-8")
+}
+
+/// `json.dumps(value, ensure_ascii=False, indent=indent)`.
+pub fn indented(value: &Value, indent: usize) -> String {
+    struct Indented<'a>(PrettyFormatter<'a>);
+    impl Formatter for Indented<'_> {
+        fn begin_array<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.begin_array(out)
+        }
+        fn end_array<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.end_array(out)
+        }
+        fn begin_array_value<W: ?Sized + Write>(&mut self, out: &mut W, first: bool) -> io::Result<()> {
+            self.0.begin_array_value(out, first)
+        }
+        fn end_array_value<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.end_array_value(out)
+        }
+        fn begin_object<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.begin_object(out)
+        }
+        fn end_object<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.end_object(out)
+        }
+        fn begin_object_key<W: ?Sized + Write>(&mut self, out: &mut W, first: bool) -> io::Result<()> {
+            self.0.begin_object_key(out, first)
+        }
+        fn begin_object_value<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.begin_object_value(out)
+        }
+        fn end_object_value<W: ?Sized + Write>(&mut self, out: &mut W) -> io::Result<()> {
+            self.0.end_object_value(out)
+        }
+        fn write_f64<W: ?Sized + Write>(&mut self, out: &mut W, value: f64) -> io::Result<()> {
+            out.write_all(float(value).as_bytes())
+        }
+    }
+    let (step, mut out) = (" ".repeat(indent), Vec::new());
+    let formatter = Indented(PrettyFormatter::with_indent(step.as_bytes()));
+    value.serialize(&mut Serializer::with_formatter(&mut out, formatter)).expect("a JSON value, written to memory");
     String::from_utf8(out).expect("JSON is UTF-8")
 }
 

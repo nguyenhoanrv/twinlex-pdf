@@ -139,6 +139,12 @@ pub fn occurrence(term: &str, text: &str) -> Option<Occurrence> {
     Term::of(term).occurrence(text)
 }
 
+/// Whether the core's raw text `raw` contains one of `terms`, at either level.
+pub fn contains<T: AsRef<str>>(raw: &str, terms: impl IntoIterator<Item = T>) -> bool {
+    let text = searchable(raw);
+    terms.into_iter().any(|term| occurrence(term.as_ref(), &text).is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
