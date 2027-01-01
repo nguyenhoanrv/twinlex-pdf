@@ -17,6 +17,7 @@ pub mod export_notes;
 pub mod library_notes;
 pub mod library_search;
 pub mod model_config;
+pub mod old_core_files;
 pub mod onboarding;
 pub mod proc_tree;
 pub mod provider_table;
