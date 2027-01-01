@@ -5,7 +5,7 @@ the code there is the authority for behaviour, this page only says where things 
 
 | Block | Directory | Language | Role |
 |---|---|---|---|
-| Engine | `packages/engine` | Rust (MuPDF) | The `twinlex` command the app runs. Does `annotate`, `catalog` and `check` itself and hands every other command to the Python core |
+| Engine | `packages/engine` | Rust (MuPDF) | The `twinlex` command the app runs. Does `annotate`, `catalog` and `check` itself and hands every other command to the Python core; translates PDFs with a text layer when `TWINLEX_ENGINE=rust` (see [below](#translation-in-the-engine)) |
 | Core | `packages/core` | Python (uv) | The same command in Python: the translation pipeline on top of pdf2zh_next/BabelDOC, OCR, the review proxy, the reading assistant |
 | Model gateway | `packages/gateway` | TypeScript (pi-ai, compiled with Bun) | `twinlex-gateway`, the one executable that calls model providers and holds the sign-ins of accounts |
 | Desktop | `apps/desktop` | Rust (GPUI Kit, MuPDF) | The side-by-side reader. Runs the core as a child process; never translates by itself |
@@ -37,6 +37,26 @@ the code there is the authority for behaviour, this page only says where things 
   language, a standing source of drift. The schemas in `packages/contracts/schema/` now own the shape, and the generated
   types are committed (CI checks them with `gen -- --check`). Each reader still keeps its own hand-written handling of
   bad data on purpose: Rust refuses app files with unknown keys, the core drops item by item. Details: [packages/contracts/README.md](../packages/contracts/README.md).
+
+## Translation in the engine
+
+With `TWINLEX_ENGINE=rust` the engine translates English PDFs that have a text layer. Scans, pages that are only a picture, Japanese,
+`--rebuild`, `--append`, `--retranslate`, `--ocr force`, `--image-mode overlay` and extra arguments for pdf2zh_next still go to the
+Python core (`is_ours` in `packages/engine/src/commands/translate.rs`, `is_covered` in `packages/engine/src/pipeline/scope.rs`), and the engine
+does not yet redraw contents pages, shrunk headings and the labels in figures: `run.log` says which step was left out. The variable is for
+development until it does.
+
+- **BabelDOC is a library.** The engine links the crate `babeldoc-engine` of our fork
+  ([nguyenhoanrv/BabelDOC](https://github.com/nguyenhoanrv/BabelDOC), branch `twinlex`; the commit is pinned in `packages/engine/Cargo.toml`, and
+  the differences from BabelDOC are listed in the fork's `rust/engine/README.md`). `pipeline/babeldoc.rs` runs its stages one by one.
+- **No proxy.** BabelDOC asks `translator/`, which answers from the hand edits, the translation memory or the partial work, and asks the
+  model for the rest: merged requests, review, guard, as functions. The prompts and the keys of the memory are those of the Python core, so a
+  document translated by one is taken over by the other without a model call.
+- **The layout model** runs on ONNX Runtime (`onnx.rs`): Core ML on macOS, the processor elsewhere, always chosen by name.
+- **Threads.** The steps run one after another on an ordinary thread (`pipeline/run.rs`). The model calls are async on the main thread, which
+  also waits for the user who cancels; `blocking.rs` joins the two, and a call in progress ends at once.
+- **Which rules found the paragraphs** is in `generator` of `paragraphs.json`. The fork measures characters better than BabelDOC does, which
+  changes about one paragraph in a hundred and with it its key, so a document that the Python core translated before keeps BabelDOC's rules.
 
 ## Data flow
 

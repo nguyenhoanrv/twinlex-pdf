@@ -9,7 +9,7 @@
     "version": { "description": "Always 1.", "type": "integer", "minimum": 0 },
     "source_pdf": { "description": "File name of the original PDF.", "type": "string" },
     "run_started_at": { "description": "ISO 8601 with offset.", "type": "string" },
-    "generator": { "description": "`twinlex <version>`.", "type": "string" },
+    "generator": { "description": "Which rules found the paragraphs: `twinlex <version>` BabelDOC's own, `twinlex-engine <version>` those of the Rust engine. A paragraph that is found differently has another `source_key`, so a document keeps the rules of its first translation.", "type": "string" },
     "paragraphs": { "description": "Sorted by page, then by the index in the id.", "type": "array", "items": { "$ref": "#/definitions/ParagraphRecord" } },
     "book_rev": {
       "description": "May be absent (then 0): commit count of a book translated in parts, equal to `result.json` `book_rev` when both files belong to the same commit.",

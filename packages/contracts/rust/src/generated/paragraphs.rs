@@ -30,7 +30,7 @@ pub struct ParagraphMapFile {
     #[doc = "May be absent (then 0): commit count of a book translated in parts, equal to `result.json` `book_rev` when both files belong to the same commit."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub book_rev: ::std::option::Option<u64>,
-    #[doc = "`twinlex <version>`."]
+    #[doc = "Which rules found the paragraphs: `twinlex <version>` BabelDOC's own, `twinlex-engine <version>` those of the Rust engine. A paragraph that is found differently has another `source_key`, so a document keeps the rules of its first translation."]
     pub generator: ::std::string::String,
     #[doc = "Sorted by page, then by the index in the id."]
     pub paragraphs: ::std::vec::Vec<ParagraphRecord>,

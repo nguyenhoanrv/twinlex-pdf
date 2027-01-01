@@ -82,7 +82,7 @@ class ParagraphMapFile(BaseModel):
     """
     generator: StrictStr
     """
-    `twinlex <version>`.
+    Which rules found the paragraphs: `twinlex <version>` BabelDOC's own, `twinlex-engine <version>` those of the Rust engine. A paragraph that is found differently has another `source_key`, so a document keeps the rules of its first translation.
     """
     paragraphs: list[ParagraphRecord]
     """

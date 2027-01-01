@@ -163,6 +163,15 @@ cd packages/engine && cargo test
 They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
 also for a command handed to the Python core (played by a script).
 
+Whole translations are tested by the Python core's tests, which then start the engine instead of the Python core:
+
+```bash
+TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py
+```
+
+Only the tests that start the command `twinlex` change. Two of them fail until the engine redraws contents pages: `test_toc_map` and
+`test_toc_rows`.
+
 ## Desktop tests
 
 ```bash

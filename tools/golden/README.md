@@ -15,6 +15,10 @@ uv run python tools/check-no-personal-data.py         # run before committing a 
 
 A full macOS run takes about 4 minutes.
 
+With `--engine rust` the engine translates what it can (`TWINLEX_ENGINE=rust`). Its differences from the Python baseline are known: `toc`, `figures`
+and their times are missing, `requests` does not count pdf2zh_next's two "Hello" probes, `chars` counts a line break once, and the
+places of the translated text differ a little. `requests.json`, `translations.json` and every `source_key` must be the same.
+
 ## Layout
 
 - `fixtures/*.pdf`: committed bytes, built once by `make-fixtures.py`. Do not rebuild them casually: another PyMuPDF
