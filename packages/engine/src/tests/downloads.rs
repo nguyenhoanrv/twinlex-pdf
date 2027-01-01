@@ -237,10 +237,25 @@ async fn the_lock_is_the_one_of_the_python_core() {
     holder.wait().unwrap();
 
     assert_eq!(String::from_utf8(python(TRY, &lock).output().unwrap().stdout).unwrap().trim(), "busy", "Python waits for us");
+    assert!(lock.is_file(), "Python, which deletes the file on Windows when it is done, must not take it from under us");
     cancel.cancel();
     assert!(matches!(FolderLock::acquire(&lock, &cancel).await, Err(EnsureError::Cancelled(_))), "waiting can be cancelled");
     drop(held);
     assert_eq!(python(TRY, &lock).output().unwrap().stdout, b"");
+}
+
+#[tokio::test]
+async fn a_lock_file_that_cannot_be_written_is_an_error() {
+    let folder = tempfile::tempdir().unwrap();
+    let lock = folder.path().join(".lock");
+    fs::write(&lock, "").unwrap();
+    let writable = fs::metadata(&lock).unwrap().permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&lock, read_only).unwrap();
+    let refused = tokio::time::timeout(Duration::from_secs(20), FolderLock::acquire(&lock, &CancellationToken::new())).await;
+    fs::set_permissions(&lock, writable).unwrap();
+    assert!(matches!(refused, Ok(Err(EnsureError::Disk(_)))), "it must not wait for ever");
 }
 
 /// Both engines must ask for the same bytes and put them into the same place.

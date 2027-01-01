@@ -10,7 +10,7 @@
 use std::fs::{self, File as Disk};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use sha2::Digest;
@@ -202,18 +202,50 @@ async fn missing(package: &Package, folder: &Path) -> io::Result<Vec<usize>> {
     Ok(tokio::task::spawn_blocking(wanted).await?) // reading 75 MB takes a moment
 }
 
-/// A lock between processes, on the file the Python core's `filelock` locks: `flock` on Unix, `LockFileEx` on Windows. The file stays, because
-/// removing a locked file would split the waiting processes.
+/// Opens the lock file; nothing when it has to be tried again.
+#[cfg(unix)]
+fn open_lock(path: &Path, _waited: Duration) -> io::Result<Option<Disk>> {
+    Disk::options().read(true).write(true).create(true).truncate(false).open(path).map(Some)
+}
+
+/// Opens the lock file; nothing when it has to be tried again, because another process is deleting it.
+///
+/// Without FILE_SHARE_DELETE, which Rust gives by default: `filelock` deletes the file when it has given the lock back. Under a process that
+/// waits for the lock, or has just got it, that would leave a file no other process can open.
+#[cfg(windows)]
+fn open_lock(path: &Path, waited: Duration) -> io::Result<Option<Disk>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION};
+    use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
+    /// A file that is being deleted is refused like one without permission; only a refusal that lasts is the latter.
+    const GRACE: Duration = Duration::from_secs(1);
+    let mut options = Disk::options();
+    options.read(true).write(true).create(true).truncate(false).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
+    match options.open(path) {
+        Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32) => Ok(None),
+        Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) && waited < GRACE => Ok(None),
+        opened => opened.map(Some),
+    }
+}
+
+/// A lock between processes, on the file the Python core's `filelock` locks: `flock` on Unix, `LockFileEx` on Windows. The engine leaves the
+/// file there, because removing a locked file would split the waiting processes.
 pub struct FolderLock(#[allow(dead_code, reason = "closing the file gives the lock back")] Disk);
 
 impl FolderLock {
     pub async fn acquire(path: &Path, cancel: &CancellationToken) -> Result<Self, EnsureError> {
-        let file = Disk::options().read(true).write(true).create(true).truncate(false).open(path)?;
+        let started = Instant::now();
+        let mut opened = None;
         loop {
-            match file.try_lock() {
-                Ok(()) => return Ok(Self(file)),
-                Err(fs::TryLockError::WouldBlock) => {}
-                Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+            if opened.is_none() {
+                opened = open_lock(path, started.elapsed())?;
+            }
+            if let Some(file) = opened.take() {
+                match file.try_lock() {
+                    Ok(()) => return Ok(Self(file)),
+                    Err(fs::TryLockError::WouldBlock) => opened = Some(file),
+                    Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+                }
             }
             tokio::select! {
                 () = cancel.cancelled() => return Err(Cancelled.into()),

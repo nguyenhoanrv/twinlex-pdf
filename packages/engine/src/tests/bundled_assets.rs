@@ -50,7 +50,11 @@ fn link(target: &Path, path: &Path) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, path).unwrap();
     #[cfg(windows)]
-    assert!(std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(path).arg(target).status().unwrap().success());
+    {
+        // Put together again with backslashes only: cmd takes what follows a `/` for an option.
+        let [path, target] = [path, target].map(|given| given.components().collect::<PathBuf>());
+        assert!(std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(path).arg(target).status().unwrap().success());
+    }
 }
 
 #[tokio::test]
