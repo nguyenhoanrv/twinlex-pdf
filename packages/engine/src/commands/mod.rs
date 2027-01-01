@@ -140,6 +140,19 @@ pub fn run(args: &[OsString], cancel: &CancellationToken) -> i32 {
 mod tests {
     use super::*;
 
+    /// The app asked the run to stop, and must not read about a broken file instead.
+    #[test]
+    fn a_stop_counts_more_than_an_error_that_comes_with_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let pdf = folder.path().join("broken.pdf");
+        std::fs::write(&pdf, "no PDF").unwrap();
+        let args = ["translate".into(), pdf.into_os_string(), "--env-file".into(), folder.path().join("none").into_os_string()];
+        let cancel = CancellationToken::new();
+        assert_eq!(run(&args, &cancel), 1);
+        cancel.cancel();
+        assert_eq!(run(&args, &cancel), 130);
+    }
+
     #[test]
     fn a_document_that_brings_the_choice_down_goes_to_the_python_core() {
         let endless = || loop {

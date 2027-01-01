@@ -371,17 +371,18 @@ fn a_python_core_that_does_not_start_is_an_error() {
     assert!(String::from_utf8(out.stderr).unwrap().lines().last().unwrap().starts_with("lỗi: không chạy được lõi Python"));
 }
 
-/// Reading a long document to choose the engine takes seconds; here it never ends, as nobody writes into the pipe.
+/// Reading a long document takes seconds before anything else happens. Here it never ends: the result of the translation is a pipe that
+/// nobody writes into.
 #[cfg(unix)]
 #[test]
-fn a_run_can_be_stopped_while_its_engine_is_chosen() {
+fn a_run_can_be_stopped_while_it_still_reads() {
     let folder = tempfile::tempdir().unwrap();
-    let pdf = folder.path().join("a.pdf");
-    assert!(Command::new("mkfifo").arg(&pdf).status().unwrap().success());
+    let (pdf, out, result) = (format!("{REPOSITORY}/tools/golden/fixtures/text.pdf"), folder.path(), folder.path().join("result.json"));
+    assert!(Command::new("mkfifo").arg(&result).status().unwrap().success());
     for signal in [libc::SIGTERM, libc::SIGINT] {
-        let mut command = twinlex(&["translate", pdf.to_str().unwrap(), "--progress-json"]);
+        let mut command = twinlex(&["translate", &pdf, "--out", out.to_str().unwrap(), "--rebuild", "--progress-json"]);
         let mut engine = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-        let _document = std::fs::File::options().write(true).open(&pdf).unwrap(); // returns once the engine reads it
+        let _result = std::fs::File::options().write(true).open(&result).unwrap(); // returns once the engine reads it
         // SAFETY: the process is a child that has not been waited for.
         unsafe { libc::kill(engine.id().try_into().unwrap(), signal) };
         let mut events = String::new();
