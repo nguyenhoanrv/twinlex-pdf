@@ -7,7 +7,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 ## [Chưa phát hành]
 
 - Giao diện được viết lại, không còn chạy trong trình duyệt nhúng. Thư viện, ghi chú, bản dịch, key và tài khoản giữ nguyên.
-- Bộ cài nhỏ hơn khoảng 40%: macOS còn khoảng 200 MB thay vì 335 MB.
+- Bộ cài nhỏ hơn nhiều: macOS còn khoảng 80 MB thay vì 335 MB, Linux khoảng 120 đến 130 MB thay vì hơn 420 MB.
 - Lần dịch đầu tiên sau khi cập nhật cần mạng để tải thêm 75 đến 106 MB, có hiện tiến độ và chỉ tải một lần. Sách tiếng Nhật tải thêm 27 MB font.
 - Từ ở cuối dòng không còn bị cắt làm đôi (ví dụ "liê" ở dòng trên, "n quan" ở dòng dưới).
 - Chữ xoay dọc ở lề và chữ chìm nằm nghiêng của bản gốc không còn bị mất trong bản dịch. Chúng được giữ nguyên, không dịch.
@@ -16,6 +16,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 ### Chi tiết
 
 - Dòng lệnh: bỏ lệnh `twinlex proxy`, vì lõi mới không còn proxy soát. Lượt soát vẫn chạy trong `twinlex translate`, kết quả ghi ở `review.jsonl`.
+- Dòng lệnh: `twinlex` không cần Python nữa, cách cài từ mã nguồn có trong README. `twinlex translate` bỏ `--port`, `--timeout` và phần tham số sau `--` dành cho pdf2zh_next.
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
 - Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.

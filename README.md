@@ -148,33 +148,25 @@ The rest of this page is for command-line users and developers.
 
 ## Command line
 
-The `twinlex` command is the core of the app and can be used on its own on macOS and Linux. It needs Python 3.12 or 3.13
-and [uv](https://docs.astral.sh/uv/).
+The `twinlex` command is the core of the app and can be used on its own.
 
 ### Install from source
 
-```bash
-uv tool install --from /path/to/twinlex/packages/core twinlex
-```
-
-Or run it inside the source tree with `uv run twinlex ...`.
-
-The core calls every model provider through a second executable, `twinlex-gateway`, which this install does not include.
-Build it once in the source tree (needs Node and [Bun](https://bun.com/); see
-[docs/development.md](docs/development.md#setup)). Outside the source tree, tell the core where it is:
+This needs Node, [Bun](https://bun.com/) and Rust, see [docs/development.md](docs/development.md#setup). The first command makes a folder
+with everything the command needs (about 160 MB); keep it. The second one puts the command on the PATH of macOS and Linux:
 
 ```bash
-npm install && npm run build --workspace @twinlex/gateway
-export TWINLEX_GATEWAY=/path/to/twinlex/packages/gateway/dist/twinlex-gateway
+npm install && bun tools/build-core/build.ts ~/.local/share/twinlex
+mkdir -p ~/.local/bin && ln -s ~/.local/share/twinlex/bin/twinlex ~/.local/bin/twinlex
 ```
 
 OCR needs nothing extra to install:
 
-- Image-only pages use Apple Vision on macOS (built in) and RapidOCR elsewhere.
-- Scanned PDFs are always OCRed with RapidOCR (no Tesseract or any other program).
+- Image-only pages use Apple Vision on macOS (built in) and the PP-OCRv6 models elsewhere.
+- Scanned PDFs are always read with PP-OCRv6 (no Tesseract or any other program).
 - The first translation downloads the layout model (75 MB), and when they are needed the
   OCR models (31 MB) and Japanese fonts (27 MB). See [First downloads](docs/reader-app.md#first-downloads).
-- `TWINLEX_IMAGE_OCR=vision|rapid` forces the engine that reads image pages (to try RapidOCR on a Mac).
+- `TWINLEX_IMAGE_OCR=vision|rapid` forces the engine that reads image pages (to try PP-OCRv6 on a Mac).
 
 ### Configure
 
@@ -206,10 +198,9 @@ Time and cost are covered in [docs/translation-runs.md](docs/translation-runs.md
 
 ## Development
 
-The repository is a monorepo: the Rust engine (`packages/engine`), the Python core (`packages/core`), the model gateway (`packages/gateway`), the shared
-schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Rust with GPUI Kit and MuPDF). The translation and layout
-engine is [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC); this project adds the
-Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md).
+The repository is a monorepo: the engine behind `twinlex` (`packages/engine`, Rust), the model gateway (`packages/gateway`), the shared
+schemas (`packages/contracts`) and the desktop app (`apps/desktop`, Rust with GPUI Kit and MuPDF). Paragraphs are found and laid out
+by [BabelDOC](https://github.com/funstory-ai/BabelDOC); this project adds the Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/development.md).
 
 | Page | What it covers |
 |---|---|
@@ -218,7 +209,7 @@ Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs
 | [docs/file-formats.md](docs/file-formats.md) | The files of the output directory and the streams, with links to their JSON Schemas |
 | [docs/reader-app.md](docs/reader-app.md) | The reader app: settings, using your own plan, library, translating, editing, highlights, shortcuts, limitations |
 | [docs/architecture.md](docs/architecture.md) | Core, model gateway, desktop and contracts blocks, the pipeline stages, data flow, the place reserved for sync |
-| [docs/development.md](docs/development.md) | Turbo commands, tests and shards, golden, lint and typecheck, code generation, building the core and installers, conventions |
+| [docs/development.md](docs/development.md) | Turbo commands, tests, golden, lint and typecheck, code generation, building the core and installers, conventions |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to set up the development environment and submit a contribution |
 | [SECURITY.md](SECURITY.md) | How to report security vulnerabilities |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
@@ -228,6 +219,6 @@ Vietnamese layer on top. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs
 
 ## License
 
-AGPL-3.0-or-later (see `LICENSE`), because BabelDOC is AGPL. It applies to the Python core, the model gateway and the app in
+AGPL-3.0-or-later (see `LICENSE`), because BabelDOC is AGPL. It applies to the engine, the model gateway and the app in
 `apps/desktop/`. The licenses of the software inside the gateway's executable, with the full LGPL texts for the libraries Bun links,
 ship next to it as `THIRD-PARTY-LICENSES.txt`.

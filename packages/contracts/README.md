@@ -1,6 +1,6 @@
 # @twinlex/contracts
 
-JSON Schema (draft-07) of every file and stream shared by the core (Python) and the app (Rust),
+JSON Schema (draft-07) of every file and stream shared by the core and the app,
 and the types generated from it. The schemas describe shapes only: each reader keeps its own handling of bad data
 (the app refuses its files with unknown keys, the core drops item by item). What each
 file means for a user (when it is written, how it is used) is in [docs/file-formats.md](../../docs/file-formats.md).
@@ -40,20 +40,19 @@ file means for a user (when it is written, how it is used) is in [docs/file-form
 ## Commands
 
 ```bash
-npm run gen --workspace @twinlex/contracts             # regenerate the Python and Rust types (commit the result)
+npm run gen --workspace @twinlex/contracts             # regenerate the Rust types (commit the result)
 npm run gen --workspace @twinlex/contracts -- --check  # what CI runs: exit 1 with a diff when they are stale
 npm run make-corpus --workspace @twinlex/contracts     # rewrite corpus/ and corpus-invalid/ (see corpus/README.md)
 npm test --workspace @twinlex/contracts                # corpus against the schemas, golden keys, fixtures; then the tests of rust/
 ```
 
-`gen` needs node, uv (group `codegen` of the root `pyproject.toml`) and rustup/cargo: it installs the pinned
-cargo-typify into `.tools/` and the pinned rustfmt toolchain on first use. Outputs:
-`packages/core/src/twinlex/contracts/` and `packages/contracts/rust/src/generated/`.
+`gen` needs node and rustup/cargo: it installs the pinned
+cargo-typify into `.tools/` and the pinned rustfmt toolchain on first use. Output:
+`packages/contracts/rust/src/generated/`. `make-corpus` and the tests need `python3` (standard library only).
 
 `rust/` is the crate `twinlex-contracts`: the generated types, and the text rules the app and the engine must apply the same way
 (`cjk`, `term_match`). `packages/desktop-core` (re-exported as `desktop_core::contracts`) and `packages/engine` both use it.
 
-`fixtures/` holds the cases that the tests of the app and of the core both run, for rules that each has in its own language:
+`fixtures/` holds the cases that the tests of the app and of the engine both run, for rules that each has in code of its own:
 `pending-changes-cases.json`, `term-match-cases.json` (does a text contain a glossary term), `source-lang-cases.json` (English or
-Japanese) and `override-guard-cases.json` (may an edit be saved), which `scripts/gen-override-guard-cases.py` writes from the core's own
-answers. `fold-cases.json` (search with and without accents) is read by the app only.
+Japanese) and `override-guard-cases.json` (may an edit be saved). `fold-cases.json` (search with and without accents) is read by the app only.

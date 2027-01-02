@@ -1,21 +1,20 @@
 # Development
 
 How to build, test and check the repository. The task graph is `turbo.json`; each package's commands are the `scripts`
-of its `package.json`, which wrap `uv`, `cargo`, `bun` or `node`. CI is `.github/workflows/ci.yml` (every pull request and every push to
+of its `package.json`, which wrap `cargo`, `bun` or `node`. CI is `.github/workflows/ci.yml` (every pull request and every push to
 `main`; a branch without a pull request is not checked) and `.github/workflows/build.yml` (installers). Where these files and this page disagree, the files win.
 
 ## Setup
 
-The repository is an npm workspace (`apps/*`, `packages/*`, one `package-lock.json` at the root) driven by Turborepo,
-plus a uv virtual workspace (root `pyproject.toml`, member `packages/core`, one `uv.lock` and `.venv` at the root).
+The repository is an npm workspace (`apps/*`, `packages/*`, one `package-lock.json` at the root) driven by Turborepo.
 
 Needs:
 
-- [uv](https://docs.astral.sh/uv/) (Python 3.12 or 3.13 comes from it);
 - Node 22.13 or later;
 - [Bun](https://bun.com/), the version in `packages/gateway/.bun-version`: it compiles the model gateway;
 - the latest Rust through [rustup](https://rustup.rs);
 - on macOS, the Xcode Command Line Tools (`xcode-select --install`);
+- `python3`, for a few scripts that use only its standard library; the evaluations in `tools/eval` also need [uv](https://docs.astral.sh/uv/);
 - on Linux, the packages that the `desktop` job of `.github/workflows/ci.yml` installs;
 - on Windows, the Visual Studio Build Tools with C++. Run Cargo from inside the repository: `.cargo/config.toml` there tells the compiler
   where the headers of zlib are, which `freetype-sys` does not find by itself. After an update of `libz-sys` a test of the engine asks for
@@ -23,11 +22,10 @@ Needs:
 
 ```bash
 npm install      # once, at the root
-uv sync          # the core's Python environment (CI uses uv sync --frozen)
 npm run build --workspace @twinlex/gateway   # the model gateway; again after every change in packages/gateway
 ```
 
-Every model call of the core goes through that executable (`packages/gateway/dist/twinlex-gateway`), also in the core's tests, so they
+Every model call of the core goes through that executable (`packages/gateway/dist/twinlex-gateway`), also in the engine's tests, so they
 fail without it.
 
 ### Turborepo telemetry
@@ -38,123 +36,13 @@ shell (CI sets it), or run `npx turbo telemetry disable` once for the machine. R
 ## Turbo commands
 
 ```bash
-npx turbo run lint typecheck test                            # every package: Biome, tsc, ruff, pyright, clippy, cargo test, the core's quick tests
-npx turbo run lint typecheck --filter=@twinlex/core          # core only: ruff check, ruff format --check, pyright
+npx turbo run lint typecheck test                            # every package: Biome, tsc, clippy, cargo test
 npx turbo run lint test --filter=@twinlex/desktop            # app only: clippy, cargo test
-npx turbo run lint test --filter=@twinlex/engine             # the Rust engine: clippy, cargo test (needs the gateway built)
-npx turbo run test --filter=@twinlex/core                    # the core's quick tests only
+npx turbo run lint test --filter=@twinlex/engine             # the engine: clippy, cargo test (needs the gateway built)
 npx turbo run typecheck test --filter=@twinlex/gateway       # the model gateway: builds it, then tests the executable (needs openssl)
 ```
 
 Test tasks are never cached.
-
-## Python tests
-
-pytest, configured in the root `pyproject.toml` (test paths `packages/core/tests` and `tools/build-core/checks`). The
-tests cost no API: they start the fake LLM server (`packages/core/tests/support/stub_llm.py`) on a free port when
-needed. Pipeline tests run on synthetic PDFs from `tools/golden/fixtures/`; cases that need `samples/` or macOS skip
-themselves with a reason.
-
-### Three tiers
-
-| When | What | Where |
-|---|---|---|
-| While changing code | Quick tests: no translation pipeline, one process, under a minute | Your machine |
-| Every push to `main` and every pull request | Every scenario on synthetic documents, plus the Linux golden | CI |
-| Before a release | What CI cannot run: the variants on real documents (`samples`), Apple Vision, the macOS golden. One after another, so expect tens of minutes | The owner's Mac |
-
-```bash
-npm test --workspace @twinlex/core                   # quick tests
-npm run test:release --workspace @twinlex/core       # before a release
-uv run pytest -q "packages/core/tests/test_rebuild.py::test_rebuild_by_page[synthetic]"   # the scenario of the code you changed
-```
-
-A pipeline scenario starts the whole translation several times and uses several cores, so run the one you need and leave the
-full set to CI: running them side by side overloads a laptop. `uv run pytest -q -m "not samples and not macos"` runs
-the pytest part of CI in one process.
-
-Markers (root `pyproject.toml`):
-
-- `slow`: starts the full BabelDOC pipeline. The quick tests are the ones without any of these three markers, so a new
-  test that translates a document needs this one.
-- `samples`: needs the real documents in `samples/`, which is gitignored and exists only on the owner's machine.
-- `macos`: needs Apple Vision.
-
-`samples/` holds, for example, `samples/bert/bert.pdf` (two scenarios also run on it: `@on_the_real_book_too`) and `samples/scan/`.
-
-A test that only looks at a message or an exit code should call the function behind the command (`check_connection`,
-`catalog.build`) and leave one case to the real command: every start of the CLI is a new Python process.
-
-### Shards
-
-CI runs one job per shard. The shards are declared in `packages/core/tests/shards.toml`, and the job list is read from
-`run-test-shards.py --list`. The last shard, `rest`, is every test not listed, so a new test always runs somewhere; before
-it runs, the script checks with `--collect-only` that each test is in exactly one shard. Shards are balanced on measured
-durations. The `protect-main` ruleset requires the jobs by name, so a change to the shard names needs the ruleset changed too.
-
-```bash
-uv run python tools/run-test-shards.py --shard rebuild -- --durations=20   # one shard, as its CI job runs it
-```
-
-The jobs skip their steps when no file the core's tests read has changed since the last commit of `main` with a green CI
-run, for example after a change to the app or to the docs. The files that do not count are the `unrelated` list in
-`shards.toml`; everything else does.
-
-On macOS, the CLI processes the tests spawn run the layout model with onnxruntime's CPU provider, like Linux (about 7
-seconds faster per call); `TWINLEX_TEST_COREML=1` keeps CoreML. The switch is in
-`packages/core/tests/support/pytest_plugin.py` and `support/cpu-provider/`.
-
-### Where the tests are
-
-| Test file | Covers |
-|---|---|
-| `test_parmap.py` | Paragraph map, translation memory, proxy lookups |
-| `test_rebuild.py` | Rebuild, paragraph edits, glossary edits, cancel and failure midway |
-| `test_redact.py` | Key redaction (also of every variable the catalog marks as secret), configuration only from `--env-file`, the format of the app's managed key file |
-| `test_runs_ledger.py` | Run ledger, cost in events, review log per run, resume after cancel |
-| `test_append.py` | Appending pages |
-| `test_check_command.py` | The `check` command |
-| `test_catalog.py`, `test_catalog_live.py` | The `catalog` command: provider table, models from the gateway's bundled list and live lists (fake servers) |
-| `test_gateway.py` | Starting, sharing and ending the model gateway; which variables it gets |
-| `test_stop_rules.py`, `test_stop_and_continue.py` | Stopping when the quota, the money or the key is refused; going on with another model |
-| `test_secrets_stay_inside.py` | A run with an account: its token and the keys are in no command line, event, log or output file |
-| `test_saved_configuration.py` | Configurations saved by the versions before the model gateway |
-| `test_custom_endpoint_key.py` | Which key a self-chosen endpoint receives |
-| `test_assist.py`, `test_book_index.py`, `test_embed_model.py` | The Python core's reading assistant and search in a book; the app uses those of the engine |
-| `test_annotate.py` | Annotation export |
-| `test_toc_page.py` | Contents pages; set `TOC_CHECK_PDF=<pdf>` to print the contents pages detected in a real PDF |
-| `test_figure_labels.py` | Text inside image figures |
-| `test_review_log_title.py` | Review log, unfinished part, document title, layout labels |
-| `test_japanese_text.py` | Japanese sources: prompt, glossary, guard, proxy |
-| `test_glossary_trim.py` | Page selection and reference trimming of pass 0 |
-| `test_babeldoc_fonts.py` | The trimmed BabelDOC font table |
-| `test_after_import.py`, `test_babeldoc_layout.py`, `test_babeldoc_tap.py` | The other changes to BabelDOC: import hook, layout model, data of the paragraph map |
-| `test_drawn_text.py` | Finding translated paragraphs in the finished PDF |
-| `test_imagepage_*.py` | Image-only pages: OCR, layout, translation, redraw |
-| `test_downloads.py`, `test_first_run.py`, `test_bundled_assets.py` | Files downloaded on first use: broken, cut and cancelled downloads, fallback address, no network, links left by old versions |
-| `test_ocr_rapid.py`, `test_deskew_box.py` | OCR of scanned pages with RapidOCR, straightening |
-| `tools/build-core/checks/test_ssim_shim.py` | The reduced `structural_similarity` of the bundled core |
-
-Files without a directory are in `packages/core/tests/`.
-
-## Golden
-
-`tools/golden/golden.py` answers one question: does the pipeline still write exactly what it wrote at tag
-`pre-restructure`? It drives the core against the fake LLM server, so it costs nothing. Commands, layout and how the
-Linux baseline was recorded with Docker are in [tools/golden/README.md](../tools/golden/README.md).
-
-```bash
-uv run python tools/golden/golden.py compare   # exit 0 = same as tools/golden/baseline-<platform>
-uv run python tools/golden/golden.py compare --engine rust   # the same through the Rust engine, built first
-uv run python tools/golden/golden.py record    # overwrite the baseline (only for an intended change)
-```
-
-- `baseline-darwin` holds all five fixtures and is checked on the owner's Mac by `test:release`; `baseline-linux` holds `text`, `toc` and
-  `ja` (no image pages, which Linux reads with RapidOCR) and is checked in CI as a shard.
-- Golden on darwin always runs CoreML (it builds its own environment for the child process, without the CPU-provider
-  switch of the tests).
-- Run it on its own, not next to other tests: it starts the translation pipeline many times.
-- Before committing a baseline, run `uv run python tools/check-no-personal-data.py` (CI runs it in the golden job).
 
 ## Engine tests
 
@@ -167,9 +55,8 @@ cargo test --test runs                             # whole translations, about 3
 cargo test --test runs -- rebuild::                # one subject
 ```
 
-They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
-also for a command handed to the Python core (played by a script). `uv run python tools/eval/book-retrieval.py --engine rust` scores the search in a book on a
-question set, `--engine python` the Python core's, both without a model call.
+They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself.
+Run the tests of what you change and leave the full set to CI: whole translations side by side overload a laptop.
 
 ONNX Runtime is linked into the executable: the crate `ort` downloads it when it is first compiled. That build needs glibc 2.38, so on an
 older Linux compile with `--features onnxruntime-beside` and put Microsoft's `libonnxruntime.so` next to the executable, as `build.ts`
@@ -178,21 +65,12 @@ does (`src/onnx.rs`).
 `tests/runs/` starts the command as the app does, on synthetic documents, with a stand-in for the model provider (`tests/runs/stub.rs`), so
 nothing is paid for. The layout model is downloaded when it is missing. Two translations run at a time.
 
-`golden.rs` compares every file, event and request of a run with the ones recorded in `tests/runs/golden/`, and every file with its schema.
-After an intended change, look at the difference, then record it with `INSTA_UPDATE=always cargo test --test runs -- golden::`.
+The documents are in [tools/golden/fixtures](../tools/golden/README.md). `golden.rs` compares every file, event and request of a run with the ones recorded in `tests/runs/golden/`, and every file with its schema.
+After an intended change, look at the difference, then record it with `INSTA_UPDATE=always cargo test --test runs -- golden::`
+and run `python3 tools/check-no-personal-data.py`, as CI does.
 
 With `TWINLEX_PACKAGE=FOLDER` the same tests run the command of a built core, and `-- --ignored packaged` checks that the folder is complete
 and runs on a machine that has nothing else (see [Bundled core](#bundled-core)).
-
-The Python core's tests of whole translations can start the engine instead of the Python core too; those for images, scans and Japanese have
-no successor in `tests/runs/` yet:
-
-```bash
-TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py \
-  packages/core/tests/test_parmap.py packages/core/tests/test_rebuild.py packages/core/tests/test_append.py packages/core/tests/test_retranslate.py
-```
-
-Only the tests that start the command `twinlex` change.
 
 The unit tests that need the downloaded models are ignored by default. CI gets the models first, and so can you:
 
@@ -221,26 +99,18 @@ cargo test assist_integration -- --ignored --nocapture --test-threads=1      # t
 ```
 
 One thread is mandatory because one test sets an environment variable; the ports must be free. These tests run the
-repository's core: the engine when it has been built, else `uv run`.
+repository's engine.
 
 `build.yml` opens the packaged app on macOS, Windows and Linux and installs it over version 0.4.10. What needs a hand on a real machine: the
 file dialogs, dropping a file on the window, typing Vietnamese with an input method, and an update started with its button.
 
 ## Lint and typecheck
 
-Ruff and pyright of the core are pinned in the uv `dev` group and configured in `packages/core/pyproject.toml` (rules E,
-F, W, I, PLR0913, PLR0915, line length 140; pyright basic for `src/`, `tests/` only fails on unresolved imports; the
-generated `twinlex/contracts/` is excluded). Fix formatting with:
-
-```bash
-cd packages/core && uv run ruff format . && uv run ruff check --fix .
-```
-
-CI runs the core's lint and typecheck in the desktop job, and clippy over the engine in the engine job. The model gateway
+CI runs clippy over the engine in the engine job and over the app in the desktop job; warnings fail. The model gateway
 typechecks with `tsc`.
 
 [Biome](https://biomejs.dev) lints, formats and sorts the imports of the TypeScript and JavaScript (`packages/gateway`, `packages/contracts`),
-configured in the root `biome.jsonc` (line length 140, like ruff); warnings fail too. To silence one finding, write
+configured in the root `biome.jsonc` (line length 140); warnings fail too. To silence one finding, write
 `// biome-ignore lint/<group>/<rule>: <reason>` on the line above it. The app is linted with clippy
 (`npx turbo run lint --filter=@twinlex/desktop`), and warnings fail there as well.
 
@@ -251,7 +121,7 @@ npm run lint:fix   # formats, sorts imports and applies the safe fixes
 
 ## Code generation
 
-`packages/contracts` owns the JSON Schemas and generates Python and Rust types from them. The generated code is
+`packages/contracts` owns the JSON Schemas and generates Rust types from them. The generated code is
 committed; CI checks it is current.
 
 ```bash
@@ -269,9 +139,8 @@ cd apps/desktop && cargo run -- [PDF]
 ```
 
 A debug build keeps its library, settings and model configuration under its own identifier (`com.twinlex.pdf.dev`), apart from the installed
-app, so both can be open at the same time. It runs the repository's core: the engine when `cargo build` has been run in `packages/engine` (build it again after a
-change there), else `uv run --package twinlex twinlex`; or a core installed with
-`uv tool install --from /path/to/twinlex/packages/core twinlex`. It refuses a core too old to have `--progress-json`. Other commands are in
+app, so both can be open at the same time. It runs the repository's engine, which `cargo build` in `packages/engine` makes (build it again after a
+change there), or a `twinlex` on PATH. It refuses a core too old to have `--progress-json`. Other commands are in
 [apps/desktop/README.md](../apps/desktop/README.md#commands).
 
 The icons in `apps/desktop/icons/` are made from `icons/source/icon.png`, which is the AI-generated mark (`logo-b-original.png`) with
@@ -287,7 +156,7 @@ ditto "installers/Twinlex PDF.app" "/Applications/Twinlex PDF.app"   # macOS, wi
 
 Delete `installers/Twinlex PDF.app` afterwards, or Launchpad shows two icons.
 
-The app carries that core in `Contents/Resources/core` (about 145 MB, 64 MB compressed: the engine with ONNX Runtime, the model gateway and
+The app carries that core in `Contents/Resources/core` (on macOS about 160 MB, 71 MB compressed: the engine with ONNX Runtime, the model gateway and
 the fonts; models are downloaded on first use) and uses it before the repository's and an install on PATH, so the repository can be moved or
 deleted after installing. To make the app run the repository's code, set the core path in Settings. The core must have `--progress-json` and
 the `assist` and `annotate` commands; older ones are skipped.
@@ -356,7 +225,7 @@ owner may bypass it only when merging a pull request.
 - Work on a short branch (`feat/…`, `fix/…`, `docs/…`, `chore/…`), push it, open a pull request. The pull request title is
   the commit message: a conventional-commit prefix and Vietnamese text (see Conventions). Squash merge.
 - Keep a branch to one change and merge it soon; do not keep long-lived branches.
-- To release: run `npm run test:release --workspace @twinlex/core` on the Mac (see Three tiers), then in a pull request set
+- To release: start `build.yml` by hand on the branch first (a rehearsal, see below), then in a pull request set
   the version in `apps/desktop/Cargo.toml` (and run `cargo check` there, so that `Cargo.lock` follows) and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users: 3 to 5 highlights, then the rest under `### Chi tiết`
   (the update dialog shows the highlights and keeps the rest behind "Xem đầy đủ"). After it is merged, tag the merge commit
   `vX.Y.Z` and push the tag. The build refuses a commit that has no green `ci` run (the push of the merge commit to `main`
@@ -383,7 +252,7 @@ owner may bypass it only when merging a pull request.
   permissions a user has granted to this signature, so keep the same certificate. A new one makes every user grant them again,
   and needs its hash updated in the `Check the macOS app` step of `build.yml`. The app is
   not notarized, so the first install still needs **Open Anyway**. Local builds and forks without the secrets are signed ad-hoc.
-- Versions 0.1 to 0.4 were built with Tauri and React; the last commit with that app is at the tag `last-tauri`. For an urgent fix of 0.4.x
+- Versions 0.1 to 0.4 were built with Tauri and React, and their core was written in Python; the last commit with that app is at the tag `last-tauri`. For an urgent fix of 0.4.x
   before 0.5 is released: branch from the tag `v0.4.10`, fix it there, set the version (`apps/desktop/package.json` and
   `apps/desktop/src-tauri/Cargo.toml`) and the changelog, start `ci` by hand on that branch, and tag its commit. The tag runs the
   workflows of its own commit, so the old installers are built the old way.
@@ -407,13 +276,12 @@ python3 tools/check-doc-links.py   # every relative link and anchor in README.md
 
 - Code comments, docstrings, READMEs and `docs/` are in English.
 - In Vietnamese, on purpose: app UI strings (toasts, labels), CLI messages, logs and errors users see, the
-  argparse help and the docstring of `packages/core/src/twinlex/cli.py` (it is the head of
-  `twinlex --help`), LLM prompts in `packages/engine/src/prompts/` (their hashes are locked by a
-  test), and the data tables `data/*.csv`.
+  help of `twinlex`, the LLM prompts in the `prompts/` folders of `packages/engine/src` (the hashes of some are locked by
+  tests), and the tables in `packages/engine/src/data/`.
 - Working notes kept outside git (plans, reports, journals) may be in any language.
-- Directives in comments (`# noqa`, `# type: ignore`, `// biome-ignore…`, `#[allow]`) keep their
+- Directives in comments (`// biome-ignore…`, `#[allow]`) keep their
   directive; only the reason is translated.
 - Commit messages use conventional-commit prefixes; their text is in Vietnamese.
 - Anything that prints an error or a log line that could carry a key (a provider's 401 text, a request URL) goes through
-  `config.redact()`; the tests that scan output for the key only catch the paths they run, so a new log line needs its own
+  `redact` (`packages/engine/src/redact.rs`); the tests that scan output for the key only catch the paths they run, so a new log line needs its own
   check.

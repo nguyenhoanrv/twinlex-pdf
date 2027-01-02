@@ -1,8 +1,8 @@
-//! BabelDOC files shipped with the app: the fonts of every translation, the cmap and tiktoken tables (about 40 MB).
+//! BabelDOC files shipped with the app: the fonts of every translation (about 30 MB).
 //!
 //! BabelDOC looks for them in `~/.cache/babeldoc`, which cannot be changed, and downloads them when missing; before every translation it
 //! checks the full font set, so a single missing font is enough to make an offline translation fail. The app carries that set
-//! (`models/babeldoc` next to `launch.py`) and this module copies it into the cache.
+//! (`models/babeldoc` in the folder of the core) and this module copies it into the cache.
 //!
 //! Versions up to 0.4.10 linked the folders instead (symlinks, junctions on Windows). Those links must go: the `models` one leads nowhere
 //! now that the app does not carry the layout model, and a font downloaded through the `fonts` one would be written into the signed app.

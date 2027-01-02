@@ -11,11 +11,10 @@ Thanks for helping improve Twinlex PDF. Contributions should be small, specific 
 
 ## Development setup
 
-The repository requires npm, uv, Python 3.12 or 3.13, Node.js 22.13 or later, Bun and a recent Rust toolchain:
+The repository requires npm, Node.js 22.13 or later, Bun, a recent Rust toolchain and, for a few scripts, `python3`:
 
 ```bash
 npm install
-uv sync
 npm run build --workspace @twinlex/gateway
 ```
 
@@ -23,12 +22,12 @@ Useful repository-wide checks:
 
 ```bash
 npx turbo run lint typecheck test
-npx turbo run lint typecheck --filter=@twinlex/core
+npx turbo run lint test --filter=@twinlex/engine
 npx turbo run lint test --filter=@twinlex/desktop
 npm run gen --workspace @twinlex/contracts -- --check
 ```
 
-See [docs/development.md](docs/development.md) for package-specific commands, test shards, golden tests and installer builds.
+See [docs/development.md](docs/development.md) for package-specific commands, golden tests and installer builds.
 
 ## Pull requests
 
@@ -42,7 +41,7 @@ See [docs/development.md](docs/development.md) for package-specific commands, te
 
 ## Schema changes
 
-Schemas under `packages/contracts/schema/` are shared by Python and Rust.
+Schemas under `packages/contracts/schema/` are shared by the core and the app.
 
 ```bash
 npm run gen --workspace @twinlex/contracts
@@ -50,7 +49,7 @@ npm run gen --workspace @twinlex/contracts -- --check
 npm test --workspace @twinlex/contracts
 ```
 
-Review both the JSON schemas and their generated Python and Rust types.
+Review both the JSON schemas and their generated Rust types.
 
 ## Documentation
 

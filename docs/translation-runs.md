@@ -46,7 +46,7 @@ Each append runs the existing pipeline on the new pages in a temporary directory
 3. swaps the files atomically.
 
 If it fails or is cancelled midway, every old file stays intact (the failed run is written to `last-run.json`). The
-splicing is in `packages/core/src/twinlex/book.py` and `splice.py`.
+splicing is in `packages/engine/src/pipeline/book.rs` and `splice.rs`.
 
 - **The new pages are exactly the untranslated pages** in `--pages`: translated pages are never translated again,
   including the boundary page between two parts. A paragraph that straddles the edge between two parts is translated as
@@ -77,7 +77,7 @@ splicing is in `packages/core/src/twinlex/book.py` and `splice.py`.
 - **Translating pages again** (`--append --retranslate reuse|fresh`): see [below](#translating-pages-again).
 - **Limits**: if the app or the machine is hard-killed (SIGKILL) exactly while the core is swapping files, the files
   may come from different commits; `book_rev` detects it (the next append fails, the app shows a warning) but does not
-  repair it: rebuild. Scanned PDFs are OCRed as a whole on every append. The pipeline currently does not keep the links
+  repair it: rebuild. The pipeline currently does not keep the links
   of the source PDF (an existing limitation, not caused by splicing).
 
 ### Translating pages again
@@ -112,7 +112,7 @@ re-laid-out furigana, and Chinese or other source languages are not supported.
 - **Detection.** Nothing to choose: `--source-lang auto` (the default) detects the language from the PDF's text by its
   share of kana and kanji (kana ≥ 5% and kana + kanji ≥ 20% of the characters means Japanese; fewer than 200 characters
   is not enough evidence). A scan gets a quick OCR of its first pages; if that gives too little text, the core stops and
-  asks for `--source-lang en` or `ja`. The code is `packages/core/src/twinlex/source_lang.py`.
+  asks for `--source-lang en` or `ja`. The code is `packages/engine/src/source_lang.rs`.
 - **Recorded language.** The language is written to `result.json` (`source_lang`), `translations.json` and
   `runs.jsonl`. Rebuild and append always use the language of the existing translation (passing a different flag
   fails); an old translation without the key is English.
@@ -123,12 +123,12 @@ re-laid-out furigana, and Chinese or other source languages are not supported.
   as 概要 and はじめに are translated. The Japanese→Vietnamese domain table is
   `packages/engine/src/data/ai-vi.ja.csv`.
 - **Line-break spaces.** BabelDOC inserts a space at every line break, including between two Japanese characters. The
-  proxy handles it: the text sent to the LLM has stray spaces between two CJK characters removed, and terms that
+  translator handles it: the text sent to the LLM has stray spaces between two CJK characters removed, and terms that
   straddle a line break are added to the request's glossary section (the translation memory key, `review.jsonl` and
   `paragraphs.json` still follow the text BabelDOC sent).
 - **Review length check.** The review pass compares the length of the edit with the draft, not with the source: the
   Vietnamese text is 1.8 to 2.4 times as long as the Japanese.
-- **OCR.** Japanese scans use the same RapidOCR PP-OCRv6 (`--source-lang ja` or detected): body pages at 200 dpi read
+- **OCR.** Japanese scans use the same PP-OCRv6 models (`--source-lang ja` or detected): body pages at 200 dpi read
   about 99% of characters correctly; 目次 contents pages need a 300 dpi image (at 200 dpi leaders and page numbers are
   missed).
 

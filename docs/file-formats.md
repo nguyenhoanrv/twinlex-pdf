@@ -2,7 +2,7 @@
 
 What a translation writes into its output directory (`<name>-vi/` by default, or `--out`), and the streams the core
 speaks. The **shape** of every JSON file and stream is owned by a JSON Schema in
-[`packages/contracts/schema/`](../packages/contracts/schema/); types for Python and Rust are generated from
+[`packages/contracts/schema/`](../packages/contracts/schema/); Rust types are generated from
 those schemas (see [packages/contracts/README.md](../packages/contracts/README.md)). This page keeps only what a schema
 cannot say: who writes each file, when, and what it means.
 
@@ -18,15 +18,14 @@ cannot say: who writes each file, when, and what it means.
 | `result.json` | core | [`result.schema.json`](../packages/contracts/schema/result.schema.json) | The outcome of the last run; see [below](#resultjson) |
 | `run.log` | core | | Human-readable log of the run, keys redacted |
 | `runs.jsonl` | core | [`runs.schema.json`](../packages/contracts/schema/runs.schema.json) (one line) | The run ledger; see [below](#runsjsonl) |
-| `review.jsonl` | core (proxy) | [`review.schema.json`](../packages/contracts/schema/review.schema.json) (one line) | The review-pass log; see [below](#reviewjsonl) |
+| `review.jsonl` | core | [`review.schema.json`](../packages/contracts/schema/review.schema.json) (one line) | The review-pass log; see [below](#reviewjsonl) |
 | `.resume.json` | core | | Partial work of an unfinished run; see [resuming](translation-runs.md#resuming-after-a-failure-or-a-cancel) |
 | `last-run.json` | core | [`result.schema.json`](../packages/contracts/schema/result.schema.json) | The `result.json` of a run that failed or was cancelled while a good translation already exists (retranslation, rebuild, append), so it does not hide that translation |
-| `<name>.ocr.pdf` | core | | Only with scans: a copy whose pages are level and have invisible text, which the translation is made from. The Rust engine reads only the pages it translates, and only once: `--rebuild` and `--append` use this layer again |
+| `<name>.ocr.pdf` | core | | Only with scans: a copy whose pages are level and have invisible text, which the translation is made from. The core reads only the pages it translates, and only once: `--rebuild` and `--append` use this layer again |
 | `<name>.vision.pdf` | core | | Only with image-only pages: the original PDF plus the invisible text layer the OCR read, used by pass 0 and for debugging |
 | `imagepage-cache.json` | core | | Only with image-only pages or labels in figures: the translation of each such page and of each figure, also of figures on pages with text, so changing how they are drawn and translating again calls no LLM. Pages and figures with a hand edit are not kept here |
-| `imagepage-debug/` | Python core | | Layout debug images, only with `TWINLEX_DEBUG_IMAGEPAGE=1` |
 | `paragraphs.json` | core | [`paragraphs.schema.json`](../packages/contracts/schema/paragraphs.schema.json) | The paragraph map; see [below](#paragraphsjson) |
-| `translations.json` | core (proxy) | [`translations.schema.json`](../packages/contracts/schema/translations.schema.json) | The translation memory; see [below](#translationsjson) |
+| `translations.json` | core | [`translations.schema.json`](../packages/contracts/schema/translations.schema.json) | The translation memory; see [below](#translationsjson) |
 | `glossary-user.applied.json` | core | [`glossary-user-applied.schema.json`](../packages/contracts/schema/glossary-user-applied.schema.json) | Snapshot of `glossary-user.csv` at the last successful run, so the next rebuild knows which terms changed. An append leaves it unchanged |
 | `overrides.json` | app | [`overrides.schema.json`](../packages/contracts/schema/overrides.schema.json) | Paragraphs edited by hand; see [below](#overridesjson) |
 | `glossary-user.csv` | app | (CSV, no schema) | Terms edited by the user (`source,target,tgt_lng`), merged over pass 0's table on every run into `<name>.glossary.effective.csv` |
@@ -87,7 +86,7 @@ the exceptions).
 Every translation, append or rebuild writes exactly one line when it ends, including when it fails or is cancelled.
 The file is only appended to, never deleted or rewritten. A run refused at the input check (rebuild with no
 translation yet, appending pages already translated) writes nothing. Written by
-`packages/core/src/twinlex/runs.py`.
+`packages/engine/src/runs.rs`.
 
 Each line: `run_id`, `source_lang` (`en` or `ja`; old lines without the key are `en`), `kind` (`translate`, `append`,
 `rebuild`), `status` (`ok`, `error`, `cancelled`), `started_at`, `finished_at`, `model`, `review_model` (`null` when
@@ -123,7 +122,7 @@ The paragraph map. Each paragraph has:
 - `src_box` and `dst_boxes` (0..1, origin top left). `src_box` is on the original PDF the app shows, including a slanted
   scan straightened during OCR; `dst_boxes` are on the translation;
 - `src_text`, `dst_text`;
-- `source_key`, and `src_raw`, `dst_raw`: the text the proxy received and the raw translation, still with the
+- `source_key`, and `src_raw`, `dst_raw`: the text BabelDOC asked for and the raw translation, still with the
   placeholders `{vN}` and `<style>` tags.
 
 It also carries `book_rev` for [long books](translation-runs.md#long-books-translated-in-parts). Rust accepts this file up
@@ -131,35 +130,28 @@ to 64 MB (8 MB for the others).
 
 #### How the paragraph map is built
 
-It comes from the same BabelDOC run that translates (`babeldoc_tap.py`), through a temporary folder `.map-work` in the
-output directory that is deleted at the end:
-
-- `translate_tracking.json`, written by BabelDOC: what each paragraph sent to the translator and got back;
-- `source-paragraphs.jsonl`: source box, text and layout label of each paragraph. After the translated PDF is saved,
-  the pages are parsed again a few at a time, up to the translation stage, with the layout the model already found.
-  BabelDOC writes the paragraphs of each parse to a file (its "stage capture"), from which these lines are made.
-
-`dst_boxes` is where the characters of the translation are in the finished PDF (`drawn_text.py`); a paragraph that is not
-found there keeps its source box. For BERT (16 pages) the map adds about 2 s, measured on 2026-12-24.
+It comes from the same pass through BabelDOC that translates (`packages/engine/src/paragraphs.rs`): what each paragraph was before the
+translation (box, text and layout label), what was asked and answered, and where the characters of the translation are in the finished PDF.
+A paragraph that is not found there keeps its source box. The work is done in the temporary folder `.map-work` in the output directory, which
+is deleted at the end.
 
 ### `translations.json`
 
-The translation memory: source text the proxy received (key `source_key`) → final translation after review, with the
+The translation memory: source text BabelDOC asked for (key `source_key`) → final translation after review, with the
 model that translated it and the source language. It is written to a temporary file during the run and replaces
 `translations.json` only when the run succeeds, so a cancel or a failure midway does not lose the old memory.
 
-The Rust engine also writes `glossary_sha256`, the hash of the glossary table the translations were made with. A later
+It also has `glossary_sha256`, the hash of the glossary table the translations were made with. A later
 run with the same model and the same table answers from the memory and calls no model; with another table it does not.
 What an unfinished run has paid for (`.resume.json`) is asked first, because it is newer. Turning the review on for a
-translation that is there reviews nothing, as with the Python core: only paragraphs that are translated again are
+translation that is there reviews nothing: only paragraphs that are translated again are
 reviewed.
 
 ### `overrides.json`
 
 Paragraphs the user edited: `{"version": 1, "items": {paragraph id: {"source_key", "src_text", "translation"}}}`.
 
-- Applied on every run. When there are edits, BabelDOC's cache (which cannot see them) is bypassed and the translation
-  memory of the same model replaces it; with another model, the other paragraphs are translated again with the new
+- Applied on every run. The other paragraphs come from the translation memory of the same model; with another model, they are translated again with the new
   model.
 - Placeholders and numbers must stay exactly as in the source text; otherwise the edit is refused with a reason
   (`override_rejected` in `result.json`).
@@ -168,7 +160,7 @@ Paragraphs the user edited: `{"version": 1, "items": {paragraph id: {"source_key
 ### `book-index/`
 
 The search index of the whole book, written by the engine (`packages/engine/src/book/store.rs`) the first time the reading
-assistant is asked about the whole book; the Python core (`book_index.py`) reads and writes the same folder. The app never
+assistant is asked about the whole book. The app never
 reads it, so it has no schema in `packages/contracts`; its own `format_version` guards it instead. Rebuilds and appends swap files only, so the folder
 survives them; deleting it only means the next whole-book question builds it again.
 
@@ -214,7 +206,6 @@ Checklist when raising a version: add the `upgrade` step for the old version, ad
 | `assist --stdio` stdin | [`assist-request.schema.json`](../packages/contracts/schema/assist-request.schema.json) (one line) | Requests to the reading assistant (`scope` `passage` or `book`; `pdf` filled by Rust for `book`); see [cli.md](cli.md#assist) |
 | `assist --stdio` stdout | [`assist-event.schema.json`](../packages/contracts/schema/assist-event.schema.json) (one line) | Events of the reading assistant: AG-UI events in an `{id, event}` envelope; see [cli.md](cli.md#assist) |
 | `~/.cache/twinlex/coreml` | | macOS only: BabelDOC's layout model as compiled by Core ML (about 180 MB), written by the first translation. Deleting it only makes the next one start about 5 s later |
-| `~/.cache/twinlex/rapidocr` | | RapidOCR models, downloaded on first use (31 MB); see [First downloads](reader-app.md#first-downloads) |
-| `~/.cache/babeldoc` | | BabelDOC's files: `models` (layout model, 75 MB) and three Japanese fonts in `fonts` are downloaded on first use; the other `fonts`, `cmap` and `tiktoken` are copied from the app. Deleting it only makes the next translation fetch them again |
-| `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `packages/engine/src/downloads.rs` and in the Python core's `embed_model.py`. Without network, download both files from that Release by hand and put them here |
-| `~/.cache/pdf2zh_next/cache.v1.db` | | pdf2zh_next's machine-wide translation cache. A cache hit bypasses the review proxy, so tests and golden runs use `--ignore-cache` |
+| `~/.cache/twinlex/rapidocr` | | PP-OCRv6 models, downloaded on first use (31 MB); see [First downloads](reader-app.md#first-downloads) |
+| `~/.cache/babeldoc` | | Files with the places and names BabelDOC gives them: `models` (layout model, 75 MB) and three Japanese fonts in `fonts` are downloaded on first use; the other `fonts` are copied from the app. Deleting it only makes the next translation fetch them again |
+| `~/.cache/twinlex/embed/models-e5-small-v1` | | Embedding model of whole-book search (`model-int8.onnx`, `tokenizer.json`, about 135 MB), downloaded on first use from the repository's Release `models-e5-small-v1`; sizes and sha256 are fixed in `packages/engine/src/downloads.rs`. Without network, download both files from that Release by hand and put them here |
