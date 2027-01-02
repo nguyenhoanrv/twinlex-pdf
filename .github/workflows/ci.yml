@@ -4,7 +4,6 @@
 #   it in the app (packages/desktop-core), of packages/gateway (which needs Bun: they run the compiled executable) and of tools/build-core.
 # - desktop: lint, tests and pictures of the app (apps/desktop), the tests of packages/contracts, Biome over the TypeScript and tools/, and a
 #   check that the code generated from the schemas matches the committed files (`gen -- --check`). build.yml runs the app on macOS and Windows.
-# - shards, core: do nothing. protect-main still asks for them by name; they can go once it asks for `engine` instead.
 # They go through turbo (`npx turbo run ...`), the same commands as on a dev machine; see turbo.json and each package's package.json.
 name: ci
 
@@ -25,24 +24,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The tests of the core that was written in Python ran in these jobs. They only keep the names that protect-main waits for.
-  shards:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - run: echo "Nothing to do, see the comment in the workflow."
-
-  core:
-    needs: shards
-    name: core (${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        shard: [edits, ledger, rebuild, golden, rest]
-    steps:
-      - run: echo "Nothing to do, see the comment in the workflow."
-
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 60
