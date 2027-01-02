@@ -353,6 +353,7 @@ dependencies = [
  "minisign-verify",
  "moka",
  "mupdf",
+ "rayon",
  "regex",
  "reqwest",
  "rfd",

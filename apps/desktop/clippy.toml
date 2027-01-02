@@ -1,3 +1,7 @@
 disallowed-methods = [
     { path = "gpui::App::dispatch_action", reason = "it borrows the window in front, which the handler of a click already holds, and the command is lost; use Window::dispatch_action" },
+    { path = "mupdf::Document::open", reason = "each document needs its own thread and store; use reader::document::Document" },
+    { path = "mupdf::Document::from_bytes", reason = "each document needs its own thread and store; use reader::document::Document" },
+    { path = "mupdf::pdf::PdfDocument::open", reason = "each document needs its own thread and store; use reader::document::Document" },
+    { path = "mupdf::pdf::PdfDocument::from_bytes", reason = "each document needs its own thread and store; use reader::document::Document" },
 ]

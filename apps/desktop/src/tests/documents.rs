@@ -151,6 +151,33 @@ fn documents_with_equal_fonts_are_read_and_closed_on_several_threads() {
     });
 }
 
+/// The font stands in the page itself and refers to object 5, which holds other widths in each file. Sharing a store, the second document got the
+/// font of the first.
+#[test]
+fn a_document_does_not_get_the_font_of_another_open_one() {
+    let files = Files::new();
+    let text = "BT /F 10 Tf 20 20 Td (AB) Tj ET";
+    let open = |width: u32| {
+        let path = files.write(
+            &format!("{width}.pdf"),
+            format!(
+                "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+                 3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Resources << /Font << /F << /Type /Font \
+                 /Subtype /Type1 /BaseFont /Helvetica /FirstChar 65 /LastChar 66 /Widths 5 0 R /FontDescriptor 6 0 R >> >> >> >>\nendobj\n\
+                 4 0 obj\n<< /Length {} >>\nstream\n{text}\nendstream\nendobj\n5 0 obj\n[{width} 500]\nendobj\n\
+                 6 0 obj\n<< /Type /FontDescriptor /FontName /Helvetica /Flags 32 /Ascent 700 /Descent -200 /FontBBox [0 0 1000 1000] >>\n\
+                 endobj\ntrailer\n<< /Root 1 0 R >>\n",
+                text.len()
+            ),
+        );
+        Document::open(&path).unwrap()
+    };
+    let (narrow, wide) = (open(500), open(3000));
+    let end = |document: &Document| document.letters_in(0, &[[0.0, 0.0, 1.0, 1.0]]).unwrap().iter().filter_map(|(_, b)| *b).map(|b| b[2] * 300.0).fold(0.0, f32::max);
+    let (narrow, wide) = (end(&narrow), end(&wide));
+    assert!((wide - narrow - 25.0).abs() < 0.5, "{wide} {narrow}");
+}
+
 #[test]
 fn files_that_cannot_be_read_are_errors() {
     let files = Files::new();
