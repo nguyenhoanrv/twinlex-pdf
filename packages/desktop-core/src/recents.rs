@@ -245,10 +245,7 @@ fn write_json<T: Serialize + ?Sized>(path: &Path, value: &T) -> Result<(), Strin
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    // Write to a temp file, then rename, so a power loss halfway does not corrupt the list.
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, path).map_err(|e| e.to_string())
+    sidecar_files::replace_with(path, text.as_bytes(), sidecar_files::DEFAULT_FILE_MODE).map_err(|e| e.to_string())
 }
 
 /// Moves the item to the top, dropping items with the same original path. No limit on the number of items: this list is the app's library (every document

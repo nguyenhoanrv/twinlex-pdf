@@ -199,7 +199,7 @@ pub const LEGACY_ENV_NOTICE: &str =
     "Ứng dụng giờ tự giữ key và không dùng file .env bạn chọn trước đây nữa (file đó không bị đọc hay thay đổi). Hãy nhập key một lần.";
 
 /// What the provider still needs, in the words of its input boxes, or `None` when one of its sets of variables is among `present`
-/// (`config.missing_key` in the core).
+/// (see `env_check`).
 pub fn missing_vars(provider: &ProviderInfo, present: &[String]) -> Option<String> {
     let sets = &provider.required_sets;
     if sets.is_empty() || sets.iter().any(|set| set.iter().all(|name| present.contains(name))) {

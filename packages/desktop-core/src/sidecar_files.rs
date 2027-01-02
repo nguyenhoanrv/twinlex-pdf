@@ -38,7 +38,7 @@ pub(crate) const MAX_RESULT_BYTES: u64 = 1024 * 1024;
 const MAX_KNOWN_DIRS: usize = 500;
 
 /// Permission of the sidecar files (the same as a file created with the default umask).
-const DEFAULT_FILE_MODE: u32 = 0o644;
+pub(crate) const DEFAULT_FILE_MODE: u32 = 0o644;
 
 pub const NOTES_FILE: &str = "notes.json";
 pub const CHAT_FILE: &str = "chat.json";
@@ -47,7 +47,7 @@ pub const USER_GLOSSARY_FILE: &str = "glossary-user.csv";
 pub const PARAGRAPHS_FILE: &str = "paragraphs.json";
 /// Snapshot of the user glossary at the last successful run (written by the core, `edits.save_applied`).
 pub const APPLIED_FILE: &str = "glossary-user.applied.json";
-/// The core's translation memory (`memory.py`).
+/// The core's translation memory.
 pub const MEMORY_FILE: &str = "translations.json";
 pub(crate) const RESULT_FILE: &str = "result.json";
 /// The core's review-pass log (append-only; appending and rebuilding append to the old log).
@@ -196,7 +196,28 @@ pub(crate) fn read_limited(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, S
     Ok(Some(bytes))
 }
 
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+/// A new file beside `target`, to be filled and then put in its place. It is deleted when that does not happen. `mode` is its Unix
+/// permission from the start.
+pub(crate) fn file_beside(target: &Path, mode: u32) -> std::io::Result<tempfile::NamedTempFile> {
+    let prefix = format!(".{}.", target.file_name().unwrap_or_default().to_string_lossy());
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(&prefix).suffix(".tmp");
+    #[cfg(unix)]
+    builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(mode));
+    #[cfg(not(unix))]
+    let _ = mode;
+    builder.tempfile_in(target.parent().unwrap_or(Path::new(".")))
+}
+
+/// Puts `bytes` in the place of `target`, which stays as it is when that fails.
+pub(crate) fn replace_with(target: &Path, bytes: &[u8], mode: u32) -> std::io::Result<()> {
+    let mut file = file_beside(target, mode)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(target).map(drop).map_err(|e| e.error)
+}
+
+static BACKUP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Atomic write: a unique temp file in the same directory, `fsync`, then rename over the target file. On an error halfway the temp
 /// file is deleted; the old target file stays intact. Two concurrent writers: each has its own temp file, and the target is always the complete copy of
@@ -218,29 +239,11 @@ pub(crate) fn write_atomic(dir: &Path, name: &str, bytes: &[u8], mode: u32, is_c
     };
     if keep_aside {
         let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let backup = dir.join(format!("{name}.hong-{secs}-{}.bak", TMP_COUNTER.fetch_add(1, Ordering::Relaxed)));
+        let backup = dir.join(format!("{name}.hong-{secs}-{}.bak", BACKUP_COUNTER.fetch_add(1, Ordering::Relaxed)));
         fs::rename(&target, &backup).map_err(|e| format!("Không dời được {} hỏng sang chỗ khác: {e}", target.display()))?;
         eprintln!("cảnh báo: {} hỏng, đã giữ lại ở {}", target.display(), backup.display());
     }
-    let tmp = dir.join(format!(".{name}.{}-{}.tmp", std::process::id(), TMP_COUNTER.fetch_add(1, Ordering::Relaxed)));
-    let written = (|| {
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
-        #[cfg(not(unix))]
-        let _ = mode;
-        let mut f = options.open(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&tmp, &target)
-    })();
-    if let Err(e) = written {
-        let _ = fs::remove_file(&tmp);
-        return Err(format!("Không ghi được {}: {e}", target.display()));
-    }
-    Ok(())
+    replace_with(&target, bytes, mode).map_err(|e| format!("Không ghi được {}: {e}", target.display()))
 }
 
 // ---------- Data types ----------
@@ -577,80 +580,23 @@ pub fn save_json<T: SidecarJson>(dir: &Path, value: &T) -> Result<(), String> {
 
 // ---------- glossary-user.csv ----------
 
-/// Splits CSV per RFC 4180 (like Python's `csv`): a quoted cell can hold commas, newlines and `""`.
-/// Accepts `\n` or `\r\n` line endings. Empty lines are skipped.
-pub fn parse_csv(text: &str) -> Result<Vec<Vec<String>>, String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut rows = Vec::new();
-    let mut row: Vec<String> = Vec::new();
-    let mut field = String::new();
-    let mut in_quotes = false;
-    let mut at_field_start = true;
-    let mut chars = text.chars().peekable();
-    let end_row = |row: &mut Vec<String>, field: &mut String, rows: &mut Vec<Vec<String>>| {
-        row.push(std::mem::take(field));
-        let done = std::mem::take(row);
-        if done.iter().any(|f| !f.is_empty()) {
-            rows.push(done);
-        }
-    };
-    while let Some(c) = chars.next() {
-        if in_quotes {
-            if c == '"' {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    field.push('"');
-                } else {
-                    in_quotes = false;
-                }
-            } else {
-                field.push(c);
-            }
-            continue;
-        }
-        match c {
-            '"' if at_field_start => {
-                in_quotes = true;
-                at_field_start = false;
-            }
-            ',' => {
-                row.push(std::mem::take(&mut field));
-                at_field_start = true;
-            }
-            '\r' | '\n' => {
-                if c == '\r' && chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                end_row(&mut row, &mut field, &mut rows);
-                at_field_start = true;
-            }
-            _ => {
-                field.push(c);
-                at_field_start = false;
-            }
-        }
-    }
-    if in_quotes {
-        return Err("có ô mở ngoặc kép mà không đóng".into());
-    }
-    if !field.is_empty() || !row.is_empty() {
-        end_row(&mut row, &mut field, &mut rows);
-    }
-    Ok(rows)
-}
+/// A last line that no table has: where it is missing, an open quote has swallowed it. The `csv` crate reads on to the end without a word.
+const END: &str = "\u{0}";
 
-fn csv_cell(value: &str) -> String {
-    if value.contains([',', '"', '\r', '\n']) {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_string()
+fn csv_rows(text: &str) -> Result<Vec<csv::StringRecord>, String> {
+    let text = format!("{text}\n{END}");
+    let reader = csv::ReaderBuilder::new().has_headers(false).flexible(true).from_reader(text.as_bytes());
+    let mut rows = reader.into_records().collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    match rows.pop() {
+        Some(last) if &last == [END].as_slice() => Ok(rows),
+        _ => Err("có ô mở ngoặc kép mà không đóng".into()),
     }
 }
 
 /// Reads the user glossary: the `source` and `target` columns by header row; rows missing either one are skipped (like the core).
 pub fn parse_user_glossary(bytes: &[u8]) -> Result<Vec<UserTerm>, String> {
     let text = std::str::from_utf8(strip_bom(bytes)).map_err(|_| "không phải UTF-8".to_string())?;
-    let rows = parse_csv(text)?;
+    let rows = csv_rows(text)?;
     let Some((header, body)) = rows.split_first() else {
         return Ok(vec![]);
     };
@@ -668,15 +614,16 @@ pub fn parse_user_glossary(bytes: &[u8]) -> Result<Vec<UserTerm>, String> {
 
 /// Writes the core's `source,target,tgt_lng` form (`tgt_lng` is always `vi`), with `\r\n` line endings like Python's `csv.writer`.
 pub fn render_user_glossary(terms: &[UserTerm]) -> Result<String, String> {
-    let mut out = String::from("source,target,tgt_lng\r\n");
+    let mut out = csv::WriterBuilder::new().terminator(csv::Terminator::CRLF).from_writer(Vec::new());
+    out.write_record(["source", "target", "tgt_lng"]).map_err(|e| e.to_string())?;
     for (i, t) in terms.iter().enumerate() {
         let (source, target) = (t.source.trim(), t.target.trim());
         if source.is_empty() || target.is_empty() {
             return Err(format!("{USER_GLOSSARY_FILE}: thuật ngữ thứ {} thiếu chữ gốc hoặc bản dịch.", i + 1));
         }
-        out.push_str(&format!("{},{},vi\r\n", csv_cell(source), csv_cell(target)));
+        out.write_record([source, target, "vi"]).map_err(|e| e.to_string())?;
     }
-    Ok(out)
+    String::from_utf8(out.into_inner().map_err(|e| e.to_string())?).map_err(|e| e.to_string())
 }
 
 pub fn load_glossary_file(dir: &Path) -> Result<Vec<UserTerm>, String> {
@@ -1486,6 +1433,8 @@ mod tests {
         assert!(parse_user_glossary(b"src,dst\na,b\n").unwrap_err().contains("thiếu cột"));
         assert!(parse_user_glossary(b"source,target\n\"a,b\n").is_err());
         assert!(parse_user_glossary(b"source,target\n\xff\xfe,x\n").is_err());
+        // A quote inside a cell is an ordinary character, and a quoted cell may end the file.
+        assert_eq!(parse_user_glossary(b"source,target\n5\" pipe,\"x\"").unwrap(), vec![term("5\" pipe", "x")]);
     }
 
     #[test]

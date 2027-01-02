@@ -43,7 +43,7 @@ fn parse(catalog: serde_json::Value) -> Result<Providers, String> {
     Ok(Arc::new(catalog.providers))
 }
 
-/// The provider of a model name; one without a slash is OpenAI's (`config.provider_of`).
+/// The provider of a model name; one without a slash is OpenAI's.
 pub fn provider_of<'a>(providers: &'a [ProviderInfo], model: &str) -> Option<&'a ProviderInfo> {
     let prefix = model.split_once('/').map_or("openai", |(prefix, _)| prefix);
     providers.iter().find(|p| p.prefix == prefix)

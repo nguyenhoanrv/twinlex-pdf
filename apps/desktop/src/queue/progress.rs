@@ -19,7 +19,7 @@ pub enum StepState {
     Todo,
 }
 
-/// From this percentage of the last step on the text is translated and the core finishes the PDF (`TRANSLATED` in the core's `context.py`).
+/// From this percentage of the last step on the text is translated and the core finishes the PDF (`TRANSLATED` in its `pipeline/stages.rs`).
 const FINISHING_FROM: f64 = 95.0;
 /// A full bar while there is still work would look stuck.
 const RUNNING_MOST: f64 = 99.0;

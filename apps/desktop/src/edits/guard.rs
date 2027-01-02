@@ -1,4 +1,4 @@
-//! What the core accepts as a translation of a paragraph. It checks an edit with `review.override_problem`, and one it refuses silently gives
+//! What the core accepts as a translation of a paragraph. It checks an edit with `review::guards::override_problem`, and one it refuses silently gives
 //! way to the machine translation, so the app has to refuse the same ones when they are saved. Both run the cases of
 //! `packages/contracts/fixtures/override-guard-cases.json`.
 

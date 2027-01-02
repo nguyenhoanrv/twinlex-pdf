@@ -1,4 +1,4 @@
-//! The language of a document, guessed to show it before translating. Same rules as the core's `source_lang.py`; the core looks again when it
+//! The language of a document, guessed to show it before translating. Same rules as the core's `source_lang.rs`; the core looks again when it
 //! runs and has the last word.
 
 use std::sync::LazyLock;

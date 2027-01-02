@@ -19,7 +19,7 @@ use std::path::Path;
 pub const DEFAULT_MODEL: &str = "openrouter/deepseek/deepseek-chat";
 /// Placeholder value in `.env.example`: treated as no key filled in (`config.PLACEHOLDER`).
 const PLACEHOLDER: &str = "DIEN-KEY";
-/// Variable names from the spike scripts, which the core accepts as fallback keys for OpenRouter (the fallback key list in the core's `config.py`).
+/// Variable names from the spike scripts, which the core accepts as fallback keys for OpenRouter (`LEGACY_KEY_VARS` in its `env.rs`).
 const FALLBACK_OPENROUTER_VARS: [&str; 2] = ["PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "PDF2ZH_TERM_OPENAI_COMPATIBLE_API_KEY"];
 /// An env file is a few dozen lines; a file larger than this is almost certainly the wrong pick.
 const MAX_ENV_FILE_BYTES: u64 = 1 << 20;
@@ -86,7 +86,7 @@ pub struct EnvCheck {
     pub unverified: Vec<String>,
 }
 
-/// Reads `KEY=value` like `config.load_env_file`: skips empty lines and `#` lines, accepts `export `, strips one pair of surrounding quotes.
+/// Reads `KEY=value` like the core's `Env::load_file`: skips empty lines and `#` lines, accepts `export `, strips one pair of surrounding quotes.
 /// A variable that appears several times keeps its first value (the core does not overwrite variables already loaded).
 pub(crate) fn parse_env(text: &str) -> HashMap<String, String> {
     let mut vars = HashMap::new();
@@ -114,7 +114,7 @@ pub(crate) fn parse_env(text: &str) -> HashMap<String, String> {
     vars
 }
 
-/// A real value: not empty and no longer the `DIEN-KEY` placeholder (`config.real_value`).
+/// A real value: not empty and no longer the `DIEN-KEY` placeholder.
 fn has_real_value(vars: &HashMap<String, String>, name: &str) -> bool {
     vars.get(name).is_some_and(|v| !v.trim().is_empty() && !v.contains(PLACEHOLDER))
 }
@@ -123,7 +123,7 @@ fn non_empty(vars: &HashMap<String, String>, name: &str) -> Option<String> {
     vars.get(name).map(|v| v.trim()).filter(|v| !v.is_empty()).map(str::to_string)
 }
 
-/// What `provider` still needs, or `None` when one of its sets of variables is complete (`config.missing_key`).
+/// What `provider` still needs, or `None` when one of its sets of variables is complete.
 fn missing_vars(provider: &ProviderInfo, vars: &HashMap<String, String>) -> Option<String> {
     let sets = &provider.required_sets;
     if sets.is_empty() || sets.iter().any(|set| set.iter().all(|name| has_real_value(vars, name))) {

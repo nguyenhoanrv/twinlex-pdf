@@ -37,10 +37,12 @@ fn check_dest(dir: &Path, source: &Path, dest: &str, extension: &str) -> Result<
 
 /// Writes through a temporary file next to the destination, so a failure leaves the old file as it was.
 fn write_replacing(out: &Path, fill: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
-    let name = out.file_name().and_then(|n| n.to_str()).unwrap_or("out");
-    let tmp = out.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    fill(&tmp).and_then(|()| fs::rename(&tmp, out)).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
+    let write = || -> std::io::Result<()> {
+        let file = sidecar_files::file_beside(out, sidecar_files::DEFAULT_FILE_MODE)?.into_temp_path();
+        fill(&file)?;
+        file.persist(out).map_err(|e| e.error)
+    };
+    write().map_err(|e| {
         // Windows refuses to replace a file another program holds open
         if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied {
             format!("Không ghi được {}. File đang mở ở ứng dụng khác thì hãy đóng lại rồi lưu.", out.display())
