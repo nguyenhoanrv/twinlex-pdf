@@ -11,6 +11,7 @@ mod command;
 mod contracts;
 mod documents;
 mod errors;
+mod figures;
 mod first_run;
 mod golden;
 mod japanese;
@@ -25,11 +26,13 @@ mod reading;
 mod rebuild;
 mod records;
 mod retranslate;
+mod scans;
 mod secrets;
 /// The HTTP server of the unit tests. It names these modules of the crate.
 #[allow(dead_code, reason = "not every helper of the unit tests is needed here")]
 #[path = "../../src/tests/support.rs"]
 mod server;
+mod slides;
 mod stop_and_continue;
 mod stub;
 mod terms;

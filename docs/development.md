@@ -72,11 +72,12 @@ and run `python3 tools/check-no-personal-data.py`, as CI does.
 With `TWINLEX_PACKAGE=FOLDER` the same tests run the command of a built core, and `-- --ignored packaged` checks that the folder is complete
 and runs on a machine that has nothing else (see [Bundled core](#bundled-core)).
 
-The unit tests that need the downloaded models are ignored by default. CI gets the models first, and so can you:
+Tests download the models for layout and for reading pictures when they are not there yet (110 MB, once); on a Mac pictures are also read with
+Apple Vision. The unit tests that search in a book need the largest model and are ignored by default. CI gets everything first, and so can you:
 
 ```bash
 cargo run --example get_downloads      # every model and font the engine may download, 290 MB
-cargo test --lib -- --ignored          # reading pictures (on a Mac also with Apple Vision), and the search in a book
+cargo test --lib -- --ignored          # the search in a book
 ```
 
 `cargo run --example check_downloads` asks every address of those files whether it still serves them; a workflow does so every week.

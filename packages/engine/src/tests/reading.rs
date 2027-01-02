@@ -1,7 +1,7 @@
-//! Reading pictures with the real engines. The models and fonts are downloaded by the first translation that needs them, so these tests run
-//! by hand, and Apple Vision only on a Mac: `cargo test --lib reading -- --ignored`.
+//! Reading pictures with the real engines: Apple Vision on a Mac, and everywhere the models that are downloaded when they are not there yet.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use mupdf::pdf::PdfDocument;
 use mupdf::{Point, Rect, Size};
@@ -9,6 +9,7 @@ use mupdf::{Point, Rect, Size};
 use super::support::{TEXT_PDF, reopened};
 use crate::blocking::Blocking;
 use crate::cancel::CancellationToken;
+use crate::downloads::OCR_MODELS;
 use crate::drawing::save::save_over;
 use crate::drawing::{Canvas, Face, Faces, PageText, Run};
 use crate::file_errors::open_pdf;
@@ -29,8 +30,19 @@ fn engines() -> Vec<Engine> {
     if cfg!(target_os = "macos") { vec![Engine::Vision, Engine::Rapid] } else { vec![Engine::Rapid] }
 }
 
+/// The user's home, with the models in it.
+fn home() -> PathBuf {
+    static HOME: LazyLock<PathBuf> = LazyLock::new(|| {
+        let home = downloads::home().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(downloads::ensure(&OCR_MODELS, &home, &mut |_, _| {}, &CancellationToken::new())).unwrap();
+        home
+    });
+    HOME.clone()
+}
+
 fn read(engine: Engine, image: &Picture) -> Vec<Line> {
-    Reader::open(engine, &downloads::home().unwrap()).unwrap().read(image, Reading::English).unwrap()
+    Reader::open(engine, &home()).unwrap().read(image, Reading::English).unwrap()
 }
 
 /// A picture of `runs`, a pixel for each point.
@@ -46,7 +58,6 @@ fn drawn(size: Size, runs: &[Run]) -> Picture {
 }
 
 #[test]
-#[ignore = "needs the downloaded models"]
 fn a_slide_is_read_line_by_line() {
     let texts = ["Quarterly revenue report", "Growth exceeded expectations", "Customers renewed early this year"];
     let run = |(n, text): (usize, &&str)| Run::new(*text, Point::new(80.0, 160.0 + 150.0 * n as f32), 52.0, SANS, [0.1, 0.1, 0.2]);
@@ -65,7 +76,6 @@ fn a_slide_is_read_line_by_line() {
 
 /// A page whose lines all slope alike is a crooked scan, and not a set of slanted labels.
 #[test]
-#[ignore = "needs the downloaded models"]
 fn lines_that_all_slope_alike_are_no_labels() {
     let text = "the system comprises three main components here";
     let run = |n: i32| Run::new(text, Point::new(200.0, 240.0 + 70.0 * n as f32), 40.0, SANS, [0.0; 3]);
@@ -114,12 +124,11 @@ fn with_text(source: &Path, target: &Path, reading: Reading) -> f64 {
     let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
     let _entered = runtime.enter();
     let blocking = Blocking::new(CancellationToken::new());
-    let home = downloads::home().unwrap();
+    let home = home();
     scan::add_text(source, target, &[scan::ToRead { index: 0, is_scan: true }], reading, &scan::Readers::for_pages(&home, 1), &blocking, |_, _| {}).unwrap()[&0]
 }
 
 #[test]
-#[ignore = "needs the downloaded models"]
 fn a_tilted_scan_is_made_level_and_gets_text() {
     let folder = tempfile::tempdir().unwrap();
     let (source, target) = (folder.path().join("scan.pdf"), folder.path().join("text.pdf"));
@@ -143,12 +152,11 @@ fn a_tilted_scan_is_made_level_and_gets_text() {
 }
 
 #[test]
-#[ignore = "needs the downloaded models"]
 fn a_japanese_scan_is_known_and_read() {
     let folder = tempfile::tempdir().unwrap();
     let (source, target) = (folder.path().join("scan.pdf"), folder.path().join("text.pdf"));
     scanned(JAPANESE_PDF, 0.0, &source);
-    let home = downloads::home().unwrap();
+    let home = home();
     let readers = scan::Readers::new(&home, 1);
     let detected = detect_pictures(&[0, 1], |page| scan::quick_text(&source, page, &readers)).unwrap();
     assert_eq!(detected, Detection::Language(JAPANESE));

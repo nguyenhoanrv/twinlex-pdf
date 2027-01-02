@@ -219,6 +219,13 @@ impl Ended {
         assert_eq!((&self.last()["type"], self.last()["result"]["cost_usd"].as_f64()), (&"done".into(), costs.last().copied()));
     }
 
+    /// What a stage has told of its progress. It never goes back, and ends at 100.
+    pub fn assert_progress(&self, stage: &str) {
+        let steps = self.events.iter().filter(|event| event["type"] == "progress" && event["stage"] == stage);
+        let percents: Vec<f64> = steps.map(|event| event["percent"].as_f64().unwrap()).collect();
+        assert!(percents.is_sorted() && percents.last() == Some(&100.0), "{stage}: {percents:?}");
+    }
+
     /// The stages in their order; a stage that goes on with another message counts once.
     pub fn stages(&self) -> Vec<&str> {
         let stages = self.events.iter().filter(|event| event["type"] == "stage");

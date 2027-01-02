@@ -36,6 +36,17 @@ fn the_translation_panel_leads_to_what_should_be_checked(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn pages_that_nobody_read_are_named_and_lead_there(cx: &mut TestAppContext) {
+    let (mut ui, _, _) = Ui::editing(cx, |book| book.change_result(|result| result["unread_pages"] = json!([2])));
+    ui.update(|reader, _, cx| reader.open_tab(Tab::Report, cx));
+    ui.frame();
+    assert!(ui.shows_text("Có trang ảnh chưa được dịch, Tr. 2: Trang 2 là ảnh và chưa được đọc chữ, nên vẫn là nội dung gốc."));
+    assert_eq!(ui.page(), 0);
+    ui.click(("check", 0usize));
+    assert_eq!(ui.page(), 1);
+}
+
+#[gpui_kit::test]
 fn a_document_without_a_translation_says_so_in_both_panels(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx);
     let path = ui.files.pdf("alone.pdf", &[super::reader::source_page()]);

@@ -1,0 +1,1037 @@
+---
+source: tests/runs/golden.rs
+---
+==== events
+[
+ {
+  "type": "stage",
+  "stage": "ocr",
+  "message": "Đọc chữ trong ảnh bằng RapidOCR"
+ },
+ {
+  "type": "stage",
+  "stage": "translate",
+  "message": "Dịch và vẽ lại trang ảnh"
+ },
+ {
+  "type": "done",
+  "result": {
+   "version": "0.1.0",
+   "status": "ok",
+   "input": "<fixtures>/slides.pdf",
+   "out_dir": ".",
+   "pages": null,
+   "model": "openai/stub",
+   "review_model": "openai/stub",
+   "qps": 8.0,
+   "workers": 16,
+   "source_lang": "en",
+   "run_id": "<str>",
+   "run_ids": [
+    "<str>",
+    "<str>"
+   ],
+   "total_pages": 2,
+   "image_mode": "auto",
+   "timing": {
+    "vision_s": "<float>",
+    "render_s": "<float>",
+    "translate_s": "<float>",
+    "map_s": "<float>"
+   },
+   "image_pages": [
+    1,
+    2
+   ],
+   "glossary": "slides.glossary.csv",
+   "glossary_terms_changed": [
+    "model"
+   ],
+   "glossary_effective": "slides.glossary.effective.csv",
+   "layout_warnings": [],
+   "image_unchanged": [],
+   "outputs": [
+    "slides.vi.mono.pdf"
+   ],
+   "paragraph_map": "paragraphs.json",
+   "paragraph_count": 8,
+   "title": null,
+   "title_vi": null,
+   "usage": {
+    "glossary": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    },
+    "draft": {
+     "prompt_tokens": 2823,
+     "completion_tokens": 53,
+     "calls": 2,
+     "cost_usd": 0.000814,
+     "billing": "api"
+    },
+    "review": {
+     "prompt_tokens": 3788,
+     "completion_tokens": 60,
+     "calls": 2,
+     "cost_usd": 0.001086,
+     "billing": "api"
+    }
+   },
+   "cost_usd": 0.0019,
+   "billing": "api",
+   "proxy_stats": {
+    "requests": 2,
+    "reviewed": 2,
+    "changed": 0,
+    "rejected": 0,
+    "passthrough": 0,
+    "errors": 0,
+    "override": 1,
+    "memory": 4,
+    "resume": 0,
+    "llm_items": 3,
+    "reviewed_items": 3,
+    "changed_items": 0
+   },
+   "finished_at": "<str>",
+   "elapsed_s": "<int>",
+   "segments": [
+    {
+     "pages": null,
+     "model": "openai/stub",
+     "finished_at": "<str>",
+     "translate_s": "<float>",
+     "setup_s": "<float>",
+     "glossary_usd": 0.000265,
+     "translate_usd": 0.002033
+    }
+   ],
+   "rebuild": true,
+   "source_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+   "book_rev": 1,
+   "first_run": {
+    "model": "openai/stub",
+    "review_model": "openai/stub",
+    "glossary_report": "slides.glossary.report.json",
+    "glossary_usage": {
+     "prompt_tokens": 922,
+     "completion_tokens": 14,
+     "calls": 3,
+     "cost_usd": 0.000265,
+     "billing": "api"
+    },
+    "usage": {
+     "glossary": {
+      "prompt_tokens": 922,
+      "completion_tokens": 14,
+      "calls": 3,
+      "cost_usd": 0.000265,
+      "billing": "api"
+     },
+     "draft": {
+      "prompt_tokens": 2895,
+      "completion_tokens": 130,
+      "calls": 2,
+      "cost_usd": 0.000866,
+      "billing": "api"
+     },
+     "review": {
+      "prompt_tokens": 3946,
+      "completion_tokens": 146,
+      "calls": 2,
+      "cost_usd": 0.001167,
+      "billing": "api"
+     }
+    },
+    "cost_usd": 0.002298,
+    "billing": "api",
+    "elapsed_s": "<int>",
+    "finished_at": "<str>",
+    "proxy_stats": {
+     "requests": 2,
+     "reviewed": 2,
+     "changed": 0,
+     "rejected": 0,
+     "passthrough": 0,
+     "errors": 0,
+     "override": 0,
+     "memory": 0,
+     "resume": 0,
+     "llm_items": 8,
+     "reviewed_items": 8,
+     "changed_items": 0
+    },
+    "timing": {
+     "vision_s": "<float>",
+     "glossary_s": "<float>",
+     "render_s": "<float>",
+     "translate_s": "<float>",
+     "map_s": "<float>"
+    }
+   }
+  }
+ }
+]
+
+==== requests
+[
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\n\nLuật thêm cho chữ đọc từ ảnh trang (slide, ảnh chụp, trang scan). Mỗi đoạn đầu vào là một khối chữ ngắn trên ảnh: tiêu đề, nhãn, nút, ô bảng, gạch đầu dòng hoặc một đoạn văn ngắn. Chữ dịch sẽ được vẽ lại vào đúng khung của khối đó nên phải gọn.\n1. Nhãn, nút và ô bảng ngắn thì dịch thật ngắn, đúng cụm từ giao diện tiếng Việt thông dụng (ví dụ \"Read test file\" thành \"Đọc file test\", \"Run tests\" thành \"Chạy test\"); không thêm từ, không thêm dấu câu cuối.\n2. Giữ nguyên số, ký hiệu, dấu ~, dấu %, đơn vị, mã, đường dẫn, lệnh, tên sản phẩm, tên mô hình và tên riêng (ví dụ \"Opus 5.5\", \"Terminal-Bench 3.0\", \"Claude Code\", \"/effort\", \"claude.dev\"). Đoạn chỉ gồm số, ký hiệu hoặc tên riêng thì trả lại y nguyên.\n3. Giữ nguyên vị trí và số lượng thẻ <b>…</b> bao quanh phần chữ đậm: dịch chữ bên trong thẻ, đặt thẻ quanh phần dịch tương ứng.\n4. Dấu nháy kép và dấu ngoặc quanh câu trích giữ nguyên; dịch nội dung bên trong. Chữ in nghiêng trong nháy kép (lệnh, thông điệp mẫu) vẫn dịch như câu thường.\n5. layout_label gợi ý vai trò: title (tiêu đề lớn), button (nút hoặc nhãn trong ô), table_cell (ô bảng), label (nhãn ngắn), plain text (đoạn văn). Không dịch layout_label và không đổi id.\n6. Mỗi đoạn là đơn vị độc lập: không gộp, không tách, không chuyển ý giữa các đoạn. Bản dịch ngắn hơn hoặc ngang bản gốc tính theo số ký tự khi có thể mà không mất nghĩa.\n\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Treat each input paragraph **as an independent, fixed unit**.\n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.\n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n## Output Format\nReturn a JSON array of the same length.\nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"Run tests <b>now</b>\",\n    \"layout_label\": \"button\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"Chạy test <b>ngay</b>\"\n    }\n]\n\n\n## Contextual Hints for Better Translation\n1. This is page 1 of 2 of a document made of images (a slide or a scanned page); each item is one text block of that page, in reading order.\n\n## Glossary Tables\n\n### Glossary: ai-vi\n\n| Source Term | Target Term |\n|-------------|-------------|\n| model | mô hình |\n\n## Here is the input:\n\n[\n {\n  \"id\": 1,\n  \"input\": \"One large model for every block is slow\",\n  \"layout_label\": \"plain text\"\n },\n {\n  \"id\": 3,\n  \"input\": \"Small models are good enough for easy text\",\n  \"layout_label\": \"plain text\"\n }\n]"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\n\nLuật thêm cho chữ đọc từ ảnh trang (slide, ảnh chụp, trang scan). Mỗi đoạn đầu vào là một khối chữ ngắn trên ảnh: tiêu đề, nhãn, nút, ô bảng, gạch đầu dòng hoặc một đoạn văn ngắn. Chữ dịch sẽ được vẽ lại vào đúng khung của khối đó nên phải gọn.\n1. Nhãn, nút và ô bảng ngắn thì dịch thật ngắn, đúng cụm từ giao diện tiếng Việt thông dụng (ví dụ \"Read test file\" thành \"Đọc file test\", \"Run tests\" thành \"Chạy test\"); không thêm từ, không thêm dấu câu cuối.\n2. Giữ nguyên số, ký hiệu, dấu ~, dấu %, đơn vị, mã, đường dẫn, lệnh, tên sản phẩm, tên mô hình và tên riêng (ví dụ \"Opus 5.5\", \"Terminal-Bench 3.0\", \"Claude Code\", \"/effort\", \"claude.dev\"). Đoạn chỉ gồm số, ký hiệu hoặc tên riêng thì trả lại y nguyên.\n3. Giữ nguyên vị trí và số lượng thẻ <b>…</b> bao quanh phần chữ đậm: dịch chữ bên trong thẻ, đặt thẻ quanh phần dịch tương ứng.\n4. Dấu nháy kép và dấu ngoặc quanh câu trích giữ nguyên; dịch nội dung bên trong. Chữ in nghiêng trong nháy kép (lệnh, thông điệp mẫu) vẫn dịch như câu thường.\n5. layout_label gợi ý vai trò: title (tiêu đề lớn), button (nút hoặc nhãn trong ô), table_cell (ô bảng), label (nhãn ngắn), plain text (đoạn văn). Không dịch layout_label và không đổi id.\n6. Mỗi đoạn là đơn vị độc lập: không gộp, không tách, không chuyển ý giữa các đoạn. Bản dịch ngắn hơn hoặc ngang bản gốc tính theo số ký tự khi có thể mà không mất nghĩa.\n\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Treat each input paragraph **as an independent, fixed unit**.\n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.\n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n## Output Format\nReturn a JSON array of the same length.\nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"Run tests <b>now</b>\",\n    \"layout_label\": \"button\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"Chạy test <b>ngay</b>\"\n    }\n]\n\n\n## Contextual Hints for Better Translation\n1. This is page 2 of 2 of a document made of images (a slide or a scanned page); each item is one text block of that page, in reading order.\n\n## Glossary Tables\n\n### Glossary: ai-vi\n\n| Source Term | Target Term |\n|-------------|-------------|\n| model | mô hình |\n\n## Here is the input:\n\n[\n {\n  \"id\": 1,\n  \"input\": \"Quality 0.91 versus 0.92 for the large model\",\n  \"layout_label\": \"plain text\"\n }\n]"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên tập viên bản dịch kỹ thuật Anh→Việt. Dưới đây là yêu cầu dịch gốc (luật, glossary, và mảng JSON các đoạn nguồn) và bản dịch nháp dạng mảng JSON cùng id.\n\nSoát từng đoạn theo thứ tự ưu tiên:\n1. Lỗi nghĩa và lỗi chính tả làm đổi nghĩa (ví dụ \"dịch máy\" thành \"dịch máu\", số liệu sai, phủ định bị mất, câu bị bỏ sót hoặc thêm vào). Đối chiếu từng câu với đoạn nguồn; nếu bản nháp thiếu câu nào so với nguồn thì dịch bổ sung câu đó vào đúng vị trí, nếu thừa câu thì bỏ cùng id.\n2. Thuật ngữ phải đúng glossary trong yêu cầu và nhất quán. Mục tham khảo (bắt đầu bằng [số] hoặc tác giả và năm) mà bị dịch sang tiếng Việt cũng là lỗi loại này: trả nó về nguyên văn tiếng Anh của nguồn giữa các đoạn.\n3. KHÔNG sửa văn phong, không đổi cách diễn đạt, không thay từ đồng nghĩa. Chỉ sửa khi có lỗi loại 1 hoặc 2. Nếu không có lỗi loại 1 hoặc 2, chép lại nguyên văn bản nháp.\n\nLuật về tiếng Anh và tiếng Việt:\n- CHỈ giữ tiếng Anh với tên riêng, tên mô hình và hệ thống, từ viết tắt, tên tập dữ liệu, tên hội nghị, tên thư viện. Mọi cụm từ thường, kể cả tiêu đề mục (layout_label là title hoặc section header; \"Model Variations\" phải là \"Biến thể mô hình\"), chú thích hình và bảng, đều ở tiếng Việt. Không đổi một tiêu đề hay cụm từ đã dịch đúng về tiếng Anh.\n- Mục trong danh sách tham khảo (tác giả, năm, tên bài, tên tạp chí hoặc hội nghị, số trang, arXiv) giữ nguyên tiếng Anh toàn bộ; không dịch tên bài báo.\nTuyệt đối giữ nguyên mọi placeholder, tag, công thức, trích dẫn, số và dấu chú thích đúng như bản nháp. Không gộp, không tách, không đổi thứ tự đoạn.\n\nTrả về MỘT mảng JSON cùng độ dài và cùng \"id\", mỗi phần tử {\"id\": ..., \"output\": \"bản dịch cuối\"}. Đoạn nào đã đúng thì chép nguyên văn nháp. Không giải thích, không ghi chú, không ```json.\n\n=== YÊU CẦU DỊCH GỐC ===\nBạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\n\nLuật thêm cho chữ đọc từ ảnh trang (slide, ảnh chụp, trang scan). Mỗi đoạn đầu vào là một khối chữ ngắn trên ảnh: tiêu đề, nhãn, nút, ô bảng, gạch đầu dòng hoặc một đoạn văn ngắn. Chữ dịch sẽ được vẽ lại vào đúng khung của khối đó nên phải gọn.\n1. Nhãn, nút và ô bảng ngắn thì dịch thật ngắn, đúng cụm từ giao diện tiếng Việt thông dụng (ví dụ \"Read test file\" thành \"Đọc file test\", \"Run tests\" thành \"Chạy test\"); không thêm từ, không thêm dấu câu cuối.\n2. Giữ nguyên số, ký hiệu, dấu ~, dấu %, đơn vị, mã, đường dẫn, lệnh, tên sản phẩm, tên mô hình và tên riêng (ví dụ \"Opus 5.5\", \"Terminal-Bench 3.0\", \"Claude Code\", \"/effort\", \"claude.dev\"). Đoạn chỉ gồm số, ký hiệu hoặc tên riêng thì trả lại y nguyên.\n3. Giữ nguyên vị trí và số lượng thẻ <b>…</b> bao quanh phần chữ đậm: dịch chữ bên trong thẻ, đặt thẻ quanh phần dịch tương ứng.\n4. Dấu nháy kép và dấu ngoặc quanh câu trích giữ nguyên; dịch nội dung bên trong. Chữ in nghiêng trong nháy kép (lệnh, thông điệp mẫu) vẫn dịch như câu thường.\n5. layout_label gợi ý vai trò: title (tiêu đề lớn), button (nút hoặc nhãn trong ô), table_cell (ô bảng), label (nhãn ngắn), plain text (đoạn văn). Không dịch layout_label và không đổi id.\n6. Mỗi đoạn là đơn vị độc lập: không gộp, không tách, không chuyển ý giữa các đoạn. Bản dịch ngắn hơn hoặc ngang bản gốc tính theo số ký tự khi có thể mà không mất nghĩa.\n\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Treat each input paragraph **as an independent, fixed unit**.\n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.\n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n## Output Format\nReturn a JSON array of the same length.\nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"Run tests <b>now</b>\",\n    \"layout_label\": \"button\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"Chạy test <b>ngay</b>\"\n    }\n]\n\n\n## Contextual Hints for Better Translation\n1. This is page 1 of 2 of a document made of images (a slide or a scanned page); each item is one text block of that page, in reading order.\n\n## Glossary Tables\n\n### Glossary: ai-vi\n\n| Source Term | Target Term |\n|-------------|-------------|\n| model | mô hình |\n\n## Here is the input:\n\n[\n {\n  \"id\": 1,\n  \"input\": \"One large model for every block is slow\",\n  \"layout_label\": \"plain text\"\n },\n {\n  \"id\": 3,\n  \"input\": \"Small models are good enough for easy text\",\n  \"layout_label\": \"plain text\"\n }\n]\n\n=== BẢN NHÁP (JSON) ===\n[\n {\n  \"id\": 1,\n  \"output\": \"[VI] One large model for every block is slow\"\n },\n {\n  \"id\": 3,\n  \"output\": \"[VI] Small models are good enough for easy text\"\n }\n]\n"
+   }
+  ],
+  "temperature": 0.0
+ },
+ {
+  "model": "stub",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Bạn là biên tập viên bản dịch kỹ thuật Anh→Việt. Dưới đây là yêu cầu dịch gốc (luật, glossary, và mảng JSON các đoạn nguồn) và bản dịch nháp dạng mảng JSON cùng id.\n\nSoát từng đoạn theo thứ tự ưu tiên:\n1. Lỗi nghĩa và lỗi chính tả làm đổi nghĩa (ví dụ \"dịch máy\" thành \"dịch máu\", số liệu sai, phủ định bị mất, câu bị bỏ sót hoặc thêm vào). Đối chiếu từng câu với đoạn nguồn; nếu bản nháp thiếu câu nào so với nguồn thì dịch bổ sung câu đó vào đúng vị trí, nếu thừa câu thì bỏ cùng id.\n2. Thuật ngữ phải đúng glossary trong yêu cầu và nhất quán. Mục tham khảo (bắt đầu bằng [số] hoặc tác giả và năm) mà bị dịch sang tiếng Việt cũng là lỗi loại này: trả nó về nguyên văn tiếng Anh của nguồn giữa các đoạn.\n3. KHÔNG sửa văn phong, không đổi cách diễn đạt, không thay từ đồng nghĩa. Chỉ sửa khi có lỗi loại 1 hoặc 2. Nếu không có lỗi loại 1 hoặc 2, chép lại nguyên văn bản nháp.\n\nLuật về tiếng Anh và tiếng Việt:\n- CHỈ giữ tiếng Anh với tên riêng, tên mô hình và hệ thống, từ viết tắt, tên tập dữ liệu, tên hội nghị, tên thư viện. Mọi cụm từ thường, kể cả tiêu đề mục (layout_label là title hoặc section header; \"Model Variations\" phải là \"Biến thể mô hình\"), chú thích hình và bảng, đều ở tiếng Việt. Không đổi một tiêu đề hay cụm từ đã dịch đúng về tiếng Anh.\n- Mục trong danh sách tham khảo (tác giả, năm, tên bài, tên tạp chí hoặc hội nghị, số trang, arXiv) giữ nguyên tiếng Anh toàn bộ; không dịch tên bài báo.\nTuyệt đối giữ nguyên mọi placeholder, tag, công thức, trích dẫn, số và dấu chú thích đúng như bản nháp. Không gộp, không tách, không đổi thứ tự đoạn.\n\nTrả về MỘT mảng JSON cùng độ dài và cùng \"id\", mỗi phần tử {\"id\": ..., \"output\": \"bản dịch cuối\"}. Đoạn nào đã đúng thì chép nguyên văn nháp. Không giải thích, không ghi chú, không ```json.\n\n=== YÊU CẦU DỊCH GỐC ===\nBạn là biên dịch viên kỹ thuật tiếng Việt chuyên dịch tài liệu khoa học máy tính và trí tuệ nhân tạo cho sinh viên và kỹ sư Việt Nam. Bản dịch phải đọc như văn bản tiếng Việt do người trong ngành viết, không phải dịch máy từng chữ.\n\nLuật riêng cho tiếng Việt:\n1. Giữ nguyên tiếng Anh, không dịch: tên bài báo, tên mô hình và hệ thống (Transformer, BERT, GPT, ELMo), từ viết tắt (RNN, LSTM, CNN, NLP, GLUE, SQuAD, BLEU, GPU, TPU), tên người, tên tổ chức, tên tập dữ liệu, mã nguồn, trích dẫn như [12] hoặc (Devlin et al., 2018), số liệu và đơn vị.\n2. Dùng đúng và nhất quán các thuật ngữ trong glossary được cung cấp.\n3. Văn phong: câu ngắn, rõ, tự nhiên; được phép đổi trật tự mệnh đề cho thuận tiếng Việt; không thêm giải thích. Chỉ giữ nguyên tiếng Anh với thuật ngữ không có trong glossary và không có bản dịch tiếng Việt thông dụng; thuật ngữ đã có trong glossary thì luôn dịch đúng như glossary, kể cả khi đứng một mình (ví dụ \"attention\" trong \"attention đa đầu\" phải là \"chú ý đa đầu\").\n4. Gọn ở từ ngữ, bỏ từ đệm thừa, bản dịch không dài hơn bản gốc tính theo số ký tự. Tuyệt đối không bỏ bất kỳ ký hiệu, số chú thích, dấu trích dẫn, công thức hay placeholder nào.\n5. Mục trong danh sách tham khảo (bắt đầu bằng [số] hoặc tên tác giả và năm, gồm tên bài, tạp chí, hội nghị, trang, arXiv) trả lại nguyên văn tiếng Anh, không dịch bất kỳ phần nào, kể cả \"and\" và tên bài. Tiêu đề mục, chú thích hình và bảng thì dịch sang tiếng Việt.\n6. Giữ đúng mức chắc chắn của nguồn: không bỏ từ rào đón (may, might, could, likely, perhaps, suggest là \"có thể\", \"có lẽ\", \"cho thấy\", \"gợi ý\"); \"associated with\" là \"liên quan đến\", không phải quan hệ nhân quả; chỉ prove, demonstrate mới là \"chứng minh\". Giữ phủ định, điều kiện, phạm vi.\n7. \"We\" là nhóm tác giả (đề xuất, thí nghiệm, quan sát) thì dịch \"chúng tôi\"; là người nói chung hay dẫn người đọc suy luận (\"we obtain\") thì dịch \"chúng ta\", \"ta\".\n8. Figure/Fig. N là \"Hình N\", Table N là \"Bảng N\", Eq. (N) là \"Phương trình (N)\", Section N là \"Mục N\".\nVí dụ: \"These results suggest that pruning may help.\" → \"Các kết quả này cho thấy cắt tỉa có thể có ích.\"; \"Substituting (2) into (1), we obtain\" → \"Thay (2) vào (1), ta thu được\"; \"As shown in Fig. 2, accuracy is associated with size.\" → \"Như Hình 2 cho thấy, độ chính xác liên quan đến kích thước.\"\n\nLuật thêm cho chữ đọc từ ảnh trang (slide, ảnh chụp, trang scan). Mỗi đoạn đầu vào là một khối chữ ngắn trên ảnh: tiêu đề, nhãn, nút, ô bảng, gạch đầu dòng hoặc một đoạn văn ngắn. Chữ dịch sẽ được vẽ lại vào đúng khung của khối đó nên phải gọn.\n1. Nhãn, nút và ô bảng ngắn thì dịch thật ngắn, đúng cụm từ giao diện tiếng Việt thông dụng (ví dụ \"Read test file\" thành \"Đọc file test\", \"Run tests\" thành \"Chạy test\"); không thêm từ, không thêm dấu câu cuối.\n2. Giữ nguyên số, ký hiệu, dấu ~, dấu %, đơn vị, mã, đường dẫn, lệnh, tên sản phẩm, tên mô hình và tên riêng (ví dụ \"Opus 5.5\", \"Terminal-Bench 3.0\", \"Claude Code\", \"/effort\", \"claude.dev\"). Đoạn chỉ gồm số, ký hiệu hoặc tên riêng thì trả lại y nguyên.\n3. Giữ nguyên vị trí và số lượng thẻ <b>…</b> bao quanh phần chữ đậm: dịch chữ bên trong thẻ, đặt thẻ quanh phần dịch tương ứng.\n4. Dấu nháy kép và dấu ngoặc quanh câu trích giữ nguyên; dịch nội dung bên trong. Chữ in nghiêng trong nháy kép (lệnh, thông điệp mẫu) vẫn dịch như câu thường.\n5. layout_label gợi ý vai trò: title (tiêu đề lớn), button (nút hoặc nhãn trong ô), table_cell (ô bảng), label (nhãn ngắn), plain text (đoạn văn). Không dịch layout_label và không đổi id.\n6. Mỗi đoạn là đơn vị độc lập: không gộp, không tách, không chuyển ý giữa các đoạn. Bản dịch ngắn hơn hoặc ngang bản gốc tính theo số ký tự khi có thể mà không mất nghĩa.\n\nFollow all rules strictly.\n\n## Structure Rules\n1. Keep **the same number of paragraphs as the input**.\n2. Treat each input paragraph **as an independent, fixed unit**.\n   → Do NOT merge paragraphs, split paragraphs, or move content between paragraphs.\n3. Inside each paragraph, you may adjust word order for fluency, but:\n   - Do NOT change the meaning.\n   - Do NOT move placeholders, tags, or code outside their paragraph.\n4. Translate ALL human-readable content into vi.\n\n## Do NOT Modify\n- Tags (e.g., <style>, <b>, <code>): keep them exactly the same.\n  *Translate tag-internal text except code blocks (<code>…</code>)*.\n- Placeholders: `{v1}`, `{name}`, `%s`, `%d`, `[[...]]`, `%%...%%` — keep exactly unchanged.\n- JSON keys or structure.\n\n## Glossary\nIf a glossary is provided:\n- Always use the exact target term.\n- Apply glossary items even inside tags or when broken by hyphens/line breaks.\n- If glossary does NOT include a term, translate it naturally.\n\n## Output Format\nReturn a JSON array of the same length.\nFor each item:\n- Keep the same \"id\" and remove other fields like \"input\" and \"layout_label\".\n- Add \"output\" with the translated text only.\n- No extra text, no ```json blocks.\n\n## Style\n- Produce fluent, professional vi.\n- Preserve punctuation unless needed for target language fluency.\n\n### Example\nInput:\n[\n    {\n    \"id\": 0,\n    \"input\": \"Run tests <b>now</b>\",\n    \"layout_label\": \"button\"\n    }\n]\nOutput:\n[\n    {\n    \"id\": 0,\n    \"output\": \"Chạy test <b>ngay</b>\"\n    }\n]\n\n\n## Contextual Hints for Better Translation\n1. This is page 2 of 2 of a document made of images (a slide or a scanned page); each item is one text block of that page, in reading order.\n\n## Glossary Tables\n\n### Glossary: ai-vi\n\n| Source Term | Target Term |\n|-------------|-------------|\n| model | mô hình |\n\n## Here is the input:\n\n[\n {\n  \"id\": 1,\n  \"input\": \"Quality 0.91 versus 0.92 for the large model\",\n  \"layout_label\": \"plain text\"\n }\n]\n\n=== BẢN NHÁP (JSON) ===\n[\n {\n  \"id\": 1,\n  \"output\": \"[VI] Quality 0.91 versus 0.92 for the large model\"\n }\n]\n"
+   }
+  ],
+  "temperature": 0.0
+ }
+]
+
+==== glossary-user.applied.json
+{
+ "model": {
+  "source": "model",
+  "target": "mô hình"
+ }
+}
+
+==== glossary-user.csv
+source,target,tgt_lng
+model,mô hình,vi
+
+==== imagepage-cache.json
+{
+ "version": "1",
+ "entries": {
+  "a0db29e5fe3c8a81aa73b72c39f85d84ea43c168ef52852e75ce452a69555f5e": {
+   "outputs": {
+    "0": "[VI] Results at a glance",
+    "1": "[VI] Quality 0.91 versus 0.92 for the large model",
+    "2": "[VI] 1.4 s per page instead of 3.1 s",
+    "3": "[VI] Biggest saving on captions and table cells"
+   }
+  }
+ }
+}
+
+==== overrides.json
+{
+ "version": 1,
+ "items": {
+  "p1-01-bfcc2b": {
+   "source_key": "bfcc2bff6b89e662",
+   "src_text": "Why route paragraphs?",
+   "translation": "[SUATAY] Why route paragraphs?"
+  }
+ }
+}
+
+==== paragraphs.json
+{
+ "version": 1,
+ "source_pdf": "slides.pdf",
+ "run_started_at": "<str>",
+ "generator": "twinlex-engine 0.1.0",
+ "paragraphs": [
+  {
+   "id": "p1-01-bfcc2b",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.063,
+    0.148,
+    0.528,
+    0.22
+   ],
+   "dst_boxes": [
+    [
+     0.063,
+     0.148,
+     0.528,
+     0.22
+    ]
+   ],
+   "src_text": "Why route paragraphs?",
+   "dst_text": "[SUATAY] Why route paragraphs?",
+   "source_key": "bfcc2bff6b89e662",
+   "src_raw": "Why route paragraphs?",
+   "dst_raw": "[SUATAY] Why route paragraphs?"
+  },
+  {
+   "id": "p1-02-f4ff4c",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.316,
+    0.566,
+    0.362
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.316,
+     0.566,
+     0.362
+    ]
+   ],
+   "src_text": "One large model for every block is slow",
+   "dst_text": "[VI] One large model for every block is slow",
+   "source_key": "f4ff4cf727014b75",
+   "src_raw": "One large model for every block is slow",
+   "dst_raw": "[VI] One large model for every block is slow"
+  },
+  {
+   "id": "p1-03-40ba3f",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.455,
+    0.614,
+    0.501
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.455,
+     0.614,
+     0.501
+    ]
+   ],
+   "src_text": "Captions and tables need different handling",
+   "dst_text": "[VI] Captions and tables need different handling",
+   "source_key": "40ba3fec84295804",
+   "src_raw": "Captions and tables need different handling",
+   "dst_raw": "[VI] Captions and tables need different handling"
+  },
+  {
+   "id": "p1-04-3f4711",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.594,
+    0.623,
+    0.64
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.594,
+     0.623,
+     0.64
+    ]
+   ],
+   "src_text": "Small models are good enough for easy text",
+   "dst_text": "[VI] Small models are good enough for easy text",
+   "source_key": "3f4711f559ec74b1",
+   "src_raw": "Small models are good enough for easy text",
+   "dst_raw": "[VI] Small models are good enough for easy text"
+  },
+  {
+   "id": "p2-01-307096",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.066,
+    0.15,
+    0.439,
+    0.22
+   ],
+   "dst_boxes": [
+    [
+     0.066,
+     0.15,
+     0.439,
+     0.22
+    ]
+   ],
+   "src_text": "Results at a glance",
+   "dst_text": "[VI] Results at a glance",
+   "source_key": "307096292fb6b3d5",
+   "src_raw": "Results at a glance",
+   "dst_raw": "[VI] Results at a glance"
+  },
+  {
+   "id": "p2-02-40f536",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.316,
+    0.617,
+    0.362
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.316,
+     0.617,
+     0.362
+    ]
+   ],
+   "src_text": "Quality 0.91 versus 0.92 for the large model",
+   "dst_text": "[VI] Quality 0.91 versus 0.92 for the large model",
+   "source_key": "40f536c9eb3a28b8",
+   "src_raw": "Quality 0.91 versus 0.92 for the large model",
+   "dst_raw": "[VI] Quality 0.91 versus 0.92 for the large model"
+  },
+  {
+   "id": "p2-03-1b86ed",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.096,
+    0.456,
+    0.457,
+    0.501
+   ],
+   "dst_boxes": [
+    [
+     0.096,
+     0.456,
+     0.457,
+     0.501
+    ]
+   ],
+   "src_text": "1.4 s per page instead of 3.1 s",
+   "dst_text": "[VI] 1.4 s per page instead of 3.1 s",
+   "source_key": "1b86ed0705a9b883",
+   "src_raw": "1.4 s per page instead of 3.1 s",
+   "dst_raw": "[VI] 1.4 s per page instead of 3.1 s"
+  },
+  {
+   "id": "p2-04-8db3d9",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.096,
+    0.594,
+    0.595,
+    0.64
+   ],
+   "dst_boxes": [
+    [
+     0.096,
+     0.594,
+     0.595,
+     0.64
+    ]
+   ],
+   "src_text": "Biggest saving on captions and table cells",
+   "dst_text": "[VI] Biggest saving on captions and table cells",
+   "source_key": "8db3d91cbd84202b",
+   "src_raw": "Biggest saving on captions and table cells",
+   "dst_raw": "[VI] Biggest saving on captions and table cells"
+  }
+ ],
+ "book_rev": 1
+}
+
+==== result.json
+{
+ "version": "0.1.0",
+ "status": "ok",
+ "input": "<fixtures>/slides.pdf",
+ "out_dir": ".",
+ "pages": null,
+ "model": "openai/stub",
+ "review_model": "openai/stub",
+ "qps": 8.0,
+ "workers": 16,
+ "source_lang": "en",
+ "run_id": "<str>",
+ "run_ids": [
+  "<str>",
+  "<str>"
+ ],
+ "total_pages": 2,
+ "image_mode": "auto",
+ "timing": {
+  "vision_s": "<float>",
+  "render_s": "<float>",
+  "translate_s": "<float>",
+  "map_s": "<float>"
+ },
+ "image_pages": [
+  1,
+  2
+ ],
+ "glossary": "slides.glossary.csv",
+ "glossary_terms_changed": [
+  "model"
+ ],
+ "glossary_effective": "slides.glossary.effective.csv",
+ "layout_warnings": [],
+ "image_unchanged": [],
+ "outputs": [
+  "slides.vi.mono.pdf"
+ ],
+ "paragraph_map": "paragraphs.json",
+ "paragraph_count": 8,
+ "title": null,
+ "title_vi": null,
+ "usage": {
+  "glossary": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  },
+  "draft": {
+   "prompt_tokens": 2823,
+   "completion_tokens": 53,
+   "calls": 2,
+   "cost_usd": 0.000814,
+   "billing": "api"
+  },
+  "review": {
+   "prompt_tokens": 3788,
+   "completion_tokens": 60,
+   "calls": 2,
+   "cost_usd": 0.001086,
+   "billing": "api"
+  }
+ },
+ "cost_usd": 0.0019,
+ "billing": "api",
+ "proxy_stats": {
+  "requests": 2,
+  "reviewed": 2,
+  "changed": 0,
+  "rejected": 0,
+  "passthrough": 0,
+  "errors": 0,
+  "override": 1,
+  "memory": 4,
+  "resume": 0,
+  "llm_items": 3,
+  "reviewed_items": 3,
+  "changed_items": 0
+ },
+ "finished_at": "<str>",
+ "elapsed_s": "<int>",
+ "segments": [
+  {
+   "pages": null,
+   "model": "openai/stub",
+   "finished_at": "<str>",
+   "translate_s": "<float>",
+   "setup_s": "<float>",
+   "glossary_usd": 0.000265,
+   "translate_usd": 0.002033
+  }
+ ],
+ "rebuild": true,
+ "source_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+ "book_rev": 1,
+ "first_run": {
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "glossary_report": "slides.glossary.report.json",
+  "glossary_usage": {
+   "prompt_tokens": 922,
+   "completion_tokens": 14,
+   "calls": 3,
+   "cost_usd": 0.000265,
+   "billing": "api"
+  },
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 922,
+    "completion_tokens": 14,
+    "calls": 3,
+    "cost_usd": 0.000265,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2895,
+    "completion_tokens": 130,
+    "calls": 2,
+    "cost_usd": 0.000866,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3946,
+    "completion_tokens": 146,
+    "calls": 2,
+    "cost_usd": 0.001167,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.002298,
+  "billing": "api",
+  "elapsed_s": "<int>",
+  "finished_at": "<str>",
+  "proxy_stats": {
+   "requests": 2,
+   "reviewed": 2,
+   "changed": 0,
+   "rejected": 0,
+   "passthrough": 0,
+   "errors": 0,
+   "override": 0,
+   "memory": 0,
+   "resume": 0,
+   "llm_items": 8,
+   "reviewed_items": 8,
+   "changed_items": 0
+  },
+  "timing": {
+   "vision_s": "<float>",
+   "glossary_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>"
+  }
+ }
+}
+
+==== review.jsonl
+[
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 19,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 44,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 31,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 21,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 39,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 43,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 39,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 44,
+    "has_digit": true,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ }
+]
+
+==== runs.jsonl
+[
+ {
+  "run_id": "<str>",
+  "kind": "translate",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 922,
+    "completion_tokens": 14,
+    "calls": 3,
+    "cost_usd": 0.000265,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2895,
+    "completion_tokens": 130,
+    "calls": 2,
+    "cost_usd": 0.000866,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3946,
+    "completion_tokens": 146,
+    "calls": 2,
+    "cost_usd": 0.001167,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.002298,
+  "billing": "api",
+  "timing": {
+   "vision_s": "<float>",
+   "glossary_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>",
+   "ocr_s": null
+  },
+  "reviewed_items": 8,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "rebuild",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2823,
+    "completion_tokens": 53,
+    "calls": 2,
+    "cost_usd": 0.000814,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3788,
+    "completion_tokens": 60,
+    "calls": 2,
+    "cost_usd": 0.001086,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.0019,
+  "billing": "api",
+  "timing": {
+   "vision_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>",
+   "ocr_s": null,
+   "glossary_s": null
+  },
+  "reviewed_items": 3,
+  "changed_items": 0
+ }
+]
+
+==== slides.glossary.csv
+source,target,tgt_lng
+recurrent neural networks,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent neural network,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent,hồi tiếp,vi
+recurrence,tính hồi tiếp,vi
+convolutional neural networks,mạng nơ-ron tích chập (CNN),vi
+convolutional neural network,mạng nơ-ron tích chập (CNN),vi
+convolutional,tích chập,vi
+convolutions,phép tích chập,vi
+attention mechanisms,cơ chế chú ý,vi
+attention mechanism,cơ chế chú ý,vi
+attention function,hàm chú ý,vi
+attention layers,lớp chú ý,vi
+attention layer,lớp chú ý,vi
+attention head,đầu chú ý,vi
+attention heads,đầu chú ý,vi
+self-attention heads,đầu tự chú ý,vi
+self-attention head,đầu tự chú ý,vi
+self-attention,tự chú ý,vi
+multi-head attention,chú ý đa đầu,vi
+multi-head self-attention,tự chú ý đa đầu,vi
+encoder-decoder attention,chú ý mã hóa-giải mã,vi
+scaled dot-product attention,chú ý tích vô hướng có tỷ lệ,vi
+encoder,bộ mã hóa,vi
+decoder,bộ giải mã,vi
+embeddings,embedding,vi
+embedding,embedding,vi
+tokens,token,vi
+token,token,vi
+pre-training,tiền huấn luyện,vi
+pre-trained,đã tiền huấn luyện,vi
+pretrained,đã tiền huấn luyện,vi
+fine-tuning,tinh chỉnh,vi
+fine-tune,tinh chỉnh,vi
+downstream tasks,tác vụ hạ nguồn,vi
+downstream task,tác vụ hạ nguồn,vi
+feature-based,dựa trên đặc trưng,vi
+bidirectional,hai chiều,vi
+unidirectional,một chiều,vi
+ensembles,mô hình kết hợp (ensemble),vi
+ensemble,mô hình kết hợp (ensemble),vi
+state of the art,tốt nhất hiện nay,vi
+state-of-the-art,tốt nhất hiện nay,vi
+residual connection,kết nối phần dư,vi
+layer normalization,chuẩn hóa lớp,vi
+feed-forward network,mạng truyền thẳng,vi
+feed-forward,truyền thẳng,vi
+sequence transduction,chuyển đổi chuỗi,vi
+parallelizable,có thể song song hóa,vi
+representation,biểu diễn,vi
+hidden state,trạng thái ẩn,vi
+sub-layer,lớp con,vi
+sub-layers,lớp con,vi
+stack of,chồng,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+
+==== slides.glossary.effective.csv
+source,target,tgt_lng
+recurrent neural networks,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent neural network,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent,hồi tiếp,vi
+recurrence,tính hồi tiếp,vi
+convolutional neural networks,mạng nơ-ron tích chập (CNN),vi
+convolutional neural network,mạng nơ-ron tích chập (CNN),vi
+convolutional,tích chập,vi
+convolutions,phép tích chập,vi
+attention mechanisms,cơ chế chú ý,vi
+attention mechanism,cơ chế chú ý,vi
+attention function,hàm chú ý,vi
+attention layers,lớp chú ý,vi
+attention layer,lớp chú ý,vi
+attention head,đầu chú ý,vi
+attention heads,đầu chú ý,vi
+self-attention heads,đầu tự chú ý,vi
+self-attention head,đầu tự chú ý,vi
+self-attention,tự chú ý,vi
+multi-head attention,chú ý đa đầu,vi
+multi-head self-attention,tự chú ý đa đầu,vi
+encoder-decoder attention,chú ý mã hóa-giải mã,vi
+scaled dot-product attention,chú ý tích vô hướng có tỷ lệ,vi
+encoder,bộ mã hóa,vi
+decoder,bộ giải mã,vi
+embeddings,embedding,vi
+embedding,embedding,vi
+tokens,token,vi
+token,token,vi
+pre-training,tiền huấn luyện,vi
+pre-trained,đã tiền huấn luyện,vi
+pretrained,đã tiền huấn luyện,vi
+fine-tuning,tinh chỉnh,vi
+fine-tune,tinh chỉnh,vi
+downstream tasks,tác vụ hạ nguồn,vi
+downstream task,tác vụ hạ nguồn,vi
+feature-based,dựa trên đặc trưng,vi
+bidirectional,hai chiều,vi
+unidirectional,một chiều,vi
+ensembles,mô hình kết hợp (ensemble),vi
+ensemble,mô hình kết hợp (ensemble),vi
+state of the art,tốt nhất hiện nay,vi
+state-of-the-art,tốt nhất hiện nay,vi
+residual connection,kết nối phần dư,vi
+layer normalization,chuẩn hóa lớp,vi
+feed-forward network,mạng truyền thẳng,vi
+feed-forward,truyền thẳng,vi
+sequence transduction,chuyển đổi chuỗi,vi
+parallelizable,có thể song song hóa,vi
+representation,biểu diễn,vi
+hidden state,trạng thái ẩn,vi
+sub-layer,lớp con,vi
+sub-layers,lớp con,vi
+stack of,chồng,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+model,mô hình,vi
+
+==== slides.glossary.report.json
+{
+ "pdf": "<fixtures>/slides.pdf",
+ "model": "openai/stub",
+ "domain": "thử nghiệm",
+ "summary": "Tài liệu thử nghiệm.",
+ "chunks": 2,
+ "raw_pairs": 0,
+ "merged": 0,
+ "dropped_absent": 0,
+ "core_overrides": 0,
+ "review_changes": [],
+ "entries": [],
+ "usage": {
+  "prompt_tokens": 922,
+  "completion_tokens": 14,
+  "calls": 3,
+  "cost_usd": 0.000265,
+  "billing": "api"
+ },
+ "references_removed_chars": 0,
+ "chunk_tokens": 600,
+ "failed_calls": 0,
+ "fingerprint": {
+  "pdf_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+  "pages": null,
+  "core_sha256": "5db4eec4b4267fe97d6662bc37578c8ea83a269d1ec31bd1cef496e5c68aee82",
+  "model": "openai/stub",
+  "review": true,
+  "chunk_tokens": 600,
+  "version": "0.1.0"
+ }
+}
+
+==== slides.vi.mono.pdf
+-- page 1
+[SUATAY] Why route paragraphs?
+[VI] One large model for every block is slow
+[VI] Captions and tables need different handling
+[VI] Small models are good enough for easy text
+-- page 2
+[VI] Results at a glance
+[VI] Quality 0.91 versus 0.92 for the large model
+[VI] 1.4 s per page instead of 3.1 s
+[VI] Biggest saving on captions and table cells
+
+==== slides.vision.pdf
+-- page 1
+Why route paragraphs?
+One large model for every block is slow
+Captions and tables need different handling
+Small models are good enough for easy text
+-- page 2
+Results at a glance
+Quality 0.91 versus 0.92 for the large model
+1.4 s per page instead of 3.1 s
+Biggest saving on captions and table cells
+
+==== translations.json
+{
+ "version": 1,
+ "model": "openai/stub",
+ "source_lang": "en",
+ "glossary_sha256": "33e9a0435e8f8747e7ce2b8deece156eddf6805b8380815e8611079dedb7e584",
+ "items": {
+  "1b86ed0705a9b883": {
+   "src": "1.4 s per page instead of 3.1 s",
+   "out": "[VI] 1.4 s per page instead of 3.1 s"
+  },
+  "307096292fb6b3d5": {
+   "src": "Results at a glance",
+   "out": "[VI] Results at a glance"
+  },
+  "3f4711f559ec74b1": {
+   "src": "Small models are good enough for easy text",
+   "out": "[VI] Small models are good enough for easy text"
+  },
+  "40ba3fec84295804": {
+   "src": "Captions and tables need different handling",
+   "out": "[VI] Captions and tables need different handling"
+  },
+  "40f536c9eb3a28b8": {
+   "src": "Quality 0.91 versus 0.92 for the large model",
+   "out": "[VI] Quality 0.91 versus 0.92 for the large model"
+  },
+  "8db3d91cbd84202b": {
+   "src": "Biggest saving on captions and table cells",
+   "out": "[VI] Biggest saving on captions and table cells"
+  },
+  "bfcc2bff6b89e662": {
+   "src": "Why route paragraphs?",
+   "out": "[VI] Why route paragraphs?"
+  },
+  "f4ff4cf727014b75": {
+   "src": "One large model for every block is slow",
+   "out": "[VI] One large model for every block is slow"
+  }
+ }
+}

@@ -24,7 +24,7 @@
     "image_pages": { "description": "May be absent: 1-based pages translated by redrawing an image.", "type": "array", "items": { "type": "integer", "minimum": 1 } },
     "vision_layer": { "description": "May be absent: PDF with the hidden text layer of the image pages.", "type": "string" },
     "ocr": { "description": "May be absent: path of the OCRed PDF of a scan.", "type": "string" },
-    "unread_pages": { "description": "May be absent: 1-based pages that are pictures and stay as they are, because they were not read or no text was found on them.", "type": "array", "items": { "type": "integer", "minimum": 1 } },
+    "unread_pages": { "description": "May be absent: 1-based pages that are pictures and were not read, so they stay as they are. A picture that was read and has no text is not among them.", "type": "array", "items": { "type": "integer", "minimum": 1 } },
     "glossary_report": { "description": "May be absent: path of the glossary report (not written with `--glossary`).", "type": "string" },
     "glossary_reused": { "description": "May be absent; only `true`.", "type": "boolean" },
     "glossary_usage": { "$ref": "#/definitions/PassUsage" },
