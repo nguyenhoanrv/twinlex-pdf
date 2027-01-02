@@ -304,19 +304,45 @@ fn the_embedding_model_has_one_address() {
     }
 }
 
-/// Recorded from the Python core, which made the indexes of the books users already have.
+/// A passage about each of five subjects, and a question about the one of the same place.
+const PASSAGES: [&str; 5] = [
+    "The rate limiter uses a token bucket: every request takes a token, and a full bucket allows a short burst.",
+    "Gradient descent follows the direction of steepest descent and converges slowly in narrow valleys.",
+    "レート制限とは別に、翻訳では用語集を使って訳語を統一する。",
+    "The kidneys filter the blood and keep the balance of water and salts in the body.",
+    "Simulated annealing accepts a worse point with a probability that falls with the temperature.",
+];
+const QUESTIONS: [&str; 5] = [
+    "how does rate limiting work",
+    "vì sao gradient descent chậm trong thung lũng hẹp?",
+    "訳語を統一するにはどうすればよいか",
+    "cơ quan nào lọc máu?",
+    "when does simulated annealing take a step that is worse",
+];
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(a, b)| a * b).sum() // both have length 1
+}
+
+/// ONNX Runtime multiplies the numbers of the quantised model with other code on other processors: on an Apple M4 (SME2) it rounds them row by
+/// row, elsewhere all with one scale. The vectors then differ by a cosine of up to 0.005. The recorded ones are of the second kind. With 43
+/// questions about a real book both kinds found the right page equally often (36 and 35 of 36), also in an index of the other kind, but not
+/// always with the same eight passages in the same order. So this asks for what a user needs: a question finds its passage, also in the index
+/// of a library that came from another computer.
 #[test]
 #[ignore = "needs the embedding model in the user's cache"]
-fn the_real_model_gives_the_recorded_vectors() {
+fn the_real_model_finds_the_passage_also_in_an_index_of_another_computer() {
     let model = E5::open(&crate::downloads::home().unwrap().join(EMBEDDING_MODEL.folder)).unwrap();
-    let passages = ["The rate limiter uses a token bucket.", "レート制限はトークンバケットを使う"];
-    let mut vectors = model.embed(&passages, Kind::Passage).unwrap();
-    vectors.extend(model.embed(&["how does rate limiting work"], Kind::Query).unwrap());
-    let wanted = [[0.00929, -0.006, -0.01325, -0.1424], [0.06718, -0.01921, -0.00649, -0.05945], [0.02292, -0.06462, -0.05923, -0.07182]];
-    for (vector, wanted) in vectors.iter().zip(wanted) {
-        assert_eq!(vector.len(), model.width());
-        assert!(vector.iter().zip(wanted).all(|(a, b): (&f32, f32)| (a - b).abs() < 1e-3), "{:?}", &vector[..4]);
+    let mut here = model.embed(&PASSAGES, Kind::Passage).unwrap();
+    here.extend(model.embed(&QUESTIONS, Kind::Query).unwrap());
+    let there: Vec<Vec<f32>> = serde_json::from_str(include_str!("fixtures/e5-vectors.json")).unwrap();
+    let same: Vec<f32> = here.iter().zip(&there).map(|(here, there)| cosine(here, there)).collect();
+    assert!(same.len() == here.len() && same.iter().all(|same| *same > 0.99), "{same:?}");
+    for (questions, index) in [(&here, &here), (&here, &there), (&there, &here)] {
+        for (at, question) in questions[PASSAGES.len()..].iter().enumerate() {
+            let scores: Vec<f32> = index[..PASSAGES.len()].iter().map(|passage| cosine(question, passage)).collect();
+            let best = (0..scores.len()).max_by(|a, b| scores[*a].total_cmp(&scores[*b]));
+            assert_eq!(best, Some(at), "{}: {scores:?}", QUESTIONS[at]);
+        }
     }
-    let cosine = |at: usize| vectors[at].iter().zip(&vectors[2]).map(|(a, b)| a * b).sum::<f32>();
-    assert!((cosine(0) - 0.83193).abs() < 1e-3 && (cosine(1) - 0.80806).abs() < 1e-3, "{} {}", cosine(0), cosine(1));
 }
