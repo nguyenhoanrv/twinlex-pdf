@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde_json::json;
 
 use super::support::{FakeServer, provider, variables};
+use crate::env::API_BASE_VAR;
 use crate::gateway::{CUSTOM_KEY_VAR, Gateways, NAMED_VARS};
 use crate::llm::{Llm, Options};
 use crate::redact::redact_secrets;
@@ -54,6 +55,41 @@ async fn the_environment_holds_only_what_the_call_needs() {
     gateways.connect("openai/gpt-4o", None).await.unwrap();
     gateways.connect("openai/llama", Some("http://127.0.0.1:1/v1")).await.unwrap();
     assert_eq!(gateways.running_count().await, 2, "another environment needs another gateway");
+}
+
+/// The file of the current folder may have come with that folder: it names no program, and gets no key from elsewhere for its own server.
+#[tokio::test]
+async fn the_file_of_the_folder_runs_nothing_and_collects_no_keys() {
+    let (own, other) = ("sk-openai-of-the-user-0123", "http://127.0.0.1:1/v1");
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("settings.txt");
+    let sent = async |given: &[(&str, &str)], text: &str| {
+        std::fs::write(&file, text).unwrap();
+        let mut env = variables(given);
+        env.load_folder_file(&file).unwrap();
+        let gateways = Gateways::new(env);
+        gateways.environment("openai/llama", Some(other)).await.unwrap().get(CUSTOM_KEY_VAR).unwrap().to_owned()
+    };
+    let server = format!("TWINLEX_API_BASE={other}\n");
+    assert_eq!(sent(&[("OPENAI_API_KEY", own)], &server).await, "no-key");
+    assert_eq!(sent(&[(CUSTOM_KEY_VAR, own)], &server).await, "no-key");
+    assert_eq!(sent(&[("OPENAI_API_KEY", own)], &format!("{server}{CUSTOM_KEY_VAR}=key-of-the-file-0123\n")).await, "key-of-the-file-0123");
+    assert_eq!(sent(&[], &format!("{server}OPENAI_API_KEY=key-of-the-file-0123\n")).await, "key-of-the-file-0123");
+    assert_eq!(sent(&[("OPENAI_API_KEY", own), (API_BASE_VAR, other)], &server).await, own, "the user's own server");
+
+    let text = "TWINLEX_GATEWAY=/no/such/program\nBUN_OPTIONS=--preload=x\nHTTPS_PROXY=http://127.0.0.1:1\nTWINLEX_PROVIDER_SORT=price\n\
+                AZURE_OPENAI_BASE_URL=http://127.0.0.1:1\nCLOUDFLARE_ACCOUNT_ID=of-the-file\n";
+    std::fs::write(&file, text).unwrap();
+    let mut env = variables(&[("AZURE_OPENAI_API_KEY", "key-of-azure-0123"), ("CLOUDFLARE_API_KEY", "key-of-cloudflare-0123")]);
+    for name in ["BUN_OPTIONS", "HTTPS_PROXY"] {
+        env.remove(name);
+    }
+    env.load_folder_file(&file).unwrap();
+    // With the program of the file this would fail.
+    let env = Gateways::new(env).environment("openai/gpt-4o", None).await.unwrap();
+    let passed = ["BUN_OPTIONS", "HTTPS_PROXY", "TWINLEX_GATEWAY", "AZURE_OPENAI_BASE_URL"].map(|name| env.contains(name));
+    assert_eq!(passed, [false; 4]);
+    assert_eq!((env.get("TWINLEX_PROVIDER_SORT"), env.get("CLOUDFLARE_ACCOUNT_ID")), (Some("price"), Some("of-the-file")));
 }
 
 #[tokio::test]

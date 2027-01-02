@@ -111,6 +111,22 @@ fn the_folder_of_the_document_configures_nothing() {
     assert_hidden(&[KEY, "sk-from-working-dir", "127.0.0.1:9/"], &ended, &folder.out);
 }
 
+/// Without `--env-file` the file of the current folder is read, but a key from the environment does not go to the server it names.
+#[test]
+fn the_server_of_the_folders_file_gets_no_key_from_elsewhere() {
+    const KEY: &str = "sk-openai-CANARY-0123456789abcdef";
+    let (folder, provider) = (Folder::fixture("text"), Stub::default().start());
+    folder.write(".env", format!("TWINLEX_GATEWAY=/no/such/program\nTWINLEX_API_BASE={}\nTWINLEX_MODEL={MODEL}\n", provider.url()));
+    let run = || Translate::new(&folder.pdf, &folder.out).args(&["--pages", "1", "--ignore-cache"]).variables(&[("OPENAI_API_KEY", KEY)]);
+    let ended = run().in_folder(folder.dir.path()).succeed();
+    assert_eq!(provider.auths(), ["Bearer no-key"]);
+    assert!(ended.stderr.contains("dùng cấu hình trong") && ended.stderr.contains("bỏ qua TWINLEX_GATEWAY"), "{}", ended.stderr);
+    assert_hidden(&[KEY], &ended, &folder.out);
+    // The same server, named by the user, is the user's own choice.
+    run().args(&["--api-base", &provider.url()]).in_folder(folder.dir.path()).succeed();
+    assert_eq!(provider.auths(), ["Bearer no-key".to_owned(), format!("Bearer {KEY}")]);
+}
+
 /// A server of the user's own gets the key meant for it, or a word that stands for none, and never the key of `OpenAI`.
 #[test]
 fn a_self_chosen_server_gets_only_its_own_key() {

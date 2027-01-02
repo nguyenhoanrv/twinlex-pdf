@@ -23,12 +23,11 @@ use tokio::sync::{Mutex, OnceCell};
 use tokio::time::timeout;
 use twinlex_contracts::model_catalog::ProviderInfo;
 
-use crate::env::Env;
+use crate::env::{API_BASE_VAR, Env, PROGRAM_VAR};
 use crate::install::{self, GATEWAY};
 use crate::redact::{redact, register_secret};
 use crate::settings::provider_of;
 
-const PATH_VAR: &str = "TWINLEX_GATEWAY";
 pub const NAMED_VARS: &str = "TWINLEX_GATEWAY_ENV";
 pub const TIMEOUT_VAR: &str = "TWINLEX_GATEWAY_TIMEOUT_S";
 /// The key of a self-chosen OpenAI-compatible endpoint ("Khác" in the app). It is never `OPENAI_API_KEY`: a real key of OpenAI must not go
@@ -54,15 +53,15 @@ fn fail<T>(message: impl Into<String>) -> Result<T, GatewayError> {
 
 /// TWINLEX_GATEWAY, else the one in the app, else this repository's build.
 pub fn executable(env: &Env) -> Result<PathBuf, GatewayError> {
-    if let Some(chosen) = env.get(PATH_VAR).map(str::trim).filter(|chosen| !chosen.is_empty()) {
-        return if Path::new(chosen).is_file() { Ok(chosen.into()) } else { fail(format!("không có file {chosen} (biến {PATH_VAR})")) };
+    if let Some(chosen) = env.get(PROGRAM_VAR).map(str::trim).filter(|chosen| !chosen.is_empty()) {
+        return if Path::new(chosen).is_file() { Ok(chosen.into()) } else { fail(format!("không có file {chosen} (biến {PROGRAM_VAR})")) };
     }
     let bundled = install::bundle().map(|bundle| bundle.gateway());
     let built = || Some(install::repository()?.join("packages/gateway/dist").join(GATEWAY));
     bundled.filter(|path| path.is_file()).or_else(|| built().filter(|path| path.is_file())).ok_or_else(|| {
         GatewayError(format!(
             "không tìm thấy {GATEWAY}: cài lại ứng dụng, hoặc trong repo chạy `npm run build --workspace @twinlex/gateway`, hoặc đặt \
-             {PATH_VAR} trỏ tới file"
+             {PROGRAM_VAR} trỏ tới file"
         ))
     })
 }
@@ -206,7 +205,7 @@ impl Gateways {
 
     /// The environment without secrets and without the settings that [`Self::environment`] decides on.
     fn system_environment(&self) -> Env {
-        let mut env = self.variables.without_secrets();
+        let mut env = self.variables.for_programs();
         env.remove(NAMED_VARS);
         env.remove(CUSTOM_KEY_VAR);
         env
@@ -215,14 +214,16 @@ impl Gateways {
     /// The key for a self-chosen endpoint. When TWINLEX_CUSTOM_API_KEY is there, even empty (the app always writes it for "Khác"), it is that
     /// value, or a placeholder when empty, never another provider's key. An old configuration file has no such variable: its endpoint keeps
     /// receiving the key of the provider the model's name starts with (`OPENAI_API_KEY` for `openai/<name>`), as it always did.
+    /// An endpoint named by the file of the current folder receives only a key from that file.
     async fn custom_endpoint_key(&self, model: &str) -> Result<String, GatewayError> {
-        let key = match self.variables.get(CUSTOM_KEY_VAR) {
+        let may_have = |name: &str| !self.variables.is_from_folder(API_BASE_VAR) || self.variables.is_from_folder(name);
+        let key = match self.variables.get(CUSTOM_KEY_VAR).filter(|_| may_have(CUSTOM_KEY_VAR)) {
             Some(key) => Some(key.trim()),
             None => {
                 let prefix = provider_of(model);
                 let provider = self.providers().await?.iter().find(|provider| provider.prefix == prefix);
                 let field = provider.and_then(|provider| provider.fields.iter().find(|field| field.secret));
-                field.and_then(|field| self.variables.real(&field.name))
+                field.filter(|field| may_have(&field.name)).and_then(|field| self.variables.real(&field.name))
             }
         };
         Ok(key.filter(|key| !key.is_empty()).unwrap_or(NO_KEY).to_owned())

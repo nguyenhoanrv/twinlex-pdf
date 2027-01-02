@@ -1,7 +1,7 @@
 //! Runs the reading assistant on stdin and stdout until the app closes either of them, or asks this process to end.
 
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 #[cfg(unix)]
@@ -14,7 +14,7 @@ use crate::book::cache::BookIndexes;
 use crate::cancel::on_signal;
 use crate::cancel::{CancellationToken, take_stdin};
 use crate::downloads;
-use crate::env::Env;
+use crate::env::{API_BASE_VAR, Env, FOLDER_FILE};
 use crate::gateway::Gateways;
 use crate::json::line;
 use crate::redact::redact_secrets;
@@ -28,8 +28,8 @@ pub struct Args {
     #[arg(long, required = true)]
     stdio: bool,
     /// file biến môi trường chứa key (mặc định .env trong thư mục hiện tại)
-    #[arg(long, default_value = ".env")]
-    env_file: PathBuf,
+    #[arg(long)]
+    env_file: Option<PathBuf>,
     /// base URL máy chủ OpenAI-compatible tự chọn
     #[arg(long)]
     api_base: Option<String>,
@@ -76,11 +76,12 @@ pub fn read_lines(mut input: impl Read, mut hand_on: impl FnMut(Input)) {
 }
 
 pub async fn run(args: &Args, mut variables: Env) -> Result<(), String> {
-    if args.env_file.is_file() {
-        variables.load_file(&args.env_file).map_err(|e| format!("không đọc được file cấu hình {}: {e}", args.env_file.display()))?;
+    let file = args.env_file.as_deref();
+    variables.load(file).map_err(|e| format!("không đọc được file cấu hình {}: {e}", file.unwrap_or(Path::new(FOLDER_FILE)).display()))?;
+    if let Some(base) = args.api_base.as_ref().filter(|base| !base.is_empty()) {
+        variables.set(API_BASE_VAR, base);
     }
-    let chosen = |base: &String| !base.is_empty();
-    let api_base = args.api_base.clone().filter(chosen).or_else(|| variables.get("TWINLEX_API_BASE").map(str::to_owned).filter(chosen));
+    let api_base = variables.get(API_BASE_VAR).filter(|base| !base.is_empty()).map(str::to_owned);
     if api_base.is_none() {
         variables.adopt_legacy_openrouter_key();
     }

@@ -18,6 +18,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Nếu trước đây bạn đã chọn một lõi dịch riêng trong Cài đặt và đó là lõi của bản cũ, app dùng lõi có sẵn và báo một dòng ở mục Lõi dịch. Lựa chọn và file của bạn không bị xóa.
 - Dòng lệnh: bỏ lệnh `twinlex proxy`, vì lõi mới không còn proxy soát. Lượt soát vẫn chạy trong `twinlex translate`, kết quả ghi ở `review.jsonl`.
 - Dòng lệnh: `twinlex` không cần Python nữa, cách cài từ mã nguồn có trong README. `twinlex translate` bỏ `--port`, `--timeout` và phần tham số sau `--` dành cho pdf2zh_next.
+- Dòng lệnh: file `.env` của thư mục hiện tại không đặt được `TWINLEX_GATEWAY` nữa, và máy chủ ghi trong đó (`TWINLEX_API_BASE`) chỉ nhận key nằm trong cùng file. Muốn dùng key từ biến môi trường với máy chủ riêng thì chọn file bằng `--env-file` hoặc thêm `--api-base`.
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
 - Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
