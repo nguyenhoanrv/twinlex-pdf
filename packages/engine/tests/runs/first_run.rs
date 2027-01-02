@@ -36,12 +36,12 @@ pub fn shipped_fonts() -> Vec<String> {
     names.cloned().collect()
 }
 
-/// Puts files of this machine's cache into the one of `home`.
+/// Puts copies of files of this machine's cache into the one of `home`. No links: a test that writes to one would change the user's own file.
 pub fn provide(home: &Path, folder: &str, names: &[String]) -> io::Result<()> {
     let (from, to): (PathBuf, PathBuf) = (std::env::home_dir().unwrap().join(CACHE).join(folder), home.join(CACHE).join(folder));
     fs::create_dir_all(&to)?;
     for name in names {
-        fs::hard_link(from.join(name), to.join(name)).or_else(|_| fs::copy(from.join(name), to.join(name)).map(drop))?;
+        fs::copy(from.join(name), to.join(name))?;
     }
     Ok(())
 }
