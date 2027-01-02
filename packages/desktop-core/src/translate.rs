@@ -207,7 +207,7 @@ pub fn is_appimage_leak_var(name: &OsStr) -> bool {
 }
 
 /// Set for the core when the app runs from an AppImage (the removed `APPIMAGE` can no longer tell it): the mount path changes on every
-/// start, so the core keeps its bytecode cache under a stable path (`core-launch.py`).
+/// start. Only an earlier, Python core reads it, to keep its bytecode cache under a stable path.
 pub const APPIMAGE_MARKER: (&str, &str) = ("TWINLEX_APPIMAGE", "1");
 
 /// The app was started through an AppImage's `AppRun`: `APPDIR` is set for a mounted or extract-and-run AppImage (which also sets `APPIMAGE`)
