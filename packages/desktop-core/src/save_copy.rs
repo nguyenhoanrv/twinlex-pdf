@@ -40,7 +40,7 @@ fn write_replacing(out: &Path, fill: impl FnOnce(&Path) -> std::io::Result<()>) 
     let write = || -> std::io::Result<()> {
         let file = sidecar_files::file_beside(out, sidecar_files::DEFAULT_FILE_MODE)?.into_temp_path();
         fill(&file)?;
-        file.persist(out).map_err(|e| e.error)
+        sidecar_files::put_in_place(file, out)
     };
     write().map_err(|e| {
         // Windows refuses to replace a file another program holds open

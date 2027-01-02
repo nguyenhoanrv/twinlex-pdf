@@ -214,7 +214,16 @@ pub(crate) fn replace_with(target: &Path, bytes: &[u8], mode: u32) -> std::io::R
     let mut file = file_beside(target, mode)?;
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
-    file.persist(target).map(drop).map_err(|e| e.error)
+    put_in_place(file.into_temp_path(), target)
+}
+
+/// Moves a file from [`file_beside`] over `target`; it is deleted when that fails. Not `TempPath::persist`: on Windows that one is refused
+/// while another thread or program has the target open, which the standard library's rename is not.
+pub(crate) fn put_in_place(file: tempfile::TempPath, target: &Path) -> std::io::Result<()> {
+    let file = file.keep().map_err(|e| e.error)?;
+    fs::rename(&file, target).inspect_err(|_| {
+        let _ = fs::remove_file(&file);
+    })
 }
 
 static BACKUP_COUNTER: AtomicU64 = AtomicU64::new(0);
