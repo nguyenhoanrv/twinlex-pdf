@@ -22,13 +22,14 @@ const TRANSPORT: [&str; 2] = ["stream", "stream_options"];
 /// The log has a time on every line.
 const LOG: &str = "run.log";
 
-struct Paths([(String, &'static str); 4]);
+struct Paths(Vec<(String, String)>);
 
 impl Paths {
     fn of(work: &Path, out: &Path) -> Self {
         let text = |path: &Path| dunce::canonicalize(path).unwrap().to_str().unwrap().to_owned();
-        let out = text(out);
-        Self([(format!("{out}{MAIN_SEPARATOR}"), ""), (out, "."), (text(Path::new(FIXTURES)), "<fixtures>"), (text(work), "<work>")])
+        let folder = |path: String, name: &str, inside: &str| [(format!("{path}{MAIN_SEPARATOR}"), inside.to_owned()), (path, name.to_owned())];
+        let (out, fixtures, work) = (text(out), text(Path::new(FIXTURES)), text(work));
+        Self([folder(out, ".", ""), folder(fixtures, "<fixtures>", "<fixtures>/"), folder(work, "<work>", "<work>/")].concat())
     }
 
     fn shorten(&self, text: &str) -> String {

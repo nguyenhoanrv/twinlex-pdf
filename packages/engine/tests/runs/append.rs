@@ -60,12 +60,13 @@ fn new_pages_join_the_book_and_the_old_ones_stay() {
 
     assert_eq!(pages[..2], old_pages[..2], "old pages are not touched");
     assert_eq!((translated(&pages, "ZALPHA"), translated(&pages, "ZBETA")), (vec![1, 2], vec![3, 4]));
-    let (source, target) = (open(&paper.pdf), open(&results.translated()));
+    let (source, target) = (open(&paper.pdf), open(&results.translated())); // closed below: Windows replaces no file that is open
     let outlines = |pdf: &PdfDocument| format!("{:?}", pdf.outlines().unwrap());
     assert_eq!(outlines(&target), outlines(&source));
     assert!(outlines(&source).contains("Footnotes"));
     let sizes = |pdf: &PdfDocument| pdf.into_iter().map(|page| page.unwrap().bounds().unwrap()).collect::<Vec<_>>();
     assert_eq!(sizes(&target), sizes(&source));
+    drop((source, target));
 
     // Only the new pages went to the model.
     let text_of = |records: &[Value], wanted: fn(u64) -> bool| -> HashSet<String> {
