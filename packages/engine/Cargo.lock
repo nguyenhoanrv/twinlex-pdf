@@ -228,7 +228,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-engine"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "anyhow",
  "babeldoc-ir",
@@ -247,7 +247,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-font-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "sha3 0.12.0",
  "skrifa",
@@ -256,7 +256,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-ir"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "serde",
 ]
@@ -264,7 +264,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-parser-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "babeldoc-ir",
  "freetype-rs",
@@ -280,7 +280,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-pipeline-stages"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "aho-corasick",
  "babeldoc-font-core",
@@ -297,7 +297,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-writer-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "babeldoc-font-core",
  "babeldoc-ir",
@@ -1787,7 +1787,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 [[package]]
 name = "lopdf"
 version = "0.45.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 dependencies = [
  "aes",
  "bitflags",
@@ -2763,7 +2763,7 @@ dependencies = [
 [[package]]
 name = "rtree_compat"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb#d9d233e7462d8bec2e7eafb9cf689db4dfdb05fb"
 
 [[package]]
 name = "rustc-hash"
