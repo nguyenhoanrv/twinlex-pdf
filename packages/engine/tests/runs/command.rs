@@ -1,9 +1,10 @@
 //! Starts `twinlex translate` as the app does, and reads what it says.
 
 use std::ffi::OsStr;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Condvar, LazyLock, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -20,6 +21,39 @@ pub const MODEL: &str = "openai/stub";
 /// Translations at the same time: each one needs several processors and hundreds of MB.
 const AT_ONCE: usize = 2;
 static RUNNING: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
+
+/// No run of these small documents takes longer, also on a slow machine.
+const LIMIT: Duration = Duration::from_secs(300);
+/// How long a test may take to fail after its run was killed.
+const TO_FAIL: Duration = Duration::from_secs(30);
+
+/// Kills a run that does not end, so that its test fails and says what the run has said. When the test itself hangs, ends all tests and names
+/// it: a hang would otherwise take the hour of the whole job and name nothing. Stops watching when the returned value is dropped.
+fn watch(process: u32) -> Sender<()> {
+    let (over, is_over) = channel();
+    let test = std::thread::current().name().unwrap_or("a test").to_owned();
+    std::thread::spawn(move || {
+        let waited = |time| is_over.recv_timeout(time) == Err(RecvTimeoutError::Timeout);
+        let say = |text: &str| drop(writeln!(std::io::stderr(), "{test}: {text}")); // not held back, as what a test prints
+        if !waited(LIMIT) {
+            return;
+        }
+        say(&format!("the run has not ended after {LIMIT:?}, and is killed"));
+        kill(process);
+        if waited(TO_FAIL) {
+            say("the test does not end either");
+            std::process::exit(1);
+        }
+    });
+    over
+}
+
+/// Ends a process and everything it has started.
+fn kill(process: u32) {
+    let id = process.to_string();
+    let args: (&str, &[&str]) = if cfg!(windows) { ("taskkill", &["/F", "/T", "/PID", &id]) } else { ("kill", &["-9", &id]) };
+    let _ = Command::new(args.0).args(args.1).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
 
 struct Turn;
 
@@ -125,7 +159,8 @@ impl Translate {
             stderr.read_to_end(&mut text).unwrap();
             String::from_utf8_lossy(&text).into_owned()
         });
-        Running { lines: BufReader::new(child.stdout.take().unwrap()), child, errors, stdout: String::new(), _turn: turn }
+        let watch = watch(child.id());
+        Running { _watch: watch, lines: BufReader::new(child.stdout.take().unwrap()), child, errors, stdout: String::new(), _turn: turn }
     }
 
     pub fn run(self) -> Ended {
@@ -145,6 +180,7 @@ pub struct Running {
     lines: BufReader<ChildStdout>,
     errors: JoinHandle<String>,
     stdout: String,
+    _watch: Sender<()>,
     _turn: Turn,
 }
 

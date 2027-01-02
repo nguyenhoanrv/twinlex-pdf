@@ -1,0 +1,7 @@
+disallowed-methods = [
+    { path = "mupdf::pdf::PdfDocument::open", reason = "documents of several threads must not share a store; use pdf_store::open" },
+    { path = "mupdf::pdf::PdfDocument::from_bytes", reason = "documents of several threads must not share a store; use pdf_store::from_bytes" },
+    { path = "mupdf::pdf::PdfDocument::new", reason = "documents of several threads must not share a store; use pdf_store::new" },
+    { path = "mupdf::Document::open", reason = "documents of several threads must not share a store; use pdf_store::open" },
+    { path = "mupdf::Document::from_bytes", reason = "documents of several threads must not share a store; use pdf_store::from_bytes" },
+]

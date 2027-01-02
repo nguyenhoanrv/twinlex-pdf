@@ -7,6 +7,7 @@ use mupdf::pdf::PdfDocument;
 use mupdf::{Point, Rect};
 use serde_json::{Value, json};
 use twinlex_engine::drawing::{Face, Run};
+use twinlex_engine::pdf_store;
 
 use crate::command::{MODEL, Translate};
 use crate::documents::{Folder, Results, add_pages, marked, open};
@@ -20,7 +21,7 @@ fn pages_with(records: &[Value], kind: &str) -> BTreeSet<u64> {
 
 /// The two pages of `text.pdf` and a slide.
 fn mixed() -> PdfDocument {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_pages(&mut document, &fixture("text"), 0..2);
     add_pages(&mut document, &slides(&["Quarterly revenue report"]), 0..1);
     document
@@ -77,7 +78,7 @@ fn a_deck_is_written_again_in_vietnamese() {
 fn a_slide_keeps_its_paragraphs_and_the_look_of_its_letters() {
     let serif = Face { is_serif: true, is_bold: true };
     let bold = Face { is_bold: true, ..SANS };
-    let mut drawn = PdfDocument::new();
+    let mut drawn = pdf_store::new();
     drawn.new_page(SLIDE).unwrap();
     draw_on_last(&mut drawn, |canvas| {
         canvas.fill(&Rect::new(0.0, 0.0, SLIDE.width, SLIDE.height), [0.98, 0.98, 0.95]);
@@ -89,7 +90,7 @@ fn a_slide_keeps_its_paragraphs_and_the_look_of_its_letters() {
         put(70.0, 420.0, 24.0, "Warning signs come early", bold);
     });
     let image = photograph(&drawn);
-    let mut deck = PdfDocument::new();
+    let mut deck = pdf_store::new();
     deck.new_page(SLIDE).unwrap();
     draw_on_last(&mut deck, |canvas| canvas.image(&image, &Rect::new(0.0, 0.0, SLIDE.width, SLIDE.height)).unwrap());
     let (deck, provider) = (Folder::of("river", &deck), Stub::default().start());
@@ -237,7 +238,7 @@ fn a_deck_that_is_cancelled_stops_at_once() {
 /// Japanese has no spaces between words, and lines of a paragraph are joined without one.
 #[test]
 fn a_japanese_slide_is_read_and_translated() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_picture(&mut document, SLIDE, &[(70.0, 110.0, 36.0, "機械学習の設計"), (70.0, 260.0, 24.0, "文章の品質を保ちながら計算量を"), (70.0, 292.0, 24.0, "半分以下に抑えることができた。")]);
     let (deck, provider) = (Folder::of("slides", &document), Stub::default().start());
     Translate::with(&deck, &provider).args(&["--source-lang", "ja"]).variables(&READER).succeed();

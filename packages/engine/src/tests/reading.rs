@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
-use mupdf::pdf::PdfDocument;
 use mupdf::{Point, Rect, Size};
 
 use super::support::{TEXT_PDF, reopened};
@@ -17,6 +16,7 @@ use crate::image_page::read::{Engine, Reader};
 use crate::image_page::slanted;
 use crate::ocr::{Line, Reading};
 use crate::page_text;
+use crate::pdf_store;
 use crate::picture::Picture;
 use crate::picture::page::{PagePicture, draw_at, to_image};
 use crate::picture::warp::{affine, rotation};
@@ -47,7 +47,7 @@ fn read(engine: Engine, image: &Picture) -> Vec<Line> {
 
 /// A picture of `runs`, a pixel for each point.
 fn drawn(size: Size, runs: &[Run]) -> Picture {
-    let (mut document, faces) = (PdfDocument::new(), Faces::load().unwrap());
+    let (mut document, faces) = (pdf_store::new(), Faces::load().unwrap());
     document.new_page(size).unwrap();
     let mut page = document.load_pdf_page(0).unwrap();
     let mut canvas = Canvas::new(&mut document, &mut page, &faces).unwrap();
@@ -94,7 +94,7 @@ fn lines_that_all_slope_alike_are_no_labels() {
 /// Writes a scan of the pages of `pdf`, turned by `degrees` to the left.
 fn scanned(pdf: &str, degrees: f64, to: &Path) {
     let source = open_pdf(Path::new(pdf)).unwrap();
-    let (mut document, faces) = (PdfDocument::new(), Faces::load().unwrap());
+    let (mut document, faces) = (pdf_store::new(), Faces::load().unwrap());
     for number in 0..source.page_count().unwrap() {
         let page = source.load_page(number).unwrap();
         let (image, whole) = (draw_at(&page, 200.0).unwrap(), page.bounds().unwrap());

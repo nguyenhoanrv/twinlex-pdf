@@ -9,6 +9,7 @@ use mupdf::{Outline, Rect, Size};
 use super::support::{at, goto, put, text_of};
 use crate::ai_mark::is_marked;
 use crate::drawing::page_swap::{add_links, links, remove_links};
+use crate::pdf_store;
 use crate::splice::{light_copy, splice_pages};
 
 fn save(document: &PdfDocument, path: &Path) {
@@ -18,12 +19,12 @@ fn save(document: &PdfDocument, path: &Path) {
 }
 
 fn open(path: &Path) -> PdfDocument {
-    PdfDocument::from_bytes(&std::fs::read(path).unwrap()).unwrap()
+    pdf_store::from_bytes(&std::fs::read(path).unwrap()).unwrap()
 }
 
 /// Five pages, each a point wider than the one before. The first has a link to the fourth, and so has the outline.
 fn book(path: &Path) {
-    let mut book = PdfDocument::new();
+    let mut book = pdf_store::new();
     for page in 0..5 {
         book.new_page(Size::new(400.0 + page as f32, 600.0)).unwrap();
         put(&mut book, page, &[(50.0, 80.0, 11.0, &format!("Original page {}", page + 1))]);

@@ -13,6 +13,7 @@ use mupdf::pdf::PdfDocument;
 use crate::ai_mark::is_marked;
 use crate::downloads::{DownloadError, EnsureError};
 use crate::llm::LlmError;
+use crate::pdf_store;
 
 /// From libraries that keep no error number.
 const NO_SPACE_TEXTS: [&str; 2] = ["No space left on device", "not enough space on the disk"];
@@ -53,7 +54,7 @@ pub fn check_input(pdf: &Path) -> Result<(), InputError> {
 
 /// Opens a PDF; MuPDF takes paths as text.
 pub fn open_pdf(pdf: &Path) -> Result<PdfDocument, mupdf::Error> {
-    PdfDocument::open(pdf.to_string_lossy().as_ref())
+    pdf_store::open(pdf.to_string_lossy().as_ref())
 }
 
 /// `disk_full` or `file_access` when the error, or what caused it, is about a file.

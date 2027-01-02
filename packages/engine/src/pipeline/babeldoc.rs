@@ -17,6 +17,7 @@ use crate::glossary::table::for_babeldoc;
 use crate::layout::Model;
 use crate::ocr::Bounds;
 use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations};
+use crate::pdf_store;
 use crate::source::{hidden_text, math_rules};
 use crate::source_lang::{JAPANESE, system_prompt};
 use crate::text::strip;
@@ -128,6 +129,7 @@ impl Pass<'_> {
     /// `started` is called when the source is ready, just before BabelDOC reads it.
     pub fn run(self, started: impl FnOnce()) -> anyhow::Result<Translated> {
         let prepared = self.work.join("prepared.pdf");
+        pdf_store::use_own(); // BabelDOC opens documents itself
         let boxes = around::prepare(self.source, &prepared)?;
         let has_filled_rules = self.repair(&prepared)?;
         self.blocking.check()?;
@@ -202,7 +204,6 @@ impl Pass<'_> {
 mod tests {
     use babeldoc_engine::stages::stages::layout_parser::{Coordinate, ModelBox};
     use babeldoc_engine::{NoHooks, PageBoxes};
-    use mupdf::pdf::PdfDocument;
     use mupdf::{Point, Rect, Size};
     use serde_json::{Value, json};
 
@@ -220,7 +221,7 @@ mod tests {
         let texts = ["The first paragraph has words of its own.", "Another one follows it, and is longer."];
         let folder = tempfile::tempdir().unwrap();
         let [source, target] = ["scan.pdf", "translated.pdf"].map(|name| folder.path().join(name));
-        let (mut scan, size) = (PdfDocument::new(), Size::new(400.0, 300.0));
+        let (mut scan, size) = (pdf_store::new(), Size::new(400.0, 300.0));
         scan.new_page(size).unwrap();
         let mut page = scan.load_pdf_page(0).unwrap();
         let faces = Faces::load().unwrap();

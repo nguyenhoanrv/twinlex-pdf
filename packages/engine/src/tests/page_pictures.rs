@@ -1,10 +1,10 @@
 //! Pictures of pages that are far larger than what their text needs.
 
-use mupdf::pdf::PdfDocument;
 use mupdf::{Colorspace, Image, Pixmap, Rect, Size};
 
 use super::support::reopened;
 use crate::drawing::{Canvas, Faces};
+use crate::pdf_store;
 use crate::picture::page::{page_picture, part_at, pixels_of};
 
 /// The left half is dark and the right half light.
@@ -31,7 +31,7 @@ fn a_huge_picture_is_read_smaller() {
 /// A poster: 300 pixels an inch would be 41 thousand pixels a side.
 #[test]
 fn places_on_a_huge_page_stay_right() {
-    let (mut document, size) = (PdfDocument::new(), Size::new(10_000.0, 2_000.0));
+    let (mut document, size) = (pdf_store::new(), Size::new(10_000.0, 2_000.0));
     document.new_page(size).unwrap();
     let mut page = document.load_pdf_page(0).unwrap();
     let faces = Faces::load().unwrap();

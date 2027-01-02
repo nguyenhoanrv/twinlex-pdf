@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use twinlex_contracts::notes::{Box4, HighlightColor, Side};
 
 use crate::file_errors::open_pdf;
+use crate::files::rename_over;
 use crate::json::{line, repr, text, truthy};
 
 const MAX_RECTS: usize = 500;
@@ -240,7 +241,7 @@ fn save(document: &PdfDocument, out: &Path) -> Result<(), Box<dyn std::error::Er
     let temp = PathBuf::from(temp);
     let mut options = PdfWriteOptions::default();
     options.set_garbage_level(3).set_compress(true).set_encryption(Encryption::None);
-    let saved = document.save_with_options(&temp.to_string_lossy(), options).map_err(Box::from).and_then(|()| Ok(fs::rename(&temp, out)?));
+    let saved = document.save_with_options(&temp.to_string_lossy(), options).map_err(Box::from).and_then(|()| Ok(rename_over(&temp, out)?));
     if saved.is_err() {
         let _ = fs::remove_file(&temp);
     }

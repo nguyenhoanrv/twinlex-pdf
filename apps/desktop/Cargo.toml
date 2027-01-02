@@ -30,6 +30,8 @@ minisign-verify = "0.3"
 moka = { version = "0.12", features = ["sync"] }
 # PDF only: no tesseract, JavaScript or other document formats.
 mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "system-fonts"] }
+# One thread for each open PDF, with functions that borrow what they need.
+rayon = "1"
 # The message box shown when the window cannot open. GPUI Kit already draws every other dialog.
 rfd = "0.18"
 regex = "1"

@@ -15,6 +15,8 @@ mod file_errors;
 mod gateway;
 mod image_pages;
 mod glossary;
+#[cfg(windows)]
+mod inherited_files;
 mod japanese;
 mod japanese_documents;
 mod llm;
@@ -26,6 +28,7 @@ mod number_check;
 mod outside_fonts;
 mod paragraphs;
 mod page_pictures;
+mod pdf_store;
 mod picture;
 mod progress;
 mod redact;

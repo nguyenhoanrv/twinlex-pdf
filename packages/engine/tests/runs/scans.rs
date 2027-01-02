@@ -4,6 +4,7 @@ use mupdf::pdf::PdfDocument;
 use mupdf::{Rect, Size};
 use serde_json::{Value, json};
 use twinlex_engine::drawing::page_text::Word;
+use twinlex_engine::pdf_store;
 use twinlex_engine::picture::page::{draw_at, to_image};
 use twinlex_engine::picture::warp::{affine, apply, rotation};
 
@@ -25,7 +26,7 @@ fn scan_of(document: &PdfDocument, degrees: f64) -> PdfDocument {
     let (width, height) = (image.width, image.height);
     let image = affine(&image, &rotation((width as f64 / 2.0, height as f64 / 2.0), degrees), width, height);
     let image = to_image(&image).unwrap();
-    let mut scan = PdfDocument::new();
+    let mut scan = pdf_store::new();
     scan.new_page(Size::new(whole.width(), whole.height())).unwrap();
     draw_on_last(&mut scan, |canvas| canvas.image(&image, &Rect::new(0.0, 0.0, whole.width(), whole.height())).unwrap());
     scan
