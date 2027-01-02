@@ -181,7 +181,7 @@ fn error_of(stderr: &str, code: Option<i32>) -> String {
 
 pub async fn run_export(core: &CoreInfo, c: &CheckedExport) -> Result<ExportReport, String> {
     let child = start_child(|| build_annotate_command(core, c).spawn()).map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
-    let output = match tokio::time::timeout(ANNOTATE_TIMEOUT, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(ANNOTATE_TIMEOUT, crate::proc_tree::output(child)).await {
         Ok(out) => out.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.
         Err(_) => return Err("Xuất ghi chú quá lâu, đã dừng.".into()),

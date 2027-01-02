@@ -12,8 +12,14 @@
 //! Every function takes the pid of the main process, as returned by `adopt`. Windows reuses pids quickly, so each job carries a
 //! generation number: the timed forced stop of `request_stop` only touches the job it targets, never a new job that happens to share the pid.
 
+use std::io;
+use std::process::{ExitStatus, Output};
 use std::time::Duration;
+use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
+
+/// How often a child is asked for when nothing said that it has ended.
+const ASK_AGAIN_AFTER: Duration = Duration::from_millis(250);
 
 /// Sets up spawning so `adopt` can collect the whole tree: its own process group on Unix, no console window on Windows.
 pub fn configure(cmd: &mut Command) {
@@ -62,6 +68,30 @@ pub fn adopt(child: &mut Child) -> Option<i32> {
         return None;
     }
     Some(pid)
+}
+
+/// Waits for a child to end. On Unix tokio learns of it from SIGCHLD alone, one signal for the whole app: when it does not arrive, a job
+/// whose core has long ended would look as if it were still running. So the system is asked as well.
+#[allow(clippy::disallowed_methods)]
+pub async fn ended(child: &mut Child) -> io::Result<ExitStatus> {
+    loop {
+        if let Ok(status) = tokio::time::timeout(ASK_AGAIN_AFTER, child.wait()).await {
+            return status;
+        }
+        if let Some(status) = child.try_wait()? {
+            return Ok(status);
+        }
+    }
+}
+
+/// Everything a child wrote, and how it ended; see `ended`.
+pub async fn output(mut child: Child) -> io::Result<Output> {
+    let (out, err) = (child.stdout.take(), child.stderr.take());
+    let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let read_out = async { if let Some(mut pipe) = out { pipe.read_to_end(&mut stdout).await } else { Ok(0) } };
+    let read_err = async { if let Some(mut pipe) = err { pipe.read_to_end(&mut stderr).await } else { Ok(0) } };
+    let (status, _, _) = tokio::try_join!(ended(&mut child), read_out, read_err)?;
+    Ok(Output { status, stdout, stderr })
 }
 
 /// Forcibly stops the whole tree right away; false if the tree is gone (or does not belong to us).

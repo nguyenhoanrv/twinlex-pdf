@@ -166,7 +166,7 @@ fn gateway_command(gateway: &Path, accounts_file: &Path, args: &[&str]) -> Comma
 async fn run_command(gateway: &Path, accounts_file: &Path, args: &[&str]) -> Result<serde_json::Value, String> {
     let mut cmd = gateway_command(gateway, accounts_file, args);
     let child = start_child(|| cmd.stdin(Stdio::null()).spawn()).map_err(|e| format!("Không chạy được cổng model ({}): {e}", gateway.display()))?;
-    let output = match tokio::time::timeout(COMMAND_TIMEOUT, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(COMMAND_TIMEOUT, proc_tree::output(child)).await {
         Ok(output) => output.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.
         Err(_) => return Err("Cổng model không trả lời, đã dừng. Hãy thử lại.".into()),
@@ -300,11 +300,11 @@ impl SignIns {
             }
         };
         drop(stdin);
-        let status = match tokio::time::timeout(limits.grace, child.wait()).await {
+        let status = match tokio::time::timeout(limits.grace, proc_tree::ended(&mut child)).await {
             Ok(status) => status.ok(),
             Err(_) => {
                 let _ = child.start_kill();
-                child.wait().await.ok()
+                proc_tree::ended(&mut child).await.ok()
             }
         };
         if let Some(pid) = pid {

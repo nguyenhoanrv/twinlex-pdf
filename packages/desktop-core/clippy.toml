@@ -1,0 +1,4 @@
+disallowed-methods = [
+    { path = "tokio::process::Child::wait", reason = "it waits for a signal that may not arrive; use proc_tree::ended" },
+    { path = "tokio::process::Child::wait_with_output", reason = "it waits for a signal that may not arrive; use proc_tree::output" },
+]

@@ -478,7 +478,7 @@ pub async fn run_job<S: EventSink>(
     tokio::spawn(async move {
         let out_task = stdout.map(|s| tokio::spawn(forward_lines(sink.clone(), job_id.clone(), s, true)));
         let err_task = stderr.map(|s| tokio::spawn(forward_lines(sink.clone(), job_id.clone(), s, false)));
-        let code = child.wait().await.ok().and_then(|s| s.code());
+        let code = proc_tree::ended(&mut child).await.ok().and_then(|s| s.code());
         if let Some(pid) = pid {
             proc_tree::sweep(pid).await;
         }

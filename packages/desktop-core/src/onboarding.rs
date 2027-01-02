@@ -64,7 +64,7 @@ fn last_line(stderr: &str) -> Option<&str> {
 
 pub async fn run_check(core: &CoreInfo, env_file: Option<&str>, model: Option<&str>) -> Result<serde_json::Value, String> {
     let child = start_child(|| build_check_command(core, env_file, model).spawn()).map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
-    let output = match tokio::time::timeout(CHECK_TIMEOUT, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(CHECK_TIMEOUT, crate::proc_tree::output(child)).await {
         Ok(out) => out.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.
         Err(_) => return Err("Kiểm tra kết nối quá lâu, đã dừng.".into()),

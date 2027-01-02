@@ -129,7 +129,7 @@ async fn run_to_end(mut cmd: Command) -> (Option<i32>, String, String) {
     let (a, b) = tokio::join!(stdout.read_to_string(&mut out), stderr.read_to_string(&mut err));
     a.unwrap();
     b.unwrap();
-    let code = timeout(Duration::from_secs(300), child.wait()).await.expect("lõi treo").unwrap().code();
+    let code = timeout(Duration::from_secs(300), crate::proc_tree::ended(&mut child)).await.expect("lõi treo").unwrap().code();
     (code, out, err)
 }
 
@@ -153,7 +153,7 @@ async fn streams_json_events_and_finishes() {
         }
         last = Some(event);
     }
-    assert_eq!(child.wait().await.unwrap().code(), Some(0));
+    assert_eq!(crate::proc_tree::ended(&mut child).await.unwrap().code(), Some(0));
     assert_eq!(stages, ["glossary", "translate"]);
     let done = last.unwrap();
     assert_eq!(done["type"], "done");
@@ -180,7 +180,7 @@ async fn cancel_stops_whole_process_group() {
     }
     let started = std::time::Instant::now();
     proc_tree::signal(pid, libc::SIGTERM);
-    let status = timeout(Duration::from_secs(10), child.wait()).await.expect("không thoát trong 10 giây").unwrap();
+    let status = timeout(Duration::from_secs(10), crate::proc_tree::ended(&mut child)).await.expect("không thoát trong 10 giây").unwrap();
     proc_tree::sweep(pid).await;
     assert_eq!(status.code(), Some(130), "lõi phải thoát mã 130 khi bị SIGTERM");
     assert!(!proc_tree::alive(pid), "còn tiến trình mồ côi trong group");

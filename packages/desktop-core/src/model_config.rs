@@ -317,7 +317,7 @@ pub async fn run_catalog(core: &CoreInfo, request: &CatalogRequest, env_file: Op
     let mut command = build_catalog_command(core, request, env_file)?;
     let child = start_child(|| command.spawn())
         .map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
-    let output = match tokio::time::timeout(CATALOG_TIMEOUT, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(CATALOG_TIMEOUT, crate::proc_tree::output(child)).await {
         Ok(out) => out.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.
         Err(_) => return Err("Lấy danh mục model quá lâu, đã dừng. Kiểm tra lõi và mạng rồi thử lại.".into()),

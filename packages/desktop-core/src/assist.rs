@@ -670,7 +670,7 @@ impl AssistHost {
         let tail_for_exit = tail.clone();
         let exited_flag = exited.clone();
         tokio::spawn(async move {
-            let code = child.wait().await.ok().and_then(|s| s.code());
+            let code = proc_tree::ended(&mut child).await.ok().and_then(|s| s.code());
             exited_flag.store(true, Ordering::SeqCst);
             proc_tree::sweep(pid).await;
             let _ = out_task.await;
