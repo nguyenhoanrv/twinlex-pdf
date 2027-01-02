@@ -151,13 +151,14 @@ impl Hero {
                     .child(div().font_weight(FontWeight::MEDIUM).child(side.label()))
                     .child(div().text_color(rgb(0x434e64)).child(format!("Trang {}", page + 1))),
             )
-            .child(div().flex().justify_center().h(px(room)).children(picture.map(|picture| {
+            .child(div().flex().justify_center().items_center().h(px(room)).children(picture.map(|picture| {
                 div()
                     .relative()
                     .flex_none()
-                    .h(px(room))
                     .w(px(room * picture.ratio))
                     .max_w_full()
+                    // A wide page is limited by the width, and the passage is placed in fractions of the page.
+                    .aspect_ratio(picture.ratio)
                     .child(img(picture.image).size_full().object_fit(ObjectFit::Contain))
                     .children(marked)
             })))
