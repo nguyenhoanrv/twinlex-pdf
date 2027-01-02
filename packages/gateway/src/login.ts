@@ -40,6 +40,11 @@ function toEvent(event: AuthEvent): LoginEvent {
   }
 }
 
+/** pi-ai puts the stack of the failed request into its message; the reader only needs what went wrong. */
+export function withoutStack(message: string): string {
+  return message.split(/;\s*stack=|\n\s+at /)[0]!.trim();
+}
+
 function toLoginError(error: unknown): LoginError {
   if (error instanceof LoginError) return error;
   if (error instanceof GatewayError) return new LoginError("failed", error.message);
@@ -51,7 +56,7 @@ function toLoginError(error: unknown): LoginError {
       "cổng đăng nhập đang bận, có thể do Codex CLI hoặc một lần đăng nhập khác chưa xong: hãy đóng nó rồi thử lại",
     );
   }
-  return new LoginError("failed", redactSignIn(message).slice(0, 500));
+  return new LoginError("failed", redactSignIn(withoutStack(message)).slice(0, 500));
 }
 
 /** Returns the exit code. The sign-in is cancelled when `input` closes, so it never outlives the app that started it. */

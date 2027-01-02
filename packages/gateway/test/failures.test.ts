@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { cleanEnvironment, type Environment } from "../src/environment.ts";
 import { classifyProviderFailure, type ErrorCode } from "../src/errors.ts";
+import { withoutStack } from "../src/login.ts";
 import { redact, redactSignIn } from "../src/redact.ts";
 import { startGateway } from "./support/gateway.ts";
 import { completions } from "./support/replies.ts";
@@ -156,5 +157,14 @@ describe("a model server on this machine is called without the proxy of the syst
       expect(env.no_proxy).toBe("a.example,localhost,127.0.0.1,::1,[::1]");
       expect(env.NO_PROXY).toBe(env.no_proxy);
     }
+  });
+});
+
+describe("a failed sign-in", () => {
+  test("tells the reason without the stack", () => {
+    const reason = "Token exchange request failed. details=Error: HTTP request failed. status=503; body=";
+    expect(withoutStack(`${reason}; stack=Error: HTTP request failed.\n    at postJson (/$bunfs/root/chunk.js:2:2210)`)).toBe(reason);
+    expect(withoutStack(`Error: no answer\n    at login (/$bunfs/root/chunk.js:2:4562)`)).toBe("Error: no answer");
+    expect(withoutStack("access denied")).toBe("access denied");
   });
 });
