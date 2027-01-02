@@ -132,8 +132,10 @@ impl Pages {
         let current = self.map.get(&h.paragraph_id);
         let before = old.and_then(|map| map.get(&h.paragraph_id));
         let unchanged = current.zip(before).is_some_and(|(now, before)| now.text(side) == before.text(side));
+        // A page that was laid out again may break its lines elsewhere, also in the paragraphs whose text stays.
+        let in_place = unchanged && old.is_some_and(|old| old.on_page(page_of(h)).eq(self.map.on_page(page_of(h))));
         // The original does not change.
-        if unchanged || (side == Side::Source && current.is_some()) {
+        if in_place || (side == Side::Source && current.is_some()) {
             return h.clone();
         }
         let Some(paragraph) = current.or_else(|| self.with_text(h, side)) else {
@@ -151,7 +153,9 @@ impl Pages {
             needs_review: Some(true),
             ..h.clone()
         };
-        let Some((index, range)) = nearest else { return whole() };
+        // Not found in a text that is still the same: it was never there, and only covers the paragraph when it was made to before.
+        let lost = || if unchanged && h.needs_review != Some(true) { h.clone() } else { whole() };
+        let Some((index, range)) = nearest else { return lost() };
         let at = offset(text, range.start);
         if side == Side::Source {
             return Highlight { paragraph_id: paragraph.id.clone(), offset: at, ..h.clone() };
@@ -161,7 +165,7 @@ impl Pages {
         }
         let mut on_page = places(&self.letters(paragraph, side), &h.text);
         if on_page.is_empty() {
-            return whole();
+            return lost();
         }
         let boxes = on_page.swap_remove(index.min(on_page.len() - 1));
         Highlight {

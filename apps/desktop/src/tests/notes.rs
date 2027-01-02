@@ -189,6 +189,15 @@ fn a_highlight_follows_its_words_in_a_new_translation() {
     let same = new(&["mot mo hinh moi"], &[paragraph("p", 1, "x", "mot mo hinh moi")]);
     assert_eq!(follow(&same, &marked), marked);
 
+    // The same words on a page that was laid out again.
+    let relaid = new(&["mot", "mo hinh moi"], &[record("p", 1, BOX, &[[0.1, 0.1, 0.9, 0.26]]).replace("source of p", "x").replace("bản dịch của p", "mot mo hinh moi")]);
+    let h = follow(&relaid, &marked);
+    let [x0, y0, ..] = boxes_of(&h)[0];
+    assert!((h.offset, h.needs_review) == (4, None) && x0 < 0.13 && y0 > 0.13, "{h:?}");
+    // Words the paragraph never had stay where they were marked.
+    let odd = highlight("khong co", -1);
+    assert_eq!(follow(&relaid, &odd), odd);
+
     let moved = new(&["chung toi gioi thieu", "mot mo hinh moi"], &[paragraph("p", 1, "x", "chung toi gioi thieu mot mo hinh moi")]);
     let h = follow(&moved, &marked);
     assert_eq!((h.offset, h.needs_review, h.rects.len()), (25, None, 1));
