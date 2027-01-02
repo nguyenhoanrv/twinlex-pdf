@@ -22,6 +22,7 @@ mod options;
 mod packaged;
 mod pictures;
 mod progress;
+mod read_documents;
 mod reading;
 mod rebuild;
 mod records;
