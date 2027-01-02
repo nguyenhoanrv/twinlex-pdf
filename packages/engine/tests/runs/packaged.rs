@@ -108,7 +108,8 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let exe = std::env::consts::EXE_SUFFIX;
     let mut wanted = vec![format!("bin/twinlex{exe}"), format!("gateway/twinlex-gateway{exe}"), "gateway/THIRD-PARTY-LICENSES.txt".into()];
     wanted.extend(["THIRD-PARTY-NOTICES.md"].map(String::from));
-    wanted.extend(["AGPL-3.0", "Apache-2.0", "OFL-1.1", "ONNX-Runtime-MIT", "rust-libraries"].map(|name| format!("licenses/{name}.txt")));
+    let licenses = ["AGPL-3.0", "Apache-2.0", "OFL-1.1", "ONNX-Runtime-MIT", "ONNX-Runtime-ThirdPartyNotices", "rust-libraries"];
+    wanted.extend(licenses.map(|name| format!("licenses/{name}.txt")));
     wanted.extend(shipped_fonts().iter().map(|name| format!("models/babeldoc/fonts/{name}")));
     if cfg!(target_os = "linux") {
         wanted.push("bin/libonnxruntime.so".into());
@@ -131,6 +132,7 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
         ("OFL-1.1.txt", "SIL OPEN FONT LICENSE Version 1.1"),
         ("OFL-1.1.txt", "Reserved Font Name 'Source'"),
         ("ONNX-Runtime-MIT.txt", "Copyright (c) Microsoft Corporation"),
+        ("ONNX-Runtime-ThirdPartyNotices.txt", "protocolbuffers/protobuf"),
         // Libraries of the engine and of the app, one whose repository has the text, one that only names its license, and C code in one.
         ("rust-libraries.txt", "\nmupdf-sys "),
         ("rust-libraries.txt", "\ngpui "),
