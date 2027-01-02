@@ -16,7 +16,7 @@ use crate::glossary::{self, GlossaryError, fingerprint, sha256_of};
 use crate::pipeline::calls::Models;
 use crate::settings::Settings;
 use crate::source_lang::{self, ENGLISH, JAPANESE, detect_pictures};
-use crate::{page_text, pages, scan};
+use crate::{image_pages, page_text, pages, scan};
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -67,15 +67,20 @@ impl Table {
         let (pages, review) = (self.pages.as_deref(), !self.no_review);
         let selected = pages::parse(pages, text.len())?;
         let wanted = [ENGLISH, JAPANESE].into_iter().find(|lang| *lang == self.source_lang);
-        let read_pictures = |pages: &[usize]| {
+        let read_pictures = |pages: &[usize], others_have_text: bool| {
+            let pages = image_pages::to_read_for_language(&self.pdf, &text, pages, others_have_text)?;
+            if pages.is_empty() {
+                return Ok(None);
+            }
             say("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan");
             let home = downloads::home()?;
             get(&OCR_MODELS, &home, blocking)?;
             let readers = scan::Readers::new(&home, 1);
-            detect_pictures(pages, |page| {
+            detect_pictures(&pages, |page| {
                 blocking.check()?;
                 scan::quick_text(&self.pdf, page, &readers)
             })
+            .map(Some)
         };
         let (lang, how) = source_lang::resolve(wanted, &text, selected.as_ref(), say, Some(read_pictures))?;
         say(format!("== Ngôn ngữ nguồn: {} ({how})", source_lang::name(lang)));

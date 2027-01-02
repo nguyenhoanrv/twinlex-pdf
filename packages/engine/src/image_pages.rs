@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use mupdf::{ColorParams, Colorspace, Device, Error, Image, Matrix, NativeDevice, Rect};
 
 use crate::file_errors::open_pdf;
-use crate::page_text::MIN_CHARS;
+use crate::page_text::{MIN_CHARS, count_chars};
 
 /// Of the page's area.
 const MIN_COVERAGE: f64 = 0.6;
@@ -55,23 +55,39 @@ fn coverage(page: &Rect, pictures: &[Rect]) -> f64 {
     grid.iter().filter(|cell| **cell).count() as f64 / grid.len() as f64
 }
 
-/// The pages (from 0) with almost no text and pictures over most of their area. `counts` are the characters of each page. Pages shown turned
-/// are left to BabelDOC.
-pub fn find(pdf: &Path, counts: &[usize]) -> Result<Vec<usize>, Error> {
+/// A page with almost no text and pictures over most of its area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ImagePage {
+    /// From 0.
+    pub index: usize,
+    /// It is stored on its side. Such a page cannot be drawn over, only read like a scan.
+    pub is_turned: bool,
+}
+
+/// Finds the pages that are pictures. `counts` are the characters of each page.
+pub fn find(pdf: &Path, counts: &[usize]) -> Result<Vec<ImagePage>, Error> {
     let document = open_pdf(pdf)?;
     let mut found = Vec::new();
     for (index, _) in counts.iter().enumerate().filter(|(_, count)| **count < MIN_CHARS) {
         let page = document.load_pdf_page(index as i32)?;
-        if page.rotation()? != 0 {
-            continue;
-        }
         let pictures = Arc::<Mutex<Vec<Rect>>>::default();
         page.run(&Device::from_native(Pictures(pictures.clone()))?, &Matrix::IDENTITY)?;
         if coverage(&page.bounds()?, &pictures.lock().unwrap_or_else(PoisonError::into_inner)) >= MIN_COVERAGE {
-            found.push(index);
+            found.push(ImagePage { index, is_turned: page.rotation()? != 0 });
         }
     }
     Ok(found)
+}
+
+/// Which of `pages`, which have almost no text, to read for the language of the document. An empty page has nothing to read; in a document
+/// without any text the letters may be drawn as shapes, so there all of them count.
+pub fn to_read_for_language(pdf: &Path, text: &[String], pages: &[usize], others_have_text: bool) -> Result<Vec<usize>, Error> {
+    let mut pages = pages.to_vec();
+    if others_have_text {
+        let pictures = find(pdf, &count_chars(text))?;
+        pages.retain(|page| pictures.iter().any(|picture| picture.index == *page));
+    }
+    Ok(pages)
 }
 
 #[cfg(test)]
@@ -95,7 +111,7 @@ mod tests {
     #[test]
     fn pictures_over_a_page_are_found() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/golden/fixtures");
-        for (name, counts, expected) in [("scan.pdf", [0], vec![0]), ("text.pdf", [0], vec![])] {
+        for (name, counts, expected) in [("scan.pdf", [0], vec![ImagePage { index: 0, is_turned: false }]), ("text.pdf", [0], vec![])] {
             assert_eq!(find(&fixtures.join(name), &counts).unwrap(), expected, "{name}");
         }
         assert!(find(&fixtures.join("scan.pdf"), &[MIN_CHARS]).unwrap().is_empty(), "a page with text");

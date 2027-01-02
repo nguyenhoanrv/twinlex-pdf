@@ -9,6 +9,7 @@ use crate::downloads::{self, JAPANESE_FONTS, OCR_MODELS};
 use crate::file_errors::check_input;
 use crate::ocr::Reading;
 use crate::redact::log;
+use crate::scan::ToRead;
 use crate::{page_text, scan};
 
 const ENGLISH: &str = "eng";
@@ -34,7 +35,8 @@ pub fn run(args: &Args, cancel: &CancellationToken) -> i32 {
 fn add_text(args: &Args, home: &Path, blocking: &Blocking) -> anyhow::Result<()> {
     check_input(&args.pdf)?;
     let text = page_text::read(&args.pdf)?;
-    let pages: Vec<usize> = (0..text.len()).filter(|page| text[*page].trim().is_empty()).collect();
+    let without_text = (0..text.len()).filter(|page| text[*page].trim().is_empty());
+    let pages: Vec<ToRead> = without_text.map(|index| ToRead { index, is_scan: true }).collect();
     get(&OCR_MODELS, home, blocking)?;
     let reading = if args.lang == JAPANESE {
         get(&JAPANESE_FONTS, home, blocking)?;

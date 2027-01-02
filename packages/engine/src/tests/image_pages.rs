@@ -1,6 +1,7 @@
 //! Slides, figures and hidden text, on pictures drawn here whose lines are known: nothing has to be read.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use mupdf::pdf::PdfDocument;
 use mupdf::{Point, Rect, Size};
@@ -19,7 +20,10 @@ use crate::ocr::{Bounds, Line, Word, around, slanted as slanted_corners};
 use crate::picture::Picture;
 use crate::picture::page::{PagePicture, draw_at, page_picture, to_image};
 use crate::scan::hidden_text::HiddenText;
-use crate::translator::{Setup, Translator};
+use crate::former_paragraphs::FormerParagraphs;
+use crate::translator::{Former, Setup, Translator};
+use crate::llm::LlmError;
+use crate::memory::{Memory, source_key};
 
 const SANS: Face = Face { is_serif: false, is_bold: false };
 const BLACK: [f32; 3] = [0.0; 3];
@@ -344,7 +348,7 @@ fn what_the_model_leaves_out_is_asked_for_once_more() {
     assert_eq!((some.missing, some.outputs[&1].as_str()), (vec![1, 2], "Decoder"), "better its own text than none");
     assert!(!file.exists(), "a page with gaps is asked for again by the next run");
     let error = page_translator(&translator, &file, true).translate(0, 1, &blocks, None).unwrap_err();
-    assert_eq!(error.code.as_deref(), Some("billing"), "{error}");
+    assert_eq!(error.downcast::<LlmError>().unwrap().code.as_deref(), Some("billing"));
 }
 
 /// The figure or page is left as it is, and the run ends: the next one fills the gap.
@@ -360,12 +364,49 @@ fn a_request_that_fails_at_the_provider_leaves_the_translation_unfinished() {
         let pages = page_translator(&translator, &file, true);
         pages.translate(0, 2, &done.each_ref(), hint).unwrap();
         assert!(translator.failure().is_none());
-        let failed = pages.translate(1, 2, &label.each_ref(), hint).unwrap_err();
+        let failed = pages.translate(1, 2, &label.each_ref(), hint).unwrap_err().downcast::<LlmError>().unwrap();
         assert!(!failed.stops_run() && failed.message.contains("trang 2"), "{failed}");
         let failure = translator.failure().expect("the run does not end well");
         assert_eq!(failure.code.as_deref(), Some("unavailable"), "{failure}");
         pages.translate(1, 2, &label.each_ref(), hint).unwrap();
         assert!(translator.failure().is_none(), "a later request translated it");
+    }
+}
+
+/// Like a paragraph: what the provider refuses stays as it is, or keeps the translation it had, and the document can be finished.
+#[test]
+fn a_block_the_provider_refuses_does_not_spoil_its_page() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("cache.json");
+    let texts = [block(0, Kind::Text, "Encoder"), block(1, Kind::Text, "Decoder"), block(2, Kind::Text, "Softmax")];
+    let refused = || Err(error("content policy", "bad_request"));
+    let memory = Memory::new(None, "en");
+    memory.put(&source_key("Softmax"), "Softmax", "Hàm softmax");
+    for (former, want) in [(None, vec![1, 2]), (Some(Former { memory, translated: [source_key("Softmax")].into(), paragraphs: FormerParagraphs::default(), is_rebuild: false }), vec![1])] {
+        let script = Script::new([refused(), Ok(json!([{"id": 0, "output": "Bộ mã hóa"}]).to_string()), refused(), refused()]);
+        let is_known = former.is_some();
+        let translator = Translator::new(Setup { former, ..Setup::new(script.model(), None) });
+        let page = page_translator(&translator, &file, true).translate(0, 1, &texts.each_ref(), None).unwrap();
+        assert_eq!((page.outputs[&0].as_str(), page.missing), ("Bộ mã hóa", want));
+        assert_eq!(page.outputs[&2], if is_known { "Hàm softmax" } else { "Softmax" });
+        assert!(translator.failure().is_none(), "{:?}", translator.failure());
+        assert!(!file.exists(), "the next run asks again");
+    }
+}
+
+/// What cannot be kept is not paid for any further, and the user is told about the file, not about the model.
+#[test]
+fn a_problem_with_a_file_is_told_as_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let label = [block(0, Kind::Text, "Decoder")];
+    let no_folder = folder.path().join("a-file");
+    std::fs::write(&no_folder, "").unwrap();
+    let (good, bad) = (|name| folder.path().join(name), |name| no_folder.join(name));
+    for (memory, cache) in [(bad("translations.json"), good("cache.json")), (good("translations.json"), bad("cache.json"))] {
+        let model = Script::new([Ok(json!([{"id": 0, "output": "Bộ giải mã"}]).to_string())]).model();
+        let translator = Translator::new(Setup { memory: Arc::new(Memory::new(Some(memory), "en")), ..Setup::new(model, None) });
+        let error = page_translator(&translator, &cache, true).translate(0, 1, &label.each_ref(), None).unwrap_err();
+        assert!(error.downcast_ref::<LlmError>().is_none() && error.chain().any(|cause| cause.is::<std::io::Error>()), "{error:#}");
     }
 }
 

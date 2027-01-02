@@ -19,6 +19,7 @@ use super::pictures::Pictures;
 use super::run_log::RunLog;
 use super::stages::{Stages, TRANSLATE, finishing};
 use super::{Options, assets, fonts, is_good, read_result, segment_of};
+use crate::ai_mark::mark_file;
 use crate::blocking::Blocking;
 use crate::bundled_assets::copy_babeldoc_assets;
 use crate::downloads::{self, JAPANESE_FONTS, LAYOUT_MODEL, Package};
@@ -35,6 +36,7 @@ use crate::json::{indented, round};
 use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::merge::Merger;
+use crate::former_paragraphs::FormerParagraphs;
 use crate::page_text::count_chars;
 use crate::out_dir::read_map;
 use crate::pages::{canonical, to_spec};
@@ -362,8 +364,8 @@ impl Job<'_> {
         let (translated, translator) = self.translate(&prepared, &work.0, with_japanese)?;
         let has_text_pages = self.has_text_pages();
         let contents = if self.options.toc && has_text_pages { self.contents_pages(&prepared, &translator, &translated)? } else { Vec::new() };
-        if self.options.figure_labels && has_text_pages && self.pictures.scan.is_none() {
-            self.figures(&prepared, &translator, &translated)?; // the figures of a scan are parts of its pictures
+        if self.options.figure_labels && self.has_own_text() {
+            self.figures(&prepared, &translator, &translated)?;
         }
         if !self.pictures.pages.is_empty() {
             self.redraw_image_pages(&prepared, &translator, &translated)?;
@@ -373,7 +375,7 @@ impl Job<'_> {
         if let Some(error) = translator.failure() {
             return Err(error.into());
         }
-        let records = self.paragraphs(&prepared, &translated, contents)?;
+        let records = self.paragraphs(&prepared, &translated, contents, &translator)?;
         self.blocking.check()?; // the last time: from here on the new translation takes the place of the old one
         self.put_in_place(&prepared, &translated, records, &translator, &work.0)
     }
@@ -562,10 +564,10 @@ impl Job<'_> {
                 let mut memory = Memory::new(Some(part.home.join(MEMORY_FILE)), self.input.lang);
                 memory.load(None);
                 let map = read_map(&part.home).unwrap_or_default();
-                let records = map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
-                let translated = records.filter(|record| !edits::is_in_source(record));
+                let records = || map.get("paragraphs").and_then(Value::as_array).into_iter().flatten();
+                let translated = records().filter(|record| !edits::is_in_source(record));
                 let translated = translated.filter_map(|record| record["source_key"].as_str().map(str::to_owned)).collect();
-                Former { memory, translated, is_rebuild: !part.is_append }
+                Former { memory, translated, paragraphs: FormerParagraphs::new(records()), is_rebuild: !part.is_append }
             }),
             overrides: prepared.overrides.clone(),
             replay: prepared.replay,
@@ -602,15 +604,16 @@ impl Job<'_> {
             source,
             work,
             pages: pages.as_ref(),
-            is_scan: self.pictures.scan.is_some(),
+            scanned: &self.pictures.scanned(),
             source_lang: self.input.lang,
             glossary: &prepared.glossary,
-            fonts: fonts::load(&self.home, with_japanese)?,
+            fonts: &|| fonts::load(&self.home, with_japanese),
             layout_model: &self.home.join(LAYOUT_MODEL.folder).join(LAYOUT_MODEL.files[0].name),
             layout_cache: &self.home.join(".cache/twinlex/coreml"),
             workers: at_once * merge_batches, // enough requests waiting to be merged; the merger limits the calls
             generator: self.generator,
             translator: &translator,
+            in_source: &|page, places| self.in_source(page, places),
             blocking: self.blocking,
             stages: &stages,
             log: &log,
@@ -659,8 +662,32 @@ impl Job<'_> {
         self.run.result["override_rejected"] = all.into();
     }
 
+    /// Edits whose paragraph is not on its page any more, because the page was read in another way. They stay in the user's file.
+    fn note_unplaced_edits(&mut self, records: &[Value]) {
+        if self.input.part.is_none() {
+            return;
+        }
+        let pages = self.input.selected.clone().unwrap_or_else(|| (0..self.input.text.len()).collect());
+        let unplaced = edits::unplaced(&self.input.out_dir, records, &pages);
+        for edit in &unplaced {
+            self.log(format!("   câu sửa {} chưa dùng được: {}", edit["id"].as_str().unwrap_or_default(), edit["reason"].as_str().unwrap_or_default()));
+        }
+        let mut all = self.run.result["override_rejected"].as_array().cloned().unwrap_or_default();
+        let new: Vec<Value> = unplaced.into_iter().filter(|edit| all.iter().all(|other| other["id"] != edit["id"])).collect();
+        if !new.is_empty() {
+            all.extend(new);
+            self.run.result["override_rejected"] = all.into();
+        }
+    }
+
     /// The paragraphs for the map, with `contents`, those of contents pages, and what is repaired on the other pages.
-    fn paragraphs(&mut self, prepared: &Prepared, translated: &Translated, contents: Vec<Value>) -> anyhow::Result<Vec<Value>> {
+    fn paragraphs(
+        &mut self,
+        prepared: &Prepared,
+        translated: &Translated,
+        contents: Vec<Value>,
+        translator: &Translator,
+    ) -> anyhow::Result<Vec<Value>> {
         let since = Instant::now();
         self.log("== Bản đồ đoạn");
         finishing(self.progress, "Dựng bản đồ đoạn", 0.5);
@@ -670,12 +697,19 @@ impl Job<'_> {
         records.extend(contents);
         records.extend(drawn_records("image", std::mem::take(&mut self.pictures.texts), &records));
         self.place_in_scan(&mut records)?;
+        translator.name_as_before(&mut records);
         paragraphs::sort(&mut records);
         self.time("map_s", since);
-        if self.options.retouch && !translated.pages.is_empty() && self.pictures.scan.is_none() {
+        if self.options.retouch && !translated.pages.is_empty() && self.has_own_text() {
             // the letters of a scan are a picture, so their style is not known
+            let scanned = self.pictures.scanned();
+            let of_scan = |record: &mut Value| record["page"].as_u64().is_some_and(|page| scanned.contains(&(page as usize).wrapping_sub(1)));
+            let read: Vec<Value> = records.extract_if(.., of_scan).collect();
             self.retouch(&translated.pdf, &mut records, prepared.overrides.keys().cloned().collect())?;
+            records.extend(read);
+            paragraphs::sort(&mut records);
         }
+        self.note_unplaced_edits(&records);
         Ok(records)
     }
 
@@ -689,6 +723,7 @@ impl Job<'_> {
         work: &Path,
     ) -> anyhow::Result<()> {
         let out_dir = self.input.out_dir.clone();
+        mark_file(&translated.pdf)?;
         prepared.memory.save(true)?;
 
         let output = out_dir.join(format!("{}.vi.mono.pdf", self.name));

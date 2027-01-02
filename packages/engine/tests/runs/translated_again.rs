@@ -16,7 +16,6 @@ fn assert_refused(fixture: &str, args: &[&str]) {
 }
 
 #[test]
-#[ignore = "the engine does not mark the PDFs that BabelDOC writes yet"]
 fn a_translation_is_not_translated_again() {
     assert_refused("text", &["--pages", "1"]);
 }

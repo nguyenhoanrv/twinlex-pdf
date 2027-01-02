@@ -8,14 +8,12 @@ use std::error::Error;
 use std::io;
 use std::path::Path;
 
-use mupdf::MetadataName;
 use mupdf::pdf::PdfDocument;
 
+use crate::ai_mark::is_marked;
 use crate::downloads::{DownloadError, EnsureError};
 use crate::llm::LlmError;
 
-/// Ends the `producer` of every translated PDF.
-pub const AI_MARK: &str = "Translation_generated_by_AI,please_carefully_discern";
 /// From libraries that keep no error number.
 const NO_SPACE_TEXTS: [&str; 2] = ["No space left on device", "not enough space on the disk"];
 /// ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION of Windows: another program holds the file.
@@ -47,7 +45,7 @@ pub fn check_input(pdf: &Path) -> Result<(), InputError> {
     if document.page_count().map_err(broken)? == 0 {
         return refuse(format!("{name} không có trang nào: file bị hỏng"), "pdf_broken");
     }
-    if document.metadata(MetadataName::Producer).is_ok_and(|producer| producer.contains(AI_MARK)) {
+    if is_marked(&document) {
         return refuse(format!("{name} đã là một bản dịch: hãy dịch từ file gốc"), "pdf_translated");
     }
     Ok(())
@@ -59,7 +57,7 @@ pub fn open_pdf(pdf: &Path) -> Result<PdfDocument, mupdf::Error> {
 }
 
 /// `disk_full` or `file_access` when the error, or what caused it, is about a file.
-fn file_code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
+pub fn file_code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
     let mut next = Some(error);
     while let Some(error) = next {
         if let Some(error) = error.downcast_ref::<io::Error>() {

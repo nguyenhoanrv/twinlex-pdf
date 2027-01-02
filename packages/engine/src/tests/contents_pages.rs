@@ -156,7 +156,7 @@ fn contents(kind: Kind) -> PdfDocument {
 }
 
 fn parsed(document: &PdfDocument) -> Option<ContentsPage> {
-    find(&reopened(document), [0], false).unwrap().pop()
+    find(&reopened(document), [0], |_| false).unwrap().pop()
 }
 
 /// A model that knows `names`, and keeps the lists it was sent.
@@ -404,7 +404,7 @@ fn a_short_page_needs_a_title_or_a_neighbour() {
     let mut book = plain(&rows(8), Some("Contents"), 1).document;
     let tail = plain(&rows_of(&[("1", "Tail one", "63"), ("2", "Tail two", "66"), ("3", "Tail three", "69")]), None, 1).document;
     book.insert_pdf(&tail, mupdf::pdf::InsertPdfOptions::default()).unwrap();
-    let found = find(&reopened(&book), 0..2, false).unwrap();
+    let found = find(&reopened(&book), 0..2, |_| false).unwrap();
     assert_eq!(found.iter().map(|page| page.index).collect::<Vec<_>>(), [0, 1]);
 }
 

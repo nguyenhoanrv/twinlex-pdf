@@ -9,6 +9,7 @@ use crate::memory::Memory;
 use crate::merge::Merger;
 use crate::resume::Resume;
 use crate::review::requests::{split_batch, with_items};
+use crate::former_paragraphs::FormerParagraphs;
 use crate::translator::{Former, Setup, Translator};
 
 fn edit(source: &str, translation: &str) -> Overrides {
@@ -177,7 +178,7 @@ fn work_an_unfinished_run_paid_for_is_newer_than_the_memory() {
 fn changed(is_rebuild: bool, answers: impl IntoIterator<Item = Result<String, crate::llm::LlmError>>) -> Translator {
     let memory = Memory::new(None, "en");
     memory.put(&key("alpha"), "alpha", "CŨ");
-    let former = Former { memory, translated: [key("alpha"), key("edited")].into(), is_rebuild };
+    let former = Former { memory, translated: [key("alpha"), key("edited")].into(), paragraphs: FormerParagraphs::default(), is_rebuild };
     Translator::new(Setup { former: Some(former), ..Setup::new(Script::new(answers).model(), None) })
 }
 

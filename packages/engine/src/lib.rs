@@ -1,6 +1,7 @@
 //! The engine of Twinlex: the command `twinlex`, a program of its own next to the app, so that a PDF that brings it down leaves the app
 //! alive, and stopping a translation is stopping a process.
 
+pub mod ai_mark;
 pub mod assist;
 pub mod blocking;
 pub mod book;
@@ -16,6 +17,7 @@ pub mod env;
 pub mod events;
 pub mod file_errors;
 pub mod files;
+pub mod former_paragraphs;
 pub mod gateway;
 pub mod glossary;
 pub mod image_page;

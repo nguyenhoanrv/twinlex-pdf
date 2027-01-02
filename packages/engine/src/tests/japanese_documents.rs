@@ -62,7 +62,7 @@ fn guidebook() -> (TempDir, Vec<ContentsPage>) {
     contents.push((0..30).map(|n| show("本書では生成AIの利活用における留意点をまとめる。", 97.0, 732.0 - 18.0 * n as f32, SIZE)).collect());
     let contents: Vec<&str> = contents.iter().map(String::as_str).collect();
     let (folder, path) = pages_in("Ryumin-Light", "UniJIS-UTF16-H", "Japan1", &contents);
-    let found = find(&open_pdf(&path).unwrap(), 0..contents.len(), false).unwrap();
+    let found = find(&open_pdf(&path).unwrap(), 0..contents.len(), |_| false).unwrap();
     (folder, found)
 }
 

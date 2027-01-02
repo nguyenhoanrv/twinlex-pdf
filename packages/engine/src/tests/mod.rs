@@ -25,6 +25,7 @@ mod npz;
 mod number_check;
 mod outside_fonts;
 mod paragraphs;
+mod page_pictures;
 mod picture;
 mod progress;
 mod redact;

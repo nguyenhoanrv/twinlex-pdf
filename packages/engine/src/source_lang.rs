@@ -107,14 +107,14 @@ pub fn detect_pictures(pages: &[usize], mut read: impl FnMut(usize) -> anyhow::R
     Ok(found)
 }
 
-/// The language to translate from, and how it was found. `log` tells the user when it is only assumed. `read_pictures` finds the language of
-/// the given pages without text; `None` leaves them out.
+/// The language to translate from, and how it was found. `log` tells the user when it is only assumed. `read_pictures` gets the
+/// pages without text, and whether others have some; it finds the language of those that are pictures. `None` leaves them out.
 pub fn resolve(
     requested: Option<&'static str>,
     pages: &[String],
     selected: Option<&BTreeSet<usize>>,
     log: impl Fn(String),
-    read_pictures: Option<impl FnOnce(&[usize]) -> anyhow::Result<Detection>>,
+    read_pictures: Option<impl FnOnce(&[usize], bool) -> anyhow::Result<Option<Detection>>>,
 ) -> anyhow::Result<(&'static str, &'static str)> {
     if let Some(lang) = requested {
         return Ok((lang, "chọn tay"));
@@ -123,8 +123,10 @@ pub fn resolve(
         (0..pages.len()).filter(|page| selected.is_none_or(|selected| selected.contains(page))).partition(|page| pages[*page].trim().chars().count() < MIN_CHARS);
     let mut found = detect_pages(pages, selected);
     let mut is_read = false;
-    if let (Detection::TooFewLetters(_), false, Some(read_pictures)) = (found, pictures.is_empty(), read_pictures) {
-        (found, is_read) = (read_pictures(&pictures)?, true);
+    if let (Detection::TooFewLetters(_), false, Some(read_pictures)) = (found, pictures.is_empty(), read_pictures)
+        && let Some(read) = read_pictures(&pictures, !with_text.is_empty())?
+    {
+        (found, is_read) = (read, true);
     }
     match found {
         Detection::Language(lang) => Ok((lang, "tự nhận")),
@@ -179,7 +181,7 @@ mod tests {
         let resolve = |requested, page: &str, picture: Option<&str>| {
             let log = std::cell::RefCell::new(Vec::new());
             let pages = [page.to_owned(), String::new()];
-            let read = picture.map(|text| move |pages: &[usize]| detect_pictures(pages, |_| Ok(text.to_owned())));
+            let read = picture.map(|text| move |pages: &[usize], _| detect_pictures(pages, |_| Ok(text.to_owned())).map(Some));
             let found = resolve(requested, &pages, None, |line| log.borrow_mut().push(line), read).map_err(|e| e.to_string());
             (found, log.into_inner())
         };
