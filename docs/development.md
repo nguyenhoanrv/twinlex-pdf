@@ -224,7 +224,7 @@ request with the `ci` checks green is required (squash merge only; the branch is
 owner may bypass it only when merging a pull request.
 
 - Work on a short branch (`feat/…`, `fix/…`, `docs/…`, `chore/…`), push it, open a pull request. The pull request title is
-  the commit message: a conventional-commit prefix and Vietnamese text (see Conventions). Squash merge.
+  the commit message: a conventional-commit prefix and English text (see Conventions). Squash merge.
 - Keep a branch to one change and merge it soon; do not keep long-lived branches.
 - To release: start `build.yml` by hand on the branch first (a rehearsal, see below), then in a pull request set
   the version in `apps/desktop/Cargo.toml` (and run `cargo check` there, so that `Cargo.lock` follows) and add a `## [X.Y.Z]` section to `CHANGELOG.md`, written for users: 3 to 5 highlights, then the rest under `### Chi tiết`
@@ -282,7 +282,8 @@ python3 tools/check-doc-links.py   # every relative link and anchor in README.md
 - Working notes kept outside git (plans, reports, journals) may be in any language.
 - Directives in comments (`// biome-ignore…`, `#[allow]`) keep their
   directive; only the reason is translated.
-- Commit messages use conventional-commit prefixes; their text is in Vietnamese.
+- Commit messages, pull request titles and descriptions are in English; messages and titles start with a conventional-commit prefix. Older
+  commits are in Vietnamese and stay as they are.
 - Anything that prints an error or a log line that could carry a key (a provider's 401 text, a request URL) goes through
   `redact` (`packages/engine/src/redact.rs`); the tests that scan output for the key only catch the paths they run, so a new log line needs its own
   check.
