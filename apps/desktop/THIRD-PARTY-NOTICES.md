@@ -1,7 +1,8 @@
 # Third-party material in the app
 
-The app itself is AGPL-3.0-or-later. These files of other people are inside its executable. The Rust libraries it is built from are listed, with
-their versions, in `Cargo.lock`; the software of the translation core and of the model gateway carries its own notices in `core/`.
+The app itself is AGPL-3.0-or-later. These files of other people are inside its executable. The Rust libraries it is built from
+are listed with their licenses in `core/licenses/rust-libraries.txt`; the software of the translation core and of the model gateway carries its own
+notices in `core/`.
 
 | What | From | License |
 |---|---|---|
