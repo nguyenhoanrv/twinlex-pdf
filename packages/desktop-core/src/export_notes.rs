@@ -395,6 +395,7 @@ mod tests {
             command: core_locator::CoreCommand { source: core_locator::CoreSource::Installed, program: "/bin/echo".into(), cwd: None, display: "echo".into() },
             version: "t".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         };
         let cmd = build_annotate_command(&core, &c);
         let args: Vec<String> = cmd.as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect();

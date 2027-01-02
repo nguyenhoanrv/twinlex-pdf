@@ -108,7 +108,7 @@ mod tests {
     }
 
     fn core_at(program: PathBuf) -> CoreInfo {
-        CoreInfo { command: core_locator::CoreCommand { source: core_locator::CoreSource::Custom, display: program.display().to_string(), program, cwd: None }, version: "t".into(), skipped: vec![] }
+        CoreInfo { command: core_locator::CoreCommand { source: core_locator::CoreSource::Custom, display: program.display().to_string(), program, cwd: None }, version: "t".into(), skipped: vec![], chosen_is_outdated: false }
     }
 
     fn core() -> CoreInfo {

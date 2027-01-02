@@ -178,6 +178,9 @@ impl SettingsView {
                     CoreSource::Installed => "bản cài trên máy",
                 };
                 let mut lines = vec![info.command.display.clone(), format!("{source} · {}", info.version)];
+                if info.chosen_is_outdated {
+                    lines.push("Lõi bạn đã chọn thuộc bản cũ nên không dùng được nữa; app đang dùng lõi ở trên. Lựa chọn và file của bạn vẫn còn nguyên.".into());
+                }
                 if !info.skipped.is_empty() {
                     lines.push(format!("Đã bỏ qua: {}", info.skipped.join("; ")));
                 }

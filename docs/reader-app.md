@@ -30,7 +30,7 @@ once, the translation group applies only when you click Save:
 
   The core's only source of configuration is the file passed as `--env-file` (the managed file below, or `/dev/null`,
   `NUL` on Windows, when none exists yet); the app removes from the core's environment every `*_API_KEY`, `*_API_BASE`,
-  `*_BASE_URL`, `TWINLEX_*` and `UV_ENV_FILE` variable and those of cloud accounts (`AWS_*`, `GOOGLE_*`, `CLOUDFLARE_*`,
+  `*_BASE_URL` and `TWINLEX_*` variable and those of cloud accounts (`AWS_*`, `GOOGLE_*`, `CLOUDFLARE_*`,
   `AZURE_OPENAI_*`, `HF_TOKEN`), so neither a `.env` file next to the PDF or at the repository root nor the machine's own settings can
   change where the key or the model is sent, or who pays.
 - **Accounts**: sign in to and out of accounts (Claude, ChatGPT...); it takes effect at once, without Save. See
@@ -40,7 +40,8 @@ once, the translation group applies only when you click Save:
   in the app: use the command line.
 - **Review**: off by default ([why](translation-runs.md#the-review-pass)); when off, the app passes `--no-review`.
 - **Core path**: to make the app run the repository's code instead of the bundled core; see
-  [development.md](development.md#installing-a-local-build).
+  [development.md](development.md#installing-a-local-build). A path that leads to the Python core of a version up to 0.4 is kept but
+  not used: the app takes its own core and says so here.
 
 "Save and check" and "Save and list" write the key before they run, because the key can only reach the core through
 the file; every other change waits for Save, and closing Settings without Save drops it.

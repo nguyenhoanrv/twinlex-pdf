@@ -174,9 +174,8 @@ pub const NO_ENV_FILE: &str = "/dev/null";
 #[cfg(windows)]
 pub const NO_ENV_FILE: &str = "NUL";
 
-/// Environment variables that must not pass from the app to the core: keys, provider base URLs and twinlex's own config
-/// (and what a Python core of an earlier version reads, which the user can point the app at: `LITELLM_*`, and `UV_ENV_FILE` when uv starts
-/// it). `*_BASE_URL` (OpenAI, Anthropic SDK) can also change where requests go, so they are removed too. The cloud providers' own variables (AWS, Google, Cloudflare, Hugging Face,
+/// Environment variables that must not pass from the app to the core: keys, provider base URLs and twinlex's own config.
+/// `*_BASE_URL` (OpenAI, Anthropic SDK) can also change where requests go, so they are removed too. The cloud providers' own variables (AWS, Google, Cloudflare, Hugging Face,
 /// Azure OpenAI) are removed because the core would use whatever this machine happens to have set and bill that account. A key saved in
 /// the app is not affected: it reaches the core only through `--env-file`.
 pub fn is_scrubbed_var(name: &OsStr) -> bool {
@@ -188,27 +187,19 @@ pub fn is_scrubbed_var(name: &OsStr) -> bool {
         || upper.ends_with("_API_BASE")
         || upper.ends_with("_BASE_URL")
         || upper.starts_with("TWINLEX_")
-        || upper.starts_with("LITELLM_")
         || ["AWS_", "GOOGLE_", "CLOUDFLARE_", "AZURE_OPENAI_"].iter().any(|p| upper.starts_with(p))
         || upper == "HF_TOKEN"
-        || upper == "UV_ENV_FILE"
 }
 
 /// Variables an AppImage's `AppRun` and the GTK/WebKit stack set for the app itself; the core must not inherit them: `LD_LIBRARY_PATH`
-/// would point it and the model gateway at the app's bundled libraries, `PYTHONHOME` and `PYTHONPATH` would make the Python core of an
-/// earlier version load the standard library of the AppDir (it dies at start-up), the others only
-/// describe the app's own mount.
+/// would point it and the model gateway at the app's bundled libraries, the others only describe the app's own mount.
 pub fn is_appimage_leak_var(name: &OsStr) -> bool {
     let Some(name) = name.to_str() else {
         return false;
     };
-    ["LD_LIBRARY_PATH", "APPDIR", "APPIMAGE", "ARGV0", "OWD", "PYTHONHOME", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE"].contains(&name)
+    ["LD_LIBRARY_PATH", "APPDIR", "APPIMAGE", "ARGV0", "OWD"].contains(&name)
         || ["GTK_", "GIO_", "GDK_", "GSETTINGS_", "WEBKIT_", "GST_"].iter().any(|p| name.starts_with(p))
 }
-
-/// Set for the core when the app runs from an AppImage (the removed `APPIMAGE` can no longer tell it): the mount path changes on every
-/// start. Only an earlier, Python core reads it, to keep its bytecode cache under a stable path.
-pub const APPIMAGE_MARKER: (&str, &str) = ("TWINLEX_APPIMAGE", "1");
 
 /// The app was started through an AppImage's `AppRun`: `APPDIR` is set for a mounted or extract-and-run AppImage (which also sets `APPIMAGE`)
 /// and for the unpacked `squashfs-root/AppRun` tree (which does not).
@@ -223,14 +214,11 @@ pub fn core_env_removals() -> Vec<std::ffi::OsString> {
     std::env::vars_os().map(|(name, _)| name).filter(|name| is_scrubbed_var(name) || (appimage && is_appimage_leak_var(name))).collect()
 }
 
-/// Cleans the child process's environment (see `core_env_removals`) and, from an AppImage, marks it with `APPIMAGE_MARKER`.
+/// Cleans the child process's environment (see `core_env_removals`).
 /// Shared by every core spawn (translate, assistant); the probes of `core_locator` do the same on a `std` command.
 pub fn scrub_core_env(cmd: &mut Command) {
     for name in core_env_removals() {
         cmd.env_remove(name);
-    }
-    if runs_through_apprun() {
-        cmd.env(APPIMAGE_MARKER.0, APPIMAGE_MARKER.1);
     }
 }
 
@@ -314,16 +302,14 @@ pub fn validate_pages(pages: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Common part of every core spawn (translate, assistant): cleaned environment, the app's token file, extended PATH, unbuffered
-/// UTF-8 output also from a Python core of an earlier version, stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
+/// Common part of every core spawn (translate, assistant): cleaned environment, the app's token file, extended PATH,
+/// stdout/stderr through pipes, its own process tree (`proc_tree`), killed when the handle is dropped. stdin is set by the caller.
 pub fn prepare_core_child(cmd: &mut Command) {
     scrub_core_env(cmd);
     if let Some(file) = accounts::accounts_file() {
         cmd.env(accounts::ACCOUNTS_FILE_VAR, file); // after the scrub, which removes every `TWINLEX_*` of the app's own environment
     }
     cmd.env("PATH", core_locator::extended_path())
-        .env("PYTHONUNBUFFERED", "1")
-        .env("PYTHONIOENCODING", "utf-8")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
@@ -632,6 +618,7 @@ mod tests {
             command: CoreCommand { source: CoreSource::Installed, program: "/bin/echo".into(), cwd: None, display: "echo".into() },
             version: "test".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         }
     }
 
@@ -645,12 +632,12 @@ mod tests {
 
     #[test]
     fn scrubbed_var_patterns() {
-        for name in ["OPENROUTER_API_KEY", "openai_api_key", "PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "OPENAI_API_BASE", "OPENROUTER_API_BASE", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "TWINLEX_MODEL", "TWINLEX_API_BASE", "LITELLM_MODE", "LITELLM_LOG", "UV_ENV_FILE",
+        for name in ["OPENROUTER_API_KEY", "openai_api_key", "PDF2ZH_OPENAI_COMPATIBLE_API_KEY", "OPENAI_API_BASE", "OPENROUTER_API_BASE", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "TWINLEX_MODEL", "TWINLEX_API_BASE", 
                      "AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT",
                      "HF_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "AZURE_OPENAI_RESOURCE_NAME"] {
             assert!(is_scrubbed_var(OsStr::new(name)), "{name} phải bị xóa");
         }
-        for name in ["PATH", "HOME", "LANG", "TMPDIR", "UV_CACHE_DIR", "PYTHONPATH", "API_KEY_HINT", "MY_TWINLEX", "HF_HOME", "HF_ENDPOINT", "HTTPS_PROXY"] {
+        for name in ["PATH", "HOME", "LANG", "TMPDIR", "API_KEY_HINT", "MY_TWINLEX", "HF_HOME", "HF_ENDPOINT", "HTTPS_PROXY"] {
             assert!(!is_scrubbed_var(OsStr::new(name)), "{name} phải được giữ");
         }
     }
@@ -658,8 +645,7 @@ mod tests {
     #[test]
     fn appimage_variables_do_not_reach_the_core() {
         for name in ["LD_LIBRARY_PATH", "APPDIR", "APPIMAGE", "ARGV0", "OWD", "GTK_PATH", "GTK_EXE_PREFIX", "GIO_MODULE_DIR", "GDK_BACKEND",
-                     "GDK_PIXBUF_MODULE_FILE", "GSETTINGS_SCHEMA_DIR", "WEBKIT_DISABLE_DMABUF_RENDERER", "GST_PLUGIN_PATH", "PYTHONHOME", "PYTHONPATH",
-                     "PYTHONDONTWRITEBYTECODE"] {
+                     "GDK_PIXBUF_MODULE_FILE", "GSETTINGS_SCHEMA_DIR", "WEBKIT_DISABLE_DMABUF_RENDERER", "GST_PLUGIN_PATH"] {
             assert!(is_appimage_leak_var(OsStr::new(name)), "{name} phải bị bỏ khi chạy từ AppImage");
         }
         for name in ["PATH", "HOME", "LANG", "DISPLAY", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "TMPDIR", "SSL_CERT_FILE"] {
@@ -934,6 +920,7 @@ mod tests {
             command: CoreCommand { source: CoreSource::Custom, program: path.clone(), cwd: Some(dir.to_path_buf()), display: path.display().to_string() },
             version: "t".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         }
     }
 

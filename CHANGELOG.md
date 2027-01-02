@@ -15,6 +15,7 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ### Chi tiết
 
+- Nếu trước đây bạn đã chọn một lõi dịch riêng trong Cài đặt và đó là lõi của bản cũ, app dùng lõi có sẵn và báo một dòng ở mục Lõi dịch. Lựa chọn và file của bạn không bị xóa.
 - Dòng lệnh: bỏ lệnh `twinlex proxy`, vì lõi mới không còn proxy soát. Lượt soát vẫn chạy trong `twinlex translate`, kết quả ghi ở `review.jsonl`.
 - Dòng lệnh: `twinlex` không cần Python nữa, cách cài từ mã nguồn có trong README. `twinlex translate` bỏ `--port`, `--timeout` và phần tham số sau `--` dành cho pdf2zh_next.
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
