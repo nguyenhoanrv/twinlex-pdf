@@ -243,6 +243,10 @@ class ImagePage(RootModel[StrictInt]):
     root: Annotated[StrictInt, Field(ge=1)]
 
 
+class UnreadPage(RootModel[StrictInt]):
+    root: Annotated[StrictInt, Field(ge=1)]
+
+
 class StageEvent(BaseModel):
     """
     A stage starts.
@@ -393,6 +397,10 @@ class TranslateResult(BaseModel):
     ocr: StrictStr | None = None
     """
     May be absent: path of the OCRed PDF of a scan.
+    """
+    unread_pages: list[UnreadPage] | None = None
+    """
+    May be absent: 1-based pages that are pictures and stay as they are, because they were not read or no text was found on them.
     """
     glossary_report: StrictStr | None = None
     """

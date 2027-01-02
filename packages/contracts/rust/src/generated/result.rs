@@ -454,6 +454,9 @@ pub struct TranslateResult {
     #[doc = "May be absent (the run failed before counting pages)."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub total_pages: ::std::option::Option<u64>,
+    #[doc = "May be absent: 1-based pages that are pictures and stay as they are, because they were not read or no text was found on them."]
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub unread_pages: ::std::vec::Vec<::std::num::NonZeroU64>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub usage: ::std::option::Option<Usage>,
     #[doc = "Always written: core version."]
