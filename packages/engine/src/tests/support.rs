@@ -66,6 +66,9 @@ impl Reply {
 
 type Handler = dyn Fn(&Request) -> Reply + Send + Sync;
 
+/// How long the server waits for a caller that says nothing.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 /// Answers every request with what `handler` returns, until the test process ends. It is also a proxy that stands in for every HTTPS
 /// server: `trusting` makes the gateway send its calls here.
 pub struct FakeServer {
@@ -98,6 +101,8 @@ impl FakeServer {
                 let (handler, requests, hosts, tls) = (handler.clone(), requests.clone(), hosts.clone(), tls.clone());
                 let hung_up = hung_up.clone();
                 std::thread::spawn(move || {
+                    stream.set_read_timeout(Some(PATIENCE)).ok()?;
+                    stream.set_write_timeout(Some(PATIENCE)).ok()?;
                     let mut stream = BufReader::new(stream);
                     let request = read_request(&mut stream)?;
                     if request.method != "CONNECT" {
