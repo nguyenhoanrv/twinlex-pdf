@@ -11,7 +11,7 @@
 //! `/usr/local/bin`, PATH. The bundled core comes before the repo because it is what this app ships with; developers who want to run the repo code
 //! set the core path in Settings. The repo comes before installed copies because those are usually older than the sources. Every candidate must pass the check
 //! that `translate --help` mentions `--progress-json` and that `assist --help` `annotate --help` and `catalog --help` exit 0, so a core missing a command is never
-//! chosen.
+//! chosen. Nor is the Python core of the versions up to 0.4, which a user may have chosen in one of them.
 
 use crate::contracts::own_files::start_child;
 use serde::Serialize;
@@ -52,6 +52,8 @@ pub struct CoreInfo {
     pub version: String,
     /// Candidates ahead of the chosen core that were rejected, with the reasons.
     pub skipped: Vec<String>,
+    /// The path the user set leads to a Python core, which is not among `skipped`: the interface says so in words of its own.
+    pub chosen_is_outdated: bool,
 }
 
 static RESOURCE_DIR: OnceLock<PathBuf> = OnceLock::new();
@@ -173,9 +175,6 @@ fn command_of(c: &CoreCommand) -> Command {
     for name in crate::translate::core_env_removals() {
         cmd.env_remove(name); // an AppImage sets variables for the app itself, see `core_env_removals`
     }
-    if crate::translate::runs_through_apprun() {
-        cmd.env(crate::translate::APPIMAGE_MARKER.0, crate::translate::APPIMAGE_MARKER.1);
-    }
     cmd.env("PATH", extended_path());
     crate::proc_tree::no_window(&mut cmd); // the core probe does not pop up a console window on Windows
     if let Some(cwd) = &c.cwd {
@@ -212,6 +211,11 @@ fn output_within_timeout(mut cmd: Command) -> Option<(bool, String)> {
     }
 }
 
+/// The reason to reject a core of the versions up to 0.4, all of which were written in Python.
+const OUTDATED: &str = "thuộc bản cũ";
+/// An option of `translate` that every one of them had and the engine does not.
+const OUTDATED_OPTION: &str = "--port";
+
 /// A core is usable when `translate --help` exits 0 and mentions `--progress-json`, and `assist --help`, `annotate --help` and `catalog --help` exit 0.
 /// The error is the human-readable rejection reason.
 fn check_core(c: &CoreCommand) -> Result<(), &'static str> {
@@ -220,6 +224,7 @@ fn check_core(c: &CoreCommand) -> Result<(), &'static str> {
     match output_within_timeout(cmd) {
         None => return Err("không chạy được"),
         Some((ok, out)) if !(ok && out.contains("--progress-json")) => return Err("quá cũ, thiếu --progress-json"),
+        Some((_, out)) if out.contains(OUTDATED_OPTION) => return Err(OUTDATED),
         Some(_) => {}
     }
     for (sub, reason) in [("assist", "quá cũ, thiếu lệnh assist"), ("annotate", "quá cũ, thiếu lệnh annotate"), ("catalog", "quá cũ, thiếu lệnh catalog")] {
@@ -272,15 +277,19 @@ pub fn install_hint() -> String {
 
 /// Picks the first usable candidate. The error lists every candidate tried and why it was rejected.
 fn pick(list: Vec<CoreCommand>) -> Result<CoreInfo, String> {
-    let mut rejected = Vec::new();
+    let (mut rejected, mut chosen_is_outdated) = (Vec::new(), false);
     for command in list {
         match check_core(&command) {
             Ok(()) => {
                 let version = version_of(&command);
-                return Ok(CoreInfo { command, version, skipped: rejected });
+                return Ok(CoreInfo { command, version, skipped: rejected, chosen_is_outdated });
             }
+            Err(OUTDATED) if command.source == CoreSource::Custom => chosen_is_outdated = true,
             Err(reason) => rejected.push(format!("{} ({reason})", command.display)),
         }
+    }
+    if chosen_is_outdated {
+        rejected.insert(0, format!("lõi đã chọn ({OUTDATED})"));
     }
     if rejected.is_empty() {
         Err(install_hint())
@@ -357,6 +366,31 @@ mod tests {
         assert_eq!(info.version, "twinlex 0.0-new");
         assert!(info.skipped[0].contains("thiếu lệnh annotate"), "{:?}", info.skipped);
         assert!(pick(vec![old]).unwrap_err().contains("thiếu lệnh annotate"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)] // the fake core is a shell script
+    #[test]
+    fn the_python_core_of_an_older_version_is_not_used_any_more() {
+        let dir = scratch("python");
+        let old = fake_core(&dir, "old", true);
+        let script = std::fs::read_to_string(&old).unwrap().replace("usage: --progress-json", "usage: [--port PORT] --progress-json");
+        std::fs::write(&old, &script).unwrap();
+        let resources = dir.join("Resources");
+        let bundled = fake_bundled(&resources);
+        let locate = |custom: Option<&Path>, dirs: &[PathBuf]| pick(candidates_from(custom, dirs, None, Some(&resources)));
+
+        let info = locate(Some(&old), &[]).unwrap();
+        assert_eq!((&info.command.program, info.command.source, info.chosen_is_outdated), (&bundled, CoreSource::Bundled, true));
+        assert!(info.skipped.is_empty(), "{:?}", info.skipped);
+        assert_eq!(std::fs::read_to_string(&old).unwrap(), script, "the user's file stays");
+        assert!(!locate(None, &[]).unwrap().chosen_is_outdated);
+        let own = locate(Some(&fake_core(&dir, "own", true)), &[]).unwrap();
+        assert_eq!((own.command.source, own.chosen_is_outdated), (CoreSource::Custom, false), "another core of the user's is still used");
+        // Nor is one that was only found on this computer.
+        std::fs::remove_file(bundled).unwrap();
+        std::fs::rename(&old, dir.join("twinlex")).unwrap();
+        assert!(locate(None, std::slice::from_ref(&dir)).unwrap_err().contains(OUTDATED));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

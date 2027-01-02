@@ -572,6 +572,7 @@ mod tests {
             command: CoreCommand { source: CoreSource::Custom, program: "/lõi/giả".into(), cwd: None, display: "lõi giả".into() },
             version: "gia".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         }
     }
 
@@ -605,7 +606,7 @@ mod tests {
         let path = dir.join("core.sh");
         fs::write(&path, format!("#!/bin/sh\nprintf '%s\\n' '{stderr}' >&2\nprintf '%s\\n' '{stdout}'\nexit {code}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        CoreInfo { command: CoreCommand { source: CoreSource::Custom, program: path, cwd: None, display: "lõi giả".into() }, version: "gia".into(), skipped: vec![] }
+        CoreInfo { command: CoreCommand { source: CoreSource::Custom, program: path, cwd: None, display: "lõi giả".into() }, version: "gia".into(), skipped: vec![], chosen_is_outdated: false }
     }
 
     #[tokio::test]

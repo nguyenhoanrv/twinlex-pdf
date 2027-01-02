@@ -2,14 +2,14 @@
 
 use std::path::PathBuf;
 
-use crate::env::Env;
+use crate::env::{API_BASE_VAR, Env};
 use crate::settings::Settings;
 
 #[derive(clap::Args)]
 pub struct ModelArgs {
-    /// file biến môi trường
-    #[arg(long, default_value = ".env")]
-    env_file: PathBuf,
+    /// file biến môi trường (mặc định .env trong thư mục hiện tại)
+    #[arg(long)]
+    env_file: Option<PathBuf>,
     /// model dạng nhà-cung-cấp/tên, ví dụ openrouter/deepseek/deepseek-chat, anthropic/claude-sonnet-4-5
     #[arg(long)]
     model: Option<String>,
@@ -33,13 +33,11 @@ pub struct ModelArgs {
 impl ModelArgs {
     /// The arguments count more than the variables.
     pub fn settings(&self, variables: &mut Env) -> anyhow::Result<Settings> {
-        if self.env_file.is_file() {
-            variables.load_file(&self.env_file)?;
-        }
+        variables.load(self.env_file.as_deref())?;
         let chosen = [
             ("TWINLEX_REVIEW_MODEL", self.review_model.clone()),
             ("TWINLEX_GLOSSARY_MODEL", self.glossary_model.clone()),
-            ("TWINLEX_API_BASE", self.api_base.clone()),
+            (API_BASE_VAR, self.api_base.clone()),
             ("TWINLEX_QPS", self.qps.map(|qps| qps.to_string())),
             ("TWINLEX_WORKERS", self.workers.map(|workers| workers.to_string())),
         ];

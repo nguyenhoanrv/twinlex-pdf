@@ -207,7 +207,6 @@ async fn only_the_chosen_env_file_and_model_decide_where_requests_go() {
         ("TWINLEX_API_BASE", "http://127.0.0.1:9/v1"),
         ("TWINLEX_MODEL", "openai/from-parent"),
         ("TWINLEX_REVIEW_MODEL", "openai/review-from-parent"),
-        ("LITELLM_MODE", "DEV"),
     ]);
     let out = dir.join("out");
     let options = TranslateOptions { model: Some("openai/stub-chosen".into()), no_review: false, ..stub_options(&dir, &out, ISOLATION_PORT) };

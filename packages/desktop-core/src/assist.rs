@@ -1060,6 +1060,7 @@ pub(crate) mod tests {
             command: CoreCommand { source: CoreSource::Repo, program: "/usr/bin/twinlex".into(), cwd: cwd.map(PathBuf::from), display: "twinlex".into() },
             version: "test".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         }
     }
 
@@ -1140,6 +1141,7 @@ pub(crate) mod tests {
             command: CoreCommand { source: CoreSource::Custom, program: script, cwd: None, display: "lõi giả".into() },
             version: "gia".into(),
             skipped: vec![],
+            chosen_is_outdated: false,
         }
     }
 

@@ -434,6 +434,60 @@ jobs:
           if ($new.Count -ne 1) { throw "the app was not started again ($($new.Count) running)" }
           Stop-Process $new
 
+      # By hand the setup program asks before it closes the app. Whoever answers Cancel keeps an app that works, with its core.
+      - name: Cancel the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          public static class Setup {
+              delegate bool Seen(IntPtr window, IntPtr data);
+              [DllImport("user32.dll")] static extern bool EnumWindows(Seen seen, IntPtr data);
+              [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+              [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint GetDlgItemText(IntPtr window, int item, StringBuilder text, int size);
+              [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+              const uint Command = 0x0111;
+              const int Ok = 1, Cancel = 2, TextOfMessageBox = 0xFFFF;
+
+              // Goes on to the next page, or answers the question whether to close the app with Cancel: true once it did.
+              public static bool Step(uint process) {
+                  bool cancelled = false;
+                  EnumWindows((window, data) => {
+                      uint owner;
+                      GetWindowThreadProcessId(window, out owner);
+                      if (owner != process || !IsWindowVisible(window)) return true;
+                      var text = new StringBuilder(500);
+                      GetDlgItemText(window, TextOfMessageBox, text, text.Capacity);
+                      bool asks = text.ToString().Contains("is running");
+                      PostMessage(window, Command, (IntPtr)(asks ? Cancel : Ok), IntPtr.Zero);
+                      cancelled |= asks;
+                      return !asks;
+                  }, IntPtr.Zero);
+                  return cancelled;
+              }
+          }
+          '@
+          $folder = (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* | Where-Object DisplayName -like 'Twinlex*').InstallLocation.Trim('"')
+          function Files { @(Get-ChildItem -Recurse -File (Join-Path $folder 'core') | ForEach-Object { "$($_.FullName) $($_.Length)" }) }
+          $before = Files
+          $app = Start-Process -PassThru (Join-Path $folder 'app.exe')
+          Start-Sleep -Seconds 10
+          $setup = Start-Process -PassThru (Get-Item apps/desktop/installers/*.exe)
+          $deadline = (Get-Date).AddMinutes(3)
+          while (-not [Setup]::Step($setup.Id)) {
+            if ($setup.HasExited -or (Get-Date) -gt $deadline) { throw 'the setup program did not ask whether to close the app' }
+            Start-Sleep -Seconds 1
+          }
+          Start-Sleep -Seconds 5
+          Stop-Process $setup -ErrorAction SilentlyContinue
+          if ($app.HasExited) { throw 'the app was closed although the answer was Cancel' }
+          if (Compare-Object $before (Files)) { throw 'the core is not whole after Cancel' }
+          Stop-Process $app
+
       # Under the names the releases have had since 0.4.
       - name: Collect the packages
         run: |

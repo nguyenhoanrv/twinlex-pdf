@@ -40,6 +40,15 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
 loaded. The value of every variable that holds a secret is redacted from `run.log`, stderr and the JSONL events.
 
+Without `--env-file`, the `.env` of the current directory may have come with that directory (a downloaded folder, a cloned repository), so
+the core names it on stderr and trusts it less than a file you choose with `--env-file` or a variable you set yourself:
+
+- It cannot set `TWINLEX_GATEWAY`.
+- A server it names in `TWINLEX_API_BASE` receives only a key from the same file, and a placeholder when there is none. Its
+  `AZURE_OPENAI_BASE_URL` and `AZURE_OPENAI_RESOURCE_NAME` count only when `AZURE_OPENAI_API_KEY` is in it too.
+- The gateway gets from it only `TWINLEX_*` settings and the variables `twinlex catalog` lists for the providers, not for example
+  `HTTPS_PROXY`.
+
 DeepSeek has switched off `deepseek/deepseek-chat`: the core calls `deepseek/deepseek-flash` instead, with the same key, and says so on
 stderr. `openrouter/deepseek/deepseek-chat` is another service and is not affected.
 

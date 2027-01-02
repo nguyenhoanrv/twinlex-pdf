@@ -8,6 +8,7 @@
 //   gateway/            twinlex-gateway, which calls the model providers, and the licenses of the software inside it
 //   models/babeldoc/    the fonts translations are written with; the models are downloaded when they are needed
 //   THIRD-PARTY-NOTICES.md   whose code, models and fonts the engine uses
+//   licenses/           the license of Twinlex PDF, those the notices name, and those of the Rust libraries in the engine and in the app
 //
 // Then check it: TWINLEX_PACKAGE=<folder> cargo test --manifest-path packages/engine/Cargo.toml --test runs -- --ignored packaged
 import { chmod, copyFile, cp, mkdir, readdir, rm, stat } from "node:fs/promises";
@@ -16,6 +17,7 @@ import { parseArgs } from "node:util";
 import { $ } from "bun";
 import { fetchFonts } from "./fonts.ts";
 import { checkLibraries } from "./linux-libraries.ts";
+import { rustLicenses } from "./rust-licenses.ts";
 
 const ROOT = path.resolve(import.meta.dir, "../..");
 const ENGINE = path.join(ROOT, "packages/engine");
@@ -134,6 +136,9 @@ if (process.platform === "darwin") {
 
 await copyFile(path.join(ENGINE, "THIRD-PARTY-NOTICES.md"), path.join(out, "THIRD-PARTY-NOTICES.md"));
 await cp(path.join(ENGINE, "licenses"), path.join(out, "licenses"), { recursive: true });
+await copyFile(path.join(ROOT, "LICENSE"), path.join(out, "licenses/AGPL-3.0.txt"));
+// The app is checked here too: its packages all hold this folder, and the same test looks into each of them.
+await Bun.write(path.join(out, "licenses/rust-libraries.txt"), await rustLicenses(["packages/engine", "apps/desktop"]));
 
 console.log("== size");
 for (const folder of [bin, gateway, fonts, out]) console.log(`${(await megabytes(folder)).toFixed(0).padStart(6)} MB  ${folder}`);

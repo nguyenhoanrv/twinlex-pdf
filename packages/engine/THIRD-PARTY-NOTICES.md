@@ -1,7 +1,8 @@
 # Third-party material in the engine
 
 The engine itself is AGPL-3.0-or-later. Some of its source files follow the code of other projects, and it downloads models on first use. The
-Rust libraries it is built from are listed, with their versions, in `Cargo.lock`.
+Rust libraries it is built from, and the C code in them, are listed with their licenses in `licenses/rust-libraries.txt`, which
+`tools/build-core/build.ts` writes from `Cargo.lock`.
 
 | What | From | License |
 |---|---|---|
@@ -16,4 +17,7 @@ Rust libraries it is built from are listed, with their versions, in `Cargo.lock`
 | Noto Sans, Noto Serif and Go Noto Kurrent, which draw the translation | The Noto Project Authors, https://github.com/notofonts | SIL Open Font License 1.1 |
 | Source Han Sans, which draws signs and the characters of East Asia; its Japanese fonts are downloaded | Adobe, https://github.com/adobe-fonts/source-han-sans | SIL Open Font License 1.1 |
 
-The texts of the Apache License 2.0 and of the SIL Open Font License 1.1 are in the folder `licenses` beside this file.
+MuPDF draws JPEG images with the library of the Independent JPEG Group: this software is based in part on the work of the Independent JPEG Group.
+
+The texts of these licenses are in the folder `licenses` beside this file; the AGPL is in the packages of the app, and at the root of the
+repository.

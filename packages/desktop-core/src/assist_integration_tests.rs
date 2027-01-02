@@ -364,7 +364,6 @@ async fn only_the_chosen_env_file_decides_where_assist_requests_go() {
         ("OPENAI_BASE_URL", "http://127.0.0.1:9/v1"),
         ("TWINLEX_API_BASE", "http://127.0.0.1:9/v1"),
         ("TWINLEX_MODEL", "openai/from-parent"),
-        ("LITELLM_MODE", "DEV"),
     ]);
     let (host, mut inbox) = host();
     let env_file = write_settings(&dir, port(ISOLATION_PORT), CHOSEN_KEY);
