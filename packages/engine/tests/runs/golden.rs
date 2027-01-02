@@ -11,6 +11,7 @@ use twinlex_engine::json::{indented, line};
 use crate::command::{Ended, MODEL, Translate};
 use crate::contracts::assert_follow_contract;
 use crate::documents::{FIXTURES, Results, names_in, pages_of};
+use crate::pictures::READER;
 use crate::stub::{Provider, Stub};
 
 /// Found in the text by the stand-in, so that the table of terms, its use in prompts and a rebuild because of it have real data.
@@ -62,12 +63,12 @@ fn masked(value: &Value) -> Value {
     }
 }
 
-/// The boxes of paragraphs, with the last digits that depend on the processor left out.
-fn rounded(value: Value) -> Value {
+/// The boxes of paragraphs, with the last digits that depend on the processor left out. Those that were found in a picture depend more on it.
+fn rounded(value: Value, parts: f64) -> Value {
     match value {
-        Value::Number(number) if number.is_f64() => json!((number.as_f64().unwrap() * 1e4).round() / 1e4),
-        Value::Array(values) => values.into_iter().map(rounded).collect(),
-        Value::Object(entries) => Value::Object(entries.into_iter().map(|(key, value)| (key, rounded(value))).collect()),
+        Value::Number(number) if number.is_f64() => json!((number.as_f64().unwrap() * parts).round() / parts),
+        Value::Array(values) => values.into_iter().map(|value| rounded(value, parts)).collect(),
+        Value::Object(entries) => Value::Object(entries.into_iter().map(|(key, value)| (key, rounded(value, parts))).collect()),
         other => other,
     }
 }
@@ -96,7 +97,11 @@ fn file(path: &Path, paths: &Paths) -> String {
     }
     let mut content = paths.normal(serde_json::from_str(&text).unwrap());
     match name {
-        "paragraphs.json" => content = rounded(content),
+        "paragraphs.json" => {
+            let is_picture = |record: &Value| record["kind"] == "image";
+            let is_read = path.with_file_name("scan.ocr.pdf").exists() || content["paragraphs"].as_array().unwrap().iter().any(is_picture);
+            content = rounded(content, if is_read { 1e3 } else { 1e4 });
+        }
         "translations.json" => content["items"].as_object_mut().unwrap().sort_keys(),
         _ => {}
     }
@@ -126,13 +131,15 @@ struct Golden {
     fixture: &'static str,
     work: tempfile::TempDir,
     provider: Provider,
+    /// Given to every run.
+    always: &'static [&'static str],
     seen: usize,
 }
 
 impl Golden {
     fn new(fixture: &'static str) -> Self {
         let provider = Stub { terms: TERMS, ..Stub::default() }.start();
-        Self { fixture, work: tempfile::tempdir().unwrap(), provider, seen: 0 }
+        Self { fixture, work: tempfile::tempdir().unwrap(), provider, always: &[], seen: 0 }
     }
 
     fn results(&self) -> Results {
@@ -147,7 +154,7 @@ impl Golden {
         let out = self.results().out;
         let run = Translate::at(&self.pdf(), &out, &self.provider.url(), MODEL).args(&["--review-model", MODEL, "--glossary-model", MODEL]);
         // Which batches share a request depends on time, so they are not merged.
-        let ended = run.args(args).variables(&[("TWINLEX_MERGE_BATCHES", "1")]).reviewed().succeed();
+        let ended = run.args(args).args(self.always).variables(&[("TWINLEX_MERGE_BATCHES", "1")]).variables(&READER).reviewed().succeed();
         assert_follow_contract(&self.results(), &ended);
         let paths = Paths::of(self.work.path(), &out);
         let bodies = self.provider.bodies();
@@ -202,4 +209,15 @@ fn golden_append() {
 #[test]
 fn golden_contents_pages() {
     Golden::new("toc").translate_and_rebuild(("Derivatives", "Đạo hàm"));
+}
+
+#[test]
+fn golden_slides() {
+    Golden::new("slides").translate_and_rebuild(("model", "mô hình"));
+}
+
+#[test]
+fn golden_scan() {
+    // one page with few lines looks like a slide
+    Golden { always: &["--ocr", "force"], ..Golden::new("scan") }.translate_and_rebuild(("router", "bộ định tuyến"));
 }
