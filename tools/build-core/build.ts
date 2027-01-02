@@ -25,6 +25,7 @@ const CACHE = path.join(ENGINE, ".build-cache");
 const EXE = process.platform === "win32" ? ".exe" : "";
 
 // The version the crate `ort` is made for. Microsoft's build runs on glibc 2.28; the one `ort` links into an executable needs 2.38.
+// licenses/ONNX-Runtime-*.txt in packages/engine are the files LICENSE and ThirdPartyNotices.txt of this version: replace them with it.
 const ONNXRUNTIME = "1.32.0";
 const ONNXRUNTIME_LINUX: Partial<Record<NodeJS.Architecture, { name: string; sha256: string }>> = {
   x64: { name: "x64", sha256: "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503" },

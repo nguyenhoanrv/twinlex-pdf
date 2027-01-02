@@ -13,7 +13,7 @@ Rust libraries it is built from, and the C code in them, are listed with their l
 | BabelDOC, linked as the crate `babeldoc-engine` | funstory.ai and contributors, https://github.com/funstory-ai/BabelDOC | AGPL-3.0 |
 | MuPDF, linked as the crate `mupdf` | Artifex Software, https://mupdf.com | AGPL-3.0 |
 | Droid Sans Fallback, linked as the crate `mupdf-fonts-droid`: reads and draws Chinese, Japanese and Korean fonts that are not in the PDF | The Android Open Source Project, Copyright (c) 2005-2008 | Apache License 2.0 |
-| ONNX Runtime | Microsoft, https://github.com/microsoft/onnxruntime | MIT |
+| ONNX Runtime | Microsoft, https://github.com/microsoft/onnxruntime | MIT; the code of others in it: `ONNX-Runtime-ThirdPartyNotices.txt` |
 | Noto Sans, Noto Serif and Go Noto Kurrent, which draw the translation | The Noto Project Authors, https://github.com/notofonts | SIL Open Font License 1.1 |
 | Source Han Sans, which draws signs and the characters of East Asia; its Japanese fonts are downloaded | Adobe, https://github.com/adobe-fonts/source-han-sans | SIL Open Font License 1.1 |
 
