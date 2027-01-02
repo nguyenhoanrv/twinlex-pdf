@@ -20,6 +20,10 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Dòng lệnh: `twinlex` không cần Python nữa, cách cài từ mã nguồn có trong README. `twinlex translate` bỏ `--port`, `--timeout` và phần tham số sau `--` dành cho pdf2zh_next.
 - Dòng lệnh: file `.env` của thư mục hiện tại không đặt được `TWINLEX_GATEWAY` nữa, và máy chủ ghi trong đó (`TWINLEX_API_BASE`) chỉ nhận key nằm trong cùng file. Muốn dùng key từ biến môi trường với máy chủ riêng thì chọn file bằng `--env-file` hoặc thêm `--api-base`.
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
+- Chữ trên slide, trang ảnh và trong hình: ký hiệu như ≤, →, ✓ không còn thành ô trống, và chữ nằm giữa dấu `<` và `>` không còn bị mất.
+- Dựng lại vài trang không còn đưa đoạn đã dịch về tiếng Anh. Chỗ sửa tay không tìm lại được đoạn thì được giữ và báo ở trang nào, trước đây bị bỏ qua mà không báo.
+- Bảng "Bản dịch" báo trang ảnh nào chưa được đọc nên vẫn là nội dung gốc.
+- Dịch và dựng lại sách dài nhanh hơn, không kể thời gian chờ AI. Dịch bản scan cần khoảng một nửa bộ nhớ so với trước.
 - Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
 - App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
