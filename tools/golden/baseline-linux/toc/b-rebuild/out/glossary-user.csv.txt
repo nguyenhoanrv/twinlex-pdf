@@ -1,2 +1,0 @@
-source,target,tgt_lng
-Derivatives,Đạo hàm,vi
