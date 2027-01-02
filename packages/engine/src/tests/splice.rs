@@ -7,6 +7,7 @@ use mupdf::pdf::{PdfDestination, PdfDocument};
 use mupdf::{Outline, Rect, Size};
 
 use super::support::{at, goto, put, text_of};
+use crate::ai_mark::is_marked;
 use crate::drawing::page_swap::{add_links, links, remove_links};
 use crate::pdf_store;
 use crate::splice::{light_copy, splice_pages};
@@ -74,6 +75,7 @@ fn translated_pages_go_into_the_book() {
     assert_eq!(texts(&new), expected);
     assert_eq!(widths(&new), [400.0, 401.0, 402.0, 403.0, 404.0]);
     let book = open(&new);
+    assert!(is_marked(&book), "a book from before translations were marked");
     assert_eq!(book.outlines().unwrap()[0].dest.unwrap().loc.page_number, 3);
     let targets = |page| links(&book.load_pdf_page(page).unwrap()).unwrap().iter().filter_map(|link| match link.action.destination() {
         Some(PdfDestination::Page { page, .. }) => Some(*page),

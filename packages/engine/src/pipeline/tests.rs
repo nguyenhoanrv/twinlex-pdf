@@ -1,11 +1,13 @@
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
 
 use super::book::files_to_place;
+use super::pictures::each_apart;
 use super::run::{Job, Part, WorkFolder, has_outputs, is_made_with, prune_review_log, run_steps};
 use super::stages::{Stages, finishing};
 use super::*;
@@ -16,6 +18,8 @@ use crate::glossary::GlossaryError;
 use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::tests::support::{TEXT_PDF, variables};
+
+mod downloads;
 
 /// The events of a run.
 #[derive(Clone, Default)]
@@ -54,6 +58,21 @@ fn in_a_run<T: Send>(cancel: &CancellationToken, work: impl FnOnce(&Blocking) ->
             finished.await.unwrap()
         })
     })
+}
+
+/// One figure that cannot be read or drawn leaves the others in the translation.
+#[test]
+fn a_failure_of_one_figure_is_its_own() {
+    let work = |_: usize, figure: &i32| match figure {
+        0 => anyhow::bail!("the picture cannot be read"),
+        1 => panic!("a bug"),
+        figure => Ok(figure * 2),
+    };
+    let results = each_apart(&[3, 0, 1, 4], |_| false, work).unwrap();
+    let texts: Vec<String> = results.iter().map(|result| result.as_ref().map_or_else(ToString::to_string, ToString::to_string)).collect();
+    assert_eq!(texts, ["6", "the picture cannot be read", "lỗi bên trong chương trình: a bug", "8"]);
+    let error = each_apart(&[3, 0, 1, 4], |error| error.to_string().contains("read"), work).unwrap_err();
+    assert_eq!(error.to_string(), "the picture cannot be read", "an error that ends the run");
 }
 
 #[test]
@@ -125,7 +144,7 @@ fn the_bar_of_the_translation_never_goes_back() {
     let cancel = CancellationToken::new();
     in_a_run(&cancel, |blocking| {
         let log = |line: String| lines.lock().unwrap().push(line);
-        let stages = Stages::new(&progress, blocking, &log);
+        let stages = Stages::new(&progress, blocking, &log, 1.0);
         for (stage, done, total) in [(Stage::Parse, 0, 2), (Stage::Parse, 1, 2), (Stage::Parse, 2, 2), (Stage::Translate, 0, 40), (Stage::Translate, 40, 40)] {
             Hooks::progress(&stages, stage, done, total);
         }

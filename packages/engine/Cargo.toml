@@ -28,15 +28,21 @@ clap = { version = "4", features = ["derive"] }
 csv = "1"
 dunce = "1"
 fancy-regex = "0.19"
+# draws letters to compare them with those of a picture; BabelDOC's engine uses it too
+freetype-rs = "0.38"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 half = "2"
 indexmap = "2"
+# the pictures that cover old text on a scan stored as JPEG would be many times as large without it
+jpeg-encoder = "0.7"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
-mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
+# bundled-fonts-droid: without it the text of a Chinese, Japanese or Korean font that is not in the PDF is read and drawn as Latin letters
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "img"] }
 npyz = { version = "0.9", default-features = false, features = ["half"] }
 # The release whose ONNX Runtime was compared with the Python core's; see src/onnx.rs for how it is set up.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "download-binaries", "std", "tls-rustls"] }
+png = "0.18"
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-native-roots", "system-proxy"] }
@@ -46,6 +52,10 @@ serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
+# how much memory the machine has; the tests look at the command lines of the processes of a run: no key may stand in one
+# the texts of one paragraph that was read twice from a picture
+strsim = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "signal", "sync", "time"] }
@@ -59,6 +69,10 @@ zip = { version = "6", default-features = false, features = ["deflate"] }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFCGTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSData", "NSDictionary", "NSError", "NSRange", "NSString"] }
+objc2-vision = { version = "0.3", default-features = false, features = ["VNObservation", "VNRecognizeTextRequest", "VNRequest", "VNRequestHandler", "VNTypes", "objc2-core-foundation"] }
 # The ONNX Runtime for macOS always holds Core ML; this also links what Core ML needs.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"] }
 # With the processor's SHA-256 instructions, which this version uses by itself on x86 only: the models are checked at every start.
@@ -91,5 +105,3 @@ insta = { version = "1.49", default-features = false }
 jsonschema = { version = "0.60", default-features = false }
 rcgen = "0.14.12"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-# The command lines of the processes of a run: no key may stand in one.
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }

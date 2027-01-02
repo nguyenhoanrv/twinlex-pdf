@@ -331,6 +331,5 @@ def test_image_runs(check, stub_llm, sample, tmp_path):
 
     print("6. hủy ở đường vẽ lại")
     cancel_run(check, api_base, slides, tmp_dir / "cancel-vision", "ocr", ["--ignore-cache"], pages=None)
-    cancel_run(
-        check, api_base, slides, tmp_dir / "cancel-image", "translate", ["--ignore-cache"], pages=None, delay=0.1
-    )  # 3 image pages finish within about 1.5 s after the first progress: send early so the process is still running
+    api_base = stub_llm(delay=2).url  # with one page at a time, so that the work is not over before the signal
+    cancel_run(check, api_base, slides, tmp_dir / "cancel-image", "translate", ["--ignore-cache", "--qps", "1"], pages=None, delay=0.1)

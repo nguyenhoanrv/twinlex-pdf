@@ -7,6 +7,7 @@ pub mod entries;
 pub mod frame;
 mod leaders;
 pub mod redraw;
+pub mod scan;
 pub mod translate;
 
 use std::collections::BTreeMap;
@@ -29,11 +30,11 @@ fn median(mut values: Vec<f32>) -> Option<f32> {
     }
 }
 
-/// The contents pages among `pages` (from 0). `is_scan`: the text is the layer an OCR put there, and may be tilted.
-pub fn find(document: &PdfDocument, pages: impl IntoIterator<Item = usize>, is_scan: bool) -> Result<Vec<ContentsPage>, mupdf::Error> {
+/// The contents pages among `pages` (from 0). `is_scan`: the text of this page is the layer an OCR put there, and may be tilted.
+pub fn find(document: &PdfDocument, pages: impl IntoIterator<Item = usize>, is_scan: impl Fn(usize) -> bool) -> Result<Vec<ContentsPage>, mupdf::Error> {
     let parse = |index: usize, least| {
         let page = document.load_pdf_page(index as i32)?;
-        parse_page(&PageText::read(&page)?, index, &page.bounds()?, least, is_scan, || page.drawings())
+        parse_page(&PageText::read(&page)?, index, &page.bounds()?, least, is_scan(index), || page.drawings())
     };
     let pages: Vec<usize> = pages.into_iter().collect();
     let mut found: BTreeMap<usize, ContentsPage> = BTreeMap::new();

@@ -27,6 +27,7 @@ source: tests/runs/golden.rs
    "timing": {
     "translate_s": "<float>",
     "toc_s": "<float>",
+    "figures_s": "<float>",
     "map_s": "<float>",
     "retouch_s": "<float>"
    },
@@ -87,6 +88,7 @@ source: tests/runs/golden.rs
      "glossary_s": "<float>",
      "translate_s": "<float>",
      "toc_s": "<float>",
+     "figures_s": "<float>",
      "map_s": "<float>",
      "retouch_s": "<float>"
     }
@@ -110,6 +112,10 @@ source: tests/runs/golden.rs
     "pages": [],
     "skipped": [],
     "scanned": false
+   },
+   "figures": {
+    "found": 0,
+    "drawn": []
    },
    "outputs": [
     "text.vi.mono.pdf"
@@ -601,6 +607,7 @@ router,bộ định tuyến,vi
  "timing": {
   "translate_s": "<float>",
   "toc_s": "<float>",
+  "figures_s": "<float>",
   "map_s": "<float>",
   "retouch_s": "<float>"
  },
@@ -661,6 +668,7 @@ router,bộ định tuyến,vi
    "glossary_s": "<float>",
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>"
   }
@@ -684,6 +692,10 @@ router,bộ định tuyến,vi
   "pages": [],
   "skipped": [],
   "scanned": false
+ },
+ "figures": {
+  "found": 0,
+  "drawn": []
  },
  "outputs": [
   "text.vi.mono.pdf"
@@ -959,6 +971,7 @@ router,bộ định tuyến,vi
    "glossary_s": "<float>",
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>",
    "ocr_s": null
@@ -1006,6 +1019,7 @@ router,bộ định tuyến,vi
   "timing": {
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>",
    "ocr_s": null,
@@ -1054,6 +1068,7 @@ router,bộ định tuyến,vi
   "timing": {
    "translate_s": "<float>",
    "toc_s": "<float>",
+   "figures_s": "<float>",
    "map_s": "<float>",
    "retouch_s": "<float>",
    "ocr_s": null,

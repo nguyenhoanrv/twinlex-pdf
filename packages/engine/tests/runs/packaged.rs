@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
 use twinlex_engine::cancel::CancellationToken;
-use twinlex_engine::downloads::{self, EMBEDDING_MODEL, LAYOUT_MODEL, Package};
+use twinlex_engine::downloads::{self, EMBEDDING_MODEL, LAYOUT_MODEL, OCR_MODELS, Package};
 
 use crate::command::{NO_FILE, Translate, twinlex};
-use crate::documents::{Folder, names_in};
+use crate::documents::{Folder, names_in, pages_of};
 use crate::first_run::{NO_NETWORK, shipped_fonts};
 use crate::stub::{Provider, Stub};
 
@@ -107,6 +107,7 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let core = package();
     let exe = std::env::consts::EXE_SUFFIX;
     let mut wanted = vec![format!("bin/twinlex{exe}"), format!("gateway/twinlex-gateway{exe}"), "gateway/THIRD-PARTY-LICENSES.txt".into()];
+    wanted.extend(["THIRD-PARTY-NOTICES.md", "licenses/Apache-2.0.txt", "licenses/OFL-1.1.txt"].map(String::from));
     wanted.extend(shipped_fonts().iter().map(|name| format!("models/babeldoc/fonts/{name}")));
     if cfg!(target_os = "linux") {
         wanted.push("bin/libonnxruntime.so".into());
@@ -119,6 +120,13 @@ fn packaged_core_holds_what_it_needs_and_nothing_else() {
     let mut found: Vec<String> = found.collect();
     found.sort();
     assert_eq!(found, wanted);
+    let notices = std::fs::read_to_string(core.join("THIRD-PARTY-NOTICES.md")).unwrap();
+    for name in ["BabelDOC", "MuPDF", "OpenCV", "PaddleOCR", "ONNX Runtime", "Noto", "Source Han Sans", "Droid"] {
+        assert!(notices.contains(name), "{name}");
+    }
+    for (file, text) in [("Apache-2.0.txt", "END OF TERMS AND CONDITIONS"), ("OFL-1.1.txt", "SIL OPEN FONT LICENSE Version 1.1"), ("OFL-1.1.txt", "Reserved Font Name 'Source'")] {
+        assert!(std::fs::read_to_string(core.join("licenses").join(file)).unwrap().contains(text), "{file}: {text}");
+    }
     let licenses = std::fs::read_to_string(core.join("gateway/THIRD-PARTY-LICENSES.txt")).unwrap();
     for name in ["@earendil-works/pi-ai", "GNU LIBRARY GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE"] {
         assert!(licenses.contains(name), "{name}"); // Bun links LGPL code
@@ -153,10 +161,22 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     assert!(shipped_fonts().iter().all(|name| fonts.contains(name)), "{fonts:?}");
 
     provide(&LAYOUT_MODEL, &home);
-    translate(&["--pages", "1"]).succeed();
+    // The document has no picture, so nothing asks for the models that read pictures.
+    translate(&["--pages", "1"]).variables(&[("TWINLEX_IMAGE_OCR", "rapid")]).succeed();
     translate(&["--append", "--pages", "2"]).succeed();
     translate(&["--rebuild"]).succeed();
     assert!(folder.results().pages().iter().all(|page| page.contains("[VI]")));
+
+    let asked = Instant::now();
+    let (scan, read) = (Folder::fixture("scan"), folder.beside("read.pdf"));
+    let read_scan = || run(&["ocr", scan.pdf.to_str().unwrap(), read.to_str().unwrap()]);
+    let (code, _, stderr) = read_scan();
+    let why = stderr.lines().find(|line| line.starts_with("lỗi: ")).unwrap_or_default();
+    assert!(code == Some(1) && why.contains(OCR_MODELS.what) && why.contains("Kiểm tra mạng") && !read.exists(), "{stderr}");
+    assert!(asked.elapsed() < Duration::from_secs(60), "without a network it gives up soon: {:?}", asked.elapsed());
+    provide(&OCR_MODELS, &home);
+    let (code, _, stderr) = read_scan();
+    assert!(code == Some(0) && pages_of(&read)[0].contains("Routing"), "{stderr}");
 
     let paragraph = folder.results().paragraph(1);
     let mark = json!({"id": "h1", "color": "yellow", "paragraph_id": paragraph["id"], "side": "src", "page": 1,
@@ -168,9 +188,13 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     assert!(code == Some(0) && report.contains("\"skipped\": []") && marked.is_file(), "{report} {stderr}");
 
     let settings = format!("OPENAI_API_KEY=stub\nTWINLEX_MODEL=openai/stub\nTWINLEX_API_BASE={}\n", provider.url());
-    let (code, report, stderr) = run(&["check", "--env-file", &path(&folder.write("settings.txt", settings))]);
+    let settings = path(&folder.write("settings.txt", settings));
+    let (code, report, stderr) = run(&["check", "--env-file", &settings]);
     let report: Value = serde_json::from_str(&report).unwrap();
     assert!(code == Some(0) && report["ok"] == true, "{report} {stderr}");
+    let table = folder.beside("terms.csv");
+    let (code, _, stderr) = run(&["glossary", &path(&folder.pdf), "--out", &path(&table), "--env-file", &settings]);
+    assert!(code == Some(0) && table.is_file(), "{stderr}");
     let (code, catalog, stderr) = run(&["catalog"]);
     let catalog: Value = serde_json::from_str(&catalog).unwrap();
     assert!(code == Some(0) && !catalog["providers"].as_array().unwrap().is_empty(), "{stderr}");

@@ -63,6 +63,17 @@ pub fn ids_by_key(out_dir: &Path) -> HashMap<String, String> {
     items.filter_map(|(id, item)| Some((item.get("source_key")?.as_str()?.to_owned(), id))).collect()
 }
 
+/// The edits of paragraphs on `pages` (from 0) that are not among `records`, as `{"id", "reason"}`. The id says where the paragraph was.
+pub fn unplaced(out_dir: &Path, records: &[Value], pages: &BTreeSet<usize>) -> Vec<Value> {
+    let known: HashSet<&str> = records.iter().filter_map(|record| record["source_key"].as_str()).collect();
+    let find = |(id, item): (String, Value)| {
+        let page = id.strip_prefix('p')?.split('-').next()?.parse::<usize>().ok()?;
+        let is_lost = page > 0 && pages.contains(&(page - 1)) && !known.contains(item.get("source_key")?.as_str()?);
+        is_lost.then(|| json!({"id": id, "reason": format!("trang {page}: không tìm lại được chắc chắn đoạn đã sửa, câu sửa vẫn được giữ trong {OVERRIDES_FILE}")}))
+    };
+    override_items(out_dir).into_iter().filter_map(find).collect()
+}
+
 /// The user's terms; none when the file is missing or broken.
 pub fn load_user_glossary(out_dir: &Path) -> Terms {
     read_terms(&out_dir.join(USER_GLOSSARY_FILE)).unwrap_or_default()

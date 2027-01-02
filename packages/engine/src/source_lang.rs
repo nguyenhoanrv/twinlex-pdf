@@ -93,22 +93,51 @@ pub fn core_table(lang: &str) -> &'static str {
     }
 }
 
-/// The language to translate from, and how it was found. `log` tells the user when it is only assumed.
+/// The language of pages that are pictures: `read` gives the text of one. Only the first ones are read.
+pub fn detect_pictures(pages: &[usize], mut read: impl FnMut(usize) -> anyhow::Result<String>) -> anyhow::Result<Detection> {
+    let (mut text, mut found) = (String::new(), Detection::TooFewLetters(0));
+    for page in pages.iter().take(SAMPLE_PAGES) {
+        text += &read(*page)?;
+        text.push('\n');
+        found = detect(&text);
+        if !matches!(found, Detection::TooFewLetters(_)) {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+/// The language to translate from, and how it was found. `log` tells the user when it is only assumed. `read_pictures` gets the
+/// pages without text, and whether others have some; it finds the language of those that are pictures. `None` leaves them out.
 pub fn resolve(
     requested: Option<&'static str>,
     pages: &[String],
     selected: Option<&BTreeSet<usize>>,
     log: impl Fn(String),
-) -> Result<(&'static str, &'static str), SourceLangError> {
+    read_pictures: Option<impl FnOnce(&[usize], bool) -> anyhow::Result<Option<Detection>>>,
+) -> anyhow::Result<(&'static str, &'static str)> {
     if let Some(lang) = requested {
         return Ok((lang, "chọn tay"));
     }
-    match detect_pages(pages, selected) {
+    let (pictures, with_text): (Vec<usize>, Vec<usize>) =
+        (0..pages.len()).filter(|page| selected.is_none_or(|selected| selected.contains(page))).partition(|page| pages[*page].trim().chars().count() < MIN_CHARS);
+    let mut found = detect_pages(pages, selected);
+    let mut is_read = false;
+    if let (Detection::TooFewLetters(_), false, Some(read_pictures)) = (found, pictures.is_empty(), read_pictures)
+        && let Some(read) = read_pictures(&pictures, !with_text.is_empty())?
+    {
+        (found, is_read) = (read, true);
+    }
+    match found {
         Detection::Language(lang) => Ok((lang, "tự nhận")),
         Detection::OtherCjk => Err(SourceLangError(
             "PDF có nhiều chữ Hán nhưng gần như không có kana: có thể là tiếng Trung hay ngôn ngữ khác, chưa hỗ trợ. Nếu đúng là tiếng Nhật, \
              chọn --source-lang ja",
-        )),
+        )
+        .into()),
+        Detection::TooFewLetters(_) if is_read || with_text.is_empty() => {
+            Err(SourceLangError("không nhận ra ngôn ngữ nguồn của bản scan (quá ít chữ đọc được): hãy chọn --source-lang en hoặc ja").into())
+        }
         Detection::TooFewLetters(letters) => {
             log(format!("== Quá ít chữ để nhận ngôn ngữ nguồn ({letters} chữ): dùng {}", name(ENGLISH)));
             Ok((ENGLISH, "mặc định"))
@@ -149,18 +178,32 @@ mod tests {
 
     #[test]
     fn what_cannot_be_told_is_said() {
-        let resolve = |requested, page: &str| {
+        let resolve = |requested, page: &str, picture: Option<&str>| {
             let log = std::cell::RefCell::new(Vec::new());
-            let found = resolve(requested, &[page.to_owned()], None, |line| log.borrow_mut().push(line));
+            let pages = [page.to_owned(), String::new()];
+            let read = picture.map(|text| move |pages: &[usize], _| detect_pictures(pages, |_| Ok(text.to_owned())).map(Some));
+            let found = resolve(requested, &pages, None, |line| log.borrow_mut().push(line), read).map_err(|e| e.to_string());
             (found, log.into_inner())
         };
-        assert_eq!(resolve(None, &LATIN_TEXT.repeat(6)), (Ok((ENGLISH, "tự nhận")), vec![]));
-        let (found, log) = resolve(None, LATIN_TEXT);
+        let (english, chinese) = (LATIN_TEXT.repeat(6), "大型语言模型的发展令人瞩目".repeat(30));
+        assert_eq!(resolve(None, &english, Some(&chinese)), (Ok((ENGLISH, "tự nhận")), vec![]), "text needs no reading");
+        let (found, log) = resolve(None, &LATIN_TEXT.repeat(2), None);
         assert_eq!(found, Ok((ENGLISH, "mặc định")));
         assert!(log.len() == 1 && log[0].contains("Quá ít chữ"));
-        let chinese = "大型语言模型的发展令人瞩目".repeat(30);
-        assert!(resolve(None, &chinese).0.unwrap_err().to_string().contains("--source-lang ja"));
-        assert_eq!(resolve(Some(JAPANESE), &chinese).0, Ok((JAPANESE, "chọn tay")), "the user's choice is not questioned");
+        assert!(resolve(None, &chinese, None).0.unwrap_err().contains("--source-lang ja"));
+        assert_eq!(resolve(Some(JAPANESE), &chinese, None).0, Ok((JAPANESE, "chọn tay")), "the user's choice is not questioned");
+        // a scan is read, and never guessed at
+        assert_eq!(resolve(None, "", Some(&"大規模言語モデルの発展は目覚ましく".repeat(20))).0, Ok((JAPANESE, "tự nhận")));
+        for picture in [None, Some("Fig. 1")] {
+            assert!(resolve(None, "", picture).0.unwrap_err().contains("hãy chọn --source-lang en hoặc ja"));
+        }
+        assert!(resolve(None, &LATIN_TEXT.repeat(2), Some("Fig. 1")).0.unwrap_err().contains("bản scan"));
+        let mut read = 0;
+        let few = detect_pictures(&(0..30).collect::<Vec<_>>(), |_| {
+            read += 1;
+            Ok("abc".into())
+        });
+        assert_eq!((few.unwrap(), read), (Detection::TooFewLetters(30), SAMPLE_PAGES), "only the first pages");
     }
 
     #[test]

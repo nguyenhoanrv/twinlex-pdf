@@ -7,9 +7,10 @@
 //                       bin/libonnxruntime.so; on Windows the Visual C++ runtime lies beside it
 //   gateway/            twinlex-gateway, which calls the model providers, and the licenses of the software inside it
 //   models/babeldoc/    the fonts translations are written with; the models are downloaded when they are needed
+//   THIRD-PARTY-NOTICES.md   whose code, models and fonts the engine uses
 //
 // Then check it: TWINLEX_PACKAGE=<folder> cargo test --manifest-path packages/engine/Cargo.toml --test runs -- --ignored packaged
-import { chmod, copyFile, mkdir, readdir, rm, stat } from "node:fs/promises";
+import { chmod, copyFile, cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { $ } from "bun";
@@ -130,6 +131,9 @@ if (process.platform === "darwin") {
 } else {
   await addVisualCppRuntime(bin);
 }
+
+await copyFile(path.join(ENGINE, "THIRD-PARTY-NOTICES.md"), path.join(out, "THIRD-PARTY-NOTICES.md"));
+await cp(path.join(ENGINE, "licenses"), path.join(out, "licenses"), { recursive: true });
 
 console.log("== size");
 for (const folder of [bin, gateway, fonts, out]) console.log(`${(await megabytes(folder)).toFixed(0).padStart(6)} MB  ${folder}`);

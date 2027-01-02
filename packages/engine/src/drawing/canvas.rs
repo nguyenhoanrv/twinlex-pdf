@@ -1,9 +1,9 @@
-//! Drawing text and dots over what a page shows.
+//! Drawing text, dots and pictures over what a page shows.
 
 use std::fmt::Write as _;
 
-use mupdf::pdf::{InsertFontOptions, PdfDocument, PdfPage};
-use mupdf::{Error, Matrix, Point, Rect};
+use mupdf::pdf::{InsertFontOptions, PdfDocument, PdfObject, PdfPage};
+use mupdf::{Error, Image, Matrix, Point, Rect};
 
 use super::{Face, Faces};
 
@@ -40,24 +40,27 @@ pub struct Canvas<'a> {
     faces: &'a Faces,
     /// From the page as it is shown to the coordinates of its contents.
     to_contents: Matrix,
-    fonts: Vec<(Face, String)>,
+    /// The fonts in use, by their numbers.
+    fonts: Vec<(usize, String)>,
+    images: Vec<(String, PdfObject)>,
     operators: String,
 }
 
 impl<'a> Canvas<'a> {
     pub fn new(document: &'a mut PdfDocument, page: &'a mut PdfPage, faces: &'a Faces) -> Result<Self, Error> {
         let to_contents = page.ctm()?.invert().ok_or_else(|| Error::InvalidArgument("a page without an area".into()))?;
-        Ok(Self { document, page, faces, to_contents, fonts: Vec::new(), operators: String::new() })
+        Ok(Self { document, page, faces, to_contents, fonts: Vec::new(), images: Vec::new(), operators: String::new() })
     }
 
     /// The name of the font in the page's resources.
-    fn font(&mut self, face: Face) -> Result<String, Error> {
-        if let Some((_, name)) = self.fonts.iter().find(|(known, _)| *known == face) {
+    fn font(&mut self, number: usize) -> Result<String, Error> {
+        if let Some((_, name)) = self.fonts.iter().find(|(known, _)| *known == number) {
             return Ok(name.clone());
         }
-        let options = InsertFontOptions { fontfile: Some(face.file()), simple: false, ..InsertFontOptions::new(face.name()) };
+        let (name, file) = self.faces.file(number);
+        let options = InsertFontOptions { fontfile: Some(file), simple: false, ..InsertFontOptions::new(name) };
         let (name, ..) = self.page.insert_font(self.document, &options)?;
-        self.fonts.push((face, name.clone()));
+        self.fonts.push((number, name.clone()));
         Ok(name)
     }
 
@@ -73,18 +76,21 @@ impl<'a> Canvas<'a> {
         if run.text.is_empty() {
             return Ok(());
         }
-        let font = self.font(run.face)?;
         let (sin, cos) = run.angle.sin_cos();
         let slant = if run.is_italic { SLANT } else { 0.0 };
         // letters stand up, while the places on a page count down
         let letters = Matrix::new(cos, sin, slant * cos + sin, slant * sin - cos, run.at.x, run.at.y);
         let Matrix { a, b, c, d, e, f } = letters * &self.to_contents;
         self.color(run.color);
-        self.add(format_args!("BT {font} {:.4} Tf {a:.5} {b:.5} {c:.5} {d:.5} {e:.4} {f:.4} Tm <", run.size));
-        for glyph in self.faces.glyphs(run.face, &run.text) {
-            self.add(format_args!("{glyph:04x}"));
+        self.add(format_args!("BT {a:.5} {b:.5} {c:.5} {d:.5} {e:.4} {f:.4} Tm\n"));
+        let glyphs: Vec<_> = self.faces.glyphs(run.face, &run.text).collect();
+        for piece in glyphs.chunk_by(|a, b| a.font == b.font) {
+            let font = self.font(piece[0].font)?;
+            self.add(format_args!("{font} {:.4} Tf <", run.size));
+            piece.iter().for_each(|glyph| self.add(format_args!("{:04x}", glyph.id)));
+            self.add(format_args!("> Tj\n"));
         }
-        self.add(format_args!("> Tj ET\n"));
+        self.add(format_args!("ET\n"));
         Ok(())
     }
 
@@ -119,11 +125,48 @@ impl<'a> Canvas<'a> {
         self.add(format_args!("{:.4} {:.4} {:.4} {:.4} re f\n", a.x.min(b.x), a.y.min(b.y), (a.x - b.x).abs(), (a.y - b.y).abs()));
     }
 
+    /// Draws `image` over the whole of `area`.
+    pub fn image(&mut self, image: &Image, area: &Rect) -> Result<(), Error> {
+        self.image_with_mask(image, None, area)
+    }
+
+    /// As [`Canvas::image`]; `mask`, a gray picture of any size, is black where the page stays as it is.
+    pub fn image_with_mask(&mut self, image: &Image, mask: Option<&Image>, area: &Rect) -> Result<(), Error> {
+        let mut object = self.document.add_image(image)?;
+        if let Some(mask) = mask {
+            object.dict_put("SMask", self.document.add_image(mask)?)?;
+        }
+        let name = format!("TwinlexImage{}", object.as_indirect()?);
+        // an image is one unit wide and high, and stands on its lower left corner
+        let place = Matrix::new(area.x1 - area.x0, 0.0, 0.0, area.y0 - area.y1, area.x0, area.y1);
+        let Matrix { a, b, c, d, e, f } = place * &self.to_contents;
+        self.add(format_args!("q {a:.5} {b:.5} {c:.5} {d:.5} {e:.4} {f:.4} cm /{name} Do Q\n"));
+        self.images.push((name, object));
+        Ok(())
+    }
+
+    /// Lists the images in the page's resources. Pages may share the list that is there, so the page gets its own.
+    fn list_images(&mut self) -> Result<(), Error> {
+        if self.images.is_empty() {
+            return Ok(());
+        }
+        let mut resources = self.page.resources()?;
+        let mut list = match resources.get_dict("XObject")? {
+            Some(list) if list.is_dict()? => list.copy_dict()?,
+            _ => self.document.new_dict()?,
+        };
+        for (name, object) in self.images.drain(..) {
+            list.dict_put(name.as_str(), object)?;
+        }
+        resources.dict_put("XObject", list)
+    }
+
     /// Puts everything on the page, over what it shows.
-    pub fn commit(self) -> Result<(), Error> {
+    pub fn commit(mut self) -> Result<(), Error> {
         if self.operators.is_empty() {
             return Ok(());
         }
+        self.list_images()?;
         // what the page does to its graphics state must not reach the new part
         self.page.insert_contents(self.document, b"q\n", false)?;
         self.page.insert_contents(self.document, format!("Q\nq\n{}Q\n", self.operators).as_bytes(), true)?;

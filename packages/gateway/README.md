@@ -26,7 +26,7 @@ The gateway deletes every variable it does not know, so cloud credentials that h
 | `TWINLEX_PROVIDER_SORT` | OpenRouter's choice of host: `throughput` (when unset), `latency`, `price`, or `default`/empty to leave it to OpenRouter |
 | `TWINLEX_ACCOUNTS_FILE` | The token file. Default: `$XDG_CONFIG_HOME` or `~/.config`, then `twinlex/accounts.json`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json` |
 | `TWINLEX_GATEWAY_TIMEOUT_S` | Seconds without any sign from the provider before a call is given up; default 600 |
-| `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`, … | Used for calls to providers |
+| `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`, … | Used for calls to providers; a model server on this machine is always called without the proxy |
 
 Pass keys only through the environment, never as arguments.
 

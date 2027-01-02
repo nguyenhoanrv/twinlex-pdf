@@ -14,14 +14,18 @@ use super::models::error;
 use super::support::{Writer, reopened, text_of};
 use crate::contents_pages::cells::{Cell, Style};
 use crate::contents_pages::entries::Entry;
-use crate::contents_pages::redraw::{plan_entry, redraw};
+use crate::contents_pages::redraw::{plan_entry, redraw, redraw_scan};
+use crate::contents_pages::scan::Scan;
 use crate::contents_pages::translate::{Translations, split_number, translate, translate_parts};
 use crate::contents_pages::{ContentsPage, Part, find};
 use crate::drawing::page_swap::copy_pages;
+use crate::pdf_store;
 use crate::drawing::page_text::Word;
-use crate::drawing::{Face, Faces, PageText};
+use crate::drawing::{Canvas, Face, Faces, PageText};
 use crate::glossary::sha256_hex;
 use crate::json::line;
+use crate::picture::Picture;
+use crate::picture::page::{draw_at, to_image};
 use crate::resume::Resume;
 use crate::review::requests::sources_of_batch;
 use crate::translator::{Model, Setup, Translator};
@@ -153,7 +157,7 @@ fn contents(kind: Kind) -> PdfDocument {
 }
 
 fn parsed(document: &PdfDocument) -> Option<ContentsPage> {
-    find(&reopened(document), [0], false).unwrap().pop()
+    find(&reopened(document), [0], |_| false).unwrap().pop()
 }
 
 /// A model that knows `names`, and keeps the lists it was sent.
@@ -259,6 +263,77 @@ fn every_kind_of_contents_page_is_drawn_again() {
     [Ragged, Aligned, Wrapped, Merged, Bottom, Dots, DotsInTitle, DrawnDots, DashedLine].into_iter().for_each(check);
 }
 
+/// The page as a picture on yellowish paper.
+fn photographed(document: &PdfDocument) -> PdfDocument {
+    let mut image = draw_at(&reopened(document).load_page(0).unwrap(), 300.0).unwrap();
+    image.data.as_chunks_mut::<3>().0.iter_mut().for_each(|pixel| pixel[0] = (f32::from(pixel[0]) * 0.9) as u8);
+    let (mut scan, faces, size) = (pdf_store::new(), Faces::load().unwrap(), Size::new(576.0, 648.0));
+    scan.new_page(size).unwrap();
+    let mut page = scan.load_pdf_page(0).unwrap();
+    let mut canvas = Canvas::new(&mut scan, &mut page, &faces).unwrap();
+    canvas.image(&to_image(&image).unwrap(), &Rect::new(0.0, 0.0, size.width, size.height)).unwrap();
+    canvas.commit().unwrap();
+    scan
+}
+
+/// The layer of an OCR knows neither the size nor the style of the letters.
+fn without_style(mut page: ContentsPage) -> ContentsPage {
+    for entry in &mut page.entries {
+        for cell in entry.lines.iter_mut().chain([&mut entry.page]) {
+            (cell.size, cell.style.is_italic, cell.style.color) = (6.0, false, [1.0, 0.0, 0.0]);
+        }
+    }
+    page
+}
+
+#[test]
+fn the_ink_of_a_scan_tells_how_its_text_looks() {
+    let source = contents(Kind::Ragged);
+    let mut page = without_style(parsed(&source).unwrap());
+    Scan::read(&photographed(&source).load_pdf_page(0).unwrap()).unwrap().measure(&mut page, &Faces::load().unwrap());
+    let mut sizes = Vec::new();
+    for entry in &page.entries {
+        let is_section = entry.number.as_ref().unwrap().text.contains('.');
+        let (line, size) = (&entry.lines[0], if is_section { 9.0 } else { 10.0 });
+        assert_eq!(line.style.is_italic, !is_section, "{}", line.text);
+        assert!((0.75..1.1).contains(&(line.size / size)), "{}: {}", line.text, line.size); // the letters of Noto are wider than those of Times
+        assert!(line.style.color.iter().all(|part| *part < 0.2) && entry.page.size == line.size, "{line:?}");
+        sizes.extend(is_section.then_some(line.size));
+    }
+    assert!(sizes.iter().all(|size| *size == sizes[0]), "titles of one level are alike");
+}
+
+#[test]
+fn a_scanned_contents_page_is_painted_over_and_written_again() {
+    let source = contents(Kind::Ragged);
+    let (mut scan, page) = (photographed(&source), parsed(&source).unwrap());
+    let names = translated(&page, &CHAPTERS.map(|(_, title, _)| (title, "Ngắn")));
+    let left = redraw_scan(&mut scan, 0, &mut without_style(page.clone()), &names, &Faces::load().unwrap()).unwrap();
+    assert_eq!(left, []);
+    let lines = text_of(&scan, 0);
+    assert_eq!(lines.iter().filter(|line| *line == "Ngắn").count(), CHAPTERS.len(), "{lines:?}");
+    assert!(!lines.iter().any(|line| line.chars().any(|c| c.is_ascii_digit())), "numbers stay ink, which nobody misreads");
+
+    let after = draw_at(&reopened(&scan).load_page(0).unwrap(), 300.0).unwrap();
+    let scale = 300.0 / 72.0;
+    let ink = |image: &Picture, x0: f32, x1: f32, base: f32| {
+        let [x0, y0, x1, y1] = [x0, base - 7.0, x1, base + 1.0].map(|v| (v * scale) as usize);
+        image.crop(x0, y0, x1, y1).data.as_chunks::<3>().0.iter().filter(|pixel| pixel[1] < 140).count()
+    };
+    for entry in &page.entries {
+        let (line, old) = (&entry.lines[0], &entry.page);
+        let width = old.bounds.x1 - old.bounds.x0;
+        let end = line.bounds.x0 + Faces::load().unwrap().width(line.style.face, "Ngắn", line.size);
+        if end + 40.0 < old.bounds.x0 {
+            assert_eq!(ink(&after, end + 30.0, old.bounds.x1 + 2.0, line.base), 0, "the old text of {} is gone", line.text);
+        }
+        assert!(ink(&after, end, end + 26.0 + width, line.base) > 20, "its page number moved along: {}", line.text);
+    }
+    let paper = |x: f32, y: f32| after.pixel((x * scale) as usize, (y * scale) as usize);
+    let (clean, painted) = (paper(300.0, 600.0), paper(200.0, 190.0 - 3.0));
+    assert!(clean.iter().zip(painted).all(|(a, b)| a.abs_diff(b) < 4), "{clean:?} {painted:?}");
+}
+
 #[test]
 fn a_title_without_room_stays_in_english() {
     let source = contents(Kind::Aligned);
@@ -330,7 +405,7 @@ fn a_short_page_needs_a_title_or_a_neighbour() {
     let mut book = plain(&rows(8), Some("Contents"), 1).document;
     let tail = plain(&rows_of(&[("1", "Tail one", "63"), ("2", "Tail two", "66"), ("3", "Tail three", "69")]), None, 1).document;
     book.insert_pdf(&tail, mupdf::pdf::InsertPdfOptions::default()).unwrap();
-    let found = find(&reopened(&book), 0..2, false).unwrap();
+    let found = find(&reopened(&book), 0..2, |_| false).unwrap();
     assert_eq!(found.iter().map(|page| page.index).collect::<Vec<_>>(), [0, 1]);
 }
 
@@ -602,7 +677,7 @@ fn a_title_may_be_a_little_wider_than_the_source() {
     let page = parsed(&source).unwrap();
     let faces = Faces::load().unwrap();
     for entry in &page.entries {
-        let plan = plan_entry(entry, "Mục đích và phạm vi của tài liệu", &page, &faces).expect("there is room");
+        let plan = plan_entry(entry, "Mục đích và phạm vi của tài liệu", &page, &faces, false).expect("there is room");
         assert!(plan.page.is_none() && plan.texts.iter().all(|text| text.size <= entry.lines[0].size));
     }
 }

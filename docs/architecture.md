@@ -45,7 +45,8 @@ goes to the Python core: scans, pages that are only a picture, pages with a pict
 given), and a translation that already has text drawn on pictures. So do Japanese, `--ocr force`, `--image-mode overlay` and extra arguments
 for pdf2zh_next. `is_ours` in `packages/engine/src/commands/translate.rs` and `packages/engine/src/pipeline/scope.rs` say so for
 `engine_for`. A translation made by one core can be rebuilt and extended by the other. For development, `TWINLEX_ENGINE` is `python` to leave
-all translations to the Python core, or `rust` to give the engine documents with figures too, whose labels then stay as they are.
+all translations to the Python core, or `rust` to give the engine all of them: it
+reads and draws pictures too, but the documents above are not its own by default yet.
 
 - **BabelDOC is a library.** The engine links the crate `babeldoc-engine` of our fork
   ([nguyenhoanrv/BabelDOC](https://github.com/nguyenhoanrv/BabelDOC), branch `twinlex`; the commit is pinned in `packages/engine/Cargo.toml`, and
@@ -58,6 +59,10 @@ all translations to the Python core, or `rust` to give the engine documents with
   also waits for the user who cancels; `blocking.rs` joins the two, and a call in progress ends at once.
 - **Which rules found the paragraphs** is in `generator` of `paragraphs.json`. The fork measures characters better than BabelDOC does, which
   changes about one paragraph in a hundred and with it its key, so a document that the Python core translated before keeps BabelDOC's rules.
+- **Pictures** (`pipeline/pictures.rs`). `ocr/` reads them: Apple Vision on a Mac, otherwise PP-OCRv6 with the models and the arithmetic of
+  RapidOCR (`rapid_text.rs` and its neighbours), on the processor. `scan.rs` straightens the pages of a scan and gives them invisible text with
+  MuPDF, after which they go the way of a document with text. `image_page/` paints over the text of slides and figures and writes it again;
+  `picture/` has the few picture operations of OpenCV this needs, with the same results, so nothing links OpenCV.
 - **After BabelDOC** (`pipeline/after.rs`) contents pages are drawn again (`contents_pages/`), then small headings, reference lists and uneven
   numbered lists are repaired (`retouch/`). Each change is tried on a copy of the page and dropped when it would hide or remove a word beside
   it. A failure in these steps leaves out the step, not the translation.

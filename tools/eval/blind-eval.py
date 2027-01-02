@@ -8,8 +8,9 @@ Commands:
 
 Prompt file: the system part, then a ---USER--- line, then the user message template with {text}. Without ---USER--- the user
 message is {text}.
-Key and endpoint come from the environment variables OPENROUTER_API_KEY, LLM_BASE_URL, LLM_MODEL. Export them before
-running; the old spike/with-env.sh helper that set them is only in git history.
+`translate` asks the model of .env in the current folder, through the Rust engine.
+
+Usage: uv run --project tools/eval python tools/eval/blind-eval.py <command> ...
 """
 import argparse
 import html
@@ -18,6 +19,8 @@ import random
 import re
 import sys
 from pathlib import Path
+
+from engine import ask_model
 
 ROOT = Path(__file__).resolve().parents[2]  # repository root (tools/eval/ -> root)
 EVAL = ROOT / "tools" / "eval"
@@ -97,21 +100,21 @@ def load_prompt(name: str):
 
 
 def cmd_translate(args):
-    from twinlex.config import Settings
-    from twinlex.llm import LLM
-
-    s = Settings.from_env(Path(".env"), model=args.model)
-    model = s.model
-    llm = LLM(model, qps=s.qps, api_base=s.api_base)
     system, user_tpl = load_prompt(args.system)
     passages = [p for p in json.loads((EVAL / "passages.json").read_text(encoding="utf-8")) if p["id"].startswith(args.only)]
-    out = {}
-    for it in passages:
-        messages = [{"role": "system", "content": system}, {"role": "user", "content": user_tpl.replace("{text}", it["text"])}]
-        text = llm.complete(messages, temperature=args.temperature)[0].strip()
-        out[it["id"]] = text
-        print(f"{it['id']:16s} {len(text.split()):4d} từ  {text[:70]}...")
-    usage = {k: llm.usage[k] for k in ("prompt_tokens", "completion_tokens", "cost_usd")}
+    rows = [
+        {
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user_tpl.replace("{text}", it["text"])}],
+            "temperature": args.temperature,
+        }
+        for it in passages
+    ]
+    answers, about = ask_model(rows, args.model)
+    out = {it["id"]: answer["text"] for it, answer in zip(passages, answers, strict=True)}
+    for pid, text in out.items():
+        print(f"{pid:16s} {len(text.split()):4d} từ  {text[:70]}...")
+    model = about["model"]
+    usage = {k: about["usage"][k] for k in ("prompt_tokens", "completion_tokens", "cost_usd")}
     (EVAL / "outputs").mkdir(exist_ok=True)
     (EVAL / "outputs" / f"{args.system}.json").write_text(
         json.dumps({"system": args.system, "model": model, "usage": usage, "translations": out}, ensure_ascii=False, indent=2), encoding="utf-8"

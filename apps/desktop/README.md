@@ -34,7 +34,7 @@ cargo test --lib published_package -- --ignored # downloads the released package
 cargo clippy --all-targets -- -D warnings
 cargo run --example screenshot -- DIR [PDF] [--notes | --edits | --chat | --library | --start | --update | --memory]   # pictures, no window
 cargo install cargo-packager --version 0.11.8 --locked
-cargo packager --release --formats app,dmg      # needs the core: uv run python tools/build-core/build-core.py at the root
+cargo packager --release --formats app,dmg      # needs the core: bun tools/build-core/build.ts at the root
 hdiutil convert IN.dmg -format ULMO -o OUT.dmg  # a quarter smaller, as CI does it
 ```
 

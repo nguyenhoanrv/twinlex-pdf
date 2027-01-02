@@ -17,15 +17,15 @@ use crate::documents::Folder;
 use crate::stub::Stub;
 
 /// Nobody answers here: what goes out to the network fails at once. The calls to the gateway and to the stand-in stay on this machine, so
-/// they must not go through a proxy.
+/// they must not go through a proxy, also when the system names no exceptions.
 const CLOSED: &str = "http://127.0.0.1:9";
 /// Symbols a model puts into its translation; the fonts of the text have none of them.
 const SYMBOLS: &str = "→≤∈≈✓●⋮∙";
 const CACHE: &str = ".cache/babeldoc";
 
-pub const NO_NETWORK: [(&str, &str); 3] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED)];
+pub const NO_NETWORK: [(&str, &str); 5] = [("HTTPS_PROXY", CLOSED), ("HTTP_PROXY", CLOSED), ("ALL_PROXY", CLOSED), ("NO_PROXY", ""), ("no_proxy", "")];
 
-fn without_network(run: Translate, home: &Path) -> Translate {
+pub fn without_network(run: Translate, home: &Path) -> Translate {
     run.variables(&NO_NETWORK).variables(&[("HOME", home), ("USERPROFILE", home)])
 }
 
@@ -37,12 +37,12 @@ pub fn shipped_fonts() -> Vec<String> {
     names.cloned().collect()
 }
 
-/// Puts files of this machine's cache into the one of `home`.
-fn provide(home: &Path, folder: &str, names: &[String]) -> io::Result<()> {
+/// Puts copies of files of this machine's cache into the one of `home`. No links: a test that writes to one would change the user's own file.
+pub fn provide(home: &Path, folder: &str, names: &[String]) -> io::Result<()> {
     let (from, to): (PathBuf, PathBuf) = (std::env::home_dir().unwrap().join(CACHE).join(folder), home.join(CACHE).join(folder));
     fs::create_dir_all(&to)?;
     for name in names {
-        fs::hard_link(from.join(name), to.join(name)).or_else(|_| fs::copy(from.join(name), to.join(name)).map(drop))?;
+        fs::copy(from.join(name), to.join(name))?;
     }
     Ok(())
 }

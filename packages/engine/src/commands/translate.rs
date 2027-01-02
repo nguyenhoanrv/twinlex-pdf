@@ -1,6 +1,6 @@
 //! Translates a PDF into Vietnamese.
 //!
-//! The command takes every argument of the Python core's. What this engine cannot do yet ([`is_ours`]) never gets here.
+//! The command takes every argument of the Python core's, which still translates some documents ([`is_ours`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,7 +12,8 @@ use crate::events::Progress;
 use crate::file_errors::code_of;
 use crate::gateway::Gateways;
 use crate::onnx_temp;
-use crate::pipeline::{self, Options, Retranslate, Work};
+use crate::image_page;
+use crate::pipeline::{self, OcrMode, Options, Retranslate, Work};
 use crate::redact::log;
 use crate::settings::Settings;
 use crate::source_lang::{ENGLISH, JAPANESE};
@@ -43,8 +44,8 @@ pub struct Args {
     /// Dựng lại và dịch thêm dùng ngôn ngữ của bản dịch đã có
     #[arg(long, default_value = "auto", value_parser = ["auto", ENGLISH, JAPANESE])]
     source_lang: String,
-    /// An old name of --source-lang, which only the Python core still reads.
-    #[arg(long, hide = true)]
+    /// An old name of --source-lang.
+    #[arg(long, hide = true, value_parser = ["eng", "jpn"])]
     ocr_lang: Option<String>,
     /// trang chỉ có ảnh (slide xuất ảnh, ảnh chụp, scan): auto = đọc chữ trong ảnh rồi vẽ lại chữ dịch với màu, font, cỡ lấy từ ảnh;
     /// overlay = luôn vẽ lại; babeldoc = luôn OCR rồi dàn trang như trang có chữ (ô trắng chữ đen)
@@ -114,11 +115,12 @@ pub struct Args {
 
 impl Args {
     fn source_lang(&self) -> Option<&'static str> {
-        match self.source_lang.as_str() {
+        let named = match self.source_lang.as_str() {
             ENGLISH => Some(ENGLISH),
             JAPANESE => Some(JAPANESE),
             _ => None,
-        }
+        };
+        named.or(self.ocr_lang.as_deref().map(|lang| if lang == "jpn" { JAPANESE } else { ENGLISH }))
     }
 
     /// Refuses arguments that do not go together.
@@ -127,6 +129,10 @@ impl Args {
             self.append || self.retranslate.is_none(),
             "--retranslate chỉ đi cùng --append (dịch lại trang trong bản dịch đã có)"
         );
+        if let (Some(ocr_lang), Some(lang)) = (&self.ocr_lang, self.source_lang()) {
+            let alias = if ocr_lang == "jpn" { JAPANESE } else { ENGLISH };
+            anyhow::ensure!(alias == lang, "--ocr-lang {ocr_lang} (nguồn {alias}) khác --source-lang {lang}");
+        }
         anyhow::ensure!(!self.append || !self.rebuild && !self.ignore_cache, "--append không đi cùng --rebuild hay --ignore-cache");
         Ok(())
     }
@@ -148,7 +154,17 @@ impl Args {
             core: self.core.clone(),
             review: !self.no_review,
             source_lang: self.source_lang(),
-            image_mode: if self.image_mode == "babeldoc" { "babeldoc" } else { "auto" },
+            ocr: match self.ocr.as_str() {
+                "force" => OcrMode::Force,
+                "skip" => OcrMode::Skip,
+                _ => OcrMode::Auto,
+            },
+            image_mode: match self.image_mode.as_str() {
+                "babeldoc" => "babeldoc",
+                "overlay" => "overlay",
+                _ => "auto",
+            },
+            image_engine: image_page::read::Engine::default(),
             pages: self.pages.clone(),
             ignore_cache: self.ignore_cache,
             work: self.work(),
@@ -179,11 +195,11 @@ impl Args {
     }
 }
 
-/// Whether this engine does everything the arguments ask for, with this document; `without_figures` does not ask for the text in pictures.
-pub fn is_ours(args: &Args, without_figures: bool) -> bool {
+/// Whether this engine is the one for what the arguments ask for, with this document.
+pub fn is_ours(args: &Args) -> bool {
     let wants_more = args.ocr == "force" || args.ocr_lang.is_some() || args.image_mode == "overlay";
     let options = args.options();
-    !wants_more && pipeline::is_covered(&options) && (without_figures || !pipeline::has_figures(&options))
+    !wants_more && pipeline::is_covered(&options) && !pipeline::has_figures(&options)
 }
 
 /// Says that the user stopped the command, and returns the exit code for it.
@@ -226,7 +242,8 @@ async fn work(args: &Args, variables: &mut Env, progress: &Arc<Progress>, cancel
     let gateways = Gateways::new(variables.clone());
     let blocking = Blocking::new(cancel.clone());
     let job = {
-        let (options, gateways, progress) = (args.options(), gateways.clone(), progress.clone());
+        let options = Options { image_engine: image_page::read::Engine::choose(variables)?, ..args.options() };
+        let (gateways, progress) = (gateways.clone(), progress.clone());
         move || pipeline::translate(&options, &settings, &gateways, &progress, &blocking)
     };
     let finished = tokio::task::spawn_blocking(job).await;

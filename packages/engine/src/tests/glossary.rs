@@ -7,7 +7,7 @@ use super::models::Script;
 use crate::glossary::document::{chunks, flatten, split_references};
 use crate::glossary::table::{Terms, add_terms, for_babeldoc, read_rows, write_rows};
 use crate::glossary::terms::{apply_review, merge};
-use crate::glossary::{Job, fingerprint, is_reusable, merge_reports, report_path, sha256_of};
+use crate::glossary::{Job, fingerprint, is_reusable, merge_reports, report_path, sha256_hex, sha256_of};
 use crate::resume::Resume;
 
 fn core_table() -> &'static str {
@@ -81,6 +81,10 @@ fn tables_are_csv_as_python_writes_it() {
 }
 
 fn run(folder: &Path, name: &str, model: &Script, resume: Option<&Resume>) -> Value {
+    run_with(folder, name, model, resume, true)
+}
+
+fn run_with(folder: &Path, name: &str, model: &Script, resume: Option<&Resume>, review: bool) -> Value {
     let pages: Vec<String> = (0..3)
         .map(|n| format!("Section {n}. ") + &"The masked language model objective trains a deep encoder on large corpora. ".repeat(6))
         .collect();
@@ -93,6 +97,7 @@ fn run(folder: &Path, name: &str, model: &Script, resume: Option<&Resume>) -> Va
         out: &out,
         model,
         workers: 1,
+        review,
         source_lang: "en",
         resume,
         fingerprint: json!({"model": "fake/model"}),
@@ -125,13 +130,32 @@ fn the_next_run_does_not_ask_again() {
 }
 
 #[test]
+fn a_table_may_go_without_the_review() {
+    let folder = tempfile::tempdir().unwrap();
+    let found = r#"[{"src": "masked language model", "tgt": "mô hình ngôn ngữ che"}]"#;
+    let model = Script::of(&[r#"{"domain": "AI", "summary": "Tóm tắt."}"#, found, found, found]);
+    let report = run_with(folder.path(), "g.csv", &model, None, false);
+    assert_eq!((model.calls(), &report["review_changes"], &report["entries"][0]["src"]), (4, &json!([]), &json!("masked language model")));
+}
+
+#[test]
 fn a_table_is_used_again_only_for_the_same_work() {
     let folder = tempfile::tempdir().unwrap();
     let (pdf, table) = (Path::new(super::support::TEXT_PDF), folder.path().join("doc.glossary.csv"));
     let pdf = sha256_of(pdf).unwrap();
-    let of_model = |model| fingerprint(&pdf, None, core_table(), model, "en");
+    let of_model = |model| fingerprint(&pdf, None, core_table(), model, true, "en");
     let keys: Vec<String> = of_model("a").as_object().unwrap().keys().cloned().collect();
     assert_eq!(keys, ["pdf_sha256", "pages", "core_sha256", "model", "review", "chunk_tokens", "version"], "as in existing reports");
+    let written = serde_json::to_string(&fingerprint("p", Some("1-2"), "", "a", true, "ja")).unwrap();
+    let (empty, version) = (sha256_hex(b""), crate::glossary::VERSION);
+    assert_eq!(
+        written,
+        format!(
+            r#"{{"pdf_sha256":"p","pages":"1-2","core_sha256":"{empty}","model":"a","review":true,"chunk_tokens":600,"version":"{version}","source_lang":"ja"}}"#
+        ),
+        "paid work is found by these bytes"
+    );
+    assert_eq!(fingerprint("p", None, "", "a", false, "en")["review"], false);
     write_rows(&table, &pairs(&[("a", "b")])).unwrap();
     let save = |failed| std::fs::write(report_path(&table), json!({"fingerprint": of_model("a"), "failed_calls": failed}).to_string()).unwrap();
     save(0);

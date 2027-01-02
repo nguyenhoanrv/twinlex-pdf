@@ -1,17 +1,15 @@
 # Command line
 
-The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`), which does `annotate`,
-`assist`, `catalog`, `check` and the translations it can do itself, and hands the rest to the Python core (`packages/core`) beside it; `uv run twinlex` is
-the Python core alone. The options, output and exit codes are the same, and the first line on stderr says which of the two ran. Its `--help` text, messages and errors are in
-Vietnamese; this page describes them in English. The authority for the exact flags is
-`uv run twinlex <command> --help`, built in `packages/core/src/twinlex/cli.py`.
+The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`). What it does not do yet, the
+translation of Japanese documents, scans, pages that are pictures and figures with text, it hands to the Python core (`packages/core`) beside it; the first line on stderr says which of the
+two ran. Its `--help` text, messages and errors are in Vietnamese; this page describes them in English. The authority for the exact flags is
+`twinlex <command> --help`.
 
 | Command | Purpose |
 |---|---|
 | `translate <file.pdf>` | Translate a PDF into a Vietnamese PDF |
 | `glossary <file.pdf> --out <glossary.csv>` | Run only pass 0: extract and review the glossary (accepts `--pages`, `--core`, `--no-review`, `--source-lang`) |
 | `ocr <scan.pdf> <out.pdf> [--lang eng\|jpn]` | OCR a scanned PDF into a PDF whose text layer sits above the image |
-| `proxy [--port 8765] [--log FILE] [--dump FILE] [--no-review]` | Run the review proxy on its own, for the evaluation scripts or debugging (`--dump` writes every request; `--log` the paragraphs changed or rejected) |
 | `annotate <file.pdf> --notes <out>/notes.json --side src\|dst --out <file>` | Export the reader's highlights and notes as PDF annotations |
 | `assist --stdio` | The resident reading assistant of the reader app |
 | `check --env-file FILE [--model M]` | Check the configuration and the connection to the model |
@@ -38,9 +36,9 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
 | `TWINLEX_GATEWAY` | Path of the `twinlex-gateway` executable. Without it the core takes the one bundled with it, then the repository's build |
 | `TWINLEX_ACCOUNTS_FILE` | File with the tokens of signed-in [accounts](#accounts) (default `~/.config/twinlex/accounts.json`, or below `$XDG_CONFIG_HOME`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json`) |
-| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives the Rust engine documents with figures too, without translating the labels in them ([which documents it takes](architecture.md#translation-in-the-engine)) |
+| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives every document to the Rust engine ([which ones it takes without it](architecture.md#translation-in-the-engine)) |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
-| `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` |
+| `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` (Python core) |
 
 Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
 loaded. The value of every variable that holds a secret is redacted from `run.log`, stderr and the JSONL events.
@@ -87,7 +85,7 @@ The ones used most often. Positional: the PDF, then optional arguments for pdf2z
 | `--append` | Translate the pages of `--pages` that are not translated yet into the book translation already in `--out` (both required). Only new pages call the LLM; the translation, paragraph map, translation memory, highlights, notes and edits of the old part stay as they are, including glossary edits waiting for a rebuild. See [long books](translation-runs.md#long-books-translated-in-parts). Not combined with `--rebuild` or `--ignore-cache` |
 | `--retranslate reuse\|fresh` | Only with `--append`: the already translated pages of `--pages` are translated again too, instead of being skipped. `reuse` lays them out again from the translation memory (almost no LLM calls: the way to pick up a layout fix such as contents pages); `fresh` sends their paragraphs to the LLM again. Hand edits apply in both modes. See [translating pages again](translation-runs.md#translating-pages-again) |
 | `--image-mode auto\|overlay\|babeldoc` | How image-only pages are handled. `auto` (default): Apple Vision (macOS) or RapidOCR (elsewhere) reads the text, then the translation is redrawn on the image with colour, font and size taken from the image. `overlay`: always redraw, fail if the machine has no engine. `babeldoc`: RapidOCR OCR then BabelDOC (white boxes, black text, colour and font lost) |
-| `--ocr force` / `--ocr skip` | Force the RapidOCR + BabelDOC OCR path for the whole document (`force`), or skip that path's scan detection (`skip`). Default `auto` |
+| `--ocr force` / `--ocr skip` | Force the RapidOCR + BabelDOC OCR path for the whole document (`force`), or skip that path's scan detection (`skip`). Default `auto`: pages that are pictures with fewer than 50 characters are read. The Rust engine never writes text over characters a page already has, reports pages that stay unread (`unread_pages`), and with `force` keeps pages with text as text |
 | `--source-lang auto\|en\|ja` | Language of the document. Default `auto`: detected from the PDF's text; for a scan, a quick OCR of the first pages; if a scan gives too little evidence, it fails and asks you to choose. The OCR language follows the source language. Rebuild and append use the language of the existing translation; passing a different flag fails. `--ocr-lang eng\|jpn` is an old alias (`en`, `ja`), hidden from `--help`. See [Japanese sources](translation-runs.md#japanese-sources) |
 | `--ignore-cache` | Translate again even if BabelDOC has a cache, and extract the glossary again instead of reusing the previous run's |
 | `--rebuild` | Rebuild the translation already in `--out`; see [below](#--rebuild) |
