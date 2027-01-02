@@ -67,11 +67,34 @@ fn dashes_too_short_to_see_are_no_leader() {
     assert!(page.entries.iter().all(|entry| entry.leader.is_none()));
 }
 
+/// The boxes of an OCR are not exact: a column of page numbers still ends at the same place.
+#[test]
+fn page_numbers_of_a_scan_are_aligned_when_their_boxes_nearly_are() {
+    let is_aligned = |kind, is_scan| {
+        let page = find(&reopened(&contents(kind)), [0], |_| is_scan).unwrap().pop().unwrap();
+        page.entries.iter().all(|entry| entry.is_aligned)
+    };
+    assert!(is_aligned(Kind::Uneven, true));
+    assert!(!is_aligned(Kind::Uneven, false) && !is_aligned(Kind::Ragged, true));
+}
+
+/// The number of a scan moves as ink: it needs the room of its ink, also where the digits of the fonts are wider.
+#[test]
+fn a_page_number_of_a_scan_needs_the_room_of_its_ink() {
+    let (page, faces) = (find(&reopened(&contents(Kind::Uneven)), [0], |_| true).unwrap().pop().unwrap(), Faces::load().unwrap());
+    let mut entry = page.entries[2].clone();
+    (entry.limit, entry.page.size) = (entry.page.bounds.x1, 2.0 * entry.page.size);
+    let has_room = |is_scan| plan_entry(&entry, "Ngắn", &page, &faces, is_scan).is_some();
+    assert!(has_room(true) && !has_room(false));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     /// Page numbers right after the titles.
     Ragged,
     Aligned,
+    /// Aligned, with the page numbers a little beside their places, as an OCR finds them.
+    Uneven,
     /// One title takes two lines.
     Wrapped,
     /// The chapter number is in the same piece of text as the title.
@@ -148,7 +171,11 @@ fn contents(kind: Kind) -> PdfDocument {
                 _ => drop(page.text(start, y, &dots, "tiro", size)),
             }
         }
-        let folio_x = if kind == Kind::Aligned || kind.has_leader() { 500.0 - folio_width } else { title_x + width + 18.0 };
+        let folio_x = if kind == Kind::Uneven {
+            500.0 - folio_width - if is_section { 0.0 } else { 3.6 }
+        } else if kind == Kind::Aligned || kind.has_leader() {
+            500.0 - folio_width
+        } else { title_x + width + 18.0 };
         page.text(folio_x, y, folio, "tiro", size);
         y += 15.0;
     }

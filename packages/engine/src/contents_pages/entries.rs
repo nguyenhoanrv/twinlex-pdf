@@ -39,6 +39,8 @@ const OCR_IN_ORDER: f32 = 0.75;
 const MARGIN: f32 = 0.1;
 /// Points. Page numbers are aligned to the right when their right edges differ by less.
 const ALIGNED_SPREAD: f32 = 3.0;
+/// The boxes of an OCR end up to 4 points apart where the numbers end at the same place.
+const OCR_ALIGNED_SPREAD: f32 = 6.0;
 
 fn pattern(text: &str) -> Regex {
     Regex::new(text).expect("a valid pattern")
@@ -352,7 +354,7 @@ pub fn parse_page(
         let mut found = scan(cells, height, right, is_scan);
         let edges = || found.entries.iter().map(|entry| entry.page.bounds.x1);
         let spread = edges().fold(f32::NEG_INFINITY, f32::max) - edges().fold(f32::INFINITY, f32::min);
-        let is_aligned = found.entries.len() >= 4 && spread <= ALIGNED_SPREAD;
+        let is_aligned = found.entries.len() >= 4 && spread <= if is_scan { OCR_ALIGNED_SPREAD } else { ALIGNED_SPREAD };
         found.entries.iter_mut().for_each(|entry| entry.is_aligned = is_aligned);
         entries.extend(found.entries);
         headings.extend(found.headings);

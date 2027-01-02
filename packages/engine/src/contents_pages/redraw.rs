@@ -81,7 +81,9 @@ pub fn plan_entry(entry: &Entry, text: &str, page: &ContentsPage, faces: &Faces,
     if !faces.can_show(face, text) {
         return None;
     }
-    let number_width = faces.width(number.style.face, number.text.trim(), number.size);
+    // on a scan its ink moves, and is not written again
+    let ink = number.bounds.x1 - number.bounds.x0;
+    let number_width = if is_scan { ink } else { faces.width(number.style.face, number.text.trim(), number.size) };
     for size in sizes(first.size) {
         let width = |text: &str| faces.width(face, text, size);
         let right = if entry.is_aligned { number.bounds.x0 - MIN_GAP * size } else { entry.limit };
