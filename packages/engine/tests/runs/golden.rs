@@ -23,13 +23,22 @@ const TRANSPORT: [&str; 2] = ["stream", "stream_options"];
 /// The log has a time on every line.
 const LOG: &str = "run.log";
 
-struct Paths([(String, &'static str); 4]);
+/// Replaced in this order. A folder with a separator behind it ends in `/`, as the recorded runs have it.
+struct Paths([(String, &'static str); 6]);
 
 impl Paths {
     fn of(work: &Path, out: &Path) -> Self {
         let text = |path: &Path| dunce::canonicalize(path).unwrap().to_str().unwrap().to_owned();
-        let out = text(out);
-        Self([(format!("{out}{MAIN_SEPARATOR}"), ""), (out, "."), (text(Path::new(FIXTURES)), "<fixtures>"), (text(work), "<work>")])
+        let (out, fixtures, work) = (text(out), text(Path::new(FIXTURES)), text(work));
+        let inside = |folder: &str| format!("{folder}{MAIN_SEPARATOR}");
+        Self([
+            (inside(&out), ""),
+            (out, "."),
+            (inside(&fixtures), "<fixtures>/"),
+            (fixtures, "<fixtures>"),
+            (inside(&work), "<work>/"),
+            (work, "<work>"),
+        ])
     }
 
     fn shorten(&self, text: &str) -> String {
