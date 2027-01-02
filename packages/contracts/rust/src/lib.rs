@@ -1,4 +1,5 @@
-//! What the app and the engine share: the shapes of their files and streams, and the text rules both must apply the same way.
+//! What the app and the engine share: the shapes of their files and streams, the text rules both must apply the same way, and
+//! what both do before they start a child process.
 //!
 //! The shapes describe well-formed files. Each side reads a file a person or an older version may have damaged in its own tolerant way,
 //! and uses these types for the parts that are sound.
@@ -9,6 +10,8 @@
 mod generated;
 
 pub mod cjk;
+#[cfg(windows)]
+pub mod own_files;
 pub mod term_match;
 
 pub use generated::*;

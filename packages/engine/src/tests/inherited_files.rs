@@ -2,9 +2,11 @@
 
 use std::process::{Command, Stdio};
 
+use twinlex_contracts::own_files;
+
 use crate::files::rename_over;
 use crate::tests::support::TEXT_PDF;
-use crate::{file_holders, inherited_files, pdf_store};
+use crate::{file_holders, pdf_store};
 
 #[test]
 fn a_child_process_does_not_hold_the_pdfs_that_were_open_when_it_started() {
@@ -15,7 +17,7 @@ fn a_child_process_does_not_hold_the_pdfs_that_were_open_when_it_started() {
         std::fs::write(&new, "new").unwrap();
         let document = pdf_store::open(pdf.to_str().unwrap()).unwrap();
         if kept {
-            inherited_files::keep();
+            own_files::keep();
         }
         // waits for its stdin to end
         let mut child = Command::new("findstr").arg("x").stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
@@ -36,7 +38,7 @@ fn the_error_names_the_program_that_has_the_file_open() {
     std::fs::copy(TEXT_PDF, &pdf).unwrap();
     std::fs::write(&new, "new").unwrap();
     let document = pdf_store::open(pdf.to_str().unwrap()).unwrap();
-    inherited_files::keep();
+    own_files::keep();
     let [name] = &file_holders::names(&pdf)[..] else { panic!("only this process has it open") };
     assert!(name.contains("twinlex_engine"), "{name}");
     let error = rename_over(&new, &pdf).unwrap_err();

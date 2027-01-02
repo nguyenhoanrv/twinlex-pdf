@@ -41,6 +41,8 @@ pub fn use_own() {
 #[expect(clippy::disallowed_methods, reason = "the thread has its own store")]
 pub fn open(path: &str) -> Result<PdfDocument, mupdf::Error> {
     use_own();
+    #[cfg(windows)]
+    let _for_this_process_only = twinlex_contracts::own_files::no_child_starts();
     PdfDocument::open(path)
 }
 
