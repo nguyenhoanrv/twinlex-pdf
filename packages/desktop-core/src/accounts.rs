@@ -13,6 +13,7 @@
 
 use crate::backend::Backend;
 use crate::assist::AssistHost;
+use crate::contracts::own_files::start_child;
 use crate::core_locator;
 use crate::model_config::{ensure_private_dir, valid_provider_id};
 use crate::proc_tree;
@@ -164,7 +165,7 @@ fn gateway_command(gateway: &Path, accounts_file: &Path, args: &[&str]) -> Comma
 /// Runs a command that answers with one JSON line (`accounts`, `logout`).
 async fn run_command(gateway: &Path, accounts_file: &Path, args: &[&str]) -> Result<serde_json::Value, String> {
     let mut cmd = gateway_command(gateway, accounts_file, args);
-    let child = cmd.stdin(Stdio::null()).spawn().map_err(|e| format!("Không chạy được cổng model ({}): {e}", gateway.display()))?;
+    let child = start_child(|| cmd.stdin(Stdio::null()).spawn()).map_err(|e| format!("Không chạy được cổng model ({}): {e}", gateway.display()))?;
     let output = match tokio::time::timeout(COMMAND_TIMEOUT, child.wait_with_output()).await {
         Ok(output) => output.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.
@@ -260,7 +261,7 @@ impl SignIns {
     }
 
     async fn drive(&self, mut cmd: Command, ticket: u64, limits: Limits, mut paste: mpsc::Receiver<String>, on_event: impl Fn(SignInEvent)) -> Result<(), SignInFailure> {
-        let mut child = cmd.stdin(Stdio::piped()).spawn().map_err(|e| SignInFailure::failed(format!("Không chạy được cổng model: {e}")))?;
+        let mut child = start_child(|| cmd.stdin(Stdio::piped()).spawn()).map_err(|e| SignInFailure::failed(format!("Không chạy được cổng model: {e}")))?;
         let pid = proc_tree::adopt(&mut child);
         let mut stdin = child.stdin.take();
         let mut lines = BufReader::new(child.stdout.take().ok_or_else(|| SignInFailure::failed("Không đọc được cổng model."))?).lines();

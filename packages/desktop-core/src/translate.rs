@@ -15,6 +15,7 @@
 
 use crate::backend::{Backend, blocking};
 use crate::accounts;
+use crate::contracts::own_files::start_child;
 use crate::core_locator::{self, CoreInfo};
 use crate::proc_tree;
 use crate::sidecar_files::{self};
@@ -474,7 +475,7 @@ pub async fn run_job<S: EventSink>(
         jobs.release(&job_id);
         return Err("Đã hủy".into());
     }
-    let mut child = match build_command(&core, &input, &options).spawn() {
+    let mut child = match start_child(|| build_command(&core, &input, &options).spawn()) {
         Ok(child) => child,
         Err(e) => {
             jobs.release(&job_id);

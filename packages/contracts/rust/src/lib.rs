@@ -10,7 +10,6 @@
 mod generated;
 
 pub mod cjk;
-#[cfg(windows)]
 pub mod own_files;
 pub mod term_match;
 

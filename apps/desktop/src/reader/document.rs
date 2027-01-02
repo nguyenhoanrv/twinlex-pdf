@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context, Result, bail, ensure};
+use desktop_core::contracts::own_files::no_child_starts;
 use desktop_core::library_search::{self, Query};
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
@@ -163,7 +164,10 @@ impl Document {
         ensure!(path.is_file(), "không có file này");
         let thread = ThreadPoolBuilder::new().num_threads(1).thread_name(|_| "pdf".into()).start_handler(|_| use_own_store()).build()?;
         let (pages, handle) = thread.install(|| {
-            let doc = open(path)?;
+            let doc = {
+                let _for_this_process_only = no_child_starts();
+                open(path)?
+            };
             if doc.needs_password()? {
                 bail!("file có mật khẩu");
             }

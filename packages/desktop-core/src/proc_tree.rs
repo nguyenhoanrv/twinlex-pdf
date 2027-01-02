@@ -15,7 +15,7 @@
 use std::time::Duration;
 use tokio::process::{Child, Command};
 
-/// Call it last before the process starts. Sets up spawning so `adopt` can collect the whole tree: its own process group on Unix, no console window on Windows.
+/// Sets up spawning so `adopt` can collect the whole tree: its own process group on Unix, no console window on Windows.
 pub fn configure(cmd: &mut Command) {
     #[cfg(unix)]
     cmd.process_group(0);
@@ -39,7 +39,6 @@ pub fn configure(cmd: &mut Command) {
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
-        twinlex_contracts::own_files::keep(); // the PDFs in the reader
     }
 }
 
@@ -49,7 +48,6 @@ pub fn no_window(cmd: &mut std::process::Command) -> &mut std::process::Command 
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        twinlex_contracts::own_files::keep();
     }
     cmd
 }

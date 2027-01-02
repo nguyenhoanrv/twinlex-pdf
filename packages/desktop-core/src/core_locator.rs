@@ -14,6 +14,7 @@
 //! that `translate --help` mentions `--progress-json` and that `assist --help` `annotate --help` and `catalog --help` exit 0, so a core missing a command is never
 //! chosen.
 
+use crate::contracts::own_files::start_child;
 use serde::Serialize;
 use std::ffi::OsString;
 use std::sync::OnceLock;
@@ -200,7 +201,8 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Runs the command and captures stdout; after `PROBE_TIMEOUT` it is killed and counted as a failure.
 fn output_within_timeout(mut cmd: Command) -> Option<(bool, String)> {
-    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = start_child(|| cmd.spawn()).ok()?;
     let mut stdout = child.stdout.take()?;
     // Read on a separate thread so the pipe does not fill up while waiting.
     let reader = std::thread::spawn(move || {

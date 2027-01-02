@@ -12,6 +12,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 
 use mupdf::pdf::PdfDocument;
+use twinlex_contracts::own_files::no_child_starts;
 
 /// Bytes a store may hold, as in the one MuPDF makes (`FZ_STORE_DEFAULT`).
 const SIZE: usize = 256 << 20;
@@ -41,8 +42,7 @@ pub fn use_own() {
 #[expect(clippy::disallowed_methods, reason = "the thread has its own store")]
 pub fn open(path: &str) -> Result<PdfDocument, mupdf::Error> {
     use_own();
-    #[cfg(windows)]
-    let _for_this_process_only = twinlex_contracts::own_files::no_child_starts();
+    let _for_this_process_only = no_child_starts();
     PdfDocument::open(path)
 }
 
