@@ -266,10 +266,10 @@ pub fn validate_env_file(env_file: Option<&str>) -> Result<(), String> {
 pub fn validate_options(options: &TranslateOptions) -> Result<(), String> {
     normalize_model(options.model.as_deref())?;
     validate_env_file(options.env_file.as_deref())?;
-    if let Some(lang) = options.source_lang.as_deref() {
-        if !SOURCE_LANGS.contains(&lang) {
-            return Err(format!("Ngôn ngữ nguồn \"{lang}\" không hỗ trợ: chỉ nhận auto, en hoặc ja."));
-        }
+    if let Some(lang) = options.source_lang.as_deref()
+        && !SOURCE_LANGS.contains(&lang)
+    {
+        return Err(format!("Ngôn ngữ nguồn \"{lang}\" không hỗ trợ: chỉ nhận auto, en hoặc ja."));
     }
     if options.append && options.rebuild {
         return Err("Không thể vừa dịch thêm vừa dựng lại trong cùng một lần chạy.".into());
