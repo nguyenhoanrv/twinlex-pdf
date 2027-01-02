@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use babeldoc_engine::ir::{
-    BoundingBox, ParagraphOrigin, StylesAndFormulasIrDocument, TypesettingIrDocument, TypesettingParagraphContent,
+    BoundingBox, ParagraphOrigin, StylePool, StylesAndFormulasIrDocument, TypesettingIrDocument, TypesettingParagraph, TypesettingParagraphContent,
 };
 use babeldoc_engine::stages::translation::llm_only::DocumentTracking;
 use babeldoc_engine::stages::translation::ordinary::PlaceholderRecord;
@@ -126,6 +126,18 @@ pub fn source_pages(document: &StylesAndFormulasIrDocument) -> Vec<SourcePage> {
     pages.collect()
 }
 
+/// The area of the characters that were put on the page for a paragraph.
+pub fn written_area(paragraph: &TypesettingParagraph, styles: &StylePool) -> Option<BoundingBox> {
+    let letters = paragraph.content().iter().filter_map(|part| {
+        let TypesettingParagraphContent::RenderedCharacter { value: character } = part else { return None };
+        let size = styles.get(*character.style()).font_size?;
+        // from the baseline up by the font size: how high a glyph is depends on the font
+        let BoundingBox { x, y, x2, .. } = *character.bounding_box();
+        Some(BoundingBox { x, y: y - DESCENT * size, x2, y2: y + size })
+    });
+    letters.reduce(|all, one| BoundingBox { x: all.x.min(one.x), y: all.y.min(one.y), x2: all.x2.max(one.x2), y2: all.y2.max(one.y2) })
+}
+
 /// Where the characters of each paragraph were put, by BabelDOC's name for it. A paragraph that stayed as it was is not in it.
 pub fn drawn_boxes(document: &TypesettingIrDocument) -> HashMap<String, [f64; 4]> {
     let mut found = HashMap::new();
@@ -136,20 +148,7 @@ pub fn drawn_boxes(document: &TypesettingIrDocument) -> HashMap<String, [f64; 4]
             if paragraph.content().iter().any(|part| matches!(part, TypesettingParagraphContent::Formula { .. })) {
                 continue;
             }
-            let mut area: Option<BoundingBox> = None;
-            for part in paragraph.content() {
-                let TypesettingParagraphContent::RenderedCharacter { value: character } = part else { continue };
-                let Some(size) = page.styles().get(*character.style()).font_size else { continue };
-                // from the baseline up by the font size: how high a glyph is depends on the font
-                let BoundingBox { x, y, x2, .. } = *character.bounding_box();
-                let one = BoundingBox { x, y: y - DESCENT * size, x2, y2: y + size };
-                area = Some(area.map_or(one, |all| BoundingBox {
-                    x: all.x.min(one.x),
-                    y: all.y.min(one.y),
-                    x2: all.x2.max(one.x2),
-                    y2: all.y2.max(one.y2),
-                }));
-            }
+            let area = written_area(paragraph, page.styles());
             if let Some(place) = area.and_then(|area| place(&area, page.cropbox())) {
                 found.insert(id.to_owned(), place);
             }
