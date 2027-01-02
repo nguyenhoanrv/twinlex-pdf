@@ -101,12 +101,18 @@ async function packedMegabytes(folder: string): Promise<number> {
   return bytes / 2 ** 20;
 }
 
+/** Whether an earlier run has made this folder: only then may it be deleted. */
+async function isCore(folder: string): Promise<boolean> {
+  const programs = [`bin/twinlex${EXE}`, `gateway/twinlex-gateway${EXE}`];
+  return (await Promise.all(programs.map((program) => Bun.file(path.join(folder, program)).exists()))).every(Boolean);
+}
+
 const { values, positionals } = parseArgs({ options: { "max-packed-mb": { type: "string" } }, allowPositionals: true });
 const limit = Number(values["max-packed-mb"] ?? Number.POSITIVE_INFINITY);
 if (Number.isNaN(limit)) throw new Error(`--max-packed-mb ${values["max-packed-mb"]} is no number`);
 const out = path.resolve(positionals[0] ?? path.join(ENGINE, "dist/core"));
 const previous = await readdir(out).catch((): string[] => []);
-if (previous.length > 0 && !previous.includes("gateway")) throw new Error(`${out} holds something else than a core; it would be deleted`);
+if (previous.length > 0 && !(await isCore(out))) throw new Error(`${out} holds something else than a core; it would be deleted`);
 await rm(out, { recursive: true, force: true });
 const [bin, gateway, fonts] = [path.join(out, "bin"), path.join(out, "gateway"), path.join(out, "models/babeldoc/fonts")] as const;
 for (const folder of [CACHE, bin, gateway, fonts]) await mkdir(folder, { recursive: true });
