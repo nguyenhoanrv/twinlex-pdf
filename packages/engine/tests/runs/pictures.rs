@@ -228,8 +228,28 @@ fn a_page_that_nobody_read_is_reported() {
     add_scanned_on_side(&mut document, "the harvest");
     add_pages(&mut document, &fixture("text"), 0..2);
     let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
-    run(&folder, &provider).args(&["--ocr", "skip"]).succeed();
-    assert_eq!(folder.results().result()["unread_pages"], json!([1]));
+    let unread = || folder.results().result()["unread_pages"].clone();
+    run(&folder, &provider).args(&["--ocr", "skip", "--pages", "1-2"]).succeed();
+    assert_eq!(unread(), json!([1]));
+    run(&folder, &provider).args(&["--append", "--pages", "3"]).succeed();
+    assert_eq!(unread(), json!([1]), "the page is still not read");
+    folder.results().edit(&[(&folder.results().paragraph(3), "Đoạn SUATAY")]);
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    assert_eq!(unread(), json!([1]));
+}
+
+/// Nothing is missing when a picture has no text.
+#[test]
+fn a_photo_on_a_page_of_its_own_is_no_unread_page() {
+    let mut document = PdfDocument::new();
+    add_picture(&mut document, PAPER, &[]);
+    add_pages(&mut document, &fixture("text"), 0..2);
+    let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
+    run(&folder, &provider).succeed();
+    assert!(folder.results().result()["unread_pages"].is_null());
+    folder.results().edit(&[(&folder.results().paragraph(2), "Đoạn SUATAY")]);
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    assert!(folder.results().text().contains("SUATAY") && folder.results().result()["unread_pages"].is_null());
 }
 
 /// The user asks for every page to be read: pictures in a page with text give theirs, and the text that is there is not written twice.

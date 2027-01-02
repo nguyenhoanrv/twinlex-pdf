@@ -62,7 +62,8 @@ when a good translation already exists. A failed run therefore leaves no cost he
 - With image-only pages: `image_mode`, `image_pages` (page numbers from 1), `layout_warnings` (translated text that had
   to shrink by more than 70%, left its frame or overlaps another block), `image_unchanged` (blocks left in English,
   usually proper names) and the times `vision_s`, `render_s`. `unread_pages` (Rust engine): pages that are pictures and
-  stay as they are, because they were not read or no text was found on them.
+  were not read, for example with `--ocr skip`, so they stay as they are. The app names them under "Cần kiểm tra". A picture that
+  was read and has no text is not among them.
 - `paragraph_map` and `paragraph_count`; a failure to build the paragraph map is only a warning
   (`paragraph_map_error`).
 - `override_rejected`: hand edits the core refused, with the reason. Also edits whose paragraph was not found again with
