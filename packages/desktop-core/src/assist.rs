@@ -13,8 +13,8 @@
 //!     (`translate::prepare_core_child`), its own process group, killed when the handle is dropped;
 //!   - waits for the `ready` event (at most `READY_TIMEOUT`) in a separate task, WITHOUT holding the shared lock: questions arriving in
 //!     the meantime wait for the same startup (`Starting`), while `assist_cancel` and `assist_configure` answer right away. After that every
-//!     JSON stdout line becomes an `assist://event` event;
-//!   - unexpected exit: every pending id gets `RUN_ERROR` with code `interrupted`, `assist://state` reports `restarting`, then it restarts after
+//!     JSON stdout line goes to `Sink::event`;
+//!   - unexpected exit: every pending id gets `RUN_ERROR` with code `interrupted`, `Sink::state` reports `restarting`, then it restarts after
 //!     0.5 / 1 / 2 seconds; the 4th stop within 1 minute reports `failed` and questions are refused until `assist_configure` or
 //!     until 1 minute has passed;
 //!   - `assist_configure` changing the env file or the core stops the current process; the next question runs it again with the new config;
@@ -41,9 +41,6 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, Command};
 use tokio::sync::{oneshot, watch, Mutex};
-
-pub const EVENT_CHANNEL: &str = "assist://event";
-pub const STATE_CHANNEL: &str = "assist://state";
 
 const MAX_ID_CHARS: usize = 100;
 const MAX_SELECTION_CHARS: usize = 20_000;
@@ -789,7 +786,7 @@ impl AssistHost {
             if self.0.shut_down.load(Ordering::SeqCst) || inner.proc.is_some() || inner.starting.is_some() || inner.failed.is_some() {
                 return;
             }
-            // No waiting: the result (and any error) is reported through `assist://state`; questions arriving meanwhile wait for the same startup.
+            // No waiting: the result (and any error) is reported through `Sink::state`; questions arriving meanwhile wait for the same startup.
             let _ = self.begin_start(&mut inner);
         })
     }

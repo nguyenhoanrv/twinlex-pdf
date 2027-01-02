@@ -81,11 +81,6 @@ impl Raster<u8> {
         Self { width, height, channels: 3, data: color.repeat(width * height) }
     }
 
-    pub fn from_rgb(width: usize, height: usize, mut data: Vec<u8>) -> Self {
-        data.as_chunks_mut::<3>().0.iter_mut().for_each(|p| p.swap(0, 2));
-        Self::from_data(width, height, 3, data)
-    }
-
     pub fn to_rgb(&self) -> Vec<u8> {
         let mut data = self.data.clone();
         data.as_chunks_mut::<3>().0.iter_mut().for_each(|p| p.swap(0, 2));
