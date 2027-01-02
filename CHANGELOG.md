@@ -22,6 +22,8 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
 - Chữ trên slide, trang ảnh và trong hình: ký hiệu như ≤, →, ✓ không còn thành ô trống, và chữ nằm giữa dấu `<` và `>` không còn bị mất.
 - Dựng lại vài trang không còn đưa đoạn đã dịch về tiếng Anh. Chỗ sửa tay không tìm lại được đoạn thì được giữ và báo ở trang nào, trước đây bị bỏ qua mà không báo.
+- Dựng lại một trang thì ô tô màu trên trang đó đi theo đúng chữ, kể cả ở những đoạn không sửa.
+- Đăng nhập không thành công thì app chỉ hiện lý do, không hiện kèm một đoạn mã dài.
 - Bảng "Bản dịch" báo trang ảnh nào chưa được đọc nên vẫn là nội dung gốc.
 - Dịch và dựng lại sách dài nhanh hơn, không kể thời gian chờ AI. Dịch bản scan cần khoảng một nửa bộ nhớ so với trước.
 - Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
