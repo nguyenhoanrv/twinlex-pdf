@@ -491,7 +491,7 @@ impl Reader {
         if !self.narrow || !self.document.is_translated() || dx.abs() < dy.abs() * 1.5 || layout.content_width() > layout.viewport().0 + 1.0 {
             return;
         }
-        let now = Instant::now();
+        let now = cx.background_executor().now();
         let within = |at: Option<Instant>, time| at.is_some_and(|at| now.duration_since(at) < time);
         if within(self.swipe.turned, SWIPE_PAUSE) {
             return;
