@@ -161,11 +161,13 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     assert!(shipped_fonts().iter().all(|name| fonts.contains(name)), "{fonts:?}");
 
     provide(&LAYOUT_MODEL, &home);
-    // The document may have figures. A Mac reads them with Apple Vision, every other system with models that are not there yet.
+    // The document has no picture, so nothing asks for the models that read pictures.
+    translate(&["--pages", "1"]).variables(&[("TWINLEX_IMAGE_OCR", "rapid")]).succeed();
+    translate(&["--append", "--pages", "2"]).succeed();
+    translate(&["--rebuild"]).succeed();
+    assert!(folder.results().pages().iter().all(|page| page.contains("[VI]")));
+
     let asked = Instant::now();
-    let second = translate(&["--pages", "1"]).variables(&[("TWINLEX_IMAGE_OCR", "rapid")]).run();
-    second.assert_failed(OCR_MODELS.what);
-    assert_eq!((&second.last()["code"], provider.count()), (&json!("asset_download"), 0), "{}", second.stderr);
     let (scan, read) = (Folder::fixture("scan"), folder.beside("read.pdf"));
     let read_scan = || run(&["ocr", scan.pdf.to_str().unwrap(), read.to_str().unwrap()]);
     let (code, _, stderr) = read_scan();
@@ -175,11 +177,6 @@ fn packaged_core_runs_every_command_on_a_clean_machine() {
     provide(&OCR_MODELS, &home);
     let (code, _, stderr) = read_scan();
     assert!(code == Some(0) && pages_of(&read)[0].contains("Routing"), "{stderr}");
-
-    translate(&["--pages", "1"]).succeed();
-    translate(&["--append", "--pages", "2"]).succeed();
-    translate(&["--rebuild"]).succeed();
-    assert!(folder.results().pages().iter().all(|page| page.contains("[VI]")));
 
     let paragraph = folder.results().paragraph(1);
     let mark = json!({"id": "h1", "color": "yellow", "paragraph_id": paragraph["id"], "side": "src", "page": 1,

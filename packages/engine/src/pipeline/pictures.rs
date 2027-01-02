@@ -15,7 +15,8 @@ use super::babeldoc::Translated;
 use super::run::{Job, Prepared, without_panic};
 use super::stages::{TRANSLATE, TRANSLATED, finishing};
 use super::{OCR, OcrMode};
-use crate::downloads::OCR_MODELS;
+use crate::cancel::Cancelled;
+use crate::downloads::{OCR_MODELS, megabytes_missing};
 use crate::drawing::save::save_over;
 use crate::drawing::{Faces, place_of};
 use crate::file_errors::{file_code_of, open_pdf};
@@ -166,6 +167,18 @@ impl Job<'_> {
         self.text_pages().unwrap_or_else(|| self.wanted()).iter().any(|page| !scanned.contains(page))
     }
 
+    /// Whether a page that is no picture itself has a figure that may have text in it.
+    fn may_have_figures(&self, pictures: &[image_pages::ImagePage]) -> Result<bool, Cancelled> {
+        let Ok(source) = open_pdf(&self.input.pdf) else { return Ok(true) };
+        for page in self.wanted().into_iter().filter(|page| pictures.iter().all(|picture| picture.index != *page)) {
+            self.blocking.check()?;
+            if figures::find(&source, [page]).map_or(true, |found| !found.is_empty()) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// The PDF that has the text: the one to translate, or the copy of a scan.
     pub(super) fn with_text(&self) -> &Path {
         self.pictures.scan.as_ref().map_or(&self.input.pdf, |(copy, _)| copy)
@@ -190,7 +203,11 @@ impl Job<'_> {
             mode != "overlay" || !pages.is_empty(),
             "--image-mode overlay: các trang được chọn đều có lớp chữ, không có trang chỉ có ảnh để vẽ lại"
         );
-        if engine == Engine::Rapid && (!pages.is_empty() || self.options.figure_labels) {
+        if engine == Engine::Rapid
+            && (!pages.is_empty() || self.options.figure_labels)
+            && self.blocking.finish(megabytes_missing(&OCR_MODELS, &self.home))?.is_some()
+            && (!pages.is_empty() || self.may_have_figures(&found)?)
+        {
             self.get(&OCR_MODELS)?; // figures are read after the translation, but a missing model must stop the run now
         }
         // pages of the translation that is there go the way they went before: another one finds other paragraphs, whose translation is unknown

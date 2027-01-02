@@ -28,7 +28,7 @@ fn add_picture(document: &mut PdfDocument, size: Size, lines: &Lines<'_>) {
     draw_on_last(document, |canvas| canvas.image(&image, &Rect::new(0.0, 0.0, size.width, size.height)).unwrap());
 }
 
-fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_>)) {
+pub fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_>)) {
     let faces = Faces::load().unwrap();
     let mut page = document.load_pdf_page(document.page_count().unwrap() - 1).unwrap();
     let mut canvas = Canvas::new(document, &mut page, &faces).unwrap();
@@ -36,7 +36,7 @@ fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_>)) 
     canvas.commit().unwrap();
 }
 
-fn picture_of(size: Size, lines: &Lines<'_>) -> Image {
+pub fn picture_of(size: Size, lines: &Lines<'_>) -> Image {
     let (mut drawn, faces) = (PdfDocument::new(), Faces::load().unwrap());
     drawn.new_page(size).unwrap();
     let mut page = drawn.load_pdf_page(0).unwrap();
