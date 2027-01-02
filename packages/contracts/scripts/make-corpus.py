@@ -247,7 +247,7 @@ RESULT_IMAGE_PAGES = {
     **RESULT_OK, "input": "/data/papers/slides.pdf", "out_dir": SLIDES, "total_pages": 3,
     "timing": {"vision_s": 3.1, "glossary_s": 5.0, "translate_s": 22.4, "render_s": 1.9, "map_s": 0.8},
     "glossary_report": f"{SLIDES}/slides.glossary.report.json", "glossary": f"{SLIDES}/slides.glossary.csv",
-    "image_pages": [2, 3], "vision_layer": f"{SLIDES}/slides.vision.pdf", "proxy_stats": {**PROXY_STATS, "placeholder_retries": 1},
+    "image_pages": [2, 3], "unread_pages": [1], "vision_layer": f"{SLIDES}/slides.vision.pdf", "proxy_stats": {**PROXY_STATS, "placeholder_retries": 1},
     "layout_warnings": [{"page": 2, "block": 4, "type": "shrunk", "text": "Kiến trúc tổng quan"}], "image_untranslated": [{"page": 3, "text": "Q3"}],
     "image_unchanged": [{"page": 2, "text": "GPU"}], "outputs": [f"{SLIDES}/slides.vi.dual.pdf", f"{SLIDES}/slides.vi.mono.pdf"],
     "paragraph_map": f"{SLIDES}/paragraphs.json", "title": None, "title_vi": None,
