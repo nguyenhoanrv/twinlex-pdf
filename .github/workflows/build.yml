@@ -208,7 +208,7 @@ jobs:
         include:
           # max_core_mb: the compressed core, measured plus 5%; raise it on purpose only
           - { name: macOS Apple silicon, os: macos-15, bundle: macos, formats: "app,dmg", max_core_mb: 76, release: true }
-          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 99, release: true }
+          - { name: Windows x64, os: windows-latest, bundle: windows, formats: nsis, max_core_mb: 92, release: true }
           # the oldest system the release supports: glibc 2.35
           - { name: Linux x64, os: ubuntu-22.04, bundle: linux-x64, formats: "appimage,deb", max_core_mb: 95, release: true }
           - { name: Linux arm64, os: ubuntu-22.04-arm, bundle: linux-arm64, formats: "appimage,deb", max_core_mb: 93, release: false }
@@ -339,7 +339,7 @@ jobs:
           hdiutil convert ./*.dmg -format ULMO -o "$RUNNER_TEMP/small.dmg"
           mv "$RUNNER_TEMP/small.dmg" ./*.dmg
           ls -l ./*.dmg
-          [[ $(stat -f%z ./*.dmg) -lt 92000000 ]] || { echo "::error::the disk image grew past 92 MB"; exit 1; }
+          [[ $(stat -f%z ./*.dmg) -lt 83000000 ]] || { echo "::error::the disk image grew past 83 MB"; exit 1; }
 
       # The core must also run from inside the signed app: the hardened runtime decides what it may load.
       - name: Check the macOS app

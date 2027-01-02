@@ -1,4 +1,4 @@
-//! Documents whose pages are pictures: slides, scans and text with figures.
+//! Pictures with known text, and what slides, scans and figures have in common.
 
 use std::path::Path;
 
@@ -14,23 +14,23 @@ use crate::command::Translate;
 use crate::documents::{FIXTURES, Folder, Results, add_pages, contents_with_joined_numbers, open, pages_of};
 use crate::stub::{Provider, Stub};
 
-const SLIDE: Size = Size { width: 960.0, height: 540.0 };
-const SANS: Face = Face { is_serif: false, is_bold: false };
+pub const SLIDE: Size = Size { width: 960.0, height: 540.0 };
+pub const SANS: Face = Face { is_serif: false, is_bold: false };
 
 /// Every system reads with the same engine; Apple Vision is only on a Mac.
-const READER: [(&str, &str); 1] = [("TWINLEX_IMAGE_OCR", "rapid")];
+pub const READER: [(&str, &str); 1] = [("TWINLEX_IMAGE_OCR", "rapid")];
 
-type Lines<'a> = [(f32, f32, f32, &'a str)];
+pub type Lines<'a> = [(f32, f32, f32, &'a str)];
 
 /// Adds a page that is a picture of `lines`, each with its place and font size.
-fn add_picture(document: &mut PdfDocument, size: Size, lines: &Lines<'_>) {
+pub fn add_picture(document: &mut PdfDocument, size: Size, lines: &Lines<'_>) {
     let image = picture_of(size, lines);
     document.new_page(size).unwrap();
     draw_on_last(document, |canvas| canvas.image(&image, &Rect::new(0.0, 0.0, size.width, size.height)).unwrap());
 }
 
 pub fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_>)) {
-    let faces = Faces::load().unwrap();
+    let faces = Faces::with_signs(&std::env::home_dir().unwrap()).unwrap();
     let mut page = document.load_pdf_page(document.page_count().unwrap() - 1).unwrap();
     let mut canvas = Canvas::new(document, &mut page, &faces).unwrap();
     draw(&mut canvas);
@@ -38,7 +38,7 @@ pub fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_
 }
 
 pub fn picture_of(size: Size, lines: &Lines<'_>) -> Image {
-    let (mut drawn, faces) = (pdf_store::new(), Faces::load().unwrap());
+    let (mut drawn, faces) = (pdf_store::new(), Faces::with_signs(&std::env::home_dir().unwrap()).unwrap());
     drawn.new_page(size).unwrap();
     let mut page = drawn.load_pdf_page(0).unwrap();
     let mut canvas = Canvas::new(&mut drawn, &mut page, &faces).unwrap();
@@ -47,10 +47,15 @@ pub fn picture_of(size: Size, lines: &Lines<'_>) -> Image {
         canvas.text(&Run::new(*text, Point::new(*x, *y), *font_size, SANS, [0.1, 0.1, 0.2])).unwrap();
     }
     canvas.commit().unwrap();
-    to_image(&draw_at(&drawn.load_page(0).unwrap(), 150.0).unwrap()).unwrap()
+    photograph(&drawn)
 }
 
-fn slides(pages: &[&str]) -> PdfDocument {
+/// A picture of the first page.
+pub fn photograph(document: &PdfDocument) -> Image {
+    to_image(&draw_at(&document.load_page(0).unwrap(), 150.0).unwrap()).unwrap()
+}
+
+pub fn slides(pages: &[&str]) -> PdfDocument {
     let mut document = pdf_store::new();
     for (n, title) in pages.iter().enumerate() {
         let body = format!("Customers of region number {} renewed early", ["one", "two", "three", "four"][n]);
@@ -60,7 +65,7 @@ fn slides(pages: &[&str]) -> PdfDocument {
     document
 }
 
-fn run(folder: &Folder, provider: &Provider) -> Translate {
+pub fn run(folder: &Folder, provider: &Provider) -> Translate {
     Translate::with(folder, provider).args(&["--source-lang", "en"]).variables(&READER)
 }
 
@@ -120,14 +125,14 @@ fn signs_the_letters_have_no_font_for_are_drawn_all_the_same() {
     assert!(size < 2_000_000, "only the letters that are used are in the file: {size} bytes");
 }
 
-fn fixture(name: &str) -> PdfDocument {
+pub fn fixture(name: &str) -> PdfDocument {
     open(&Path::new(FIXTURES).join(format!("{name}.pdf")))
 }
 
-const PAPER: Size = Size { width: 612.0, height: 792.0 };
+pub const PAPER: Size = Size { width: 612.0, height: 792.0 };
 
 /// A page of prose, as a scan shows it. `subject` tells its sentences from those of other pages.
-fn add_scanned(document: &mut PdfDocument, subject: &str) {
+pub fn add_scanned(document: &mut PdfDocument, subject: &str) {
     with_prose(subject, |lines| add_picture(document, PAPER, lines));
 }
 
@@ -191,7 +196,7 @@ fn pages_with_text_beside_scanned_ones_are_no_scan() {
 }
 
 /// What the model was asked to translate on a page.
-fn sources(records: &[Value], page: u64) -> Vec<String> {
+pub fn sources(records: &[Value], page: u64) -> Vec<String> {
     let of_page = records.iter().filter(|record| record["page"] == page);
     of_page.map(|record| record["src_raw"].as_str().unwrap().to_owned()).collect()
 }
@@ -224,8 +229,28 @@ fn a_page_that_nobody_read_is_reported() {
     add_scanned_on_side(&mut document, "the harvest");
     add_pages(&mut document, &fixture("text"), 0..2);
     let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
-    run(&folder, &provider).args(&["--ocr", "skip"]).succeed();
-    assert_eq!(folder.results().result()["unread_pages"], json!([1]));
+    let unread = || folder.results().result()["unread_pages"].clone();
+    run(&folder, &provider).args(&["--ocr", "skip", "--pages", "1-2"]).succeed();
+    assert_eq!(unread(), json!([1]));
+    run(&folder, &provider).args(&["--append", "--pages", "3"]).succeed();
+    assert_eq!(unread(), json!([1]), "the page is still not read");
+    folder.results().edit(&[(&folder.results().paragraph(3), "Đoạn SUATAY")]);
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    assert_eq!(unread(), json!([1]));
+}
+
+/// Nothing is missing when a picture has no text.
+#[test]
+fn a_photo_on_a_page_of_its_own_is_no_unread_page() {
+    let mut document = pdf_store::new();
+    add_picture(&mut document, PAPER, &[]);
+    add_pages(&mut document, &fixture("text"), 0..2);
+    let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
+    run(&folder, &provider).succeed();
+    assert!(folder.results().result()["unread_pages"].is_null());
+    folder.results().edit(&[(&folder.results().paragraph(2), "Đoạn SUATAY")]);
+    run(&folder, &provider).args(&["--rebuild"]).succeed();
+    assert!(folder.results().text().contains("SUATAY") && folder.results().result()["unread_pages"].is_null());
 }
 
 /// The user asks for every page to be read: pictures in a page with text give theirs, and the text that is there is not written twice.

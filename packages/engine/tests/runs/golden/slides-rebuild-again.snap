@@ -1,0 +1,1034 @@
+---
+source: tests/runs/golden.rs
+---
+==== events
+[
+ {
+  "type": "done",
+  "result": {
+   "version": "0.1.0",
+   "status": "ok",
+   "input": "<fixtures>/slides.pdf",
+   "out_dir": ".",
+   "pages": null,
+   "model": "openai/stub",
+   "review_model": "openai/stub",
+   "qps": 8.0,
+   "workers": 16,
+   "source_lang": "en",
+   "run_id": "<str>",
+   "run_ids": [
+    "<str>",
+    "<str>",
+    "<str>"
+   ],
+   "total_pages": 2,
+   "image_mode": "auto",
+   "timing": {
+    "vision_s": "<float>",
+    "render_s": "<float>",
+    "translate_s": "<float>",
+    "map_s": "<float>"
+   },
+   "image_pages": [
+    1,
+    2
+   ],
+   "glossary": "slides.glossary.csv",
+   "first_run": {
+    "model": "openai/stub",
+    "review_model": "openai/stub",
+    "glossary_report": "slides.glossary.report.json",
+    "glossary_usage": {
+     "prompt_tokens": 922,
+     "completion_tokens": 14,
+     "calls": 3,
+     "cost_usd": 0.000265,
+     "billing": "api"
+    },
+    "usage": {
+     "glossary": {
+      "prompt_tokens": 922,
+      "completion_tokens": 14,
+      "calls": 3,
+      "cost_usd": 0.000265,
+      "billing": "api"
+     },
+     "draft": {
+      "prompt_tokens": 2895,
+      "completion_tokens": 130,
+      "calls": 2,
+      "cost_usd": 0.000866,
+      "billing": "api"
+     },
+     "review": {
+      "prompt_tokens": 3946,
+      "completion_tokens": 146,
+      "calls": 2,
+      "cost_usd": 0.001167,
+      "billing": "api"
+     }
+    },
+    "cost_usd": 0.002298,
+    "billing": "api",
+    "elapsed_s": "<int>",
+    "finished_at": "<str>",
+    "proxy_stats": {
+     "requests": 2,
+     "reviewed": 2,
+     "changed": 0,
+     "rejected": 0,
+     "passthrough": 0,
+     "errors": 0,
+     "override": 0,
+     "memory": 0,
+     "resume": 0,
+     "llm_items": 8,
+     "reviewed_items": 8,
+     "changed_items": 0
+    },
+    "timing": {
+     "vision_s": "<float>",
+     "glossary_s": "<float>",
+     "render_s": "<float>",
+     "translate_s": "<float>",
+     "map_s": "<float>"
+    }
+   },
+   "glossary_effective": "slides.glossary.effective.csv",
+   "layout_warnings": [],
+   "image_unchanged": [],
+   "outputs": [
+    "slides.vi.mono.pdf"
+   ],
+   "paragraph_map": "paragraphs.json",
+   "paragraph_count": 8,
+   "title": null,
+   "title_vi": null,
+   "usage": {
+    "glossary": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    },
+    "draft": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    },
+    "review": {
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "calls": 0,
+     "cost_usd": 0.0,
+     "billing": "api"
+    }
+   },
+   "cost_usd": 0.0,
+   "billing": "api",
+   "proxy_stats": {
+    "requests": 0,
+    "reviewed": 0,
+    "changed": 0,
+    "rejected": 0,
+    "passthrough": 0,
+    "errors": 0,
+    "override": 0,
+    "memory": 0,
+    "resume": 0,
+    "llm_items": 0,
+    "reviewed_items": 0,
+    "changed_items": 0
+   },
+   "finished_at": "<str>",
+   "elapsed_s": "<int>",
+   "segments": [
+    {
+     "pages": null,
+     "model": "openai/stub",
+     "finished_at": "<str>",
+     "translate_s": "<float>",
+     "setup_s": "<float>",
+     "glossary_usd": 0.000265,
+     "translate_usd": 0.002033
+    }
+   ],
+   "rebuild": true,
+   "source_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+   "book_rev": 1,
+   "rebuilt_pages": "",
+   "paragraph_map_llm_items": 0
+  }
+ }
+]
+
+==== requests
+[]
+
+==== glossary-user.applied.json
+{
+ "model": {
+  "source": "model",
+  "target": "mô hình"
+ }
+}
+
+==== glossary-user.csv
+source,target,tgt_lng
+model,mô hình,vi
+
+==== imagepage-cache.json
+{
+ "version": "1",
+ "entries": {
+  "a0db29e5fe3c8a81aa73b72c39f85d84ea43c168ef52852e75ce452a69555f5e": {
+   "outputs": {
+    "0": "[VI] Results at a glance",
+    "1": "[VI] Quality 0.91 versus 0.92 for the large model",
+    "2": "[VI] 1.4 s per page instead of 3.1 s",
+    "3": "[VI] Biggest saving on captions and table cells"
+   }
+  }
+ }
+}
+
+==== overrides.json
+{
+ "version": 1,
+ "items": {
+  "p1-01-bfcc2b": {
+   "source_key": "bfcc2bff6b89e662",
+   "src_text": "Why route paragraphs?",
+   "translation": "[SUATAY] Why route paragraphs?"
+  }
+ }
+}
+
+==== paragraphs.json
+{
+ "version": 1,
+ "source_pdf": "slides.pdf",
+ "run_started_at": "<str>",
+ "generator": "twinlex-engine 0.1.0",
+ "paragraphs": [
+  {
+   "id": "p1-01-bfcc2b",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.063,
+    0.148,
+    0.528,
+    0.22
+   ],
+   "dst_boxes": [
+    [
+     0.063,
+     0.148,
+     0.528,
+     0.22
+    ]
+   ],
+   "src_text": "Why route paragraphs?",
+   "dst_text": "[SUATAY] Why route paragraphs?",
+   "source_key": "bfcc2bff6b89e662",
+   "src_raw": "Why route paragraphs?",
+   "dst_raw": "[SUATAY] Why route paragraphs?"
+  },
+  {
+   "id": "p1-02-f4ff4c",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.316,
+    0.566,
+    0.362
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.316,
+     0.566,
+     0.362
+    ]
+   ],
+   "src_text": "One large model for every block is slow",
+   "dst_text": "[VI] One large model for every block is slow",
+   "source_key": "f4ff4cf727014b75",
+   "src_raw": "One large model for every block is slow",
+   "dst_raw": "[VI] One large model for every block is slow"
+  },
+  {
+   "id": "p1-03-40ba3f",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.455,
+    0.614,
+    0.501
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.455,
+     0.614,
+     0.501
+    ]
+   ],
+   "src_text": "Captions and tables need different handling",
+   "dst_text": "[VI] Captions and tables need different handling",
+   "source_key": "40ba3fec84295804",
+   "src_raw": "Captions and tables need different handling",
+   "dst_raw": "[VI] Captions and tables need different handling"
+  },
+  {
+   "id": "p1-04-3f4711",
+   "page": 1,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.594,
+    0.623,
+    0.64
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.594,
+     0.623,
+     0.64
+    ]
+   ],
+   "src_text": "Small models are good enough for easy text",
+   "dst_text": "[VI] Small models are good enough for easy text",
+   "source_key": "3f4711f559ec74b1",
+   "src_raw": "Small models are good enough for easy text",
+   "dst_raw": "[VI] Small models are good enough for easy text"
+  },
+  {
+   "id": "p2-01-307096",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.066,
+    0.15,
+    0.439,
+    0.22
+   ],
+   "dst_boxes": [
+    [
+     0.066,
+     0.15,
+     0.439,
+     0.22
+    ]
+   ],
+   "src_text": "Results at a glance",
+   "dst_text": "[VI] Results at a glance",
+   "source_key": "307096292fb6b3d5",
+   "src_raw": "Results at a glance",
+   "dst_raw": "[VI] Results at a glance"
+  },
+  {
+   "id": "p2-02-40f536",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.095,
+    0.316,
+    0.617,
+    0.362
+   ],
+   "dst_boxes": [
+    [
+     0.095,
+     0.316,
+     0.617,
+     0.362
+    ]
+   ],
+   "src_text": "Quality 0.91 versus 0.92 for the large model",
+   "dst_text": "[VI] Quality 0.91 versus 0.92 for the large model",
+   "source_key": "40f536c9eb3a28b8",
+   "src_raw": "Quality 0.91 versus 0.92 for the large model",
+   "dst_raw": "[VI] Quality 0.91 versus 0.92 for the large model"
+  },
+  {
+   "id": "p2-03-1b86ed",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.096,
+    0.456,
+    0.457,
+    0.501
+   ],
+   "dst_boxes": [
+    [
+     0.096,
+     0.456,
+     0.457,
+     0.501
+    ]
+   ],
+   "src_text": "1.4 s per page instead of 3.1 s",
+   "dst_text": "[VI] 1.4 s per page instead of 3.1 s",
+   "source_key": "1b86ed0705a9b883",
+   "src_raw": "1.4 s per page instead of 3.1 s",
+   "dst_raw": "[VI] 1.4 s per page instead of 3.1 s"
+  },
+  {
+   "id": "p2-04-8db3d9",
+   "page": 2,
+   "kind": "image",
+   "layout_label": null,
+   "src_box": [
+    0.096,
+    0.594,
+    0.595,
+    0.64
+   ],
+   "dst_boxes": [
+    [
+     0.096,
+     0.594,
+     0.595,
+     0.64
+    ]
+   ],
+   "src_text": "Biggest saving on captions and table cells",
+   "dst_text": "[VI] Biggest saving on captions and table cells",
+   "source_key": "8db3d91cbd84202b",
+   "src_raw": "Biggest saving on captions and table cells",
+   "dst_raw": "[VI] Biggest saving on captions and table cells"
+  }
+ ],
+ "book_rev": 1
+}
+
+==== result.json
+{
+ "version": "0.1.0",
+ "status": "ok",
+ "input": "<fixtures>/slides.pdf",
+ "out_dir": ".",
+ "pages": null,
+ "model": "openai/stub",
+ "review_model": "openai/stub",
+ "qps": 8.0,
+ "workers": 16,
+ "source_lang": "en",
+ "run_id": "<str>",
+ "run_ids": [
+  "<str>",
+  "<str>",
+  "<str>"
+ ],
+ "total_pages": 2,
+ "image_mode": "auto",
+ "timing": {
+  "vision_s": "<float>",
+  "render_s": "<float>",
+  "translate_s": "<float>",
+  "map_s": "<float>"
+ },
+ "image_pages": [
+  1,
+  2
+ ],
+ "glossary": "slides.glossary.csv",
+ "first_run": {
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "glossary_report": "slides.glossary.report.json",
+  "glossary_usage": {
+   "prompt_tokens": 922,
+   "completion_tokens": 14,
+   "calls": 3,
+   "cost_usd": 0.000265,
+   "billing": "api"
+  },
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 922,
+    "completion_tokens": 14,
+    "calls": 3,
+    "cost_usd": 0.000265,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2895,
+    "completion_tokens": 130,
+    "calls": 2,
+    "cost_usd": 0.000866,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3946,
+    "completion_tokens": 146,
+    "calls": 2,
+    "cost_usd": 0.001167,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.002298,
+  "billing": "api",
+  "elapsed_s": "<int>",
+  "finished_at": "<str>",
+  "proxy_stats": {
+   "requests": 2,
+   "reviewed": 2,
+   "changed": 0,
+   "rejected": 0,
+   "passthrough": 0,
+   "errors": 0,
+   "override": 0,
+   "memory": 0,
+   "resume": 0,
+   "llm_items": 8,
+   "reviewed_items": 8,
+   "changed_items": 0
+  },
+  "timing": {
+   "vision_s": "<float>",
+   "glossary_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>"
+  }
+ },
+ "glossary_effective": "slides.glossary.effective.csv",
+ "layout_warnings": [],
+ "image_unchanged": [],
+ "outputs": [
+  "slides.vi.mono.pdf"
+ ],
+ "paragraph_map": "paragraphs.json",
+ "paragraph_count": 8,
+ "title": null,
+ "title_vi": null,
+ "usage": {
+  "glossary": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  },
+  "draft": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  },
+  "review": {
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "calls": 0,
+   "cost_usd": 0.0,
+   "billing": "api"
+  }
+ },
+ "cost_usd": 0.0,
+ "billing": "api",
+ "proxy_stats": {
+  "requests": 0,
+  "reviewed": 0,
+  "changed": 0,
+  "rejected": 0,
+  "passthrough": 0,
+  "errors": 0,
+  "override": 0,
+  "memory": 0,
+  "resume": 0,
+  "llm_items": 0,
+  "reviewed_items": 0,
+  "changed_items": 0
+ },
+ "finished_at": "<str>",
+ "elapsed_s": "<int>",
+ "segments": [
+  {
+   "pages": null,
+   "model": "openai/stub",
+   "finished_at": "<str>",
+   "translate_s": "<float>",
+   "setup_s": "<float>",
+   "glossary_usd": 0.000265,
+   "translate_usd": 0.002033
+  }
+ ],
+ "rebuild": true,
+ "source_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+ "book_rev": 1,
+ "rebuilt_pages": "",
+ "paragraph_map_llm_items": 0
+}
+
+==== review.jsonl
+[
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 19,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 44,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 31,
+    "has_digit": true,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 21,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 39,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 43,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 39,
+    "has_digit": false,
+    "changed": false
+   },
+   {
+    "src_chars": 42,
+    "has_digit": false,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ },
+ {
+  "ts": "<float>",
+  "status": "items",
+  "items": [
+   {
+    "src_chars": 44,
+    "has_digit": true,
+    "changed": false
+   }
+  ],
+  "run_id": "<str>"
+ }
+]
+
+==== runs.jsonl
+[
+ {
+  "run_id": "<str>",
+  "kind": "translate",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 922,
+    "completion_tokens": 14,
+    "calls": 3,
+    "cost_usd": 0.000265,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2895,
+    "completion_tokens": 130,
+    "calls": 2,
+    "cost_usd": 0.000866,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3946,
+    "completion_tokens": 146,
+    "calls": 2,
+    "cost_usd": 0.001167,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.002298,
+  "billing": "api",
+  "timing": {
+   "vision_s": "<float>",
+   "glossary_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>",
+   "ocr_s": null
+  },
+  "reviewed_items": 8,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "rebuild",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "1-2",
+  "page_count": 2,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 2823,
+    "completion_tokens": 53,
+    "calls": 2,
+    "cost_usd": 0.000814,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 3788,
+    "completion_tokens": 60,
+    "calls": 2,
+    "cost_usd": 0.001086,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0.0019,
+  "billing": "api",
+  "timing": {
+   "vision_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>",
+   "ocr_s": null,
+   "glossary_s": null
+  },
+  "reviewed_items": 3,
+  "changed_items": 0
+ },
+ {
+  "run_id": "<str>",
+  "kind": "rebuild",
+  "status": "ok",
+  "source_lang": "en",
+  "started_at": "<str>",
+  "finished_at": "<str>",
+  "model": "openai/stub",
+  "review_model": "openai/stub",
+  "pages": "",
+  "page_count": 0,
+  "chars": 0,
+  "usage": {
+   "glossary": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "draft": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   },
+   "review": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "calls": 0,
+    "cost_usd": 0.0,
+    "billing": "api"
+   }
+  },
+  "cost_usd": 0,
+  "billing": "api",
+  "timing": {
+   "vision_s": "<float>",
+   "render_s": "<float>",
+   "translate_s": "<float>",
+   "map_s": "<float>",
+   "ocr_s": null,
+   "glossary_s": null
+  },
+  "reviewed_items": 0,
+  "changed_items": 0
+ }
+]
+
+==== slides.glossary.csv
+source,target,tgt_lng
+recurrent neural networks,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent neural network,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent,hồi tiếp,vi
+recurrence,tính hồi tiếp,vi
+convolutional neural networks,mạng nơ-ron tích chập (CNN),vi
+convolutional neural network,mạng nơ-ron tích chập (CNN),vi
+convolutional,tích chập,vi
+convolutions,phép tích chập,vi
+attention mechanisms,cơ chế chú ý,vi
+attention mechanism,cơ chế chú ý,vi
+attention function,hàm chú ý,vi
+attention layers,lớp chú ý,vi
+attention layer,lớp chú ý,vi
+attention head,đầu chú ý,vi
+attention heads,đầu chú ý,vi
+self-attention heads,đầu tự chú ý,vi
+self-attention head,đầu tự chú ý,vi
+self-attention,tự chú ý,vi
+multi-head attention,chú ý đa đầu,vi
+multi-head self-attention,tự chú ý đa đầu,vi
+encoder-decoder attention,chú ý mã hóa-giải mã,vi
+scaled dot-product attention,chú ý tích vô hướng có tỷ lệ,vi
+encoder,bộ mã hóa,vi
+decoder,bộ giải mã,vi
+embeddings,embedding,vi
+embedding,embedding,vi
+tokens,token,vi
+token,token,vi
+pre-training,tiền huấn luyện,vi
+pre-trained,đã tiền huấn luyện,vi
+pretrained,đã tiền huấn luyện,vi
+fine-tuning,tinh chỉnh,vi
+fine-tune,tinh chỉnh,vi
+downstream tasks,tác vụ hạ nguồn,vi
+downstream task,tác vụ hạ nguồn,vi
+feature-based,dựa trên đặc trưng,vi
+bidirectional,hai chiều,vi
+unidirectional,một chiều,vi
+ensembles,mô hình kết hợp (ensemble),vi
+ensemble,mô hình kết hợp (ensemble),vi
+state of the art,tốt nhất hiện nay,vi
+state-of-the-art,tốt nhất hiện nay,vi
+residual connection,kết nối phần dư,vi
+layer normalization,chuẩn hóa lớp,vi
+feed-forward network,mạng truyền thẳng,vi
+feed-forward,truyền thẳng,vi
+sequence transduction,chuyển đổi chuỗi,vi
+parallelizable,có thể song song hóa,vi
+representation,biểu diễn,vi
+hidden state,trạng thái ẩn,vi
+sub-layer,lớp con,vi
+sub-layers,lớp con,vi
+stack of,chồng,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+
+==== slides.glossary.effective.csv
+source,target,tgt_lng
+recurrent neural networks,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent neural network,mạng nơ-ron hồi tiếp (RNN),vi
+recurrent,hồi tiếp,vi
+recurrence,tính hồi tiếp,vi
+convolutional neural networks,mạng nơ-ron tích chập (CNN),vi
+convolutional neural network,mạng nơ-ron tích chập (CNN),vi
+convolutional,tích chập,vi
+convolutions,phép tích chập,vi
+attention mechanisms,cơ chế chú ý,vi
+attention mechanism,cơ chế chú ý,vi
+attention function,hàm chú ý,vi
+attention layers,lớp chú ý,vi
+attention layer,lớp chú ý,vi
+attention head,đầu chú ý,vi
+attention heads,đầu chú ý,vi
+self-attention heads,đầu tự chú ý,vi
+self-attention head,đầu tự chú ý,vi
+self-attention,tự chú ý,vi
+multi-head attention,chú ý đa đầu,vi
+multi-head self-attention,tự chú ý đa đầu,vi
+encoder-decoder attention,chú ý mã hóa-giải mã,vi
+scaled dot-product attention,chú ý tích vô hướng có tỷ lệ,vi
+encoder,bộ mã hóa,vi
+decoder,bộ giải mã,vi
+embeddings,embedding,vi
+embedding,embedding,vi
+tokens,token,vi
+token,token,vi
+pre-training,tiền huấn luyện,vi
+pre-trained,đã tiền huấn luyện,vi
+pretrained,đã tiền huấn luyện,vi
+fine-tuning,tinh chỉnh,vi
+fine-tune,tinh chỉnh,vi
+downstream tasks,tác vụ hạ nguồn,vi
+downstream task,tác vụ hạ nguồn,vi
+feature-based,dựa trên đặc trưng,vi
+bidirectional,hai chiều,vi
+unidirectional,một chiều,vi
+ensembles,mô hình kết hợp (ensemble),vi
+ensemble,mô hình kết hợp (ensemble),vi
+state of the art,tốt nhất hiện nay,vi
+state-of-the-art,tốt nhất hiện nay,vi
+residual connection,kết nối phần dư,vi
+layer normalization,chuẩn hóa lớp,vi
+feed-forward network,mạng truyền thẳng,vi
+feed-forward,truyền thẳng,vi
+sequence transduction,chuyển đổi chuỗi,vi
+parallelizable,có thể song song hóa,vi
+representation,biểu diễn,vi
+hidden state,trạng thái ẩn,vi
+sub-layer,lớp con,vi
+sub-layers,lớp con,vi
+stack of,chồng,vi
+Transformer,Transformer,vi
+Attention Is All You Need,Attention Is All You Need,vi
+BERT,BERT,vi
+model,mô hình,vi
+
+==== slides.glossary.report.json
+{
+ "pdf": "<fixtures>/slides.pdf",
+ "model": "openai/stub",
+ "domain": "thử nghiệm",
+ "summary": "Tài liệu thử nghiệm.",
+ "chunks": 2,
+ "raw_pairs": 0,
+ "merged": 0,
+ "dropped_absent": 0,
+ "core_overrides": 0,
+ "review_changes": [],
+ "entries": [],
+ "usage": {
+  "prompt_tokens": 922,
+  "completion_tokens": 14,
+  "calls": 3,
+  "cost_usd": 0.000265,
+  "billing": "api"
+ },
+ "references_removed_chars": 0,
+ "chunk_tokens": 600,
+ "failed_calls": 0,
+ "fingerprint": {
+  "pdf_sha256": "9244716e52e3540f15a08bb69b9cf6963a8e3847b0fa45013f0578dea9ea66a5",
+  "pages": null,
+  "core_sha256": "5db4eec4b4267fe97d6662bc37578c8ea83a269d1ec31bd1cef496e5c68aee82",
+  "model": "openai/stub",
+  "review": true,
+  "chunk_tokens": 600,
+  "version": "0.1.0"
+ }
+}
+
+==== slides.vi.mono.pdf
+-- page 1
+[SUATAY] Why route paragraphs?
+[VI] One large model for every block is slow
+[VI] Captions and tables need different handling
+[VI] Small models are good enough for easy text
+-- page 2
+[VI] Results at a glance
+[VI] Quality 0.91 versus 0.92 for the large model
+[VI] 1.4 s per page instead of 3.1 s
+[VI] Biggest saving on captions and table cells
+
+==== slides.vision.pdf
+-- page 1
+Why route paragraphs?
+One large model for every block is slow
+Captions and tables need different handling
+Small models are good enough for easy text
+-- page 2
+Results at a glance
+Quality 0.91 versus 0.92 for the large model
+1.4 s per page instead of 3.1 s
+Biggest saving on captions and table cells
+
+==== translations.json
+{
+ "version": 1,
+ "model": "openai/stub",
+ "source_lang": "en",
+ "glossary_sha256": "33e9a0435e8f8747e7ce2b8deece156eddf6805b8380815e8611079dedb7e584",
+ "items": {
+  "1b86ed0705a9b883": {
+   "src": "1.4 s per page instead of 3.1 s",
+   "out": "[VI] 1.4 s per page instead of 3.1 s"
+  },
+  "307096292fb6b3d5": {
+   "src": "Results at a glance",
+   "out": "[VI] Results at a glance"
+  },
+  "3f4711f559ec74b1": {
+   "src": "Small models are good enough for easy text",
+   "out": "[VI] Small models are good enough for easy text"
+  },
+  "40ba3fec84295804": {
+   "src": "Captions and tables need different handling",
+   "out": "[VI] Captions and tables need different handling"
+  },
+  "40f536c9eb3a28b8": {
+   "src": "Quality 0.91 versus 0.92 for the large model",
+   "out": "[VI] Quality 0.91 versus 0.92 for the large model"
+  },
+  "8db3d91cbd84202b": {
+   "src": "Biggest saving on captions and table cells",
+   "out": "[VI] Biggest saving on captions and table cells"
+  },
+  "bfcc2bff6b89e662": {
+   "src": "Why route paragraphs?",
+   "out": "[VI] Why route paragraphs?"
+  },
+  "f4ff4cf727014b75": {
+   "src": "One large model for every block is slow",
+   "out": "[VI] One large model for every block is slow"
+  }
+ }
+}

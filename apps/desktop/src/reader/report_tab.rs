@@ -17,6 +17,7 @@ use serde_json::Value;
 use super::paragraph_map::ParagraphMap;
 use super::report::{Report, Reviewed, reviewed, time_text};
 use super::{Reader, ReaderEvent, review_dialog};
+use crate::page_set::PageSet;
 use crate::queue::Queue;
 use crate::queue::jobs::Phase;
 use crate::queue::progress::duration_text;
@@ -51,13 +52,36 @@ pub(super) struct ReportTab {
     details: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum About {
+    /// The core did not take an edit.
+    Edit,
+    /// A change of the review was not taken.
+    Review,
+    /// Pages that are pictures were not read.
+    UnreadPages,
+}
+
 /// Something the reader should look at.
 struct Check {
     paragraph: Option<String>,
     page: Option<usize>,
-    /// The core did not take an edit; else a change of the review was not taken.
-    is_edit: bool,
+    about: About,
     why: SharedString,
+}
+
+/// The pages `result.json` says were not read.
+fn unread_pages(result: &Value) -> Option<Check> {
+    let numbers = result["unread_pages"].as_array().into_iter().flatten().filter_map(Value::as_u64);
+    let pages: Vec<usize> = numbers.filter_map(|number| (number as usize).checked_sub(1)).collect();
+    let first = *pages.first()?;
+    let named = pages.into_iter().map(|page| (page, page)).collect::<PageSet>().to_spec(usize::MAX)?.replace(',', ", ");
+    Some(Check {
+        paragraph: None,
+        page: Some(first),
+        about: About::UnreadPages,
+        why: format!("Trang {named} là ảnh và chưa được đọc chữ, nên vẫn là nội dung gốc.").into(),
+    })
 }
 
 fn card(id: &'static str, title: &'static str, aside: Option<String>, cx: &App) -> impl ParentElement + IntoElement + use<> {
@@ -103,23 +127,24 @@ impl Reader {
         }
     }
 
-    fn checks(&self, rejected: &[Reviewed], cx: &App) -> Vec<Check> {
+    fn checks(&self, rejected: &[Reviewed], unread: Option<Check>, cx: &App) -> Vec<Check> {
         let mut checks = Vec::new();
         if let Some(edits) = self.edits().map(|edits| edits.read(cx)) {
             let refused = edits.refused().into_iter().map(|(p, why)| (Some(p), why));
             checks.extend(refused.chain(edits.refused_elsewhere().map(|why| (None, why.clone()))).map(|(paragraph, why)| Check {
                 paragraph: paragraph.map(|p| p.id.clone()),
                 page: paragraph.map(|p| p.page),
-                is_edit: true,
+                about: About::Edit,
                 why: why.into(),
             }));
         }
         checks.extend(rejected.iter().map(|row| Check {
             paragraph: row.paragraph.as_ref().map(|p| p.id.clone()),
             page: row.paragraph.as_ref().map(|p| p.page),
-            is_edit: false,
+            about: About::Review,
             why: row.reason.as_ref().map_or_else(|| "Giữ bản nháp của lượt dịch.".into(), |why| format!("Giữ bản nháp: {why}").into()),
         }));
+        checks.extend(unread);
         checks.sort_by_key(|check| check.page.unwrap_or(usize::MAX));
         checks
     }
@@ -129,7 +154,7 @@ impl Reader {
         let Some(made) = &self.report_tab.made else { return self.no_report(cx) };
         let report = &made.report;
         let cards = [
-            Some(self.checks_card(&self.checks(&made.rejected, cx), cx)),
+            Some(self.checks_card(&self.checks(&made.rejected, unread_pages(&made.result), cx), cx)),
             Some(cost_card(report, cx)),
             Some(passes_card(report, cx)),
             (!report.review_off).then(|| self.review_card(report, made.rejected.len(), cx)),
@@ -179,13 +204,13 @@ impl Reader {
         }
         let shown = if self.report_tab.all_checks { checks.len() } else { FIRST_CHECKS };
         let rows = checks.iter().take(shown).enumerate().map(|(i, check)| {
-            let (title, icon, color) = if check.is_edit {
-                ("Chỗ sửa tay bị lõi từ chối", IconName::CircleAlert, theme.danger)
-            } else {
-                ("Lượt soát bị chốt chặn từ chối", IconName::TriangleAlert, theme.warning)
+            let (title, icon, color) = match check.about {
+                About::Edit => ("Chỗ sửa tay bị lõi từ chối", IconName::CircleAlert, theme.danger),
+                About::Review => ("Lượt soát bị chốt chặn từ chối", IconName::TriangleAlert, theme.warning),
+                About::UnreadPages => ("Có trang ảnh chưa được dịch", IconName::TriangleAlert, theme.warning),
             };
             let place: SharedString = check.page.map_or_else(|| "—".into(), |page| format!("Tr. {}", page + 1).into());
-            let (paragraph, is_edit) = (check.paragraph.clone(), check.is_edit);
+            let (paragraph, page, about) = (check.paragraph.clone(), check.page, check.about);
             h_flex()
                 .id(("check", i))
                 .test_support()
@@ -199,11 +224,17 @@ impl Reader {
                 .child(Icon::new(icon).small().text_color(color).mt_0p5())
                 .child(v_flex().flex_1().min_w_0().child(title).child(quiet(check.why.clone(), cx)))
                 .child(quiet(place, cx).flex_none().font_weight(FontWeight::SEMIBOLD))
+                .when_some(page.filter(|_| about == About::UnreadPages), |row, page| {
+                    row.cursor_pointer().hover(|row| row.bg(theme.sidebar_accent)).on_click(cx.listener(move |this, _, _, cx| {
+                        this.panel.went(cx);
+                        this.go_to_page(page, cx);
+                    }))
+                })
                 .when_some(paragraph, |row, id| {
                     row.cursor_pointer().hover(|row| row.bg(theme.sidebar_accent)).on_click(cx.listener(move |this, _, window, cx| {
                         this.panel.went(cx);
                         // An edit has its reason and its buttons on the card.
-                        if is_edit { this.show_paragraph(&id, window, cx) } else { this.go_to_paragraph(&id, cx) }
+                        if about == About::Edit { this.show_paragraph(&id, window, cx) } else { this.go_to_paragraph(&id, cx) }
                     }))
                 })
         });

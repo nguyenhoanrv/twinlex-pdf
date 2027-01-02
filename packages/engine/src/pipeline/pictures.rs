@@ -29,7 +29,7 @@ use crate::image_page::slanted::{self, Texts};
 use crate::image_page::translate::{CACHE_FILE, Context, PageTranslator, Translated as Answers};
 use crate::json::round;
 use crate::ocr::{Bounds, Line, Reading};
-use crate::out_dir::read_map;
+use crate::out_dir::{read_map, read_result};
 use crate::page_text::{self, MIN_CHARS, count_chars};
 use crate::pages::to_spec;
 use crate::paragraphs::{DrawnText, place_in};
@@ -229,18 +229,27 @@ impl Job<'_> {
             let pages = pages.filter(|page| was_read(page) || to_read(page)).collect::<Vec<_>>();
             self.read_scan(work, &pages, &counts, before.copy, &before.read)?;
         }
-        self.note_unread(found.iter().map(|page| page.index).filter(|page| !self.pictures.pages.contains_key(page)).collect(), &counts);
+        let scanned = self.pictures.scanned();
+        let was_looked_at = |page: &usize| drawn.contains(page) || new.contains(page) || scanned.contains(page);
+        self.note_unread(found.iter().map(|page| page.index).filter(|page| !was_looked_at(page)).collect(), &before.left);
         if self.pictures.pages.is_empty() { Ok(()) } else { self.add_layer(work) }
     }
 
-    /// Reports pages that are pictures and stay as they are, because nobody read them or no text was found.
-    fn note_unread(&mut self, mut pages: BTreeSet<usize>, counts: &[usize]) {
-        let now = count_chars(&self.input.text);
-        pages.retain(|page| now[*page] <= counts[*page]);
+    /// Reports pages that are pictures and were not read, so that text in them is still in the language of the source. A picture that was read
+    /// and has no text is none of them. What an earlier run said stays true for the pages this one leaves alone.
+    fn note_unread(&mut self, mut pages: BTreeSet<usize>, left: &BTreeSet<usize>) {
+        if let Some(part) = &self.input.part {
+            let earlier = read_result(&part.home);
+            let numbers = earlier.get("unread_pages").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64);
+            let earlier: BTreeSet<usize> = numbers.filter_map(|number| (number as usize).checked_sub(1)).collect();
+            pages.retain(|page| !left.contains(page) || earlier.contains(page));
+            let wanted = self.wanted();
+            pages.extend(earlier.into_iter().filter(|page| !wanted.contains(page)));
+        }
         if pages.is_empty() {
             return;
         }
-        self.log(format!("   {} trang chỉ có ảnh không có chữ đọc được, giữ nguyên bản gốc: trang {}", pages.len(), to_spec(&pages)));
+        self.log(format!("   {} trang ảnh chưa được đọc chữ, giữ nguyên bản gốc: trang {}", pages.len(), to_spec(&pages)));
         self.run.result["unread_pages"] = pages.iter().map(|page| page + 1).collect::<Vec<_>>().into();
     }
 

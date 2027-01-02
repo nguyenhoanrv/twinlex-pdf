@@ -184,8 +184,7 @@ After an intended change, look at the difference, then record it with `INSTA_UPD
 With `TWINLEX_PACKAGE=FOLDER` the same tests run the command of a built core, and `-- --ignored packaged` checks that the folder is complete
 and runs on a machine that has nothing else (see [Bundled core](#bundled-core)).
 
-The Python core's tests of whole translations can start the engine instead of the Python core too; those for images, scans and Japanese have
-no successor in `tests/runs/` yet:
+The Python core's tests of whole translations can start the engine instead of the Python core too:
 
 ```bash
 TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py packages/core/tests/test_stop_and_continue.py \
@@ -194,11 +193,12 @@ TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py
 
 Only the tests that start the command `twinlex` change.
 
-The unit tests that need the downloaded models are ignored by default. CI gets the models first, and so can you:
+Tests download the models for layout and for reading pictures when they are not there yet (110 MB, once); on a Mac pictures are also read with
+Apple Vision. The unit tests that search in a book need the largest model and are ignored by default. CI gets everything first, and so can you:
 
 ```bash
 cargo run --example get_downloads      # every model and font the engine may download, 290 MB
-cargo test --lib -- --ignored          # reading pictures (on a Mac also with Apple Vision), and the search in a book
+cargo test --lib -- --ignored          # the search in a book
 ```
 
 `cargo run --example check_downloads` asks every address of those files whether it still serves them; a workflow does so every week.
