@@ -49,10 +49,10 @@ fn is_unseen(c: char) -> bool {
 }
 
 const FILES: [&[u8]; 4] = [
-    include_bytes!("../../../core/src/twinlex/data/fonts/NotoSans-Regular.ttf"),
-    include_bytes!("../../../core/src/twinlex/data/fonts/NotoSans-Bold.ttf"),
-    include_bytes!("../../../core/src/twinlex/data/fonts/NotoSerif-Regular.ttf"),
-    include_bytes!("../../../core/src/twinlex/data/fonts/NotoSerif-Bold.ttf"),
+    include_bytes!("fonts/NotoSans-Regular.ttf"),
+    include_bytes!("fonts/NotoSans-Bold.ttf"),
+    include_bytes!("fonts/NotoSerif-Regular.ttf"),
+    include_bytes!("fonts/NotoSerif-Bold.ttf"),
 ];
 
 impl Face {

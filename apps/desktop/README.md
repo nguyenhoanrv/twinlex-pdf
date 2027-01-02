@@ -51,7 +51,7 @@ package it is in, which decides where its core is and how it is updated.
 ## Contract with the core
 
 The app runs the core as a child process. `packages/desktop-core/src/core_locator.rs` picks it: a path set by hand in Settings, then the core
-bundled in the app, then the repository's (debug builds only: `packages/engine` when it has been built, else `uv run`), then an install on PATH. It must have `--progress-json`, `assist` and
+bundled in the app, then the repository's (debug builds only: `packages/engine` when it has been built), then an install on PATH. It must have `--progress-json`, `assist` and
 `annotate`. The command lines are in [docs/reader-app.md](../../docs/reader-app.md#command-lines-the-app-runs).
 
 - Every variable that could change where a key goes or who pays is removed from the environment of the child (`scrub_core_env` in

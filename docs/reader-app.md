@@ -261,7 +261,7 @@ and shows it in the running card; each part is downloaded once.
 | What | When | Size | From (second address if the first fails) | Folder |
 |---|---|---:|---|---|
 | Layout model | First translation | 75 MB | Hugging Face (ModelScope) | `~/.cache/babeldoc/models` |
-| OCR models | First scan; on Windows and Linux the first translation, unless reading text in figures is off | 31 MB | PyPI (ModelScope) | `~/.cache/twinlex/rapidocr` |
+| OCR models | First scan; on Windows and Linux also the first document with a picture that may have text, unless reading text in figures is off | 31 MB | PyPI (ModelScope) | `~/.cache/twinlex/rapidocr` |
 | Japanese fonts | First Japanese document, or an English one with rare kanji | 27 MB | GitHub (Hugging Face) | `~/.cache/babeldoc/fonts` |
 | Search model | First question about a whole book | 135 MB | GitHub | `~/.cache/twinlex/embed` |
 

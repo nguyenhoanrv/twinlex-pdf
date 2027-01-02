@@ -1,5 +1,5 @@
-//! What lies around the executable: the folder the app ships (`<core>/bin/twinlex` with the model gateway beside it, and the Python core in the
-//! packages that still have one), or this repository, when the executable was built in it.
+//! What lies around the executable: the folder the app ships (`<core>/bin/twinlex` with the model gateway beside it), or this repository, when
+//! the executable was built in it.
 
 use std::path::{Path, PathBuf};
 
@@ -9,15 +9,6 @@ pub const GATEWAY: &str = if cfg!(windows) { "twinlex-gateway.exe" } else { "twi
 pub struct Bundle(PathBuf);
 
 impl Bundle {
-    pub fn python(&self) -> PathBuf {
-        self.0.join(if cfg!(windows) { "python/python.exe" } else { "python/bin/python3" })
-    }
-
-    /// What starts the Python core, in a package that has one.
-    pub fn launcher(&self) -> Option<PathBuf> {
-        Some(self.0.join("launch.py")).filter(|launcher| launcher.is_file())
-    }
-
     pub fn gateway(&self) -> PathBuf {
         self.0.join("gateway").join(GATEWAY)
     }
@@ -59,9 +50,7 @@ mod tests {
         assert!(bundle_of(&core.join("bin/twinlex")).is_none(), "no gateway");
         std::fs::write(core.join("gateway").join(GATEWAY), "").unwrap();
         let bundle = bundle_of(&core.join("bin/twinlex")).unwrap();
-        assert_eq!((bundle.gateway(), bundle.launcher()), (core.join("gateway").join(GATEWAY), None));
-        std::fs::write(core.join("launch.py"), "").unwrap();
-        assert_eq!(bundle.launcher(), Some(core.join("launch.py")), "the Python core is there too");
+        assert_eq!(bundle.gateway(), core.join("gateway").join(GATEWAY));
         assert!(bundle_of(&core.join("other/twinlex")).is_none());
     }
 

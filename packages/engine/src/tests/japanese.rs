@@ -15,7 +15,7 @@ use crate::text::{fill, squeeze};
 use crate::translator::{Setup, Translator};
 
 fn fixture(name: &str) -> Vec<Value> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../core/tests/fixtures/ja/").to_owned() + name;
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/fixtures/ja/").to_owned() + name;
     serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()["items"].as_array().unwrap().clone()
 }
 

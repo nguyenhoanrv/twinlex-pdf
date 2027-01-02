@@ -1,2 +1,0 @@
-source,target,tgt_lng
-経路選択器,bộ chọn đường,vi

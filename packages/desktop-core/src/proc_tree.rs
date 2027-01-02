@@ -1,4 +1,4 @@
-//! Process tree of one core run: the Python core spawns child processes (pdf2zh_next, BabelDOC, OCRmyPDF), so stopping the core
+//! Process tree of one core run: the core starts the model gateway (and one of an earlier version of the app more), so stopping the core
 //! means stopping the whole tree, including whatever is left behind after the main process has exited.
 //!
 //! - Unix: the process runs in its own process group (pgid equal to its pid). A stop request is SIGTERM to the whole group (the core

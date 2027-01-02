@@ -164,7 +164,7 @@ dependencies = [
  "nom 7.1.3",
  "num-traits",
  "rusticata-macros",
- "thiserror 2.0.30",
+ "thiserror",
  "time",
 ]
 
@@ -228,7 +228,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-engine"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "anyhow",
  "babeldoc-ir",
@@ -247,7 +247,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-font-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "sha3 0.12.0",
  "skrifa",
@@ -256,7 +256,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-ir"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "serde",
 ]
@@ -264,7 +264,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-parser-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "babeldoc-ir",
  "freetype-rs",
@@ -280,7 +280,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-pipeline-stages"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "aho-corasick",
  "babeldoc-font-core",
@@ -297,7 +297,7 @@ dependencies = [
 [[package]]
 name = "babeldoc-writer-core"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "babeldoc-font-core",
  "babeldoc-ir",
@@ -1787,7 +1787,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 [[package]]
 name = "lopdf"
 version = "0.45.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 dependencies = [
  "aes",
  "bitflags",
@@ -1807,7 +1807,7 @@ dependencies = [
  "rayon",
  "sha2 0.11.3",
  "stringprep",
- "thiserror 2.0.30",
+ "thiserror",
  "weezl",
 ]
 
@@ -2446,7 +2446,7 @@ dependencies = [
  "rustc-hash",
  "rustls",
  "socket2",
- "thiserror 2.0.30",
+ "thiserror",
  "tokio",
  "tracing",
  "web-time",
@@ -2468,7 +2468,7 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "slab",
- "thiserror 2.0.30",
+ "thiserror",
  "tinyvec",
  "tracing",
  "web-time",
@@ -2763,7 +2763,7 @@ dependencies = [
 [[package]]
 name = "rtree_compat"
 version = "0.1.0"
-source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=82478d8be2d224c5f46decdfefd7c422c33af219#82478d8be2d224c5f46decdfefd7c422c33af219"
+source = "git+https://github.com/nguyenhoanrv/BabelDOC?rev=e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b#e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b"
 
 [[package]]
 name = "rustc-hash"
@@ -3292,31 +3292,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
-dependencies = [
- "thiserror-impl 1.0.69",
-]
-
-[[package]]
-name = "thiserror"
 version = "2.0.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e72bd5725cd8a3a56d81a92de131c7ee547b4197a9936e3002faa58f2ab4fbf9"
 dependencies = [
- "thiserror-impl 2.0.30",
-]
-
-[[package]]
-name = "thiserror-impl"
-version = "1.0.69"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
+ "thiserror-impl",
 ]
 
 [[package]]
@@ -3418,7 +3398,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spm_precompiled",
- "thiserror 2.0.30",
+ "thiserror",
  "unicode-normalization-alignments",
  "unicode-segmentation",
  "unicode_categories",
@@ -3595,13 +3575,12 @@ dependencies = [
  "strsim",
  "sysinfo",
  "tempfile",
- "thiserror 2.0.30",
+ "thiserror",
  "tokenizers",
  "tokio",
  "tokio-util",
  "twinlex-contracts",
  "unicode-normalization",
- "win32job",
  "windows-sys 0.61.2",
  "zip",
 ]
@@ -3893,16 +3872,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
 
 [[package]]
-name = "win32job"
-version = "2.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21b25acac91041257d64f5625690b626133e0ca9e4e17814552b5803b1a82f7c"
-dependencies = [
- "thiserror 1.0.69",
- "windows",
-]
-
-[[package]]
 name = "winapi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4186,7 +4155,7 @@ dependencies = [
  "oid-registry",
  "ring",
  "rusticata-macros",
- "thiserror 2.0.30",
+ "thiserror",
  "time",
 ]
 

@@ -5,6 +5,7 @@ use std::future::Future;
 use tokio::runtime::Handle;
 
 use crate::cancel::{self, CancellationToken, Cancelled};
+use crate::panics::without_panic;
 
 /// Belongs to a Tokio runtime that another thread is running.
 #[derive(Clone)]
@@ -32,6 +33,16 @@ impl Blocking {
                 done = work => Ok(done),
             }
         })
+    }
+
+    /// The result of `work`, which does not look at the cancellation: it goes on, on a thread nobody waits for, when the run is cancelled.
+    /// It must not change anything outside itself.
+    pub fn abandonable<T: Send + 'static>(&self, work: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> anyhow::Result<T> {
+        let (done, result) = tokio::sync::oneshot::channel();
+        std::thread::Builder::new().spawn(move || {
+            let _ = done.send(without_panic(work)); // nobody waits any more after a cancellation
+        })?;
+        self.wait(result)??
     }
 
     /// For work that looks at the cancellation itself.

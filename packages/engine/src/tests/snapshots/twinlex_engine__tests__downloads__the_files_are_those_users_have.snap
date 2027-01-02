@@ -1,0 +1,13 @@
+---
+source: src/tests/downloads.rs
+expression: "format!(\"{files}vectors of {MODEL_ID}\")"
+---
+.cache/babeldoc/models/doclayout_yolo_docstructbench_imgsz1024.onnx 75324598 sha3-256:60be061226930524958b5465c8c04af3d7c03bcb0beb66454f5da9f792e3cf2a
+.cache/twinlex/rapidocr/PP-OCRv6_det_small.onnx 9929594 sha256:090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f
+.cache/twinlex/rapidocr/PP-OCRv6_rec_small.onnx 21234383 sha256:6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884
+.cache/babeldoc/fonts/SourceHanSansJP-Regular.ttf 5723960 sha3-256:722cfbdcc0fd83fe07a3d1b10e9e64343c924a351d02cfe8dbb6ec4c6bc38230
+.cache/babeldoc/fonts/SourceHanSansJP-Bold.ttf 5603068 sha3-256:fb05bd84d62e8064117ee357ab6a4481e1cde931e8e984c0553c8c4b09dc3938
+.cache/babeldoc/fonts/GoNotoKurrent-Bold.ttf 15303772 sha3-256:000b37f592477945b27b7702dcad39f73e23e140e66ddff9847eb34f32389566
+.cache/twinlex/embed/models-e5-small-v1/model-int8.onnx 118101091 sha256:8da4c9ba0ad59f58e8566839425d7fd6339d31414d0ce5cba2d7d0afb75dd8b6
+.cache/twinlex/embed/models-e5-small-v1/tokenizer.json 17082730 sha256:0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39
+vectors of e5-small-int8

@@ -1,9 +1,9 @@
 """Fail when committed test data contains absolute user paths or the name of the person running it.
 
-  uv run python tools/check-no-personal-data.py [path ...]
+  python3 tools/check-no-personal-data.py [path ...]
 
-Default paths (whichever exist): tools/golden/, the contracts package's schemas, corpora and fixtures, and
-the generated Python and Rust types. Every file is read as bytes, so PDFs and other binaries are checked too (their
+Default paths (whichever exist): tools/golden/, the recorded runs of the engine, the contracts package's schemas, corpora and fixtures, and
+the generated Rust types. Every file is read as bytes, so PDFs and other binaries are checked too (their
 uncompressed parts: metadata, file names).
 
 Blocked: the path prefixes `/Users/`, `/home/`, `/private/`, `C:\\Users` (any case, either slash), the login name
@@ -30,7 +30,6 @@ DEFAULT_PATHS = (
     "packages/contracts/corpus",
     "packages/contracts/corpus-invalid",
     "packages/contracts/fixtures",
-    "packages/core/src/twinlex/contracts",
     "packages/contracts/rust/src/generated",
 )
 PATH_PATTERN = re.compile(rb"/Users/|/home/|/private/|C:[\\/]+Users", re.IGNORECASE)

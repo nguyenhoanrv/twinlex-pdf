@@ -3,7 +3,6 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   // TypeScript and JavaScript only: most JSON here is byte-exact test data.
   "files": { "includes": ["{packages,tools}/**/*.{ts,mjs}"] },
-  // Same line length as ruff in packages/core.
   "formatter": { "indentStyle": "space", "lineWidth": 140 },
   "linter": {
     // Named here because Biome stops detecting it from package.json once `rules` below is set.

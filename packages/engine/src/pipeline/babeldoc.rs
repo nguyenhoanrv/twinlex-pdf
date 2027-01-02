@@ -238,7 +238,7 @@ mod tests {
         let font = "NotoSans-Regular.ttf";
         let table: Value = serde_json::from_str(include_str!("fonts.json")).unwrap();
         let family = json!({"normal": [font], "script": [font], "fallback": [font], "base": [font]});
-        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/twinlex/data/fonts");
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/drawing/fonts");
         let fonts = Fonts::load(&family, &table["fonts"], &fonts).unwrap();
         let settings = Settings { lang_out: "vi".into(), ocr_mode: OcrMode::On, rich_text: false, ..Default::default() };
         let (engine, hooks) = (Engine::new(fonts, settings), &NoHooks);

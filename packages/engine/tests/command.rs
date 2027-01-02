@@ -1,5 +1,5 @@
 //! The command as the app runs it: output, exit codes, and what happens to the other processes.
-//! Needs the model gateway (`npm run build --workspace @twinlex/gateway`) and the Python environment of the repository (`uv sync`).
+//! Needs the model gateway (`npm run build --workspace @twinlex/gateway`).
 
 use std::io::{BufRead, BufReader, Lines, Read, Write};
 use std::path::Path;
@@ -29,10 +29,8 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 }
 
 #[test]
-fn the_version_is_the_python_cores() {
-    let source = std::fs::read_to_string(format!("{REPOSITORY}/packages/core/src/twinlex/__init__.py")).unwrap();
-    let version = source.lines().find_map(|line| line.strip_prefix("__version__ = \"")?.strip_suffix('"')).unwrap();
-    assert_eq!(run(&["--version"]), (Some(0), format!("twinlex {version}\n"), String::new()));
+fn the_version_is_that_of_the_package() {
+    assert_eq!(run(&["--version"]), (Some(0), format!("twinlex {}\n", env!("CARGO_PKG_VERSION")), String::new()));
 }
 
 #[test]
@@ -82,19 +80,19 @@ fn the_help_lists_what_this_engine_does() {
 
 /// The app knows a core that is new enough by this text.
 #[test]
-fn the_help_of_translate_needs_no_python() {
+fn the_help_of_translate_names_the_events() {
     let (code, stdout, stderr) = run(&["translate", "--help"]);
     assert_eq!((code, stderr.as_str()), (Some(0), ""));
     assert!(stdout.contains("--progress-json") && stdout.contains("PDF cần dịch"), "{stdout}");
 }
 
-/// The commands this engine does not know run in the repository's Python core.
 #[test]
-fn another_command_runs_in_the_python_core() {
-    let (code, stdout, stderr) = run(&["proxy", "--help"]);
-    assert!(code == Some(0) && stdout.contains("--dump"), "{stderr}");
-    assert!(stderr.starts_with("lõi Python chạy lệnh proxy\n"), "{stderr}");
-    assert_eq!(run(&["khong-co"]).0, Some(2));
+fn what_is_not_known_is_refused() {
+    let refused: [&[&str]; 6] = [&[], &["proxy"], &["khong-co"], &["translate", "x.pdf", "--khong-co"], &["translate", "x.pdf", "--port", "9"], &["translate", "x.pdf", "--ocr-lang", "vie"]];
+    for args in refused {
+        let (code, stdout, stderr) = run(args);
+        assert_eq!((code, stdout.as_str(), stderr.is_empty()), (Some(2), "", false), "{args:?}");
+    }
     assert_eq!(run(&["translate", "/khong-co.pdf", "--progress-json"]).0, Some(1));
 }
 
@@ -108,40 +106,6 @@ fn ended(process: &mut Child) -> ExitStatus {
         process.kill().unwrap();
         panic!("still running")
     })
-}
-
-/// Windows has no way to replace a process, so the Python core is a child there, which must not outlive the engine. Closing stdin is how the
-/// app stops a translation there.
-#[cfg(windows)]
-#[test]
-fn the_python_core_ends_when_the_engine_is_killed_or_its_stdin_closed() {
-    // A provider that never answers, so that the translation does not end by itself.
-    let provider = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}/v1", provider.local_addr().unwrap());
-    for kill in [true, false] {
-        let folder = tempfile::tempdir().unwrap();
-        let (pdf, out) = (format!("{REPOSITORY}/tools/golden/fixtures/text.pdf"), folder.path().join("out"));
-        let mut args = vec!["translate", &pdf, "--out", out.to_str().unwrap(), "--model", "openai/stub", "--api-base", &base];
-        args.extend(["--progress-json", "--cancel-on-stdin-eof"]);
-        let mut engine = twinlex(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-        let mut stdout = BufReader::new(engine.stdout.take().unwrap());
-        let mut first = String::new();
-        stdout.read_line(&mut first).unwrap();
-        assert!(first.starts_with('{'), "the Python core answers: {first}");
-        if kill {
-            engine.kill().unwrap();
-        } else {
-            drop(engine.stdin.take());
-        }
-        let (done, gone) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut rest = Vec::new();
-            let _ = stdout.read_to_end(&mut rest); // ends when nobody can write any more
-            let _ = done.send(());
-        });
-        gone.recv_timeout(Duration::from_secs(30)).expect("the Python core is still there");
-        ended(&mut engine);
-    }
 }
 
 // ---------- the assistant as a process of its own
@@ -308,69 +272,6 @@ fn an_assistant_that_is_stopped_leaves_no_gateway() {
     }
 }
 
-/// A copy of the folder the app ships, whose Python is a shell script.
-#[cfg(unix)]
-fn fake_bundle(script: &str) -> tempfile::TempDir {
-    use std::os::unix::fs::PermissionsExt;
-    let core = tempfile::tempdir().unwrap();
-    for folder in ["bin", "gateway", "python/bin"] {
-        std::fs::create_dir_all(core.path().join(folder)).unwrap();
-    }
-    std::fs::copy(env!("CARGO_BIN_EXE_twinlex"), core.path().join("bin/twinlex")).unwrap();
-    for file in ["gateway/twinlex-gateway", "launch.py"] {
-        std::fs::write(core.path().join(file), "").unwrap();
-    }
-    let python = core.path().join("python/bin/python3");
-    std::fs::write(&python, format!("#!/bin/sh\n{script}\n")).unwrap();
-    std::fs::set_permissions(python, std::fs::Permissions::from_mode(0o755)).unwrap();
-    core
-}
-
-#[cfg(unix)]
-#[test]
-fn the_python_core_of_the_app_takes_the_place_of_this_process() {
-    let core = fake_bundle(
-        r#"echo "$$ $PWD $KEPT"
-for arg in "$@"; do echo "$arg"; done
-read line; echo "got $line"
-trap 'echo stopped; exit 130' TERM
-echo ready
-while :; do sleep 0.05; done"#,
-    );
-    let link = core.path().join("link"); // as in ~/.local/bin
-    std::os::unix::fs::symlink(core.path().join("bin/twinlex"), &link).unwrap();
-    let folder = tempfile::tempdir().unwrap();
-    let folder = folder.path().canonicalize().unwrap();
-    let mut command = Command::new(link);
-    command.args(["translate", "a b.pdf", "--pages=1"]).current_dir(&folder).envs([("KEPT", "kept"), ("TWINLEX_ENGINE", "python")]);
-    let mut engine = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    let mut lines = BufReader::new(engine.stdout.take().unwrap()).lines().map(Result::unwrap);
-    assert_eq!(lines.next().unwrap(), format!("{} {} kept", engine.id(), folder.display()), "the same process");
-    let launcher = core.path().canonicalize().unwrap().join("launch.py");
-    let passed: Vec<String> = lines.by_ref().take(6).collect();
-    assert_eq!(passed, ["-B", "-s", launcher.to_str().unwrap(), "translate", "a b.pdf", "--pages=1"]);
-    std::io::Write::write_all(engine.stdin.as_mut().unwrap(), b"a question\n").unwrap();
-    assert_eq!(lines.next().unwrap(), "got a question", "streamed while it runs");
-    assert_eq!(lines.next().unwrap(), "ready");
-    // SAFETY: the process is a child that has not been waited for.
-    unsafe { libc::kill(engine.id().try_into().unwrap(), libc::SIGTERM) };
-    assert_eq!(lines.next().unwrap(), "stopped");
-    assert_eq!(engine.wait().unwrap().code(), Some(130));
-    let mut log = String::new();
-    engine.stderr.take().unwrap().read_to_string(&mut log).unwrap();
-    assert_eq!(log, "lõi Python chạy lệnh translate\n");
-}
-
-#[cfg(unix)]
-#[test]
-fn a_python_core_that_does_not_start_is_an_error() {
-    let core = fake_bundle("");
-    std::fs::remove_file(core.path().join("python/bin/python3")).unwrap();
-    let out = Command::new(core.path().join("bin/twinlex")).args(["translate", "x.pdf"]).env("TWINLEX_ENGINE", "python").output().unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8(out.stderr).unwrap().lines().last().unwrap().starts_with("lỗi: không chạy được lõi Python"));
-}
-
 /// Reading a long document takes seconds before anything else happens. Here it never ends: the result of the translation is a pipe that
 /// nobody writes into.
 #[cfg(unix)]
@@ -390,17 +291,4 @@ fn a_run_can_be_stopped_while_it_still_reads() {
         assert_eq!(ended(&mut engine).code(), Some(130));
         assert_eq!(serde_json::from_str::<Value>(&events).unwrap()["cancelled"], true, "{events}");
     }
-}
-
-/// A package without Python does its own work, and says why it cannot do the rest. It must not look for the Python core of a repository.
-#[cfg(unix)]
-#[test]
-fn a_package_without_the_python_core_says_so() {
-    let core = fake_bundle("");
-    std::fs::remove_file(core.path().join("launch.py")).unwrap();
-    let run = |args: &[&str]| Command::new(core.path().join("bin/twinlex")).args(args).output().unwrap();
-    assert!(run(&["translate", "--help"]).status.success());
-    let out = run(&["proxy"]);
-    let log = String::from_utf8(out.stderr).unwrap();
-    assert_eq!((out.status.code(), log.lines().last().unwrap().contains("không có lõi Python")), (Some(1), true), "{log}");
 }

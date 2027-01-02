@@ -145,33 +145,25 @@ Phần còn lại dành cho người dùng dòng lệnh và người phát tri�
 
 ## Dòng lệnh
 
-Lệnh `twinlex` là phần lõi của ứng dụng, có thể dùng riêng trên macOS và Linux. Cần Python 3.12 hoặc 3.13 và
-[uv](https://docs.astral.sh/uv/).
+Lệnh `twinlex` là phần lõi của ứng dụng, có thể dùng riêng.
 
 ### Cài từ mã nguồn
 
-```bash
-uv tool install --from /path/to/twinlex/packages/core twinlex
-```
-
-Hoặc chạy ngay trong thư mục mã nguồn bằng `uv run twinlex ...`.
-
-Lõi gọi mọi nhà cung cấp model qua một chương trình thứ hai là `twinlex-gateway`. Lệnh cài ở trên không kèm chương trình
-này, nên bạn cần build nó một lần trong thư mục mã nguồn (cần Node và [Bun](https://bun.com/), xem
-[docs/development.md](docs/development.md#setup)). Khi chạy bên ngoài thư mục mã nguồn, hãy chỉ cho lõi vị trí của nó:
+Cần Node, [Bun](https://bun.com/) và Rust, xem [docs/development.md](docs/development.md#setup). Lệnh đầu tạo một thư mục có đủ mọi thứ
+`twinlex` cần (khoảng 160 MB), hãy giữ thư mục đó. Lệnh sau đưa `twinlex` vào PATH trên macOS và Linux:
 
 ```bash
-npm install && npm run build --workspace @twinlex/gateway
-export TWINLEX_GATEWAY=/path/to/twinlex/packages/gateway/dist/twinlex-gateway
+npm install && bun tools/build-core/build.ts ~/.local/share/twinlex
+mkdir -p ~/.local/bin && ln -s ~/.local/share/twinlex/bin/twinlex ~/.local/bin/twinlex
 ```
 
 OCR không cần cài thêm gì:
 
-- Trang chỉ có ảnh dùng Apple Vision trên macOS (có sẵn) và RapidOCR trên hệ điều hành khác.
-- PDF scan luôn được OCR bằng RapidOCR (không cần Tesseract hay chương trình nào khác).
+- Trang chỉ có ảnh dùng Apple Vision trên macOS (có sẵn) và model PP-OCRv6 trên hệ điều hành khác.
+- PDF scan luôn được đọc bằng PP-OCRv6 (không cần Tesseract hay chương trình nào khác).
 - Lần dịch đầu cần mạng để tải model nhận diện bố cục (75 MB); khi cần thì tải thêm model OCR (31 MB) và font tiếng Nhật (27 MB).
   Mỗi phần chỉ tải một lần, xem [First downloads](docs/reader-app.md#first-downloads).
-- `TWINLEX_IMAGE_OCR=vision|rapid` buộc dùng một bộ đọc trang ảnh cụ thể (ví dụ để thử RapidOCR trên Mac).
+- `TWINLEX_IMAGE_OCR=vision|rapid` buộc dùng một bộ đọc trang ảnh cụ thể (ví dụ để thử PP-OCRv6 trên Mac).
 
 ### Cấu hình
 
@@ -203,9 +195,9 @@ Thời gian và chi phí được trình bày trong [docs/translation-runs.md](d
 
 ## Phát triển
 
-Kho mã là một monorepo gồm lõi Python (`packages/core`), cổng model (`packages/gateway`), các schema dùng chung
-(`packages/contracts`) và ứng dụng desktop (`apps/desktop`, Rust với GPUI Kit và MuPDF). Bộ máy dịch và dàn trang là
-[pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (BabelDOC), dự án này bổ sung lớp tiếng Việt.
+Kho mã là một monorepo gồm lõi dịch `twinlex` (`packages/engine`, Rust), cổng model (`packages/gateway`), các schema dùng chung
+(`packages/contracts`) và ứng dụng desktop (`apps/desktop`, Rust với GPUI Kit và MuPDF). Việc tách đoạn và dàn trang do
+[BabelDOC](https://github.com/funstory-ai/BabelDOC) làm, dự án này bổ sung lớp tiếng Việt.
 Hãy bắt đầu từ [CONTRIBUTING.md](CONTRIBUTING.md) và [docs/development.md](docs/development.md). Tài liệu chi tiết được
 viết bằng tiếng Anh.
 
@@ -226,6 +218,6 @@ viết bằng tiếng Anh.
 
 ## Giấy phép
 
-AGPL-3.0-or-later (xem `LICENSE`), vì BabelDOC dùng AGPL. Giấy phép này áp dụng cho lõi Python, cổng model và ứng dụng trong
+AGPL-3.0-or-later (xem `LICENSE`), vì BabelDOC dùng AGPL. Giấy phép này áp dụng cho lõi dịch, cổng model và ứng dụng trong
 `apps/desktop/`. Giấy phép của các phần mềm nằm trong file thực thi của cổng model, kèm toàn văn LGPL của những thư viện mà
 Bun liên kết, được phát hành cùng nó trong `THIRD-PARTY-LICENSES.txt`.

@@ -354,7 +354,7 @@ impl Welcome {
         let failed = match Catalog::global(cx).read(cx).providers() {
             Load::Failed(why) => {
                 let text = match self.state.read(cx).core() {
-                    CoreStatus::Missing(_) => format!("Không tìm thấy lõi dịch twinlex. {why} Cài lõi hoặc chọn lõi trong Cài đặt, rồi bấm Thử lại."),
+                    CoreStatus::Missing(_) => format!("{why}\nKhi đã có lõi, bấm Thử lại."),
                     _ => format!("Không tải được danh sách nhà cung cấp AI: {why}. Kiểm tra lõi dịch và mạng rồi bấm Thử lại."),
                 };
                 let retry = Button::new("retry-catalog").outline().label("Thử lại").on_click(|_, _, cx| Catalog::global(cx).update(cx, |catalog, cx| catalog.retry(cx)));

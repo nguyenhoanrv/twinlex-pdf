@@ -57,7 +57,7 @@ export function valuesOf(file) {
     });
 }
 
-/** Corpus files of one schema stem, split into the three groups described in scripts/make-corpus.py. */
+/** Corpus files of one schema stem, split into the three groups described in tools/make-corpus.py. */
 export function corpusOf(stem) {
   const valid = listFiles(path.join(PKG, "corpus", stem));
   return {

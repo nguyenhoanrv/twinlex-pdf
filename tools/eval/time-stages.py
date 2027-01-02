@@ -81,7 +81,7 @@ def run_once(engine: str, pdf: Path, url: str, work: Path, extra: list[str]) -> 
     out = work / pdf.stem
     cmd = [engine, "translate", str(pdf), "--out", str(out), "--model", "openai/stub", "--api-base", url,
            "--progress-json", "--ignore-cache", *extra]
-    env = {**os.environ, "OPENAI_API_KEY": "stub", "TWINLEX_ENGINE": "rust"}
+    env = {**os.environ, "OPENAI_API_KEY": "stub"}
     marks: queue.Queue[Mark] = queue.Queue()
     start = time.monotonic()
     proc = subprocess.Popen(cmd, cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")

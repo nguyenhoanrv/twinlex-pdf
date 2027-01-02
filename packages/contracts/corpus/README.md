@@ -1,6 +1,6 @@
 # Corpus
 
-Synthetic files for every contract, written by `scripts/make-corpus.py` (do not edit by hand; `--check` and the tests
+Synthetic files for every contract, written by `tools/make-corpus.py` (do not edit by hand; `--check` and the tests
 fail when the files differ from the script). No real document, path or user data: paths are under `/data/papers/`.
 Each file is formatted like its writer formats it (see the script's docstring).
 
@@ -16,7 +16,7 @@ Each file is formatted like its writer formats it (see the script's docstring).
 
 Read from the current code; the stage that moves a reader onto the generated types must keep it.
 
-| File | Rust (`packages/desktop-core`) | Core (`packages/core`) |
+| File | Rust (`packages/desktop-core`) | Core (`packages/engine`) |
 |---|---|---|
 | `notes/readable/v1.json` | refuses the file (`color` missing; `version` must be 2) | `annotate` refuses the file (version) |
 | `notes/readable/one-broken-item.json` (`text` is a number) | refuses the file | draws it (does not read `text`) |

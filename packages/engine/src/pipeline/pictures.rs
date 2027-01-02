@@ -12,7 +12,7 @@ use mupdf::pdf::{PdfDocument, PdfPage};
 use serde_json::{Value, json};
 
 use super::babeldoc::Translated;
-use super::run::{Job, Prepared, without_panic};
+use super::run::{Job, Prepared};
 use super::stages::{TRANSLATE, TRANSLATED, finishing};
 use super::{OCR, OcrMode};
 use crate::cancel::Cancelled;
@@ -32,6 +32,7 @@ use crate::ocr::{Bounds, Line, Reading};
 use crate::out_dir::{read_map, read_result};
 use crate::page_text::{self, MIN_CHARS, count_chars};
 use crate::pages::to_spec;
+use crate::panics::without_panic;
 use crate::paragraphs::{DrawnText, place_in};
 use crate::picture::page::page_picture;
 use crate::replace::Replacement;

@@ -32,7 +32,7 @@ const VERSION: &str = "1";
 const MAX_BLOCKS: usize = 40;
 const MAX_CHARS: usize = 6000;
 
-const PAGE_RULES: &str = include_str!("../../../core/src/twinlex/prompts/image-page-vi.txt");
+const PAGE_RULES: &str = include_str!("prompts/image-page-vi.txt");
 /// BabelDOC's rules.
 const STRUCTURE_RULES: &str = include_str!("prompts/structure-rules.txt");
 

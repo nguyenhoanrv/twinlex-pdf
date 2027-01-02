@@ -25,7 +25,7 @@ pub struct ModelArgs {
     /// số request mỗi giây tới nhà cung cấp (mặc định 8)
     #[arg(long)]
     qps: Option<f64>,
-    /// số luồng song song của lượt 0 rút thuật ngữ (mặc định 16)
+    /// số luồng song song của lượt 0 rút thuật ngữ và, khi dịch, của các trang mục lục (mặc định 16)
     #[arg(long)]
     workers: Option<usize>,
 }

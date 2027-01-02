@@ -33,6 +33,8 @@ pub struct Stub {
     pub without_price: bool,
     /// The answer for a text with this word is cut at the model's length limit.
     pub cut: Option<&'static str>,
+    /// A text with this word comes back as it was.
+    pub keeps: Option<&'static str>,
     /// The provider always fails at a request with this word.
     pub fails_at: Option<&'static str>,
     pub delay: Duration,
@@ -118,7 +120,8 @@ impl Stub {
 
     fn answer(&self, text: &str, tag: &str) -> String {
         let adds = self.adds;
-        let vi = |source: &str| if tag.is_empty() { format!("[VI] {source}{adds}") } else { format!("[VI] {tag} {source}{adds}") };
+        let keeps = |source: &str| self.keeps.is_some_and(|word| source.contains(word));
+        let vi = |source: &str| if keeps(source) { source.to_owned() } else if tag.is_empty() { format!("[VI] {source}{adds}") } else { format!("[VI] {tag} {source}{adds}") };
         if text.contains(ASSISTANT) {
             let asked: String = text.trim().lines().last().unwrap_or_default().chars().take(80).collect();
             return format!("Trả lời thử nghiệm cho: {asked}. ý1 ý2 ý3 ý4 ý5 ý6 ý7 ý8");

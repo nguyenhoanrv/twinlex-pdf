@@ -303,6 +303,29 @@ fn the_ink_of_a_scan_tells_how_its_text_looks() {
     assert!(sizes.iter().all(|size| *size == sizes[0]), "titles of one level are alike");
 }
 
+/// The fonts here have no Japanese letters, so these cannot be measured with them. Each fills a square as wide as the text is high.
+#[test]
+fn japanese_ink_has_the_size_of_its_squares() {
+    const TITLE: &str = "テキスト生成の利用";
+    let size = 9.0;
+    let mut page = without_style(parsed(&contents(Kind::Ragged)).unwrap());
+    let mut source = Writer::new(1, Size::new(576.0, 648.0));
+    for entry in &mut page.entries {
+        let line = &mut entry.lines[0];
+        (line.text, line.bounds.x1) = (TITLE.into(), line.bounds.x0 + TITLE.chars().count() as f32 * size);
+        source.shape(|shape| {
+            for n in 0..TITLE.chars().count() {
+                let left = line.bounds.x0 + n as f32 * size;
+                shape.draw_rect(&Rect::new(left + 0.2, line.base - 0.8 * size, left + size - 0.2, line.base)).unwrap();
+            }
+            shape.finish(&FinishOptions { fill: Some(PdfColor::gray(0.0)), color: None, ..Default::default() }).unwrap();
+        });
+    }
+    Scan::read(&photographed(&source.document).load_pdf_page(0).unwrap()).unwrap().measure(&mut page, &Faces::load().unwrap());
+    let sizes: Vec<f32> = page.entries.iter().map(|entry| entry.lines[0].size).collect();
+    assert!(sizes.iter().all(|found| (0.9..1.1).contains(&(found / size))), "{sizes:?}");
+}
+
 #[test]
 fn a_scanned_contents_page_is_painted_over_and_written_again() {
     let source = contents(Kind::Ragged);

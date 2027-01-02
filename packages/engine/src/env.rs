@@ -9,7 +9,6 @@
 //!   TWINLEX_MERGE_BATCHES   how many of BabelDOC's batches may share one call (default 3)
 //!   TWINLEX_WORKERS         parallel calls of the glossary and of the contents pages (default 16)
 //!   TWINLEX_PROVIDER_SORT   how OpenRouter picks providers, see `llm::check_provider_sort`
-//!   TWINLEX_ENGINE          `python` or `rust`: which core translates, see `CHOICE`
 //!   TWINLEX_GATEWAY         path of the model gateway's executable, see `gateway::executable`
 
 use std::collections::BTreeMap;

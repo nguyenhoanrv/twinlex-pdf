@@ -16,7 +16,6 @@ mod pictures;
 mod rebuild;
 mod run;
 mod run_log;
-mod scope;
 mod stages;
 
 use std::collections::BTreeSet;
@@ -36,12 +35,12 @@ use crate::json::truthy;
 use crate::out_dir::{RESULT_FILE, read_object};
 use crate::page_text;
 use crate::pages::{self, canonical, covered, to_spec};
+use crate::panics::without_panic;
 use crate::runs::Run;
 use crate::scan;
 use crate::settings::Settings;
 use crate::source_lang;
 use run::{Input, Tools};
-pub use scope::{has_figures, is_covered};
 
 /// What to do with the pages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -180,10 +179,20 @@ pub fn translate(
     blocking: &Blocking,
 ) -> anyhow::Result<()> {
     let (pdf, out_dir) = (options.source(), options.out_dir());
-    check_input(&pdf)?; // before anything is read or paid for
-    let text = page_text::read(&pdf)?;
-    let selected = pages::parse(options.pages.as_deref(), text.len())?;
-    let lang = if options.work == Work::Translate {
+    // a long document takes seconds to read, and the user can stop the run meanwhile
+    let (text, selected, lang) = blocking.abandonable({
+        let (pdf, out_dir, pages, work, asked) = (pdf.clone(), out_dir.clone(), options.pages.clone(), options.work, options.source_lang);
+        move || {
+            check_input(&pdf)?; // before anything is read or paid for
+            let text = page_text::read(&pdf)?;
+            let selected = pages::parse(pages.as_deref(), text.len())?;
+            let of_translation = if work == Work::Translate { None } else { Some(book::source_lang(&out_dir, asked)?) };
+            anyhow::Ok((text, selected, of_translation))
+        }
+    })?;
+    let lang = if let Some(lang) = lang {
+        lang
+    } else {
         let read_pictures = |pages: &[usize], others_have_text: bool| {
             let pages = image_pages::to_read_for_language(&pdf, &text, pages, others_have_text)?;
             if pages.is_empty() {
@@ -191,9 +200,7 @@ pub fn translate(
             }
             progress.log("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan");
             let home = downloads::home()?;
-            if !assets::get(&OCR_MODELS, &home, progress, blocking).map_err(|(e, _)| e)?.is_zero() {
-                progress.stage(OCR, "Nhận ngôn ngữ của bản scan"); // or the app would go on showing a finished download
-            }
+            assets::get_for_language(&OCR_MODELS, &home, progress, blocking)?;
             let readers = scan::Readers::new(&home, 1);
             let read = |page| {
                 blocking.check()?;
@@ -206,8 +213,6 @@ pub fn translate(
         progress.log(format!("== Ngôn ngữ nguồn: {} ({how})", source_lang::name(lang)));
         check_not_overwriting(&out_dir, text.len(), options.pages.as_deref())?;
         lang
-    } else {
-        book::source_lang(&out_dir, options.source_lang)?
     };
 
     let mut run = Run::new(options.work.name(), Some(out_dir.clone()));
@@ -218,7 +223,7 @@ pub fn translate(
         run::run(Input { pdf, out_dir, text, selected, lang, part: None }, tools, &mut run).map(Some)
     } else {
         let mut job = book::Job::new(tools, &mut run, pdf, out_dir, text, lang);
-        run::without_panic(|| match options.work {
+        without_panic(|| match options.work {
             Work::Append { retranslate } => job.append(retranslate).map(Some),
             _ => job.rebuild(),
         })

@@ -1,8 +1,8 @@
 {
- "generated_by": "packages/contracts/scripts/gen-override-guard-cases.py",
+ "comment": "raw and stripped: why an edit is refused as it was typed and without the blanks around it (null: accepted); strip: the text without those blanks. Recorded from the first version of this rule; packages/engine (review/guards.rs) and the app (apps/desktop/src/edits/guard.rs) must give the same.",
  "cases": [
   {
-   "what": "giữ placeholder, đổi dấu thập phân (packages/core/tests/test_parmap.py)",
+   "what": "giữ placeholder, đổi dấu thập phân",
    "source": "{v1}Value is 3.5 <style id='2'>here</style>",
    "text": "{v1}Giá trị 3,5 <style id='2'>đây</style>",
    "raw": null,
@@ -10,7 +10,7 @@
    "strip": "{v1}Giá trị 3,5 <style id='2'>đây</style>"
   },
   {
-   "what": "mất placeholder (packages/core/tests/test_parmap.py)",
+   "what": "mất placeholder",
    "source": "{v1}Value is 3.5 <style id='2'>here</style>",
    "text": "Giá trị 3,5 <style id='2'>đây</style>",
    "raw": "placeholder hoặc thẻ khác chữ nguồn",
@@ -18,7 +18,7 @@
    "strip": "Giá trị 3,5 <style id='2'>đây</style>"
   },
   {
-   "what": "đổi chữ số (packages/core/tests/test_parmap.py)",
+   "what": "đổi chữ số",
    "source": "{v1}Value is 3.5 <style id='2'>here</style>",
    "text": "{v1}Giá trị 4 <style id='2'>đây</style>",
    "raw": "số khác chữ nguồn",
@@ -26,7 +26,7 @@
    "strip": "{v1}Giá trị 4 <style id='2'>đây</style>"
   },
   {
-   "what": "đổi dấu phân cách (packages/core/tests/test_rebuild.py)",
+   "what": "đổi dấu phân cách",
    "source": "Giá 3.5 và 1,000",
    "text": "Giá 3,5 và 1.000",
    "raw": null,
@@ -34,7 +34,7 @@
    "strip": "Giá 3,5 và 1.000"
   },
   {
-   "what": "đổi chữ số (packages/core/tests/test_rebuild.py)",
+   "what": "đổi chữ số",
    "source": "a 3 b",
    "text": "a 4 b",
    "raw": "số khác chữ nguồn",

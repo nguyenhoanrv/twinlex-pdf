@@ -356,7 +356,7 @@ impl AppState {
     /// Why nothing can be translated now.
     pub fn blocker(&self) -> Option<String> {
         if let CoreStatus::Missing(_) = self.core {
-            return Some("Chưa tìm thấy lõi dịch twinlex. Cài lõi hoặc chọn đường dẫn tới lõi trong Cài đặt.".into());
+            return Some("Chưa tìm thấy lõi dịch twinlex. Cài lại ứng dụng hoặc chọn đường dẫn tới lõi trong Cài đặt.".into());
         }
         settings::translate_blocker(self.settings(), self.model.as_ref(), &self.backend.model_config_path().path, None)
     }

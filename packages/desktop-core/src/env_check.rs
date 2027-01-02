@@ -2,8 +2,8 @@
 //!
 //! Returns only yes/no and variable names: key values never leave this function and never pass through the interface. The model names
 //! (`TWINLEX_MODEL`, `TWINLEX_REVIEW_MODEL`, `TWINLEX_GLOSSARY_MODEL`) are returned so Settings can show them
-//! read-only. The file-reading and key-checking rules follow the core (`packages/core/src/twinlex/config.py`: `load_env_file`,
-//! `ensure_provider_key`, `Settings.from_env`) so the result matches what happens when the core actually runs. Which variables a provider
+//! read-only. The file-reading and key-checking rules follow the engine (`packages/engine/src/env.rs` and
+//! `settings.rs`) so the result matches what happens when the core actually runs. Which variables a provider
 //! needs, and which models use a sign-in instead, comes from the core's catalog (`provider_table`).
 
 use crate::backend::Backend;

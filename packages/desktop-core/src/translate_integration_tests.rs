@@ -188,7 +188,7 @@ async fn cancel_stops_whole_process_group() {
     assert_eq!(result["status"], "cancelled");
 }
 
-/// The app's environment has a stray key and base URL, and next to the PDF there is a stray `.env` (the repo root, the working directory of the `uv run` core, may
+/// The app's environment has a stray key and base URL, and next to the PDF there is a stray `.env` (the repo root, the working directory of the repo's core, may
 /// have one too): the core still follows only the picked env file and the model in Settings, for both the translate and the review pass.
 #[tokio::test]
 #[ignore]

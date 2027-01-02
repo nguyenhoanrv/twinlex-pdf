@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use jpeg_encoder::{ColorType, Encoder};
 use mupdf::pdf::{PdfDocument, PdfPage};
 use mupdf::{Colorspace, Image, Pixmap, Point, Rect};
+use twinlex_contracts::cjk::is_cjk;
 
 use super::ContentsPage;
 use super::cells::Cell;
@@ -206,7 +207,8 @@ impl Scan {
         let mean = |channel: usize| darkest.iter().map(|pixel| f32::from(pixel[channel])).sum::<f32>() / darkest.len() as f32 / 255.0;
 
         let text = cell.text.trim();
-        let natural = faces.width(cell.style.face, text, 1.0);
+        // these fonts have no Japanese letters, which are as wide as they are high
+        let natural: f32 = text.chars().map(|c| if is_cjk(c) { 1.0 } else { faces.width(cell.style.face, c.encode_utf8(&mut [0; 4]), 1.0) }).sum();
         let size = (natural > 0.0 && text.chars().count() >= 3).then(|| (x1 - x0) as f32 / self.scale / natural);
         let is_italic = (y1 - y0 >= 6 && x1 - x0 >= 12).then(|| {
             let (slant, gain) = slant_of(&ink.crop(x0, y0, x1, y1));

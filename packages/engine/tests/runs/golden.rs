@@ -1,10 +1,12 @@
 //! Everything a run writes, says and asks, compared with what it wrote when the files in `golden/` were recorded.
 //!
 //! A difference is shown line by line. When it is intended, look at all of it, then record: `INSTA_UPDATE=always cargo test golden`.
-//! Times and ids are masked and paths are made short, so the files are the same on every machine and system.
+//! Times and ids are masked and paths are made short, so the files are the same on every machine and system. What was read from pictures is not
+//! quite: `read_documents.rs` says what may differ there.
 
 use std::path::{MAIN_SEPARATOR, Path};
 
+use insta::{Comparator, DefaultComparator};
 use serde_json::{Map, Value, json};
 use twinlex_engine::json::{indented, line};
 
@@ -12,6 +14,7 @@ use crate::command::{Ended, MODEL, Translate};
 use crate::contracts::assert_follow_contract;
 use crate::documents::{FIXTURES, Results, names_in, pages_of};
 use crate::pictures::READER;
+use crate::read_documents::ReadDocument;
 use crate::stub::{Provider, Stub};
 
 /// Found in the text by the stand-in, so that the table of terms, its use in prompts and a rebuild because of it have real data.
@@ -72,12 +75,13 @@ fn masked(value: &Value) -> Value {
     }
 }
 
-/// The boxes of paragraphs, with the last digits that depend on the processor left out. Those that were found in a picture depend more on it.
-fn rounded(value: Value, parts: f64) -> Value {
+/// The boxes of paragraphs, with the last digits that depend on the processor left out.
+fn rounded(value: Value) -> Value {
+    const PARTS: f64 = 1e4;
     match value {
-        Value::Number(number) if number.is_f64() => json!((number.as_f64().unwrap() * parts).round() / parts),
-        Value::Array(values) => values.into_iter().map(|value| rounded(value, parts)).collect(),
-        Value::Object(entries) => Value::Object(entries.into_iter().map(|(key, value)| (key, rounded(value, parts))).collect()),
+        Value::Number(number) if number.is_f64() => json!((number.as_f64().unwrap() * PARTS).round() / PARTS),
+        Value::Array(values) => values.into_iter().map(rounded).collect(),
+        Value::Object(entries) => Value::Object(entries.into_iter().map(|(key, value)| (key, rounded(value))).collect()),
         other => other,
     }
 }
@@ -106,12 +110,10 @@ fn file(path: &Path, paths: &Paths) -> String {
     }
     let mut content = paths.normal(serde_json::from_str(&text).unwrap());
     match name {
-        "paragraphs.json" => {
-            let is_picture = |record: &Value| record["kind"] == "image";
-            let is_read = path.with_file_name("scan.ocr.pdf").exists() || content["paragraphs"].as_array().unwrap().iter().any(is_picture);
-            content = rounded(content, if is_read { 1e3 } else { 1e4 });
-        }
+        "paragraphs.json" => content = rounded(content),
+        // pages and paragraphs that are translated at the same time come in the order they end
         "translations.json" => content["items"].as_object_mut().unwrap().sort_keys(),
+        "imagepage-cache.json" => content["entries"].as_object_mut().unwrap().sort_keys(),
         _ => {}
     }
     indented(&content, 1)
@@ -142,13 +144,15 @@ pub struct Golden {
     provider: Provider,
     /// Given to every run.
     always: &'static [&'static str],
+    /// Its text comes from pictures.
+    is_read: bool,
     seen: usize,
 }
 
 impl Golden {
     pub fn new(fixture: &'static str) -> Self {
         let provider = Stub { terms: TERMS, ..Stub::default() }.start();
-        Self { fixture, work: tempfile::tempdir().unwrap(), provider, always: &[], seen: 0 }
+        Self { fixture, work: tempfile::tempdir().unwrap(), provider, always: &[], is_read: false, seen: 0 }
     }
 
     fn results(&self) -> Results {
@@ -178,7 +182,8 @@ impl Golden {
         let text: String = parts.iter().map(|(name, content)| format!("==== {name}\n{}\n\n", content.trim_end())).collect();
         let home = std::env::home_dir().unwrap();
         assert!(!text.contains(home.to_str().unwrap()), "a path of this machine");
-        insta::with_settings!({ snapshot_path => "golden", prepend_module_to_snapshot => false, omit_expression => true }, {
+        let comparator: Box<dyn Comparator> = if self.is_read { Box::new(ReadDocument) } else { Box::new(DefaultComparator) };
+        insta::with_settings!({ snapshot_path => "golden", prepend_module_to_snapshot => false, omit_expression => true, comparator => comparator }, {
             insta::assert_snapshot!(format!("{}-{case}", self.fixture), text);
         });
     }
@@ -222,11 +227,11 @@ fn golden_contents_pages() {
 
 #[test]
 fn golden_slides() {
-    Golden::new("slides").translate_and_rebuild(("model", "mô hình"));
+    Golden { is_read: true, ..Golden::new("slides") }.translate_and_rebuild(("model", "mô hình"));
 }
 
 #[test]
 fn golden_scan() {
     // one page with few lines looks like a slide
-    Golden { always: &["--ocr", "force"], ..Golden::new("scan") }.translate_and_rebuild(("router", "bộ định tuyến"));
+    Golden { always: &["--ocr", "force"], is_read: true, ..Golden::new("scan") }.translate_and_rebuild(("router", "bộ định tuyến"));
 }

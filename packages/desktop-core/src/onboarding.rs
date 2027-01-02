@@ -12,7 +12,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::process::Command;
 
-/// The core sends one cheapest request with no retries; the first `uv run` may have to sync the environment.
+/// The core sends one cheapest request with no retries; the first start of a core can be slow.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The sample paper shipped inside the app (CC BY 4.0, see `sample/CREDITS.md`).
@@ -35,7 +35,7 @@ pub fn write_sample(dir: &Path) -> Result<PathBuf, String> {
 pub fn build_check_command(core: &CoreInfo, env_file: Option<&str>, model: Option<&str>) -> Command {
     let c = &core.command;
     let mut cmd = Command::new(&c.program);
-    cmd.args(&c.prefix).arg("check").arg("--env-file").arg(env_file.filter(|s| !s.is_empty()).unwrap_or(NO_ENV_FILE));
+    cmd.arg("check").arg("--env-file").arg(env_file.filter(|s| !s.is_empty()).unwrap_or(NO_ENV_FILE));
     if let Ok(Some(model)) = normalize_model(model) {
         cmd.arg("--model").arg(model);
     }
@@ -108,12 +108,12 @@ mod tests {
         dunce::canonicalize(dir).unwrap()
     }
 
-    fn core_at(program: PathBuf, prefix: Vec<String>) -> CoreInfo {
-        CoreInfo { command: core_locator::CoreCommand { source: core_locator::CoreSource::Custom, display: program.display().to_string(), program, prefix, cwd: None }, version: "t".into(), skipped: vec![] }
+    fn core_at(program: PathBuf) -> CoreInfo {
+        CoreInfo { command: core_locator::CoreCommand { source: core_locator::CoreSource::Custom, display: program.display().to_string(), program, cwd: None }, version: "t".into(), skipped: vec![] }
     }
 
     fn core() -> CoreInfo {
-        core_at("/bin/twinlex".into(), vec!["--x".into()])
+        core_at("/bin/twinlex".into())
     }
 
     /// Fake core: prints `stdout`, then exits with code `code`.
@@ -122,7 +122,7 @@ mod tests {
         let path = dir.join(format!("check-{code}.sh"));
         fs::write(&path, format!("#!/bin/sh\necho 'log của lõi' >&2\nprintf '%s\\n' '{stdout}'\nexit {code}\n")).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-        core_at(path, vec![])
+        core_at(path)
     }
 
     #[tokio::test]
@@ -142,9 +142,9 @@ mod tests {
         let args = |env: Option<&str>, model: Option<&str>| -> Vec<String> {
             build_check_command(&core(), env, model).as_std().get_args().map(|a| a.to_string_lossy().into_owned()).collect()
         };
-        assert_eq!(args(Some("/a b/.env"), Some(" openai/gpt-4o ")), ["--x", "check", "--env-file", "/a b/.env", "--model", "openai/gpt-4o"]);
-        assert_eq!(args(None, None), ["--x", "check", "--env-file", NO_ENV_FILE]);
-        assert_eq!(args(Some(""), Some("--bad")), ["--x", "check", "--env-file", NO_ENV_FILE], "model sai cú pháp không đi tiếp");
+        assert_eq!(args(Some("/a b/.env"), Some(" openai/gpt-4o ")), ["check", "--env-file", "/a b/.env", "--model", "openai/gpt-4o"]);
+        assert_eq!(args(None, None), ["check", "--env-file", NO_ENV_FILE]);
+        assert_eq!(args(Some(""), Some("--bad")), ["check", "--env-file", NO_ENV_FILE], "model sai cú pháp không đi tiếp");
     }
 
     #[test]

@@ -1,14 +1,13 @@
 //! Finds the `twinlex` translation core to spawn.
 //!
 //! An app opened from Finder does not get the shell's PATH, so it cannot see `~/.local/bin` or `/opt/homebrew/bin`; this module builds an
-//! extended PATH itself and passes it to child processes so `uv` and `ocrmypdf` are found too. (The `fix-path-env` crate
-//! is only on GitHub, not on crates.io, so no git dependency is pulled in for this.)
+//! extended PATH itself and passes it to child processes too. (The `fix-path-env` crate is only on GitHub, not on crates.io, so no git
+//! dependency is pulled in for this.)
 //!
 //! Search order: the path the user set; then the core bundled in the app (`Resources/core`: the engine `bin/twinlex` of `packages/engine` with
-//! the model gateway, and the self-contained Python core it hands over to in packages that still have one; built by `tools/build-core`); then, debug builds only, the repo's:
-//! the engine when `packages/engine` is built, else `uv run --package twinlex twinlex`, with the repo root as working directory (recognized by
-//! `packages/engine/Cargo.toml` having `name = "twinlex-engine"`, two levels above `packages/desktop-core`, a path baked in at compile time; release builds
-//! do not use it, see `repo_root`); finally an installed copy in `~/.local/bin`, `/opt/homebrew/bin`,
+//! the model gateway; built by `tools/build-core`); then, debug builds only, the engine built in the repo, with the repo root as working
+//! directory (recognized by `packages/engine/Cargo.toml` having `name = "twinlex-engine"`, two levels above `packages/desktop-core`, a path
+//! baked in at compile time; release builds do not use it, see `repo_root`); finally an installed copy in `~/.local/bin`, `/opt/homebrew/bin`,
 //! `/usr/local/bin`, PATH. The bundled core comes before the repo because it is what this app ships with; developers who want to run the repo code
 //! set the core path in Settings. The repo comes before installed copies because those are usually older than the sources. Every candidate must pass the check
 //! that `translate --help` mentions `--progress-json` and that `assist --help` `annotate --help` and `catalog --help` exit 0, so a core missing a command is never
@@ -31,9 +30,9 @@ pub enum CoreSource {
     Custom,
     /// The engine and all it needs, inside the app bundle (`Resources/core`).
     Bundled,
-    /// The engine built in the source repo, or its Python core through `uv run`.
+    /// The engine built in the source repo.
     Repo,
-    /// An installed copy on PATH (for example `uv tool install`).
+    /// An installed copy on PATH.
     Installed,
 }
 
@@ -41,9 +40,7 @@ pub enum CoreSource {
 pub struct CoreCommand {
     pub source: CoreSource,
     pub program: PathBuf,
-    /// Arguments placed before `translate` (for example `run twinlex` when called through `uv`).
-    pub prefix: Vec<String>,
-    /// Working directory; dev mode uses the repo root (the uv workspace root) so `uv` sees `pyproject.toml` and `uv.lock`.
+    /// Working directory; the repo root for the repo's engine.
     pub cwd: Option<PathBuf>,
     /// Human-readable string, shown on the error screen and in the core info.
     pub display: String,
@@ -72,7 +69,7 @@ pub fn resource_dir() -> Option<PathBuf> {
 /// File name of the engine (`packages/engine`): `bin/` of the bundled core has it, and the repo's build output.
 const ENGINE_FILE: &str = if cfg!(windows) { "twinlex.exe" } else { "twinlex" };
 
-/// Bundled core: `<core>/bin/twinlex`, which finds the model gateway, and the Python core if there is one, beside it.
+/// Bundled core: `<core>/bin/twinlex`, which finds the model gateway beside it.
 fn bundled_core(resource_dir: Option<&Path>) -> Option<CoreCommand> {
     let core = resource_dir?.join("core");
     let engine = core.join("bin").join(ENGINE_FILE);
@@ -80,22 +77,14 @@ fn bundled_core(resource_dir: Option<&Path>) -> Option<CoreCommand> {
         display: format!("{} (lõi đóng gói trong app)", core.display()),
         source: CoreSource::Bundled,
         program: engine,
-        prefix: vec![],
         cwd: None,
     })
 }
 
-/// The core of the repo at `root`: the engine when it is built there (`cargo build` in `packages/engine`), else the Python core through `uv run`.
-fn repo_core(root: PathBuf, dirs: &[PathBuf]) -> Option<CoreCommand> {
-    let engine = root.join("packages/engine/target/debug").join(ENGINE_FILE);
-    let (program, prefix, display) = if engine.is_file() {
-        let display = format!("{} (repo)", engine.display());
-        (engine, vec![], display)
-    } else {
-        let prefix = ["run", "--package", "twinlex", "twinlex"].map(String::from).to_vec();
-        (find_in_dirs("uv", dirs)?, prefix, format!("uv run --package twinlex twinlex (repo {})", root.display()))
-    };
-    Some(CoreCommand { source: CoreSource::Repo, program, prefix, cwd: Some(root), display })
+/// The engine of the repo at `root`, when it is built there (`cargo build` in `packages/engine`).
+fn repo_core(root: PathBuf) -> Option<CoreCommand> {
+    let program = root.join("packages/engine/target/debug").join(ENGINE_FILE);
+    program.is_file().then(|| CoreCommand { display: format!("{} (repo)", program.display()), source: CoreSource::Repo, program, cwd: Some(root) })
 }
 
 const GATEWAY_FILE: &str = if cfg!(windows) { "twinlex-gateway.exe" } else { "twinlex-gateway" };
@@ -105,7 +94,7 @@ pub fn repo_gateway(root: &Path) -> PathBuf {
     root.join("packages/gateway/dist").join(GATEWAY_FILE)
 }
 
-/// The model gateway's executable, looked for like the core does (`packages/core/src/twinlex/gateway.py`): the one `TWINLEX_GATEWAY` names,
+/// The model gateway's executable, looked for like the engine does (`packages/engine/src/gateway.rs`): the one `TWINLEX_GATEWAY` names,
 /// the one bundled with the core (`Resources/core/gateway`), then, debug builds only, the repo's build.
 pub fn locate_gateway() -> Result<PathBuf, String> {
     let chosen = std::env::var_os("TWINLEX_GATEWAY").filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -122,7 +111,7 @@ fn gateway_from(chosen: Option<PathBuf>, resource_dir: Option<&Path>, repo: Opti
     })
 }
 
-/// Directories that usually hold command-line tools a GUI app does not inherit from the shell: `~/.local/bin` (uv and `uv tool install`, also
+/// Directories that usually hold command-line tools a GUI app does not inherit from the shell: `~/.local/bin` (also
 /// on Windows), `~/.cargo/bin`, and Homebrew on macOS.
 pub fn extra_path_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
@@ -181,9 +170,8 @@ fn repo_root_at(manifest_dir: &Path) -> Option<PathBuf> {
 
 fn command_of(c: &CoreCommand) -> Command {
     let mut cmd = Command::new(&c.program);
-    cmd.args(&c.prefix);
     for name in crate::translate::core_env_removals() {
-        cmd.env_remove(name); // from an AppImage the app's PYTHONHOME would make the core's own Python die at start-up
+        cmd.env_remove(name); // an AppImage sets variables for the app itself, see `core_env_removals`
     }
     if crate::translate::runs_through_apprun() {
         cmd.env(crate::translate::APPIMAGE_MARKER.0, crate::translate::APPIMAGE_MARKER.1);
@@ -196,7 +184,7 @@ fn command_of(c: &CoreCommand) -> Command {
     cmd
 }
 
-/// `uv run` may sync the environment the first time, so be generous, but never hang forever while holding a translation's slot.
+/// A first start can be slow (a virus scanner reads the whole core), so be generous, but never hang forever while holding a translation's slot.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Runs the command and captures stdout; after `PROBE_TIMEOUT` it is killed and counted as a failure.
@@ -256,7 +244,7 @@ fn version_of(c: &CoreCommand) -> String {
 
 fn direct(source: CoreSource, program: PathBuf) -> CoreCommand {
     let label = if source == CoreSource::Custom { "đường dẫn đã đặt" } else { "bản cài" };
-    CoreCommand { display: format!("{} ({label})", program.display()), source, program, prefix: vec![], cwd: None }
+    CoreCommand { display: format!("{} ({label})", program.display()), source, program, cwd: None }
 }
 
 /// Candidates in priority order: the path the user set, the core bundled in the app, the repo's core, installed copies on PATH.
@@ -266,14 +254,21 @@ fn candidates_from(custom: Option<&Path>, dirs: &[PathBuf], repo: Option<PathBuf
         list.push(direct(CoreSource::Custom, p.to_path_buf()));
     }
     list.extend(bundled_core(resource_dir));
-    list.extend(repo.and_then(|root| repo_core(root, dirs)));
+    list.extend(repo.and_then(repo_core));
     if let Some(p) = find_in_dirs("twinlex", dirs) {
         list.push(direct(CoreSource::Installed, p));
     }
     list
 }
 
-pub const INSTALL_HINT: &str = "Không tìm thấy lõi dịch twinlex (bản app có sẵn lõi trong gói; bản chạy từ mã nguồn thì cài bằng lệnh: uv tool install --from /đường/dẫn/twinlex twinlex (cần cài uv trước: brew install uv), hoặc mở ứng dụng này từ chính thư mục mã nguồn twinlex để dùng `uv run`).";
+/// How to build the core, for those who run the app from its sources. Users never read it: a release build has none.
+pub const BUILD_COMMAND: Option<&str> = if cfg!(debug_assertions) { Some("cargo build --manifest-path packages/engine/Cargo.toml") } else { None };
+
+/// What to do when there is no core.
+pub fn install_hint() -> String {
+    let advice = BUILD_COMMAND.map_or_else(|| "Hãy cài lại ứng dụng".to_owned(), |command| format!("Hãy biên dịch lõi bằng lệnh `{command}`"));
+    format!("Không tìm thấy lõi dịch twinlex. {advice}, hoặc chọn lõi trong Cài đặt.")
+}
 
 /// Picks the first usable candidate. The error lists every candidate tried and why it was rejected.
 fn pick(list: Vec<CoreCommand>) -> Result<CoreInfo, String> {
@@ -288,9 +283,9 @@ fn pick(list: Vec<CoreCommand>) -> Result<CoreInfo, String> {
         }
     }
     if rejected.is_empty() {
-        Err(INSTALL_HINT.into())
+        Err(install_hint())
     } else {
-        Err(format!("{INSTALL_HINT}\nĐã thử: {}", rejected.join("; ")))
+        Err(format!("{}\nĐã thử: {}", install_hint(), rejected.join("; ")))
     }
 }
 
@@ -372,15 +367,22 @@ mod tests {
         let old = direct(CoreSource::Installed, fake_core(&dir, "old", false));
         let err = pick(vec![old]).unwrap_err();
         assert!(err.contains("thiếu lệnh assist"), "{err}");
-        assert!(err.starts_with(INSTALL_HINT));
+        assert!(err.starts_with(&install_hint()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Who runs the app from its sources can build the core; who installed it can only install it again.
+    #[test]
+    fn users_are_not_told_to_compile() {
+        assert_eq!(install_hint().contains("cargo"), cfg!(debug_assertions));
+        assert_eq!(install_hint().contains("cài lại ứng dụng"), !cfg!(debug_assertions));
     }
 
     #[test]
     fn missing_program_is_rejected_not_panicking() {
         let ghost = direct(CoreSource::Custom, PathBuf::from("/khong/co/twinlex"));
         assert!(pick(vec![ghost]).unwrap_err().contains("không chạy được"));
-        assert_eq!(pick(vec![]).unwrap_err(), INSTALL_HINT);
+        assert_eq!(pick(vec![]).unwrap_err(), install_hint());
     }
 
     #[cfg(unix)] // the fake core is a shell script
@@ -389,18 +391,15 @@ mod tests {
         let dir = scratch("order");
         let bin = dir.join("bin");
         let installed = fake_core(&bin, "twinlex", true);
-        fake_core(&bin, "uv", true);
         let custom = fake_core(&dir, "custom", true);
         let repo = dir.join("repo");
+        assert!(candidates_from(None, &[], Some(repo.clone()), None).is_empty(), "nothing is built there yet");
+        let engine = fake_core(&repo.join("packages/engine/target/debug"), "twinlex", true);
         let list = candidates_from(Some(&custom), std::slice::from_ref(&bin), Some(repo.clone()), None);
         let sources: Vec<CoreSource> = list.iter().map(|c| c.source).collect();
         assert_eq!(sources, [CoreSource::Custom, CoreSource::Repo, CoreSource::Installed]);
-        assert_eq!(list[1].cwd.as_deref(), Some(repo.as_path()));
+        assert_eq!((&list[1].program, list[1].cwd.as_deref()), (&engine, Some(repo.as_path())));
         assert_eq!(list[2].program, installed);
-        // The engine built in the repo is used instead of `uv run`, and needs no uv.
-        let engine = fake_core(&repo.join("packages/engine/target/debug"), "twinlex", true);
-        let list = candidates_from(None, &[], Some(repo.clone()), None);
-        assert_eq!((list.len(), list[0].source, &list[0].program, list[0].prefix.len()), (1, CoreSource::Repo, &engine, 0));
         // No repo (the repo has been moved away): only the installed copy is left.
         let list = candidates_from(None, &[bin], None, None);
         assert_eq!(list.iter().map(|c| c.source).collect::<Vec<_>>(), [CoreSource::Installed]);
@@ -413,11 +412,11 @@ mod tests {
         let dir = scratch("bundled-order");
         let bin = dir.join("bin");
         fake_core(&bin, "twinlex", true);
-        fake_core(&bin, "uv", true);
         let custom = fake_core(&dir, "custom", true);
         let resources = dir.join("Resources");
         let bundled = fake_bundled(&resources);
         let repo = dir.join("repo");
+        fake_core(&repo.join("packages/engine/target/debug"), "twinlex", true);
         let list = candidates_from(Some(&custom), std::slice::from_ref(&bin), Some(repo), Some(&resources));
         assert_eq!(list.iter().map(|c| c.source).collect::<Vec<_>>(), [CoreSource::Custom, CoreSource::Bundled, CoreSource::Repo, CoreSource::Installed]);
         assert_eq!(list[1].program, bundled);
@@ -456,29 +455,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The real cores built by `tools/build-core`, with and without Python (each skipped when not built): chosen as `Bundled`, they pass `check_core`
-    /// and run with a nearly empty environment, as on a machine without uv.
+    /// The real core built by `tools/build-core` (skipped when not built): chosen as `Bundled`, it passes `check_core` and runs with a nearly
+    /// empty environment, as on a machine that has only the app.
     #[test]
     fn built_bundled_core_is_chosen_and_passes_the_core_check() {
-        for package in ["../core/dist", "../engine/dist"] {
-            let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join(package);
-            if bundled_core(Some(&resources)).is_some() {
-                assert_bundled_core_is_used(&resources);
-            } else {
-                eprintln!("bỏ qua: chưa dựng lõi {package} (tools/build-core)");
-            }
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine/dist");
+        if bundled_core(Some(&resources)).is_none() {
+            eprintln!("bỏ qua: chưa dựng lõi (tools/build-core)");
+            return;
         }
-    }
-
-    fn assert_bundled_core_is_used(resources: &Path) {
-        let list = candidates_from(None, &[], None, Some(resources));
+        let list = candidates_from(None, &[], None, Some(&resources));
         let info = pick(list).expect("lõi đóng gói phải qua check_core");
         assert_eq!(info.command.source, CoreSource::Bundled);
         assert!(info.version.contains("twinlex"), "{}", info.version);
         let mut cmd = Command::new(&info.command.program);
-        cmd.args(&info.command.prefix).args(["translate", "--help"]).env_clear();
+        cmd.args(["translate", "--help"]).env_clear();
         match std::env::var_os("SystemRoot") {
-            Some(root) => cmd.env("SystemRoot", root), // Windows: Python cannot start without this variable
+            Some(root) => cmd.env("SystemRoot", root), // Windows programs may not start without this variable
             None => cmd.env("PATH", "/usr/bin:/bin"),
         };
         let out = cmd.output().unwrap();

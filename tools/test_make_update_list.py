@@ -2,7 +2,7 @@
 
 Not in the default pytest testpaths (tools/ is not collected); run it explicitly:
 
-    uv run pytest tools/test_make_update_list.py -q
+    pipx run pytest tools/test_make_update_list.py -q
 """
 
 from __future__ import annotations

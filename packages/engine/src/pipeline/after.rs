@@ -9,7 +9,7 @@ use mupdf::pdf::PdfDocument;
 use serde_json::{Value, json};
 
 use super::babeldoc::Translated;
-use super::run::{Job, Prepared, without_panic};
+use super::run::{Job, Prepared};
 use super::stages::finishing;
 use crate::contents_pages::{self, ContentsPage, redraw, translate::split_number};
 use crate::drawing::page_swap::{add_links, copy_pages, links, remove_links, swap_in};
@@ -19,6 +19,7 @@ use crate::file_errors::open_pdf;
 use crate::llm::LlmError;
 use crate::out_dir::{read_map, read_result};
 use crate::pages::covered;
+use crate::panics::without_panic;
 use crate::paragraphs::{DrawnText, drawn_records};
 use crate::retouch;
 use crate::source_lang::system_prompt;

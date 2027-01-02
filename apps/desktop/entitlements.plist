@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- cargo-packager signs every binary with the hardened runtime. Without these the bundled core cannot start: our certificate has no Apple
-     team, so Python may not load its own libraries, and the model gateway (Bun) compiles JavaScript in memory. -->
+     team, so no library beside a program could be loaded, and the model gateway (Bun) compiles JavaScript in memory. -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.cs.disable-library-validation</key>

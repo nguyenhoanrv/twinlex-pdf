@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use serde_json::{Map, Value, json};
 
-use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed, without_panic};
+use super::run::{self, Input, MEMORY_FILE, NEW_MEMORY_FILE, Part, REVIEW_FILE, Tools, WorkFolder, elapsed};
 use super::stages::finishing;
 use super::{Options, segment_of};
 use crate::edits::{APPLIED_FILE, OVERRIDES_FILE, USER_GLOSSARY_FILE, lost_keys};
@@ -31,6 +31,7 @@ use crate::json::indented;
 use crate::memory::Memory;
 use crate::out_dir::{RESULT_FILE, read_map, read_object, read_result};
 use crate::pages::{canonical, covered, to_spec};
+use crate::panics::without_panic;
 use crate::paragraphs::{self, Generator};
 use crate::redact::redact;
 use crate::replace::{Replacement, replace_all};

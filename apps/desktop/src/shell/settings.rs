@@ -1,7 +1,7 @@
 //! The Settings dialog. The app's own settings apply as soon as they are changed; the AI only when it is saved, except for what its buttons say
 //! and for signing in and out.
 
-use desktop_core::core_locator::CoreSource;
+use desktop_core::core_locator::{BUILD_COMMAND, CoreSource};
 use desktop_core::settings::ThemeSetting;
 use gpui_kit::component::clipboard::Clipboard;
 use gpui_kit::component::dialog::DialogFooter;
@@ -196,14 +196,14 @@ impl SettingsView {
             .children(missing.map(|why| {
                 v_flex()
                     .gap_1p5()
-                    .child("Chưa dịch được. Cài lõi bằng lệnh sau rồi bấm Kiểm tra lại:")
-                    .child(
+                    .child("Chưa dịch được. Khi đã có lõi, bấm Kiểm tra lại.")
+                    .children(BUILD_COMMAND.map(|command| {
                         h_flex()
                             .gap_1()
-                            .child(div().flex_1().min_w_0().px_2().py_1().rounded(cx.theme().radius).bg(cx.theme().muted).font_family(MONO).text_xs().child(super::INSTALL_COMMAND))
-                            .child(Clipboard::new("copy-install").value(super::INSTALL_COMMAND).accessibility_label("Sao chép lệnh").tooltip("Sao chép lệnh")),
-                    )
-                    .child(div().text_xs().text_color(quiet).child(format!("Chi tiết: {why}")))
+                            .child(div().flex_1().min_w_0().px_2().py_1().rounded(cx.theme().radius).bg(cx.theme().muted).font_family(MONO).text_xs().child(command))
+                            .child(Clipboard::new("copy-build").value(command).accessibility_label("Sao chép lệnh").tooltip("Sao chép lệnh"))
+                    }))
+                    .child(div().text_xs().text_color(quiet).child(why))
             }))
             .child(
                 h_flex()

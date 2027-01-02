@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
-  // Loose: every task sees the whole environment. Tests need many machine variables (HOME, UV_*, CARGO_HOME,
-  // RUSTUP_HOME, PYTHONUTF8, TZ, CI, ...) and their results are never cached, so filtering them buys nothing.
+  // Loose: every task sees the whole environment. Tests need many machine variables (HOME, CARGO_HOME,
+  // RUSTUP_HOME, TZ, CI, ...) and their results are never cached, so filtering them buys nothing.
   "envMode": "loose",
   "tasks": {
     // packages/gateway only. Not cached: the 68 MB executable builds in a second.
@@ -14,10 +14,8 @@
     // Biome over the TS packages and tools/ (biome.jsonc). Never cached: hashing the whole root takes longer than the 4 s it runs.
     "//#lint": { "inputs": ["biome.jsonc"], "cache": false },
     "test": { "cache": false },
-    "test:ci": { "cache": false },
-    // packages/contracts: writes the generated types into packages/core and packages/contracts/rust, so never cached. No task
+    // packages/contracts: writes the generated types into packages/contracts/rust, so never cached. No task
     // depends on it: the generated code is committed, and CI runs `gen -- --check` in the desktop job.
-    "gen": { "cache": false },
-    "test:release": { "cache": false }
+    "gen": { "cache": false }
   }
 }

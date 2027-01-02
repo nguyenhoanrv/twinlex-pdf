@@ -1,8 +1,7 @@
 # Command line
 
-The `twinlex` command is the translation core. The one in the app is the Rust engine (`packages/engine`). What it does not do yet, the
-translation of Japanese documents, scans, pages that are pictures and figures with text, it hands to the Python core (`packages/core`) beside it; the first line on stderr says which of the
-two ran. Its `--help` text, messages and errors are in Vietnamese; this page describes them in English. The authority for the exact flags is
+The `twinlex` command is the translation core, the one the app runs too (`packages/engine`). Its `--help` text, messages and errors are in
+Vietnamese; this page describes them in English. The authority for the exact flags is
 `twinlex <command> --help`.
 
 | Command | Purpose |
@@ -20,7 +19,7 @@ two ran. Its `--help` text, messages and errors are in Vietnamese; this page des
 ## Configuration
 
 Copy `.env.example` to `.env` in the directory you run the command from, fill in your provider's key and choose a
-model. The variables are read by `packages/core/src/twinlex/config.py`; every one can be overridden on the
+model. The variables are read by `packages/engine/src/settings.rs`; every one can be overridden on the
 command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--qps`, `--workers`, `--env-file`).
 
 | Variable | Meaning |
@@ -36,9 +35,7 @@ command line (`--model`, `--review-model`, `--glossary-model`, `--api-base`, `--
 | `TWINLEX_PROVIDER_SORT` | With OpenRouter models, every call asks for the fastest provider of that model: `throughput` (default), `latency`, `price`, or `default` to let OpenRouter split as before. 429 errors are retried up to 6 times over about a minute |
 | `TWINLEX_GATEWAY` | Path of the `twinlex-gateway` executable. Without it the core takes the one bundled with it, then the repository's build |
 | `TWINLEX_ACCOUNTS_FILE` | File with the tokens of signed-in [accounts](#accounts) (default `~/.config/twinlex/accounts.json`, or below `$XDG_CONFIG_HOME`; on Windows `%LOCALAPPDATA%\twinlex\accounts.json`) |
-| `TWINLEX_ENGINE` | For development: `python` leaves every translation to the Python core; `rust` gives every document to the Rust engine ([which ones it takes without it](architecture.md#translation-in-the-engine)) |
 | `TWINLEX_IMAGE_OCR` | `vision` or `rapid`: force the engine that reads image-only pages |
-| `TWINLEX_DEBUG_IMAGEPAGE` | `1` writes layout debug images into `imagepage-debug/` (Python core) |
 
 Keys are read only from the environment and from `--env-file` (default `.env` in the current directory); no other `.env` is
 loaded. The value of every variable that holds a secret is redacted from `run.log`, stderr and the JSONL events.
@@ -73,31 +70,28 @@ document in English. The finished paragraphs are kept, and the next run translat
 
 ## `translate` options
 
-The ones used most often. Positional: the PDF, then optional arguments for pdf2zh_next after `--`.
+The ones used most often. Positional: the PDF.
 
 | Option | Meaning |
 |---|---|
 | `--out DIR` | Output directory (default `<name>-vi/` next to the source file) |
 | `--no-review` | Do not review the translated paragraphs: faster and about half the cost. The glossary is still reviewed, because it takes only a call or two and a wrong term would be wrong everywhere |
 | `--glossary file.csv` | Use an existing glossary (`source,target,tgt_lng`), skipping pass 0 |
-| `--core file.csv` | Domain table used as a reference by pass 0 (default: the bundled AI/NLP table `packages/core/src/twinlex/data/ai-vi.csv`) |
+| `--core file.csv` | Domain table used as a reference by pass 0 (default: the bundled AI/NLP table `packages/engine/src/data/ai-vi.csv`) |
 | `--pages 1-3,7` | Translate only some pages (syntax `1,3,5-8`, `5-` to the end, `-3` from page 1); pass 0 also extracts terms only from those pages. Page numbers outside the document are dropped; an empty `--pages` means the whole document, except with `--append`, where it is refused. A normal translation into a directory that already holds a translation made of several parts must cover every translated page; otherwise it fails and suggests `--append` (so the other parts do not turn back into English) |
 | `--append` | Translate the pages of `--pages` that are not translated yet into the book translation already in `--out` (both required). Only new pages call the LLM; the translation, paragraph map, translation memory, highlights, notes and edits of the old part stay as they are, including glossary edits waiting for a rebuild. See [long books](translation-runs.md#long-books-translated-in-parts). Not combined with `--rebuild` or `--ignore-cache` |
 | `--retranslate reuse\|fresh` | Only with `--append`: the already translated pages of `--pages` are translated again too, instead of being skipped. `reuse` lays them out again from the translation memory (almost no LLM calls: the way to pick up a layout fix such as contents pages); `fresh` sends their paragraphs to the LLM again. Hand edits apply in both modes. See [translating pages again](translation-runs.md#translating-pages-again) |
-| `--image-mode auto\|overlay\|babeldoc` | How image-only pages are handled. `auto` (default): Apple Vision (macOS) or RapidOCR (elsewhere) reads the text, then the translation is redrawn on the image with colour, font and size taken from the image. `overlay`: always redraw, fail if the machine has no engine. `babeldoc`: RapidOCR OCR then BabelDOC (white boxes, black text, colour and font lost) |
-| `--ocr force` / `--ocr skip` | Force the RapidOCR + BabelDOC OCR path for the whole document (`force`), or skip that path's scan detection (`skip`). Default `auto`: pages that are pictures with fewer than 50 characters are read. The Rust engine never writes text over characters a page already has, reports pages that stay unread (`unread_pages`), and with `force` keeps pages with text as text |
+| `--image-mode auto\|overlay\|babeldoc` | How image-only pages are handled. `auto` (default): Apple Vision (macOS) or PP-OCRv6 (elsewhere) reads the text, then the translation is redrawn on the image with colour, font and size taken from the image. `overlay`: always redraw, fail if the machine has no engine. `babeldoc`: read like a scan, then laid out by BabelDOC (white boxes, black text, colour and font lost) |
+| `--ocr force` / `--ocr skip` | Treat the whole document as a scan (`force`), or never as one (`skip`). Default `auto`: pages that are pictures with fewer than 50 characters are read. It never writes text over characters a page already has, reports pages that stay unread (`unread_pages`), and with `force` keeps pages with text as text |
 | `--source-lang auto\|en\|ja` | Language of the document. Default `auto`: detected from the PDF's text; for a scan, a quick OCR of the first pages; if a scan gives too little evidence, it fails and asks you to choose. The OCR language follows the source language. Rebuild and append use the language of the existing translation; passing a different flag fails. `--ocr-lang eng\|jpn` is an old alias (`en`, `ja`), hidden from `--help`. See [Japanese sources](translation-runs.md#japanese-sources) |
-| `--ignore-cache` | Translate again even if BabelDOC has a cache, and extract the glossary again instead of reusing the previous run's |
+| `--ignore-cache` | Translate every paragraph again instead of taking it from the translation memory or an unfinished run, and extract the glossary again instead of reusing the previous run's |
 | `--rebuild` | Rebuild the translation already in `--out`; see [below](#--rebuild) |
 | `--no-toc` | Do not rebuild contents pages; see [below](#--no-toc) |
 | `--no-figure-labels` | Do not translate text inside image figures; see [below](#--no-figure-labels) |
 | `--no-retouch` | Keep BabelDOC's shrunk headings and reflowed reference lists; see [below](#--no-retouch) |
-| `--port PORT` | Port of the review proxy (default 8765) |
-| `--timeout SECONDS` | Timeout of each translation request |
 | `--progress-json` | Machine-readable progress on stdout; see [below](#--progress-json) |
 | `--cancel-on-stdin-eof` | Cancel (clean up, then exit with code 130) when stdin is closed; the app uses it on Windows, which has no SIGTERM |
 | `--env-file`, `--model`, `--review-model`, `--glossary-model`, `--api-base`, `--qps`, `--workers` | Override the [configuration](#configuration) |
-| `-- <arguments>` | Passed straight to pdf2zh_next, for example `-- --no-watermark` |
 
 ### `--rebuild`
 
@@ -106,7 +100,7 @@ Rebuilds the translation already in `--out` from `translations.json` plus the ha
 
 - A paragraph contains a term when the term is one of its words, with or without an ending ("plan" in "planning"). A long
   term also counts inside another word ("design" in "redesign"); a short one or an abbreviation does not ("AF" in
-  "after"). The rule is in `term_match.py`.
+  "after"). The rule is in `packages/contracts/rust/src/term_match.rs`.
 - Only pages with a paragraph that differs from what it should be are run again: a hand edit not applied yet, a
   paragraph just restored to the machine translation, a paragraph containing a term just edited, and every paragraph
   with the same source text as those (such as running headers). A restored paragraph that the machine never translated,
@@ -140,7 +134,7 @@ columns of the original page instead of BabelDOC's version, because BabelDOC mer
 ### `--no-figure-labels`
 
 By default, on pages that have a text layer, large enough images (short side from 80 pt) without vector text are read
-by OCR (Apple Vision or RapidOCR, as for image pages). The labels (diagrams, axis labels, legends, tables captured as
+by OCR (Apple Vision or PP-OCRv6, as for image pages). The labels (diagrams, axis labels, legends, tables captured as
 images) are translated through the same glossary, review pass and guard, then redrawn on the figure in the
 Vietnamese PDF. Vertical labels, numbers, symbols and blocks of fewer than 3 letters stay as they are. Vector text in
 figures is translated by BabelDOC.
@@ -197,7 +191,7 @@ stderr. Meant for other programs that call `twinlex`; cancel with SIGTERM (exit 
   more; the new version is taken only if every number is there (`proxy_stats.number_retries`, `number_fixed`).
 - `done` carries the content of `result.json`.
 - The shape is `packages/contracts/schema/progress-event.schema.json`; the emitter is
-  `packages/core/src/twinlex/events.py`. New fields are only added; old fields never change meaning.
+  `packages/engine/src/events.rs`. New fields are only added; old fields never change meaning.
 
 The reader app refuses a core too old to have `--progress-json`.
 
@@ -304,7 +298,7 @@ cargo run --manifest-path packages/engine/Cargo.toml --example stub_llm -- --por
 ```
 
 ```bash
-OPENAI_API_KEY=stub uv run twinlex translate samples/scan/attention-scanned.pdf --out /tmp/try --model openai/stub --api-base http://127.0.0.1:9911/v1 --pages 1-2
+OPENAI_API_KEY=stub packages/engine/target/debug/twinlex translate samples/scan/attention-scanned.pdf --out /tmp/try --model openai/stub --api-base http://127.0.0.1:9911/v1 --pages 1-2
 ```
 
 `samples/` is gitignored and exists only on the owner's machine; any PDF works in its place.

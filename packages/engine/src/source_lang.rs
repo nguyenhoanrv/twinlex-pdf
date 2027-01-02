@@ -78,18 +78,18 @@ pub fn english_name(lang: &str) -> &'static str {
 /// The first lines of BabelDOC's prompts.
 pub fn system_prompt(lang: &str) -> &'static str {
     if lang == JAPANESE {
-        include_str!("../../core/src/twinlex/prompts/system-vi.ja.txt")
+        include_str!("prompts/system-vi.ja.txt")
     } else {
-        include_str!("../../core/src/twinlex/prompts/system-vi.txt")
+        include_str!("prompts/system-vi.txt")
     }
 }
 
 /// The table of terms of AI and language technology that comes with the program.
 pub fn core_table(lang: &str) -> &'static str {
     if lang == JAPANESE {
-        include_str!("../../core/src/twinlex/data/ai-vi.ja.csv")
+        include_str!("data/ai-vi.ja.csv")
     } else {
-        include_str!("../../core/src/twinlex/data/ai-vi.csv")
+        include_str!("data/ai-vi.csv")
     }
 }
 

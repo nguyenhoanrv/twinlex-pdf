@@ -1,6 +1,6 @@
 [package]
 name = "twinlex-engine"
-version = "0.1.0"  # also what `twinlex --version` prints: the same number as the Python core's, which it will replace
+version = "0.1.0"  # also what `twinlex --version` prints
 description = "The command `twinlex`: what the desktop app runs to translate and to work with PDF files"
 license = "AGPL-3.0-or-later"
 authors = ["twinlex contributors"]
@@ -21,7 +21,7 @@ onnxruntime-beside = ["ort/load-dynamic"]
 
 [dependencies]
 anyhow = "1"
-babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "82478d8be2d224c5f46decdfefd7c422c33af219", features = ["mupdf"] }
+babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b", features = ["mupdf"] }
 bigdecimal = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
@@ -79,12 +79,11 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["coreml"
 sha2 = { version = "0.10", features = ["asm"] }
 
 [target.'cfg(windows)'.dependencies]
-win32job = "2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_RestartManager", "Win32_System_Threading"] }
 
 # The fork's own version of the crate. A patch only counts in the workspace that is built, so the fork's does not reach here.
 [patch.crates-io]
-lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "82478d8be2d224c5f46decdfefd7c422c33af219" }
+lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b" }
 
 [profile.dev]
 debug = 0

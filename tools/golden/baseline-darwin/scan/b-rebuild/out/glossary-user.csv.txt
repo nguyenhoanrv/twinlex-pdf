@@ -1,2 +1,0 @@
-source,target,tgt_lng
-router,bộ định tuyến,vi

@@ -6,6 +6,8 @@ use super::support::contracts;
 use crate::edits::*;
 use crate::glossary::table::{Terms, norm, read_rows, write_rows};
 use crate::memory::{Memory, source_key};
+use crate::review::guards::override_problem;
+use crate::text::strip;
 
 #[test]
 fn edits_are_checked_one_by_one() {
@@ -46,6 +48,18 @@ fn the_users_terms_replace_those_of_the_document() {
     assert_eq!(changed_terms(&fewer, &applied), ["Router", "new term"], "another translation, and one that is gone");
     let saved = std::fs::read_to_string(folder.path().join(APPLIED_FILE)).unwrap();
     assert!(saved.starts_with("{\n \"router\": {\n  \"source\": \"Router\",\n  \"target\": \"bộ định tuyến\"\n },"), "{saved}");
+}
+
+/// The app refuses an edit by the same rule before it is saved, and runs the same cases.
+#[test]
+fn an_edit_is_refused_when_the_app_refuses_it() {
+    let data: Value = serde_json::from_str(&std::fs::read_to_string(contracts("fixtures/override-guard-cases.json")).unwrap()).unwrap();
+    for case in data["cases"].as_array().unwrap() {
+        let (source, text) = (case["source"].as_str(), case["text"].as_str().unwrap());
+        assert_eq!(strip(text), case["strip"].as_str().unwrap(), "{case}");
+        assert_eq!(override_problem(source, text), case["raw"].as_str(), "{case}");
+        assert_eq!(override_problem(source, strip(text)), case["stripped"].as_str(), "{case}");
+    }
 }
 
 /// The rule is the one of the app's list of changes, on the same cases.

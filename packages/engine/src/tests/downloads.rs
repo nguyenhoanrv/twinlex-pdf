@@ -3,8 +3,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Write};
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -228,35 +227,24 @@ async fn two_at_the_same_time_download_once() {
     assert_eq!(server.paths(), ["/one/a.onnx", "/one/b.onnx"]);
 }
 
-/// A Python of the repository's environment, running `code` on the lock file.
-fn python(code: &str, lock: &Path) -> Command {
-    let mut command = Command::new("uv");
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    command.args(["run", "--frozen", "--project"]).arg(repository).args(["--package", "twinlex", "python", "-c", code]).arg(lock);
-    command
-}
-
 #[tokio::test]
-async fn the_lock_is_the_one_of_the_python_core() {
-    const HOLD: &str = "import sys, time\nfrom filelock import FileLock\nwith FileLock(sys.argv[1]):\n    print('held', flush=True)\n    time.sleep(2)\n";
-    const TRY: &str = "import sys\nfrom filelock import FileLock, Timeout\ntry:\n    FileLock(sys.argv[1], timeout=0.2).acquire()\nexcept Timeout:\n    print('busy')\n";
+async fn one_waits_for_the_other_and_can_be_cancelled() {
     let folder = tempfile::tempdir().unwrap();
     let lock = folder.path().join(".lock");
     let cancel = CancellationToken::new();
-
-    let mut holder = python(HOLD, &lock).stdout(std::process::Stdio::piped()).spawn().unwrap();
-    std::io::Read::read_exact(holder.stdout.as_mut().unwrap(), &mut [0; 4]).unwrap();
-    let started = Instant::now();
     let held = FolderLock::acquire(&lock, &cancel).await.unwrap();
-    assert!(started.elapsed() > Duration::from_secs(1), "waited for Python: {:?}", started.elapsed());
-    holder.wait().unwrap();
-
-    assert_eq!(String::from_utf8(python(TRY, &lock).output().unwrap().stdout).unwrap().trim(), "busy", "Python waits for us");
-    assert!(lock.is_file(), "Python, which deletes the file on Windows when it is done, must not take it from under us");
+    let started = Instant::now();
+    let (second, ()) = tokio::join!(FolderLock::acquire(&lock, &cancel), async {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        drop(held);
+    });
+    assert!(started.elapsed() >= Duration::from_millis(500), "it did not wait: {:?}", started.elapsed());
+    let second = second.unwrap();
+    assert!(lock.is_file());
     cancel.cancel();
-    assert!(matches!(FolderLock::acquire(&lock, &cancel).await, Err(EnsureError::Cancelled(_))), "waiting can be cancelled");
-    drop(held);
-    assert_eq!(python(TRY, &lock).output().unwrap().stdout, b"");
+    assert!(matches!(FolderLock::acquire(&lock, &cancel).await, Err(EnsureError::Cancelled(_))));
+    drop(second);
+    assert!(FolderLock::acquire(&lock, &CancellationToken::new()).await.is_ok());
 }
 
 #[tokio::test]
@@ -273,60 +261,46 @@ async fn a_lock_file_that_cannot_be_written_is_an_error() {
     assert!(matches!(refused, Ok(Err(EnsureError::Disk(_)))), "it must not wait for ever");
 }
 
-/// Both engines must ask for the same bytes and put them into the same place.
+/// These files are in the cache of everyone who has used the app: another name, place or hash means another download for all of them.
 #[test]
-fn the_tables_are_those_of_the_python_core() {
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let python = fs::read_to_string(repository.join("packages/core/src/twinlex/downloads.py")).unwrap();
-    let plain = python.replace('_', "");
-    for package in [LAYOUT_MODEL, OCR_MODELS, JAPANESE_FONTS] {
-        assert!(python.contains(package.what));
-        let folder: Vec<&str> = package.folder.split('/').collect();
-        match folder[..] {
-            [".cache", "babeldoc", name] => assert!(python.contains(&format!("_babeldoc(\"{name}\")"))),
-            _ => assert!(python.contains(&format!("\"{}\"", folder.join("\" / \"")))),
-        }
-        for source in package.sources {
-            match source {
-                Source::Mirror(urls) => {
-                    assert_eq!(urls.len(), package.files.len());
-                    for (url, file) in urls.iter().zip(package.files) {
-                        assert!(url.ends_with(&format!("/{}", file.name)) && !url.contains("/main/") && !url.contains("/master/"), "{url}");
-                        let base = url.rsplit_once('/').unwrap().0;
-                        let base = base.trim_end_matches("/det").trim_end_matches("/rec");
-                        assert!(python.contains(base), "{url}");
-                    }
-                }
-                Source::Archive { file, url, .. } => assert!(python.contains(url) && plain.contains(&format!("{},", file.size))),
-            }
-        }
-        assert!(package.sources.len() >= 2, "a second address");
-        for file in package.files {
+fn the_files_are_those_users_have() {
+    let about = |package: Package| {
+        let files = package.files.iter().map(|file| {
             let hash = match file.hash {
                 Hash::Sha256(hash) => format!("sha256:{hash}"),
-                Hash::Sha3(hash) => format!("sha3_256:{hash}"),
+                Hash::Sha3(hash) => format!("sha3-256:{hash}"),
             };
-            assert!(python.contains(&format!("\"{}\"", file.name)) && python.contains(&hash) && plain.contains(&format!("{},", file.size)));
+            format!("{}/{} {} {hash}\n", package.folder, file.name, file.size)
+        });
+        files.collect::<String>()
+    };
+    let files = [LAYOUT_MODEL, OCR_MODELS, JAPANESE_FONTS, EMBEDDING_MODEL].map(about).concat();
+    insta::assert_snapshot!(format!("{files}vectors of {MODEL_ID}"));
+}
+
+/// An address names one version of the file, and another one is there in case the first host is down.
+#[test]
+fn every_address_is_of_one_version() {
+    for package in [LAYOUT_MODEL, OCR_MODELS, JAPANESE_FONTS] {
+        assert!(package.sources.len() >= 2, "{}", package.what);
+        for source in package.sources {
+            let Source::Mirror(urls) = source else { continue };
+            assert_eq!(urls.len(), package.files.len());
+            for (url, file) in urls.iter().zip(package.files) {
+                assert!(url.ends_with(&format!("/{}", file.name)) && !url.contains("/main/") && !url.contains("/master/"), "{url}");
+            }
         }
     }
-    let Source::Archive { file: File { size, hash: Hash::Sha256(hash), .. }, url, .. } = OCR_MODELS.sources[0] else { panic!("an archive") };
-    let locked = fs::read_to_string(repository.join("uv.lock")).unwrap();
-    assert!(locked.contains(&format!("url = \"{url}\", hash = \"sha256:{hash}\", size = {size}")), "the wheel of uv.lock");
 }
 
 /// It has one address: the release of this project.
 #[test]
-fn the_embedding_model_is_that_of_the_python_core() {
-    let python = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/src/twinlex/embed_model.py")).unwrap();
-    let (root, tag) = EMBEDDING_MODEL.folder.rsplit_once('/').unwrap();
-    assert!(python.contains(&format!("\"~/{root}\"")) && python.contains(&format!("RELEASE_TAG = \"{tag}\"")));
-    assert!(python.contains(EMBEDDING_MODEL.what) && python.contains(&format!("MODEL_ID = \"{MODEL_ID}\"")));
+fn the_embedding_model_has_one_address() {
+    let (_, tag) = EMBEDDING_MODEL.folder.rsplit_once('/').unwrap();
     let [Source::Mirror(urls)] = EMBEDDING_MODEL.sources else { panic!("one address") };
     assert_eq!(urls.len(), EMBEDDING_MODEL.files.len());
-    for (url, File { name, size, hash }) in urls.iter().zip(EMBEDDING_MODEL.files) {
+    for (url, File { name, .. }) in urls.iter().zip(EMBEDDING_MODEL.files) {
         assert_eq!(*url, format!("https://github.com/nguyenhoanrv/twinlex-pdf/releases/download/{tag}/{name}"));
-        let Hash::Sha256(hash) = hash else { panic!("SHA-256") };
-        assert!(python.replace('_', "").contains(&format!("File(\"{name}\", {size}, \"sha256:{hash}\")")), "{name}");
     }
 }
 
