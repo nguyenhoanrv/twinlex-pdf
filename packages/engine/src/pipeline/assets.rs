@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use super::OCR;
 use crate::blocking::Blocking;
 use crate::downloads::{EnsureError, Package, ensure, megabytes_missing};
 use crate::events::Progress;
@@ -31,4 +32,12 @@ pub fn get(package: &Package, home: &Path, progress: &Progress, blocking: &Block
         Ok(_) => Ok(started.elapsed()),
         Err(e) => Err((e, started.elapsed())),
     }
+}
+
+/// Gets the models that read the language of a scan, before there is a run.
+pub fn get_for_language(package: &Package, home: &Path, progress: &Progress, blocking: &Blocking) -> Result<(), EnsureError> {
+    if !get(package, home, progress, blocking).map_err(|(e, _)| e)?.is_zero() {
+        progress.stage(OCR, "Nhận ngôn ngữ của bản scan"); // or the app would go on showing a finished download
+    }
+    Ok(())
 }

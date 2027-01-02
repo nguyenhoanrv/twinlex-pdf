@@ -200,9 +200,7 @@ pub fn translate(
             }
             progress.log("== Nhận ngôn ngữ nguồn: OCR nhanh các trang đầu của bản scan");
             let home = downloads::home()?;
-            if !assets::get(&OCR_MODELS, &home, progress, blocking).map_err(|(e, _)| e)?.is_zero() {
-                progress.stage(OCR, "Nhận ngôn ngữ của bản scan"); // or the app would go on showing a finished download
-            }
+            assets::get_for_language(&OCR_MODELS, &home, progress, blocking)?;
             let readers = scan::Readers::new(&home, 1);
             let read = |page| {
                 blocking.check()?;
