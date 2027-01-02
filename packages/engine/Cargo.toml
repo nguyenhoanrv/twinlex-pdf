@@ -21,7 +21,7 @@ onnxruntime-beside = ["ort/load-dynamic"]
 
 [dependencies]
 anyhow = "1"
-babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "82478d8be2d224c5f46decdfefd7c422c33af219", features = ["mupdf"] }
+babeldoc-engine = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b", features = ["mupdf"] }
 bigdecimal = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 clap = { version = "4", features = ["derive"] }
@@ -83,7 +83,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 # The fork's own version of the crate. A patch only counts in the workspace that is built, so the fork's does not reach here.
 [patch.crates-io]
-lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "82478d8be2d224c5f46decdfefd7c422c33af219" }
+lopdf = { git = "https://github.com/nguyenhoanrv/BabelDOC", rev = "e6b6eaf3d62f3a72fb50a1e22864bc874efd5d6b" }
 
 [profile.dev]
 debug = 0
