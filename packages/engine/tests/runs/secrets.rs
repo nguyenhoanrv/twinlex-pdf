@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use serde_json::json;
@@ -32,18 +33,17 @@ fn assert_hidden(secrets: &[&str], ended: &Ended, out: &Path) {
     }
 }
 
+/// More than there are between the run and anything it starts.
+const MOST_GENERATIONS: usize = 32;
+
 /// The command lines of a process and of everything under it, now.
 fn command_lines(system: &mut System, root: u32, seen: &mut BTreeSet<String>) {
     let what = ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet);
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, what);
-    let belongs = |mut pid: Pid| {
-        loop {
-            if pid == Pid::from_u32(root) {
-                return true;
-            }
-            let Some(parent) = system.process(pid).and_then(sysinfo::Process::parent).filter(|parent| *parent != pid) else { return false };
-            pid = parent;
-        }
+    // Windows keeps the number of a parent that has ended, and gives the number to another process, so parents can go round in a circle.
+    let belongs = |pid: Pid| {
+        let parent = |pid: &Pid| system.process(*pid).and_then(sysinfo::Process::parent);
+        std::iter::successors(Some(pid), parent).take(MOST_GENERATIONS).any(|pid| pid == Pid::from_u32(root))
     };
     for (_, process) in system.processes().iter().filter(|(pid, _)| belongs(**pid)) {
         let words: Vec<_> = process.cmd().iter().map(|word| word.to_string_lossy()).collect();
@@ -62,14 +62,23 @@ fn the_token_of_an_account_and_the_keys_appear_nowhere() {
     let settings = folder.write("settings.txt", format!("KIMI_API_KEY={API_KEY}\nAWS_ACCESS_KEY_ID={AWS_ID}\n"));
     let trusting: Vec<(&str, String)> = provider.trusting().into_iter().collect();
     let run = Translate::new(&folder.pdf, &folder.out).args(&["--ignore-cache", "--model", "kimi-code/k3"]).file("--env-file", &settings);
-    let mut running = run.variables(&trusting).variables(&[("TWINLEX_ACCOUNTS_FILE", &accounts)]).start();
+    let running = run.variables(&trusting).variables(&[("TWINLEX_ACCOUNTS_FILE", &accounts)]).start();
 
-    let (mut system, mut commands) = (System::new().unwrap(), BTreeSet::new());
-    while running.child.try_wait().unwrap().is_none() {
-        command_lines(&mut system, running.child.id(), &mut commands);
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    let ended = running.end();
+    // Looked at while the events are read: a run whose events nobody reads stops when the pipe is full.
+    let (process, is_over) = (running.child.id(), AtomicBool::new(false));
+    let (ended, commands) = std::thread::scope(|scope| {
+        let commands = scope.spawn(|| {
+            let (mut system, mut commands) = (System::new().unwrap(), BTreeSet::new());
+            while !is_over.load(Ordering::SeqCst) {
+                command_lines(&mut system, process, &mut commands);
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            commands
+        });
+        let ended = running.end();
+        is_over.store(true, Ordering::SeqCst);
+        (ended, commands.join().unwrap())
+    });
     ended.assert_failed("***");
     assert_eq!(ended.last()["code"], "auth");
     assert!(provider.count() > 4 && provider.auths() == [format!("Bearer {ACCESS}")], "{:?}", provider.auths());

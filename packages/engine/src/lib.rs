@@ -16,6 +16,8 @@ pub mod embed_model;
 pub mod env;
 pub mod events;
 pub mod file_errors;
+#[cfg(windows)]
+pub mod file_holders;
 pub mod files;
 pub mod former_paragraphs;
 pub mod gateway;
@@ -38,6 +40,7 @@ pub mod pages;
 pub mod panics;
 pub mod paragraphs;
 pub mod parallel;
+pub mod pdf_store;
 pub mod picture;
 pub mod pipeline;
 pub mod polish;

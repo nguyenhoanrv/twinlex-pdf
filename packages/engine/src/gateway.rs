@@ -22,6 +22,7 @@ use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::{Mutex, OnceCell};
 use tokio::time::timeout;
 use twinlex_contracts::model_catalog::ProviderInfo;
+use twinlex_contracts::own_files::start_child;
 
 use crate::env::{API_BASE_VAR, Env, PROGRAM_VAR};
 use crate::install::{self, GATEWAY};
@@ -124,7 +125,7 @@ impl Gateways {
         command.args(args).env_clear().envs(env.iter()).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
         #[cfg(windows)]
         command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
-        command.spawn().map_err(|e| GatewayError(format!("không chạy được {GATEWAY}: {e}")))
+        start_child(|| command.spawn()).map_err(|e| GatewayError(format!("không chạy được {GATEWAY}: {e}")))
     }
 
     /// Runs a command that answers with one line of JSON (`catalog`, `accounts`).

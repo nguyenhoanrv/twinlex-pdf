@@ -3,7 +3,9 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use babeldoc_engine::ir::{RenderOrder, TranslationIrDocument, TypesettingIrDocument, TypesettingParagraphContent};
+use babeldoc_engine::ir::{
+    ParagraphOcrState, RenderOrder, TranslationIrDocument, TypesettingIrDocument, TypesettingParagraph, TypesettingParagraphContent,
+};
 use babeldoc_engine::stages::stages::ocr_classification::OcrMode;
 use babeldoc_engine::translation::{Answer, AskError, Request};
 use babeldoc_engine::{Engine, Fonts, Hooks, Settings, mupdf as around};
@@ -16,7 +18,8 @@ use crate::former_paragraphs::FormerParagraph;
 use crate::glossary::table::for_babeldoc;
 use crate::layout::Model;
 use crate::ocr::Bounds;
-use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations};
+use crate::paragraphs::{Generator, SourcePage, Translation, drawn_boxes, source_pages, translations, written_area};
+use crate::pdf_store;
 use crate::source::{hidden_text, math_rules};
 use crate::source_lang::{JAPANESE, system_prompt};
 use crate::text::strip;
@@ -88,9 +91,22 @@ fn write_one_after_another(document: &mut TypesettingIrDocument) {
     }
 }
 
+/// On a scan a box in the colour of the paper covers the source text and the whole area BabelDOC allowed for the translation. Where a label of
+/// a figure was given the rest of its row, that is a bar across the figure: the area ends where its letters end.
+fn cover_only_what_is_written(document: &mut TypesettingIrDocument) {
+    for page in document.pages_mut() {
+        let areas: Vec<_> = page.paragraphs().iter().map(|paragraph| written_area(paragraph, page.styles())).collect();
+        let scanned = |paragraph: &&mut TypesettingParagraph| *paragraph.ocr_state() == ParagraphOcrState::BackgroundOcr;
+        for (paragraph, area) in page.paragraphs_mut().iter_mut().zip(areas).filter(|(paragraph, area)| scanned(paragraph) && area.is_some()) {
+            paragraph.set_bounding_box(area);
+        }
+    }
+}
+
 fn typeset(engine: &Engine, document: TranslationIrDocument, hooks: &dyn Hooks) -> anyhow::Result<TypesettingIrDocument> {
     let mut document = engine.typeset(document, hooks)?;
     write_one_after_another(&mut document);
+    cover_only_what_is_written(&mut document);
     Ok(document)
 }
 
@@ -128,6 +144,7 @@ impl Pass<'_> {
     /// `started` is called when the source is ready, just before BabelDOC reads it.
     pub fn run(self, started: impl FnOnce()) -> anyhow::Result<Translated> {
         let prepared = self.work.join("prepared.pdf");
+        pdf_store::use_own(); // BabelDOC opens documents itself
         let boxes = around::prepare(self.source, &prepared)?;
         let has_filled_rules = self.repair(&prepared)?;
         self.blocking.check()?;
@@ -202,7 +219,6 @@ impl Pass<'_> {
 mod tests {
     use babeldoc_engine::stages::stages::layout_parser::{Coordinate, ModelBox};
     use babeldoc_engine::{NoHooks, PageBoxes};
-    use mupdf::pdf::PdfDocument;
     use mupdf::{Point, Rect, Size};
     use serde_json::{Value, json};
 
@@ -214,21 +230,19 @@ mod tests {
     use crate::picture::page::to_image;
     use crate::review::requests::source_of_single;
 
-    /// Two paragraphs over the picture of a scan.
-    #[test]
-    fn the_paragraphs_of_a_scan_are_written_one_after_another() {
-        let texts = ["The first paragraph has words of its own.", "Another one follows it, and is longer."];
+    /// A scan with these texts, each in a box of its own (left, right), and its translation.
+    fn translated_scan(texts: [(&str, f32, f32); 2], translate: impl Fn(&str) -> String + Sync) -> (tempfile::TempDir, PathBuf) {
         let folder = tempfile::tempdir().unwrap();
         let [source, target] = ["scan.pdf", "translated.pdf"].map(|name| folder.path().join(name));
-        let (mut scan, size) = (PdfDocument::new(), Size::new(400.0, 300.0));
+        let (mut scan, size) = (pdf_store::new(), Size::new(400.0, 300.0));
         scan.new_page(size).unwrap();
         let mut page = scan.load_pdf_page(0).unwrap();
         let faces = Faces::load().unwrap();
         let mut canvas = Canvas::new(&mut scan, &mut page, &faces).unwrap();
         canvas.image(&to_image(&Picture::filled(40, 30, [250; 3])).unwrap(), &Rect::new(0.0, 0.0, size.width, size.height)).unwrap();
-        for (n, text) in texts.iter().enumerate() {
+        for (n, (text, left, _)) in texts.into_iter().enumerate() {
             let face = Face { is_serif: false, is_bold: false };
-            canvas.text(&Run::new(*text, Point::new(40.0, 60.0 + 100.0 * n as f32), 12.0, face, [0.0; 3])).unwrap();
+            canvas.text(&Run::new(text, Point::new(left + 5.0, 60.0 + 100.0 * n as f32), 12.0, face, [0.0; 3])).unwrap();
         }
         canvas.commit().unwrap();
         save_over(scan, &source).unwrap();
@@ -242,8 +256,8 @@ mod tests {
         let settings = Settings { lang_out: "vi".into(), ocr_mode: OcrMode::On, rich_text: false, ..Default::default() };
         let (engine, hooks) = (Engine::new(fonts, settings), &NoHooks);
         let (mut document, _) = engine.detect_scan(engine.parse(&source, hooks).unwrap(), hooks).unwrap();
-        let boxes = [0.0, 100.0].map(|down| ModelBox {
-            xyxy: [35.0, 45.0 + down, 365.0, 70.0 + down].map(Coordinate::F32),
+        let boxes = [(0.0, texts[0]), (100.0, texts[1])].map(|(down, (_, left, right))| ModelBox {
+            xyxy: [left, 45.0 + down, right, 70.0 + down].map(Coordinate::F32),
             conf: 0.9,
             class_name: "plain text".into(),
         });
@@ -251,14 +265,31 @@ mod tests {
         engine.layout(&mut document, boxes, hooks).unwrap();
         let document = engine.paragraphs(document, &source, &around::MuPdf, hooks).unwrap();
         let document = engine.styles(document, hooks).unwrap();
-        let in_capitals = |request: &Request<'_>| Ok(Answer::Text(source_of_single(request.prompt).to_uppercase()));
-        let translated = engine.translate(document, &in_capitals, hooks).unwrap();
+        let answer = |request: &Request<'_>| Ok(Answer::Text(translate(source_of_single(request.prompt))));
+        let translated = engine.translate(document, &answer, hooks).unwrap();
         let document = typeset(&engine, translated.document, hooks).unwrap();
         engine.write(document, &source, &target, hooks).unwrap();
+        (folder, target)
+    }
 
+    #[test]
+    fn the_paragraphs_of_a_scan_are_written_one_after_another() {
+        let texts = ["The first paragraph has words of its own.", "Another one follows it, and is longer."];
+        let (_folder, target) = translated_scan(texts.map(|text| (text, 35.0, 365.0)), |text| text.to_uppercase());
         let text = page_text::read(&target).unwrap().remove(0);
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(texts.iter().all(|paragraph| text.contains(&paragraph.to_uppercase())), "{text}");
+    }
+
+    /// The first label gets the free room to its right, of which it needs a little.
+    #[test]
+    fn the_cover_of_a_scanned_label_ends_with_its_letters() {
+        let texts = [("Scale", 35.0, 75.0), ("Another label follows it, and is longer.", 35.0, 365.0)];
+        let (_folder, target) = translated_scan(texts, |text| if text.starts_with("Scale") { "Magnification".into() } else { text.to_owned() });
+        let page = open_pdf(&target).unwrap().load_pdf_page(0).unwrap();
+        let covers: Vec<Rect> = page.drawings().unwrap().into_iter().map(|drawing| drawing.rect).filter(|cover| cover.y0 < 65.0).collect();
+        let end = crate::drawing::PageText::read(&page).unwrap().words().iter().filter(|word| word.bounds.y0 < 65.0).map(|word| word.bounds.x1).fold(0.0, f32::max);
+        assert!(!covers.is_empty() && covers.iter().all(|cover| cover.x1 < end.max(75.0) + 2.0), "{covers:?} {end}");
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use clap::Parser;
-use twinlex_engine::{drawing, env};
+use twinlex_engine::{drawing, env, pdf_store};
 
 #[allow(dead_code, reason = "not every helper of the unit tests is needed here")]
 #[path = "../src/tests/support.rs"]

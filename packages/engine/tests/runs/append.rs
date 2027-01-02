@@ -6,6 +6,7 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 use serde_json::{Value, json};
 use twinlex_engine::edits::{APPLIED_FILE, changed_terms, load_applied, load_user_glossary};
 use twinlex_engine::glossary::sha256_of;
+use twinlex_engine::pdf_store;
 
 use crate::command::{MODEL, Translate};
 use crate::documents::{ALL_TERMS, FIXTURES, Folder, LATE_TERM, PAGES, Results, TERMS, add_pages, marked, open, pages_of};
@@ -59,12 +60,13 @@ fn new_pages_join_the_book_and_the_old_ones_stay() {
 
     assert_eq!(pages[..2], old_pages[..2], "old pages are not touched");
     assert_eq!((translated(&pages, "ZALPHA"), translated(&pages, "ZBETA")), (vec![1, 2], vec![3, 4]));
-    let (source, target) = (open(&paper.pdf), open(&results.translated()));
+    let (source, target) = (open(&paper.pdf), open(&results.translated())); // closed below: Windows replaces no file that is open
     let outlines = |pdf: &PdfDocument| format!("{:?}", pdf.outlines().unwrap());
     assert_eq!(outlines(&target), outlines(&source));
     assert!(outlines(&source).contains("Footnotes"));
     let sizes = |pdf: &PdfDocument| pdf.into_iter().map(|page| page.unwrap().bounds().unwrap()).collect::<Vec<_>>();
     assert_eq!(sizes(&target), sizes(&source));
+    drop((source, target));
 
     // Only the new pages went to the model.
     let text_of = |records: &[Value], wanted: fn(u64) -> bool| -> HashSet<String> {
@@ -146,7 +148,7 @@ fn what_does_not_belong_to_the_book_is_refused() {
     other.save(path.to_str().unwrap()).unwrap();
     refused(with(&path), &add, "không phải cuốn sách");
 
-    let mut short = PdfDocument::new();
+    let mut short = pdf_store::new();
     add_pages(&mut short, &open(&paper.pdf), 0..5);
     short.save(path.to_str().unwrap()).unwrap();
     let change = |key: &str, value: Value| {
@@ -173,7 +175,7 @@ fn what_does_not_belong_to_the_book_is_refused() {
 
 #[test]
 fn a_contents_page_in_a_new_part_is_drawn_again() {
-    let (paper, mut mixed) = (Folder::paper(), PdfDocument::new());
+    let (paper, mut mixed) = (Folder::paper(), pdf_store::new());
     add_pages(&mut mixed, &open(&paper.pdf), 0..2);
     add_pages(&mut mixed, &open(&std::path::Path::new(FIXTURES).join("toc.pdf")), 0..1);
     add_pages(&mut mixed, &open(&paper.pdf), 2..4);

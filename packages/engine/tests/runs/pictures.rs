@@ -6,6 +6,7 @@ use mupdf::pdf::PdfDocument;
 use mupdf::{Image, Point, Rect, Size};
 use serde_json::{Value, json};
 use twinlex_engine::memory::source_key;
+use twinlex_engine::pdf_store;
 use twinlex_engine::drawing::{Canvas, Face, Faces, Run};
 use twinlex_engine::picture::page::{draw_at, to_image};
 
@@ -37,7 +38,7 @@ pub fn draw_on_last(document: &mut PdfDocument, draw: impl FnOnce(&mut Canvas<'_
 }
 
 pub fn picture_of(size: Size, lines: &Lines<'_>) -> Image {
-    let (mut drawn, faces) = (PdfDocument::new(), Faces::with_signs(&std::env::home_dir().unwrap()).unwrap());
+    let (mut drawn, faces) = (pdf_store::new(), Faces::with_signs(&std::env::home_dir().unwrap()).unwrap());
     drawn.new_page(size).unwrap();
     let mut page = drawn.load_pdf_page(0).unwrap();
     let mut canvas = Canvas::new(&mut drawn, &mut page, &faces).unwrap();
@@ -55,7 +56,7 @@ pub fn photograph(document: &PdfDocument) -> Image {
 }
 
 pub fn slides(pages: &[&str]) -> PdfDocument {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     for (n, title) in pages.iter().enumerate() {
         let body = format!("Customers of region number {} renewed early", ["one", "two", "three", "four"][n]);
         let more = "The plan for the next year is to open new offices and to hire more people";
@@ -71,7 +72,7 @@ pub fn run(folder: &Folder, provider: &Provider) -> Translate {
 /// An empty page has nothing to read: a letter with one is no scan whose language nobody can tell.
 #[test]
 fn an_empty_page_in_a_short_document_is_no_scan() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     document.new_page(PAPER).unwrap();
     draw_on_last(&mut document, |canvas| {
         canvas.text(&Run::new("The meeting is on Monday morning. Please bring your notes.", Point::new(72.0, 90.0), 12.0, SANS, [0.0; 3])).unwrap();
@@ -165,7 +166,7 @@ fn with_prose<T>(subject: &str, draw: impl FnOnce(&Lines<'_>) -> T) -> T {
 /// Only the pages that were read are a scan. A contents page that has text keeps its numbers, and text its bold words.
 #[test]
 fn pages_with_text_beside_scanned_ones_are_no_scan() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_pages(&mut document, &contents_with_joined_numbers(), 0..1);
     add_scanned(&mut document, "the water level");
     add_pages(&mut document, &fixture("text"), 0..2);
@@ -204,7 +205,7 @@ pub fn sources(records: &[Value], page: u64) -> Vec<String> {
 #[test]
 fn a_scanned_page_is_read_when_it_has_a_stamp_or_lies_on_its_side() {
     const STAMP: &str = "Archive copy 1";
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_scanned(&mut document, "the water level");
     draw_on_last(&mut document, |canvas| canvas.text(&Run::new(STAMP, Point::new(430.0, 40.0), 14.0, SANS, [0.0; 3])).unwrap());
     add_scanned_on_side(&mut document, "the harvest");
@@ -224,7 +225,7 @@ fn a_scanned_page_is_read_when_it_has_a_stamp_or_lies_on_its_side() {
 
 #[test]
 fn a_page_that_nobody_read_is_reported() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_scanned_on_side(&mut document, "the harvest");
     add_pages(&mut document, &fixture("text"), 0..2);
     let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
@@ -241,7 +242,7 @@ fn a_page_that_nobody_read_is_reported() {
 /// Nothing is missing when a picture has no text.
 #[test]
 fn a_photo_on_a_page_of_its_own_is_no_unread_page() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_picture(&mut document, PAPER, &[]);
     add_pages(&mut document, &fixture("text"), 0..2);
     let (folder, provider) = (Folder::of("book", &document), Stub::default().start());
@@ -255,7 +256,7 @@ fn a_photo_on_a_page_of_its_own_is_no_unread_page() {
 /// The user asks for every page to be read: pictures in a page with text give theirs, and the text that is there is not written twice.
 #[test]
 fn reading_a_page_with_text_adds_only_what_it_lacks() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_pages(&mut document, &fixture("text"), 0..1);
     let size = Size::new(300.0, 40.0);
     let image = picture_of(size, &[(10.0, 25.0, 12.0, "Written in the picture of a pump")]);
@@ -299,7 +300,7 @@ fn on_page(records: &[Value], page: u64) -> Vec<Value> {
 /// where that is not certain, the user is told, and keeps the edit.
 #[test]
 fn paragraphs_that_are_read_differently_keep_their_edits_and_translations() {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_scanned(&mut document, "the water level");
     let (scan, deck) = (Folder::of("scan", &document), Folder::of("slides", &slides(&["Quarterly revenue report"])));
     let provider = Stub::default().start();

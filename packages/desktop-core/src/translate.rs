@@ -15,6 +15,7 @@
 
 use crate::backend::{Backend, blocking};
 use crate::accounts;
+use crate::contracts::own_files::start_child;
 use crate::core_locator::{self, CoreInfo};
 use crate::proc_tree;
 use crate::sidecar_files::{self};
@@ -253,10 +254,10 @@ pub fn validate_env_file(env_file: Option<&str>) -> Result<(), String> {
 pub fn validate_options(options: &TranslateOptions) -> Result<(), String> {
     normalize_model(options.model.as_deref())?;
     validate_env_file(options.env_file.as_deref())?;
-    if let Some(lang) = options.source_lang.as_deref() {
-        if !SOURCE_LANGS.contains(&lang) {
-            return Err(format!("Ngôn ngữ nguồn \"{lang}\" không hỗ trợ: chỉ nhận auto, en hoặc ja."));
-        }
+    if let Some(lang) = options.source_lang.as_deref()
+        && !SOURCE_LANGS.contains(&lang)
+    {
+        return Err(format!("Ngôn ngữ nguồn \"{lang}\" không hỗ trợ: chỉ nhận auto, en hoặc ja."));
     }
     if options.append && options.rebuild {
         return Err("Không thể vừa dịch thêm vừa dựng lại trong cùng một lần chạy.".into());
@@ -460,7 +461,7 @@ pub async fn run_job<S: EventSink>(
         jobs.release(&job_id);
         return Err("Đã hủy".into());
     }
-    let mut child = match build_command(&core, &input, &options).spawn() {
+    let mut child = match start_child(|| build_command(&core, &input, &options).spawn()) {
         Ok(child) => child,
         Err(e) => {
             jobs.release(&job_id);

@@ -15,6 +15,7 @@
 
 use crate::backend::{Backend, blocking};
 use crate::contracts::model_catalog::ProviderInfo;
+use crate::contracts::own_files::start_child;
 use crate::core_locator::{self, CoreInfo};
 use crate::env_check::parse_env;
 use crate::provider_table::is_provider_var;
@@ -313,8 +314,8 @@ pub fn parse_catalog(stdout: &str) -> Result<serde_json::Value, String> {
 }
 
 pub async fn run_catalog(core: &CoreInfo, request: &CatalogRequest, env_file: Option<&Path>) -> Result<serde_json::Value, String> {
-    let child = build_catalog_command(core, request, env_file)?
-        .spawn()
+    let mut command = build_catalog_command(core, request, env_file)?;
+    let child = start_child(|| command.spawn())
         .map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
     let output = match tokio::time::timeout(CATALOG_TIMEOUT, child.wait_with_output()).await {
         Ok(out) => out.map_err(|e| e.to_string())?,

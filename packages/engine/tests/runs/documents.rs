@@ -12,6 +12,7 @@ use twinlex_engine::edits::{OVERRIDES_FILE, USER_GLOSSARY_FILE};
 use twinlex_engine::glossary::sha256_of;
 use twinlex_engine::memory::Memory;
 use twinlex_engine::out_dir::{RESULT_FILE, read_map, read_object, source_lang};
+use twinlex_engine::pdf_store;
 
 use crate::drawing::PageText;
 use crate::server::{Writer, at};
@@ -51,8 +52,9 @@ const SENTENCES: [&str; 10] = [
     "Most of the remaining errors of {} come from pages where the original layout was already ambiguous.",
 ];
 
+/// Does not keep the file open: tests start engines all the time, and on Windows each would hold the files open here until it ends.
 pub fn open(path: &Path) -> PdfDocument {
-    PdfDocument::open(path.to_str().unwrap()).unwrap()
+    pdf_store::from_bytes(&std::fs::read(path).unwrap()).unwrap()
 }
 
 /// Puts some pages of another document (0-based) at the end.
@@ -62,7 +64,7 @@ pub fn add_pages(document: &mut PdfDocument, from: &PdfDocument, pages: impl Int
 
 /// A paper of ten pages: the two of `text.pdf`, with a title, two columns and formulas, then pages of prose.
 fn paper() -> PdfDocument {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_pages(&mut document, &open(&Path::new(FIXTURES).join("text.pdf")), 0..2);
     let entry = |title: &str, page| Outline { title: title.into(), uri: None, dest: Some(at(page)), down: Vec::new() };
     let mut outlines = vec![entry("Sparse Routing for Efficient Document Translation", 0), entry("4 Discussion", 1)];

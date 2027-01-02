@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use mupdf::pdf::PdfDocument;
@@ -23,6 +23,7 @@ use crate::drawing::page_text::Word;
 use crate::drawing::{Canvas, Face, Faces, PageText};
 use crate::glossary::sha256_hex;
 use crate::json::line;
+use crate::pdf_store;
 use crate::picture::Picture;
 use crate::picture::page::{draw_at, to_image};
 use crate::resume::Resume;
@@ -67,11 +68,34 @@ fn dashes_too_short_to_see_are_no_leader() {
     assert!(page.entries.iter().all(|entry| entry.leader.is_none()));
 }
 
+/// The boxes of an OCR are not exact: a column of page numbers still ends at the same place.
+#[test]
+fn page_numbers_of_a_scan_are_aligned_when_their_boxes_nearly_are() {
+    let is_aligned = |kind, is_scan| {
+        let page = find(&reopened(&contents(kind)), [0], |_| is_scan).unwrap().pop().unwrap();
+        page.entries.iter().all(|entry| entry.is_aligned)
+    };
+    assert!(is_aligned(Kind::Uneven, true));
+    assert!(!is_aligned(Kind::Uneven, false) && !is_aligned(Kind::Ragged, true));
+}
+
+/// The number of a scan moves as ink: it needs the room of its ink, also where the digits of the fonts are wider.
+#[test]
+fn a_page_number_of_a_scan_needs_the_room_of_its_ink() {
+    let (page, faces) = (find(&reopened(&contents(Kind::Uneven)), [0], |_| true).unwrap().pop().unwrap(), Faces::load().unwrap());
+    let mut entry = page.entries[2].clone();
+    (entry.limit, entry.page.size) = (entry.page.bounds.x1, 2.0 * entry.page.size);
+    let has_room = |is_scan| plan_entry(&entry, "Ngắn", &page, &faces, is_scan).is_some();
+    assert!(has_room(true) && !has_room(false));
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
     /// Page numbers right after the titles.
     Ragged,
     Aligned,
+    /// Aligned, with the page numbers a little beside their places, as an OCR finds them.
+    Uneven,
     /// One title takes two lines.
     Wrapped,
     /// The chapter number is in the same piece of text as the title.
@@ -148,7 +172,11 @@ fn contents(kind: Kind) -> PdfDocument {
                 _ => drop(page.text(start, y, &dots, "tiro", size)),
             }
         }
-        let folio_x = if kind == Kind::Aligned || kind.has_leader() { 500.0 - folio_width } else { title_x + width + 18.0 };
+        let folio_x = if kind == Kind::Uneven {
+            500.0 - folio_width - if is_section { 0.0 } else { 3.6 }
+        } else if kind == Kind::Aligned || kind.has_leader() {
+            500.0 - folio_width
+        } else { title_x + width + 18.0 };
         page.text(folio_x, y, folio, "tiro", size);
         y += 15.0;
     }
@@ -266,7 +294,7 @@ fn every_kind_of_contents_page_is_drawn_again() {
 fn photographed(document: &PdfDocument) -> PdfDocument {
     let mut image = draw_at(&reopened(document).load_page(0).unwrap(), 300.0).unwrap();
     image.data.as_chunks_mut::<3>().0.iter_mut().for_each(|pixel| pixel[0] = (f32::from(pixel[0]) * 0.9) as u8);
-    let (mut scan, faces, size) = (PdfDocument::new(), Faces::load().unwrap(), Size::new(576.0, 648.0));
+    let (mut scan, faces, size) = (pdf_store::new(), Faces::load().unwrap(), Size::new(576.0, 648.0));
     scan.new_page(size).unwrap();
     let mut page = scan.load_pdf_page(0).unwrap();
     let mut canvas = Canvas::new(&mut scan, &mut page, &faces).unwrap();
@@ -651,17 +679,20 @@ const PAGES: [&[&str]; 4] = [
 /// once.
 fn translate_pages(workers: usize, resume: bool, broken: &'static str) -> (Vec<Option<Titles>>, Vec<Vec<String>>, usize) {
     let (inner, calls) = model_of(&[]);
-    let running = Arc::new(Mutex::new((0_usize, 0_usize)));
+    let running = Arc::new((Mutex::new((0_usize, 0_usize)), Condvar::new()));
     let counted = running.clone();
     let model: Model = Arc::new(move |prompt: &str| {
         {
-            let mut running = counted.lock().unwrap();
+            let (running, changed) = &*counted;
+            let mut running = running.lock().unwrap();
             running.0 += 1;
             running.1 = running.0.max(running.1);
+            changed.notify_all();
+            // the first request waits for a second one: on a busy machine that may take a while
+            drop(changed.wait_timeout_while(running, Duration::from_secs(20), |running| workers > 1 && running.1 < 2).unwrap());
         }
-        std::thread::sleep(Duration::from_millis(60));
         let answer = inner(prompt);
-        counted.lock().unwrap().0 -= 1;
+        counted.0.lock().unwrap().0 -= 1;
         if sources_of_batch(prompt).values().any(|source| source == broken) { Err(error("lỗi giả", "server")) } else { answer }
     });
     let home = tempfile::tempdir().unwrap();
@@ -671,7 +702,7 @@ fn translate_pages(workers: usize, resume: bool, broken: &'static str) -> (Vec<O
     let found = translate_parts(&pages, &translator, Path::new("none.csv"), "S", workers).unwrap();
     let mut calls = calls.lock().unwrap().clone();
     calls.sort();
-    let at_once = running.lock().unwrap().1;
+    let at_once = running.0.lock().unwrap().1;
     (found.into_iter().map(|page| page.map(|page| page.into_iter().collect())).collect(), calls, at_once)
 }
 
@@ -680,7 +711,8 @@ fn pages_are_translated_at_the_same_time_and_a_repeated_title_once() {
     let count = |calls: &[Vec<String>], title: &str| calls.iter().flatten().filter(|sent| *sent == title).count();
     let (one_by_one, calls, _) = translate_pages(1, true, "");
     let (together, same_calls, at_once) = translate_pages(4, true, "");
-    assert!(one_by_one.iter().all(Option::is_some) && at_once > 1);
+    assert!(one_by_one.iter().all(Option::is_some), "{one_by_one:?}");
+    assert!(at_once > 1);
     assert_eq!((&together, &same_calls), (&one_by_one, &calls));
     assert_eq!((count(&calls, "Exercises"), count(&calls, "Summary")), (1, 1));
 

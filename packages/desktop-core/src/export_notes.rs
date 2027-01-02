@@ -15,6 +15,7 @@
 
 use crate::backend::{Backend, blocking};
 use crate::contracts::notes::{NotesFile, Side};
+use crate::contracts::own_files::start_child;
 use crate::core_locator::{self, CoreInfo};
 use crate::sidecar_files::{self};
 use crate::translate::prepare_core_child;
@@ -179,7 +180,7 @@ fn error_of(stderr: &str, code: Option<i32>) -> String {
 }
 
 pub async fn run_export(core: &CoreInfo, c: &CheckedExport) -> Result<ExportReport, String> {
-    let child = build_annotate_command(core, c).spawn().map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
+    let child = start_child(|| build_annotate_command(core, c).spawn()).map_err(|e| format!("Không chạy được lõi ({}): {e}", core.command.display))?;
     let output = match tokio::time::timeout(ANNOTATE_TIMEOUT, child.wait_with_output()).await {
         Ok(out) => out.map_err(|e| e.to_string())?,
         // `kill_on_drop`: the process is killed when the future is dropped.

@@ -6,6 +6,8 @@ use std::path::Path;
 
 use lopdf::{Dictionary, Document, Object, Stream};
 
+use crate::files::put_in_place;
+
 /// An operator with its operands, and its place in the stream. An inline image is one operator, `BI`.
 #[derive(Debug)]
 pub struct Operator<'a> {
@@ -199,7 +201,7 @@ pub fn edit(
         let folder = pdf.parent().unwrap_or(Path::new("."));
         let new = tempfile::NamedTempFile::new_in(folder)?.into_temp_path();
         document.save(&new)?;
-        new.persist(pdf).map_err(|e| e.error)?;
+        put_in_place(new, pdf)?;
     }
     Ok(count)
 }

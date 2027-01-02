@@ -17,6 +17,7 @@ use crate::image_page::render::{Outputs, Rendering};
 use crate::image_page::slanted::{self, Texts};
 use crate::image_page::translate::{Context, PageTranslator, join_caches};
 use crate::ocr::{Bounds, Line, Word, around, slanted as slanted_corners};
+use crate::pdf_store;
 use crate::picture::Picture;
 use crate::picture::page::{PagePicture, draw_at, page_picture, to_image};
 use crate::scan::hidden_text::HiddenText;
@@ -33,7 +34,7 @@ const SIZE: Size = Size { width: 480.0, height: 330.0 };
 const SCALE: f64 = 300.0 / 72.0;
 
 fn document(draw: impl FnOnce(&mut Canvas<'_>)) -> PdfDocument {
-    let (mut document, faces) = (PdfDocument::new(), Faces::load().unwrap());
+    let (mut document, faces) = (pdf_store::new(), Faces::load().unwrap());
     document.new_page(SIZE).unwrap();
     let mut page = document.load_pdf_page(0).unwrap();
     let mut canvas = Canvas::new(&mut document, &mut page, &faces).unwrap();

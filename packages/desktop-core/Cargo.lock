@@ -1041,6 +1041,7 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

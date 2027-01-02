@@ -1,15 +1,18 @@
 //! One open PDF on MuPDF: page pictures, text selection, search, the table of contents. Everything here blocks, so callers run it off the UI thread.
 
+use std::ffi::c_void;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use anyhow::{Context, Result, bail, ensure};
+use desktop_core::contracts::own_files::no_child_starts;
 use desktop_core::library_search::{self, Query};
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use mupdf::pdf::PdfPage;
 use mupdf::{Colorspace, DestinationKind, Device, DisplayList, IRect, Matrix, MetadataName, Pixmap, Point, Quad, Rect, TextPage, TextPageFlags};
+use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use super::geometry::{PageBox, Rotation, contains, union};
 use super::layout::{PagePoint, PageSize};
@@ -73,6 +76,31 @@ pub struct Found {
     pub after: String,
 }
 
+/// Gives the calling thread a store of its own. MuPDF keeps the fonts, colour spaces and pictures it has read in one store for the whole
+/// process. Where such an object stands in the page itself, a look into the store compares it with those of every other open document and
+/// reads that document too: the app crashed when another thread closed one. Equal references (`5 0 R`) of two documents also count as the
+/// same object, so a page could get the font of another book. Each document therefore has its own thread, and each thread its own store.
+fn use_own_store() {
+    /// Bytes it may hold: it has only what one document was read with. Drawn pictures are in the store all other threads share.
+    const SIZE: usize = 128 << 20;
+
+    unsafe extern "C" {
+        fn fz_drop_store_context(context: *mut c_void);
+        fn fz_new_store_context(context: *mut c_void, size: usize);
+    }
+
+    const { assert!(size_of::<mupdf::Context>() == size_of::<*mut c_void>()) };
+    // SAFETY: the crate's `Context` holds nothing but the pointer to this thread's context (same size, checked above; the crate's version is
+    // fixed), which lives until the thread ends. Dropping gives back the context's share of the store of the process, which the crate's base
+    // context keeps alive, and the new one is put in its place; the context drops it when the thread ends. This thread is new and has no
+    // document open.
+    unsafe {
+        let context: *mut c_void = std::mem::transmute(mupdf::Context::get());
+        fz_drop_store_context(context);
+        fz_new_store_context(context, SIZE);
+    }
+}
+
 struct Handle {
     doc: mupdf::Document,
     /// The page text was last read from: a drag asks for the same page many times.
@@ -81,15 +109,26 @@ struct Handle {
     list: Option<(usize, Arc<DisplayList>)>,
 }
 
-// SAFETY: MuPDF lets any thread use a document as long as only one does at a time and each has its own context. The `mupdf` crate gives
-// every thread a context of its own, and `Handle` is only reached through the mutex in `Shared`.
+// SAFETY: a `Handle` is made, used and dropped on the one thread of `Shared::thread`; other threads only keep it.
 unsafe impl Send for Handle {}
 
 struct Shared {
     pages: Vec<PageInfo>,
-    handle: Mutex<Handle>,
+    /// The only thread that reads the document, one caller after the other in the order they came: the next page to show waits for one page of a
+    /// running search, not for all of them.
+    thread: ThreadPool,
+    /// There until the document is closed.
+    handle: Mutex<Option<Handle>>,
     /// The text of each page a search has read, so the next search only reads pages with a match.
     texts: Vec<OnceLock<Box<str>>>,
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        // The window closes documents too, and does not wait for it. The thread ends when this is done.
+        let handle = std::mem::take(&mut self.handle);
+        self.thread.spawn(move || drop(handle));
+    }
 }
 
 #[derive(Clone)]
@@ -112,6 +151,7 @@ impl Document {
     }
 
     /// Opens without keeping the file open.
+    #[expect(clippy::disallowed_methods, reason = "called on the thread of the document")]
     pub fn read_whole(path: &Path) -> Result<Self> {
         Self::open_with(path, |path| Ok(mupdf::Document::from_bytes(&std::fs::read(path)?, "application/pdf")?))
     }
@@ -122,48 +162,59 @@ impl Document {
 
     fn open_inner(path: &Path, open: fn(&Path) -> Result<mupdf::Document>) -> Result<Self> {
         ensure!(path.is_file(), "không có file này");
-        let doc = open(path)?;
-        if doc.needs_password()? {
-            bail!("file có mật khẩu");
-        }
-        ensure!(doc.is_pdf(), "không phải file PDF");
-        // MuPDF repairs a truncated file into a document without pages.
-        let count = doc.page_count()?;
-        ensure!(count > 0, "file không có trang nào");
-        let pages: Vec<PageInfo> = (0..count)
-            .map(|i| {
-                let page = PdfPage::try_from(doc.load_page(i)?)?;
-                let bounds = page.bounds()?;
-                Ok(PageInfo {
-                    size: PageSize { width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0 },
-                    rotation: Rotation::from_degrees(page.rotation()?),
+        let thread = ThreadPoolBuilder::new().num_threads(1).thread_name(|_| "pdf".into()).start_handler(|_| use_own_store()).build()?;
+        let (pages, handle) = thread.install(|| {
+            let doc = {
+                let _for_this_process_only = no_child_starts();
+                open(path)?
+            };
+            if doc.needs_password()? {
+                bail!("file có mật khẩu");
+            }
+            ensure!(doc.is_pdf(), "không phải file PDF");
+            // MuPDF repairs a truncated file into a document without pages.
+            let count = doc.page_count()?;
+            ensure!(count > 0, "file không có trang nào");
+            let pages: Vec<PageInfo> = (0..count)
+                .map(|i| {
+                    let page = PdfPage::try_from(doc.load_page(i)?)?;
+                    let bounds = page.bounds()?;
+                    Ok(PageInfo {
+                        size: PageSize { width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0 },
+                        rotation: Rotation::from_degrees(page.rotation()?),
+                    })
                 })
-            })
-            .collect::<Result<_>>()?;
+                .collect::<Result<_>>()?;
+            Ok((pages, Handle { doc, text: None, list: None }))
+        })?;
         let texts = pages.iter().map(|_| OnceLock::new()).collect();
-        Ok(Self(Arc::new(Shared { pages, handle: Mutex::new(Handle { doc, text: None, list: None }), texts })))
+        Ok(Self(Arc::new(Shared { pages, thread, handle: Mutex::new(Some(handle)), texts })))
     }
 
     pub fn pages(&self) -> &[PageInfo] {
         &self.0.pages
     }
 
-    fn handle(&self) -> MutexGuard<'_, Handle> {
-        // A panic while the lock was held leaves nothing half-written: the text page is replaced as a whole.
-        self.0.handle.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Runs `f` on the thread of the document and waits for it. `f` must not call this again.
+    fn read<T: Send>(&self, f: impl FnOnce(&mut Handle) -> Result<T> + Send) -> Result<T> {
+        self.0.thread.install(|| {
+            // A panic while the lock was held leaves nothing half-written: the text page is replaced as a whole.
+            let mut handle = self.0.handle.lock().unwrap_or_else(PoisonError::into_inner);
+            f(handle.as_mut().context("the document is closed")?)
+        })
     }
 
     /// Picture of a page at `scale` pixels per point, at most `MAX_PIXELS`. `None` when `cancelled` was set before it was drawn.
     pub fn picture(&self, page: usize, scale: f32, cancelled: &AtomicBool) -> Result<Option<Arc<RenderImage>>> {
         let size = self.0.pages.get(page).context("no such page")?.size;
         let scale = scale.min((MAX_PIXELS / (size.width * size.height)).sqrt());
-        let list = {
-            let handle = self.handle();
+        let list = self.read(|handle| {
             if cancelled.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            handle.doc.load_page(i32::try_from(page)?)?.to_display_list(true)?
-        };
+            Ok(Some(handle.doc.load_page(i32::try_from(page)?)?.to_display_list(true)?))
+        })?;
+        let Some(list) = list else { return Ok(None) };
         let (w, h) = raster(size, scale);
         draw(&list, size, scale, IRect::new(0, 0, w as i32, h as i32), cancelled)
     }
@@ -171,20 +222,20 @@ impl Document {
     /// Picture of one tile of a page.
     pub fn tile(&self, page: usize, tile: Tile, cancelled: &AtomicBool) -> Result<Option<Arc<RenderImage>>> {
         let size = self.0.pages.get(page).context("no such page")?.size;
-        let list = {
-            let mut handle = self.handle();
+        let list = self.read(|handle| {
             if cancelled.load(Ordering::Relaxed) {
                 return Ok(None);
             }
-            match &handle.list {
+            Ok(Some(match &handle.list {
                 Some((p, list)) if *p == page => list.clone(),
                 _ => {
                     let list = Arc::new(handle.doc.load_page(i32::try_from(page)?)?.to_display_list(true)?);
                     handle.list = Some((page, list.clone()));
                     list
                 }
-            }
-        };
+            }))
+        })?;
+        let Some(list) = list else { return Ok(None) };
         let (w, h) = raster(size, tile.scale());
         let (left, top) = (tile.column * TILE, tile.row * TILE);
         ensure!(left < w && top < h, "no such tile");
@@ -194,7 +245,7 @@ impl Document {
 
     /// Who wrote it, as the file says.
     pub fn author(&self) -> Option<String> {
-        let author = self.handle().doc.metadata(MetadataName::Author).ok()?;
+        let author = self.read(|handle| Ok(handle.doc.metadata(MetadataName::Author)?)).ok()?;
         Some(author.trim().to_owned()).filter(|author| !author.is_empty())
     }
 
@@ -205,7 +256,7 @@ impl Document {
         ensure!(w > 0.0 && h > 0.0, "nothing to draw");
         // A narrow part is not blown up without end, and a tall one stays small.
         let scale = (width / w).min(4.0).min((MAX_PIXELS / 4.0 / (w * h)).sqrt());
-        let list = self.handle().doc.load_page(i32::try_from(page)?)?.to_display_list(true)?;
+        let list = self.read(|handle| Ok(handle.doc.load_page(i32::try_from(page)?)?.to_display_list(true)?))?;
         let (left, top) = (area[0] * size.width * scale, area[1] * size.height * scale);
         let pixels = IRect::new(left as i32, top as i32, (left + w * scale).ceil() as i32, (top + h * scale).ceil() as i32);
         let image = draw(&list, size, scale, pixels, &AtomicBool::new(false))?.context("nothing drawn")?;
@@ -296,7 +347,7 @@ impl Document {
 
     /// The table of contents of the file, empty when it has none.
     pub fn outline(&self) -> Result<Vec<Entry>> {
-        let entries = self.handle().doc.outlines()?;
+        let entries = self.read(|handle| Ok(handle.doc.outlines()?))?;
         Ok(entries.into_iter().map(|entry| self.entry(entry)).collect())
     }
 
@@ -346,19 +397,17 @@ impl Document {
         })
     }
 
-    fn with_text<T>(&self, page: usize, f: impl FnOnce(&mut TextPage, &Bounds) -> Result<T>) -> Result<T> {
+    fn with_text<T: Send>(&self, page: usize, f: impl FnOnce(&mut TextPage, &Bounds) -> Result<T> + Send) -> Result<T> {
         let size = self.0.pages.get(page).context("no such page")?.size;
-        let mut handle = self.handle();
-        let origin = {
+        self.read(|handle| {
             let loaded = handle.doc.load_page(i32::try_from(page)?)?;
             if handle.text.as_ref().is_none_or(|(p, _)| *p != page) {
                 handle.text = Some((page, loaded.to_text_page(TextPageFlags::PRESERVE_WHITESPACE)?));
             }
             let b = loaded.bounds()?;
-            (b.x0, b.y0)
-        };
-        let (_, text) = handle.text.as_mut().context("no page text")?;
-        f(text, &Bounds { size, origin })
+            let (_, text) = handle.text.as_mut().context("no page text")?;
+            f(text, &Bounds { size, origin: (b.x0, b.y0) })
+        })
     }
 
     fn select_on(&self, page: usize, start: Caret, end: Caret) -> Result<(String, Vec<PageBox>)> {
@@ -434,6 +483,7 @@ fn chars_of(text: &TextPage, page: &Bounds) -> Vec<Letter> {
     chars
 }
 
+#[expect(clippy::disallowed_methods, reason = "called on the thread of the document")]
 fn open_file(path: &Path) -> Result<mupdf::Document> {
     // MuPDF opens UTF-8 names on Windows and any bytes elsewhere.
     #[cfg(windows)]

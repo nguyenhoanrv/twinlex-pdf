@@ -4,6 +4,7 @@ use mupdf::pdf::PdfDocument;
 use mupdf::{Image, Point, Rect, Size};
 use serde_json::{Value, json};
 use twinlex_engine::drawing::Run;
+use twinlex_engine::pdf_store;
 
 use crate::documents::{Folder, Results, add_pages, open};
 use crate::drawing::PageText;
@@ -18,7 +19,7 @@ const LABELS: [&str; 3] = ["Output Probabilities", "Feed Forward Layer", "Input 
 /// Three coloured boxes, each with its label, and a number beside them.
 fn diagram() -> Image {
     let size = Size::new(540.0, 360.0);
-    let mut drawn = PdfDocument::new();
+    let mut drawn = pdf_store::new();
     drawn.new_page(size).unwrap();
     draw_on_last(&mut drawn, |canvas| {
         canvas.fill(&Rect::new(0.0, 0.0, size.width, size.height), [1.0; 3]);
@@ -34,7 +35,7 @@ fn diagram() -> Image {
 
 /// The second page of `text.pdf` with a diagram, a photographed listing and a logo, then the first one.
 fn paper() -> PdfDocument {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     add_pages(&mut document, &fixture("text"), 1..2);
     let code = [
         (20.0, 40.0, 24.0, "SELECT * FROM users"),

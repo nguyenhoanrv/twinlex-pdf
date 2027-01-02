@@ -3,15 +3,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use mupdf::Size;
-use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
+use mupdf::pdf::{Encryption, PdfWriteOptions};
 
 use crate::downloads::{DownloadError, EnsureError};
 use crate::file_errors::{check_input, code_of};
 use crate::llm::LlmError;
+use crate::pdf_store;
 
 /// Each in a file of its own: on Windows a file that another program still looks at, such as a virus scanner, cannot be replaced.
 fn pdf(folder: &Path, producer: Option<&str>, user_password: Option<&str>) -> PathBuf {
-    let mut document = PdfDocument::new();
+    let mut document = pdf_store::new();
     document.new_page(Size::new(200.0, 200.0)).unwrap();
     if let Some(producer) = producer {
         let mut info = document.new_dict().unwrap();

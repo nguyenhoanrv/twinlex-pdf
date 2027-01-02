@@ -6,6 +6,8 @@
 use mupdf::Rect;
 use mupdf::pdf::{InsertPdfOptions, InsertPosition, PageRange, PageSelection, PdfDestination, PdfDocument, PdfLink, PdfPage};
 
+use crate::pdf_store;
+
 /// What makes up the look of a page.
 const KEYS: [&str; 5] = ["Contents", "Resources", "MediaBox", "CropBox", "Rotate"];
 
@@ -17,7 +19,7 @@ pub(super) fn append(document: &mut PdfDocument, from: &PdfDocument, page: usize
 
 /// A document of its own with the given pages, without their links and annotations.
 pub fn copy_pages(document: &PdfDocument, pages: impl IntoIterator<Item = usize>) -> Result<PdfDocument, mupdf::Error> {
-    let mut copy = PdfDocument::new();
+    let mut copy = pdf_store::new();
     for page in pages {
         append(&mut copy, document, page)?;
     }

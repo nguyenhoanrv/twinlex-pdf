@@ -24,6 +24,7 @@ use crate::backend::Backend;
 use crate::contracts::assist_request::AskRequestScope as Scope;
 use crate::contracts::chat::ChatRole as Role;
 use crate::contracts::notes::Side;
+use crate::contracts::own_files::start_child;
 use crate::core_locator::{self, CoreInfo};
 use crate::proc_tree;
 use crate::translate::{self, normalize_model, NO_ENV_FILE};
@@ -654,8 +655,7 @@ impl AssistHost {
                 }
             }
         };
-        let mut child = build_assist_command(&core, config.env_file.as_deref())
-            .spawn()
+        let mut child = start_child(|| build_assist_command(&core, config.env_file.as_deref()).spawn())
             .map_err(|e| format!("Không chạy được trợ lý ({}): {e}", core.command.display))?;
         let pid = proc_tree::adopt(&mut child).ok_or("Trợ lý thoát ngay khi vừa chạy.")?;
         self.0.pids.lock().unwrap().insert(pid);

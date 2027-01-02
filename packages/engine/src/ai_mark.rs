@@ -6,7 +6,7 @@ use mupdf::MetadataName;
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 
 use crate::file_errors::open_pdf;
-use crate::files::patiently;
+use crate::files::rename_over;
 
 /// Ends the `Producer` of every translated PDF. BabelDOC's Python program writes the same.
 pub const AI_MARK: &str = "Translation_generated_by_AI,please_carefully_discern";
@@ -44,7 +44,7 @@ pub fn mark_file(pdf: &Path) -> anyhow::Result<()> {
     let saved = (|| {
         document.save_with_options(marked.to_string_lossy().as_ref(), PdfWriteOptions::default())?;
         drop(document); // on Windows an open file cannot be replaced
-        anyhow::Ok(patiently(|| std::fs::rename(&marked, pdf))?)
+        anyhow::Ok(rename_over(&marked, pdf)?)
     })();
     if saved.is_err() {
         let _ = std::fs::remove_file(&marked); // the error says more
@@ -57,12 +57,13 @@ mod tests {
     use mupdf::Size;
 
     use super::*;
+    use crate::pdf_store;
 
     #[test]
     fn the_programs_of_before_are_still_named() {
         let folder = tempfile::tempdir().unwrap();
         for (before, creator) in [(vec![], ""), (vec![("Producer", "pdfTeX")], "pdfTeX"), (vec![("Creator", "TeX"), ("Producer", "pdfTeX")], "TeX, pdfTeX")] {
-            let mut document = PdfDocument::new();
+            let mut document = pdf_store::new();
             document.new_page(Size::new(200.0, 200.0)).unwrap();
             if !before.is_empty() {
                 let mut info = document.new_dict().unwrap();

@@ -4,13 +4,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use mupdf::color::AnnotationColor;
-use mupdf::pdf::{PdfAnnotationType, PdfDocument};
+use mupdf::pdf::{PdfAnnotationType};
 use mupdf::{Rect, Size};
 use serde_json::{Value, json};
 use twinlex_contracts::notes::Side;
 
 use super::support::{TEXT_PDF, contracts};
 use crate::commands::annotate::annotate;
+use crate::pdf_store;
 
 const YELLOW: [u8; 3] = [255, 205, 0];
 const BLUE: [u8; 3] = [56, 132, 255];
@@ -37,7 +38,7 @@ impl Folder {
 
     /// Two empty pages of 600 x 800, the first turned by `rotation`.
     fn pdf(&self, rotation: i32) -> PathBuf {
-        let mut document = PdfDocument::new();
+        let mut document = pdf_store::new();
         for i in 0..2 {
             let mut page = document.new_page(Size::new(600.0, 800.0)).unwrap();
             if i == 0 {
@@ -61,7 +62,7 @@ struct Note {
 }
 
 fn notes(pdf: &Path, page: i32) -> Vec<Note> {
-    let document = PdfDocument::open(pdf.to_str().unwrap()).unwrap();
+    let document = pdf_store::open(pdf.to_str().unwrap()).unwrap();
     let page = document.load_pdf_page(page - 1).unwrap();
     let read = |note: mupdf::pdf::PdfAnnotation| {
         assert_eq!(note.r#type().unwrap(), PdfAnnotationType::Highlight);
@@ -169,7 +170,7 @@ fn on_a_turned_page_the_marks_cover_the_same_text() {
             assert!(is_at(&note, area), "{rotation}: {note:?}");
         }
         // In the file the corners of a mark are named on the page as stored, as text runs there.
-        let document = PdfDocument::open(out.to_str().unwrap()).unwrap();
+        let document = pdf_store::open(out.to_str().unwrap()).unwrap();
         let page = document.find_page(0).unwrap();
         let note = page.get_dict("Annots").unwrap().unwrap().get_array(0).unwrap().unwrap();
         let corners = note.get_dict("QuadPoints").unwrap().unwrap();
@@ -295,6 +296,6 @@ fn files_of_the_corpus_are_read_as_the_python_core_reads_them() {
 #[test]
 fn a_turned_page_is_shown_turned() {
     let folder = Folder::new();
-    let document = PdfDocument::open(folder.pdf(90).to_str().unwrap()).unwrap();
+    let document = pdf_store::open(folder.pdf(90).to_str().unwrap()).unwrap();
     assert_eq!(document.load_pdf_page(0).unwrap().bounds().unwrap(), Rect::new(0.0, 0.0, 800.0, 600.0));
 }
