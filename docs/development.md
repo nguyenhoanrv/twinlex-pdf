@@ -91,7 +91,7 @@ cd apps/desktop && cargo run --example screenshot -- DIR [PDF]   # pictures of t
 ```
 
 Integration with the engine through the fake LLM server, both compiled from `packages/engine` (run `cargo build` there first), is ignored
-by default:
+by default, and runs in the job `engine` of `ci.yml`:
 
 ```bash
 cd packages/desktop-core

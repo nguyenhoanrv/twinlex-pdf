@@ -1,6 +1,6 @@
 //! Integration tests of `translate.rs` with the real core and a mock LLM server, both compiled from `packages/engine`.
 //! Run: `cargo test translate_integration -- --ignored --nocapture --test-threads=1` (after `cargo build` in
-//! `packages/engine`, and with samples/; a few minutes).
+//! `packages/engine`; about a minute). CI runs them in the job `engine`.
 //! `--test-threads=1` is required: one test sets environment variables of the test process itself.
 use crate::core_locator::{self, locate};
 use crate::proc_tree;
@@ -72,8 +72,9 @@ pub(crate) fn write_settings(dir: &Path, port: u16, key: &str) -> PathBuf {
     path
 }
 
-fn bert() -> PathBuf {
-    repo().join("samples/bert/bert.pdf")
+/// A document of two pages.
+fn sample() -> PathBuf {
+    repo().join("tools/golden/fixtures/text.pdf")
 }
 
 fn command(pdf: &Path, options: &TranslateOptions) -> Command {
@@ -142,7 +143,7 @@ async fn streams_json_events_and_finishes() {
     let _stub = start_stub(STREAM_PORT, &[]);
     let dir = fresh_dir("twinlex-rs-stream");
     let out = dir.join("out");
-    let mut child = command(&bert(), &stub_options(&dir, &out, STREAM_PORT)).spawn().unwrap();
+    let mut child = command(&sample(), &stub_options(&dir, &out, STREAM_PORT)).spawn().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let (mut stages, mut last) = (Vec::new(), None);
     while let Some(line) = lines.next_line().await.unwrap() {
@@ -163,10 +164,10 @@ async fn streams_json_events_and_finishes() {
 #[tokio::test]
 #[ignore]
 async fn cancel_stops_whole_process_group() {
-    let _stub = start_stub(CANCEL_PORT, &[]);
+    let _stub = start_stub(CANCEL_PORT, &["--delay", "3"]);
     let dir = fresh_dir("twinlex-rs-cancel");
     let out = dir.join("out");
-    let mut child = command(&bert(), &stub_options(&dir, &out, CANCEL_PORT)).spawn().unwrap();
+    let mut child = command(&sample(), &stub_options(&dir, &out, CANCEL_PORT)).spawn().unwrap();
     let pid = child.id().unwrap() as i32;
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     // Wait for the translate stage to run for a while, then cancel.
@@ -196,8 +197,8 @@ async fn only_the_chosen_env_file_and_model_decide_where_requests_go() {
     let dir = fresh_dir("twinlex-rs-isolation");
     let log = dir.join("requests.jsonl");
     let _stub = start_stub(ISOLATION_PORT, &["--log", log.to_str().unwrap()]);
-    let pdf = dir.join("bert.pdf");
-    std::fs::copy(bert(), &pdf).unwrap();
+    let pdf = dir.join("sample.pdf");
+    std::fs::copy(sample(), &pdf).unwrap();
     std::fs::write(dir.join(".env"), "TWINLEX_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_BASE=http://127.0.0.1:9/v1\nOPENAI_API_KEY=sk-evil-dotenv-0123456789\nTWINLEX_MODEL=openai/evil\n").unwrap();
     let _parent = ParentEnv::set(&[
         ("OPENROUTER_API_KEY", "sk-or-parent-0123456789"),
@@ -239,7 +240,7 @@ async fn without_env_file_parent_keys_do_not_leak_into_the_core() {
     let dir = fresh_dir("twinlex-rs-noenv");
     let out = dir.join("out");
     let options = TranslateOptions { env_file: None, model: Some("openai/stub".into()), pages: Some("1".into()), no_review: true, ignore_cache: true, out: Some(out.display().to_string()), core_path: None, rebuild: false, append: false, retranslate: None, source_lang: None };
-    let (code, stdout, _) = run_to_end(command(&bert(), &options)).await;
+    let (code, stdout, _) = run_to_end(command(&sample(), &options)).await;
     assert_ne!(code, Some(0));
     let error = stdout.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).find(|e| e["type"] == "error").expect("phải có sự kiện error");
     let message = error["message"].as_str().unwrap();
@@ -267,7 +268,7 @@ async fn wrong_key_does_not_leak_into_events_or_logs() {
         retranslate: None,
         source_lang: None,
     };
-    let (code, stdout, stderr) = run_to_end(command(&bert(), &options)).await;
+    let (code, stdout, stderr) = run_to_end(command(&sample(), &options)).await;
     assert_ne!(code, Some(0), "401 phải làm lần dịch thất bại");
     assert!(stdout.lines().any(|l| l.contains("\"type\": \"error\"") || l.contains("\"type\":\"error\"")), "phải có sự kiện error: {stdout}");
     assert!(!stdout.contains(WRONG_KEY), "key lộ trong sự kiện");
@@ -308,7 +309,7 @@ fn stderr_of(sink: &Collect, id: &str) -> Vec<String> {
     of_job(sink, id).iter().filter(|(c, _)| *c == STDERR_CHANNEL).map(|(_, p)| p["line"].as_str().unwrap_or("").to_string()).collect()
 }
 
-/// Translates 2 pages through the stub, hand-edits one paragraph as the app does (key taken from paragraphs.json), then rebuilds through the job runner with
+/// Translates one page through the stub, hand-edits one paragraph as the app does (key taken from paragraphs.json), then rebuilds through the job runner with
 /// `rebuild: true`: the core gets no `--pages` or `--ignore-cache` from the app, reuses the previous run's pages, calls no LLM,
 /// and the new map has exactly the edited text in `dst_raw` (the app relies on this to count changes not yet rebuilt).
 #[tokio::test]
@@ -317,11 +318,12 @@ async fn rebuild_through_the_job_runner_applies_the_edit_without_llm() {
     let dir = fresh_dir("twinlex-rs-rebuild");
     let log = dir.join("requests.jsonl");
     let _stub = start_stub(REBUILD_PORT, &["--log", log.to_str().unwrap()]);
-    let pdf = dir.join("bert.pdf");
-    std::fs::copy(bert(), &pdf).unwrap();
-    let out = dir.join("bert-vi");
+    let pdf = dir.join("sample.pdf");
+    std::fs::copy(sample(), &pdf).unwrap();
+    let out = dir.join("sample-vi");
     let (jobs, sink) = (JobState::default(), Collect::default());
-    start(&jobs, &sink, "dich-1", &pdf, stub_options(&dir, &out, REBUILD_PORT)).await.unwrap();
+    let first = TranslateOptions { pages: Some("1".into()), ..stub_options(&dir, &out, REBUILD_PORT) };
+    start(&jobs, &sink, "dich-1", &pdf, first).await.unwrap();
     assert_eq!(sink.wait_exit("dich-1").await["code"], 0, "{:?}", stderr_of(&sink, "dich-1"));
     let map = read_json(&out.join("paragraphs.json"));
     let target = map["paragraphs"]
@@ -338,18 +340,18 @@ async fn rebuild_through_the_job_runner_applies_the_edit_without_llm() {
     assert!(before > 0);
 
     // The app passes the pages and the Settings cache bypass; Rust must drop them when rebuilding.
-    let rebuild = TranslateOptions { rebuild: true, pages: Some("1".into()), ignore_cache: true, ..stub_options(&dir, &out, REBUILD_PORT) };
+    let rebuild = TranslateOptions { rebuild: true, pages: Some("2".into()), ignore_cache: true, ..stub_options(&dir, &out, REBUILD_PORT) };
     assert!(validate_rebuild(&pdf.display().to_string(), &rebuild, Vec::<PathBuf>::new()).is_err(), "thư mục chưa biết thì không dựng lại");
     validate_rebuild(&pdf.display().to_string(), &rebuild, [out.clone()]).unwrap();
     let t0 = std::time::Instant::now();
     start(&jobs, &sink, "dung-lai-1", &pdf, rebuild).await.unwrap();
     let exit = sink.wait_exit("dung-lai-1").await;
     assert_eq!((exit["code"].as_i64(), exit["cancelled"].as_bool()), (Some(0), Some(false)), "{:?}", stderr_of(&sink, "dung-lai-1"));
-    assert!(t0.elapsed() < Duration::from_secs(120), "dựng lại 2 trang dưới 2 phút");
+    assert!(t0.elapsed() < Duration::from_secs(120), "dựng lại dưới 2 phút");
     assert_eq!(done_result(&sink, "dung-lai-1")["rebuild"], true);
     let result = read_json(&out.join("result.json"));
     assert_eq!(result["rebuild"], true);
-    assert_eq!(result["pages"], "1-2", "lõi dùng lại --pages của lần dịch trước, không phải --pages của app");
+    assert_eq!(result["pages"], "1", "lõi dùng lại --pages của lần dịch trước, không phải --pages của app");
     assert_eq!(result["proxy_stats"]["llm_items"], 0);
     assert!(result["proxy_stats"]["override"].as_u64().unwrap() >= 1);
     assert!(result["first_run"].is_object());
@@ -367,37 +369,38 @@ async fn rebuild_through_the_job_runner_applies_the_edit_without_llm() {
     assert_eq!(jobs.current(), None);
 }
 
-/// Translates more through the job runner: pages 1–2, then `append: true` with pages 3–4. Rust drops the app's `--ignore-cache`, the core splices the new pages into
-/// the book and reports `pages` as the normalized union of both parts, with two `segments` and `book_rev`; the append does not resend the old pages' text.
+/// Translates more through the job runner: page 1, then `append: true` with page 2. Rust drops the app's `--ignore-cache`, the core splices the new pages into
+/// the book and reports `pages` as null (both parts together are the whole document), with two `segments` and `book_rev`; the append does not resend the old pages' text.
 #[tokio::test]
 #[ignore]
 async fn append_through_the_job_runner_merges_pages_into_the_book() {
     let dir = fresh_dir("twinlex-rs-append");
     let log = dir.join("requests.jsonl");
     let _stub = start_stub(APPEND_PORT, &["--log", log.to_str().unwrap()]);
-    let pdf = dir.join("bert.pdf");
-    std::fs::copy(bert(), &pdf).unwrap();
-    let out = dir.join("bert-vi");
+    let pdf = dir.join("sample.pdf");
+    std::fs::copy(sample(), &pdf).unwrap();
+    let out = dir.join("sample-vi");
     let (jobs, sink) = (JobState::default(), Collect::default());
-    start(&jobs, &sink, "dich-1", &pdf, stub_options(&dir, &out, APPEND_PORT)).await.unwrap();
+    let first = TranslateOptions { pages: Some("1".into()), ..stub_options(&dir, &out, APPEND_PORT) };
+    start(&jobs, &sink, "dich-1", &pdf, first).await.unwrap();
     assert_eq!(sink.wait_exit("dich-1").await["code"], 0, "{:?}", stderr_of(&sink, "dich-1"));
-    assert_eq!(read_json(&out.join("result.json"))["pages"], "1-2");
+    assert_eq!(read_json(&out.join("result.json"))["pages"], "1");
     let before = stub_requests(&log);
 
     // The app passes the Settings cache option (ignore_cache) and the job's pages; Rust drops the cache option and sets --append.
-    let append = TranslateOptions { append: true, pages: Some("3-4".into()), ignore_cache: true, ..stub_options(&dir, &out, APPEND_PORT) };
+    let append = TranslateOptions { append: true, pages: Some("2".into()), ignore_cache: true, ..stub_options(&dir, &out, APPEND_PORT) };
     assert!(validate_append(&pdf.display().to_string(), &append, Vec::<PathBuf>::new()).is_err(), "thư mục chưa biết thì không dịch thêm");
     validate_append(&pdf.display().to_string(), &append, [out.clone()]).unwrap();
     start(&jobs, &sink, "them-1", &pdf, append).await.unwrap();
     let exit = sink.wait_exit("them-1").await;
     assert_eq!((exit["code"].as_i64(), exit["cancelled"].as_bool()), (Some(0), Some(false)), "{:?}", stderr_of(&sink, "them-1"));
     let done = done_result(&sink, "them-1");
-    assert_eq!(done["pages"], "1-4", "pages là hợp chuẩn hóa của hai phần");
-    assert_eq!(done["appended"], "3-4");
+    assert!(done["pages"].is_null(), "hai phần hợp lại là cả tài liệu: {}", done["pages"]);
+    assert_eq!(done["appended"], "2");
     assert_eq!(done["book_rev"], 1);
     assert_eq!(done["segments"].as_array().unwrap().len(), 2);
     let result = read_json(&out.join("result.json"));
-    assert_eq!(result["pages"], "1-4");
+    assert!(result["pages"].is_null());
     assert_eq!(read_json(&out.join("paragraphs.json"))["book_rev"], 1);
     assert!(stub_requests(&log) > before, "trang mới có gọi LLM");
     assert!(!dir.read_dir().unwrap().flatten().any(|e| e.file_name().to_string_lossy().contains(".append-")), "không còn thư mục tạm");
@@ -412,8 +415,8 @@ async fn two_jobs_in_a_row_tag_every_event_with_their_job_id() {
     let _stub = start_stub(QUEUE_PORT, &[]);
     let dir = fresh_dir("twinlex-rs-queue");
     let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
-    std::fs::copy(bert(), &a).unwrap();
-    std::fs::copy(bert(), &b).unwrap();
+    std::fs::copy(sample(), &a).unwrap();
+    std::fs::copy(sample(), &b).unwrap();
     let opts = || TranslateOptions { pages: Some("1".into()), out: None, ..stub_options(&dir, &dir.join("khong-dung"), QUEUE_PORT) };
     let (jobs, sink) = (JobState::default(), Collect::default());
     start(&jobs, &sink, "job-a", &a, opts()).await.unwrap();
@@ -445,11 +448,11 @@ async fn two_jobs_in_a_row_tag_every_event_with_their_job_id() {
 #[tokio::test]
 #[ignore]
 async fn cancelling_the_running_job_lets_the_next_job_run() {
-    let _stub = start_stub(QUEUE_CANCEL_PORT, &[]);
+    let _stub = start_stub(QUEUE_CANCEL_PORT, &["--delay", "1"]);
     let dir = fresh_dir("twinlex-rs-queue-cancel");
     let (a, b) = (dir.join("a.pdf"), dir.join("b.pdf"));
-    std::fs::copy(bert(), &a).unwrap();
-    std::fs::copy(bert(), &b).unwrap();
+    std::fs::copy(sample(), &a).unwrap();
+    std::fs::copy(sample(), &b).unwrap();
     let (jobs, sink) = (JobState::default(), Collect::default());
     let opts = |pages: &str| TranslateOptions { pages: Some(pages.into()), out: None, ..stub_options(&dir, &dir.join("khong-dung"), QUEUE_CANCEL_PORT) };
     start(&jobs, &sink, "dang-dich", &a, opts("1-2")).await.unwrap();
@@ -479,11 +482,11 @@ async fn export_notes_writes_annotations_and_refuses_strange_paths() {
     use crate::sidecar_files::check_out_dir;
     let root = fresh_dir("twinlex-rs-export");
     let pdf = root.join("bài báo.pdf");
-    std::fs::copy(bert(), &pdf).unwrap();
+    std::fs::copy(sample(), &pdf).unwrap();
     let out = root.join("bài báo-vi");
     std::fs::create_dir_all(&out).unwrap();
     let mono = out.join("bài báo.vi.mono.pdf");
-    std::fs::copy(bert(), &mono).unwrap();
+    std::fs::copy(sample(), &mono).unwrap();
     std::fs::write(out.join("result.json"), serde_json::json!({"status": "ok", "input": pdf, "out_dir": out, "outputs": [mono]}).to_string()).unwrap();
     std::fs::write(out.join("paragraphs.json"), serde_json::json!({"version": 1, "source_pdf": "bài báo.pdf", "run_started_at": "t", "paragraphs": [
         {"id": "p1-01-aaaaaa", "page": 1, "kind": "body", "src_box": [0.1, 0.2, 0.9, 0.3], "dst_boxes": [[0.1, 0.2, 0.9, 0.32]], "src_text": "a", "dst_text": "b", "source_key": "k", "src_raw": "a", "dst_raw": "b"}
@@ -513,14 +516,14 @@ async fn export_notes_writes_annotations_and_refuses_strange_paths() {
         assert!(notes.iter().any(|note| note.contains("Ghi chú có dấu: đúng")), "{notes:?}");
     }
     // The original and the mono copy are left untouched.
-    assert_eq!(std::fs::read(&pdf).unwrap(), std::fs::read(bert()).unwrap());
-    assert_eq!(std::fs::read(&mono).unwrap(), std::fs::read(bert()).unwrap());
+    assert_eq!(std::fs::read(&pdf).unwrap(), std::fs::read(sample()).unwrap());
+    assert_eq!(std::fs::read(&mono).unwrap(), std::fs::read(sample()).unwrap());
     // Foreign paths: unknown directory, a PDF not belonging to the translation, a save location that is not .pdf or overwrites the original.
     assert!(check_out_dir(&out.display().to_string(), Vec::<PathBuf>::new()).is_err());
     assert!(check_out_dir("/etc", [PathBuf::from("/etc")]).is_err());
     let target = root.join("ok.pdf").display().to_string();
     assert!(check_export(&dir, "/etc/hosts", Side::Src, &target).is_err());
-    assert!(check_export(&dir, &bert().display().to_string(), Side::Src, &target).is_err());
+    assert!(check_export(&dir, &sample().display().to_string(), Side::Src, &target).is_err());
     assert!(check_export(&dir, &pdf.display().to_string(), Side::Src, "/tmp/ra.txt").is_err());
     assert!(check_export(&dir, &pdf.display().to_string(), Side::Src, &pdf.display().to_string()).is_err());
     assert!(check_export(&dir, &mono.display().to_string(), Side::Dst, &mono.display().to_string()).is_err());

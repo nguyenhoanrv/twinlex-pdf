@@ -111,6 +111,12 @@ jobs:
       - name: Test what the app runs the engine with
         run: npx turbo run test --filter=@twinlex/desktop-core --log-order=stream
 
+      # The app's side and the real engine together, with a stand-in for the model. One thread: a test sets variables of its own process.
+      - name: Test the app's side with the real engine
+        run: |
+          cargo build --locked --manifest-path packages/engine/Cargo.toml --bin twinlex --example stub_llm
+          cargo test --locked --manifest-path packages/desktop-core/Cargo.toml integration_tests -- --ignored --test-threads=1
+
       - name: Test the tool that builds the core
         run: bun test tools/build-core
 

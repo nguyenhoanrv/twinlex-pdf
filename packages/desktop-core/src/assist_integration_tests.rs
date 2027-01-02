@@ -1,7 +1,7 @@
 //! Integration tests of `assist.rs` with the real core (`twinlex assist --stdio`) and a mock LLM server, both compiled from
 //! `packages/engine`.
 //! Run: `cargo test assist_integration -- --ignored --nocapture --test-threads=1` (after `cargo build` in
-//! `packages/engine`; about 2 minutes).
+//! `packages/engine`; about 2 minutes). CI runs them in the job `engine`.
 //! `--test-threads=1` is required: one test sets environment variables of the test process itself, and every test counts child processes.
 //! Ports 9921-9927 (plus `ASSIST_TEST_PORT_OFFSET` if set), one port per test, apart from the ports of the manual stub and of the translate tests.
 use crate::assist::{prepare_ask, AskRequest, AssistConfig, AssistHost, AssistMode, ChatMessage, Sink, StateMsg, Status, CODE_CANCELLED, CODE_INTERRUPTED};
