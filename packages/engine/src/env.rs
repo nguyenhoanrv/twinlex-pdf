@@ -15,9 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::Path;
-use std::sync::LazyLock;
 
-use regex::Regex;
+use twinlex_contracts::env_file;
 
 use crate::redact::{is_secret_name, log, register_secret};
 
@@ -33,9 +32,6 @@ pub const API_BASE_VAR: &str = "TWINLEX_API_BASE";
 /// What names the server of Azure `OpenAI`, and the key that goes there.
 const AZURE_ADDRESS_VARS: [&str; 2] = ["AZURE_OPENAI_BASE_URL", "AZURE_OPENAI_RESOURCE_NAME"];
 const AZURE_KEY_VAR: &str = "AZURE_OPENAI_API_KEY";
-
-static LINE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$").expect("a valid pattern"));
 
 /// A copy of the environment, so that a key from the file never becomes a variable of this process (and of every program it starts).
 #[derive(Clone, Default)]
@@ -147,12 +143,9 @@ impl Env {
 
     /// Adds the `KEY=value` lines of a file; a variable that is already there, or came earlier in the file, keeps its value.
     pub fn load_file(&mut self, path: &Path) -> io::Result<()> {
-        for line in std::fs::read_to_string(path)?.split(['\n', '\r']) {
-            let Some(found) = LINE.captures(line) else { continue };
-            let (name, value) = (&found[1], &found[2]);
-            let quoted = ['"', '\''].iter().find_map(|quote| value.strip_prefix(*quote)?.strip_suffix(*quote));
+        for (name, value) in env_file::variables(&std::fs::read_to_string(path)?) {
             if !self.contains(name) {
-                self.set(name, quoted.unwrap_or(value));
+                self.set(name, value);
             }
         }
         Ok(())

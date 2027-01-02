@@ -10,7 +10,9 @@
 mod generated;
 
 pub mod cjk;
+pub mod env_file;
 pub mod own_files;
+pub mod source_lang;
 pub mod term_match;
 
 pub use generated::*;

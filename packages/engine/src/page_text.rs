@@ -6,8 +6,7 @@ use mupdf::TextPageFlags;
 
 use crate::file_errors::open_pdf;
 
-/// A page with fewer characters is a picture.
-pub const MIN_CHARS: usize = 50;
+pub use twinlex_contracts::source_lang::MIN_CHARS;
 
 /// The text of each page, line by line.
 pub fn read(pdf: &Path) -> Result<Vec<String>, mupdf::Error> {

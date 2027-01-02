@@ -8,6 +8,7 @@
 
 use crate::backend::Backend;
 use crate::accounts::{self, AccountState};
+use crate::contracts::env_file;
 use crate::contracts::model_catalog::{ProviderInfo, ProviderInfoAuth};
 use crate::provider_table::{is_provider_var, provider_of};
 use crate::translate::normalize_model;
@@ -86,30 +87,11 @@ pub struct EnvCheck {
     pub unverified: Vec<String>,
 }
 
-/// Reads `KEY=value` like the core's `Env::load_file`: skips empty lines and `#` lines, accepts `export `, strips one pair of surrounding quotes.
-/// A variable that appears several times keeps its first value (the core does not overwrite variables already loaded).
+/// The variables of a configuration file, as the core reads them.
 pub(crate) fn parse_env(text: &str) -> HashMap<String, String> {
     let mut vars = HashMap::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let body = trimmed.strip_prefix("export").filter(|rest| rest.starts_with(char::is_whitespace)).map(str::trim_start).unwrap_or(trimmed);
-        let Some((key, value)) = body.split_once('=') else {
-            continue;
-        };
-        let key = key.trim_end();
-        let valid_key = key.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !valid_key {
-            continue;
-        }
-        let mut value = value.trim();
-        let bytes = value.as_bytes();
-        if bytes.len() >= 2 && bytes[0] == bytes[bytes.len() - 1] && (bytes[0] == b'"' || bytes[0] == b'\'') {
-            value = &value[1..value.len() - 1];
-        }
-        vars.entry(key.to_string()).or_insert_with(|| value.to_string());
+    for (name, value) in env_file::variables(text) {
+        vars.entry(name.to_owned()).or_insert_with(|| value.to_owned());
     }
     vars
 }

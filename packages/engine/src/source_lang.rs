@@ -1,70 +1,19 @@
-//! The language of the document: English or Japanese; the translation is always Vietnamese.
-//!
-//! It is found once, at the start of a translation, by the share of kana and kanji among the letters of the text. The app follows the same
-//! rule for what it shows; both are tested with packages/contracts/fixtures/source-lang-cases.json.
+//! The language of the document: English or Japanese; the translation is always Vietnamese. It is found once, at the start of a translation.
 
 use std::collections::BTreeSet;
-use std::sync::LazyLock;
 
-use regex::Regex;
-
-use crate::page_text::MIN_CHARS;
-
-pub const ENGLISH: &str = "en";
-pub const JAPANESE: &str = "ja";
-
-/// Fewer letters are not enough evidence.
-const MIN_LETTERS: usize = 200;
-const SAMPLE_PAGES: usize = 10;
-/// Kana among all letters.
-const KANA_SHARE: f64 = 0.05;
-/// Kana and kanji among all letters.
-const CJK_SHARE: f64 = 0.2;
-
-static KANA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Hiragana}\p{Katakana}ー]").expect("a valid pattern"));
-static HAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Han}").expect("a valid pattern"));
-static LATIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Latin}").expect("a valid pattern"));
+use twinlex_contracts::source_lang::{self, Letters, has_text};
+pub use twinlex_contracts::source_lang::{Detection, ENGLISH, JAPANESE};
 
 /// The language cannot be told; the message is meant for the user.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[error("{0}")]
 pub struct SourceLangError(pub &'static str);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Detection {
-    Language(&'static str),
-    /// With the number of letters there are.
-    TooFewLetters(usize),
-    /// Many Han characters but almost no kana: Chinese, or something else.
-    OtherCjk,
-}
-
-pub fn detect(text: &str) -> Detection {
-    let count = |script: &Regex| script.find_iter(text).count();
-    let (kana, han) = (count(&KANA), count(&HAN));
-    let letters = kana + han + count(&LATIN);
-    let is_share = |part: usize, share: f64| part as f64 >= share * letters as f64;
-    match () {
-        () if letters < MIN_LETTERS => Detection::TooFewLetters(letters),
-        () if !is_share(kana + han, CJK_SHARE) => Detection::Language(ENGLISH),
-        () if is_share(kana, KANA_SHARE) => Detection::Language(JAPANESE),
-        () => Detection::OtherCjk,
-    }
-}
-
 /// Looks at the chosen pages (`None`: all) that have text, until there are enough letters.
 pub fn detect_pages(pages: &[String], selected: Option<&BTreeSet<usize>>) -> Detection {
     let chosen = pages.iter().enumerate().filter(|(index, _)| selected.is_none_or(|selected| selected.contains(index)));
-    let (mut text, mut found) = (String::new(), Detection::TooFewLetters(0));
-    for (_, page) in chosen.filter(|(_, page)| page.trim().chars().count() >= MIN_CHARS).take(SAMPLE_PAGES) {
-        text += page;
-        text.push('\n');
-        found = detect(&text);
-        if !matches!(found, Detection::TooFewLetters(_)) {
-            break;
-        }
-    }
-    found
+    source_lang::detect_pages(chosen.filter_map(|(_, page)| Letters::of_page(page)))
 }
 
 pub fn name(lang: &str) -> &'static str {
@@ -95,16 +44,7 @@ pub fn core_table(lang: &str) -> &'static str {
 
 /// The language of pages that are pictures: `read` gives the text of one. Only the first ones are read.
 pub fn detect_pictures(pages: &[usize], mut read: impl FnMut(usize) -> anyhow::Result<String>) -> anyhow::Result<Detection> {
-    let (mut text, mut found) = (String::new(), Detection::TooFewLetters(0));
-    for page in pages.iter().take(SAMPLE_PAGES) {
-        text += &read(*page)?;
-        text.push('\n');
-        found = detect(&text);
-        if !matches!(found, Detection::TooFewLetters(_)) {
-            break;
-        }
-    }
-    Ok(found)
+    source_lang::try_detect_pages(pages.iter().map(|page| read(*page).map(|text| Letters::of(&text))))
 }
 
 /// The language to translate from, and how it was found. `log` tells the user when it is only assumed. `read_pictures` gets the
@@ -120,7 +60,7 @@ pub fn resolve(
         return Ok((lang, "chọn tay"));
     }
     let (pictures, with_text): (Vec<usize>, Vec<usize>) =
-        (0..pages.len()).filter(|page| selected.is_none_or(|selected| selected.contains(page))).partition(|page| pages[*page].trim().chars().count() < MIN_CHARS);
+        (0..pages.len()).filter(|page| selected.is_none_or(|selected| selected.contains(page))).partition(|page| !has_text(&pages[*page]));
     let mut found = detect_pages(pages, selected);
     let mut is_read = false;
     if let (Detection::TooFewLetters(_), false, Some(read_pictures)) = (found, pictures.is_empty(), read_pictures)
@@ -150,19 +90,6 @@ mod tests {
     use super::*;
 
     const LATIN_TEXT: &str = "The method sends each paragraph to a small model. ";
-
-    #[test]
-    fn the_shared_cases() {
-        let cases: serde_json::Value =
-            serde_json::from_str(include_str!("../../contracts/fixtures/source-lang-cases.json")).unwrap();
-        for case in cases["cases"].as_array().unwrap() {
-            let found = match detect(case["text"].as_str().unwrap()) {
-                Detection::Language(lang) => Some(lang),
-                _ => None,
-            };
-            assert_eq!(found, case["expect"].as_str(), "{}", case["name"]);
-        }
-    }
 
     #[test]
     fn pages_are_read_until_there_is_enough() {
@@ -203,7 +130,7 @@ mod tests {
             read += 1;
             Ok("abc".into())
         });
-        assert_eq!((few.unwrap(), read), (Detection::TooFewLetters(30), SAMPLE_PAGES), "only the first pages");
+        assert_eq!((few.unwrap(), read), (Detection::TooFewLetters(30), source_lang::SAMPLE_PAGES), "only the first pages");
     }
 
     #[test]

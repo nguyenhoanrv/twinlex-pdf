@@ -3,10 +3,11 @@
 
 use std::path::Path;
 
+use desktop_core::contracts::source_lang::{Letters, detect_pages};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, SharedString, Task};
 
-use super::source_lang::{Guess, Scripts, guess_pages};
+use super::source_lang::Guess;
 use crate::reader::document::Document;
 use crate::reader::outline::{Chapter, chapters};
 
@@ -17,19 +18,19 @@ pub struct Contents {
     /// 0 until the file is open.
     pages: usize,
     chapters: Vec<Chapter>,
-    /// Characters and scripts of the first pages.
-    counts: Vec<(usize, Scripts)>,
+    /// Characters of the first pages, and the letters of those with text.
+    counts: Vec<(usize, Option<Letters>)>,
     failure: Option<SharedString>,
     _reading: Task<()>,
 }
 
-fn count(document: &Document, page: usize) -> (usize, Scripts) {
+fn count(document: &Document, page: usize) -> (usize, Option<Letters>) {
     // A page that cannot be read counts as a picture.
     let text = document.page_text(page).unwrap_or_else(|error| {
         eprintln!("page {}: cannot read its text: {error:#}", page + 1);
         String::new()
     });
-    (text.chars().count(), Scripts::of(&text))
+    (text.chars().count(), Letters::of_page(&text))
 }
 
 impl Contents {
@@ -102,7 +103,7 @@ impl Contents {
     }
 
     pub fn lang(&self) -> Guess {
-        guess_pages(self.counts.iter().copied())
+        detect_pages(self.counts.iter().filter_map(|(_, letters)| *letters)).into()
     }
 
     /// Any page has letters.

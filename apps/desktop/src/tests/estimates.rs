@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
+use desktop_core::contracts::source_lang::{Detection, ENGLISH, JAPANESE};
 use desktop_core::sidecar_files::{RunKind, RunRecord, RunStatus};
-use serde_json::Value;
 
 use crate::page_set::PageSet;
 use crate::translate::estimate::{Amount, Basis, Estimate, wall_seconds};
 use crate::translate::page_input;
-use crate::translate::source_lang::{Guess, Lang, Scripts, guess, guess_pages};
+use crate::translate::source_lang::{Guess, Lang};
 
 const M: &str = "openrouter/deepseek/deepseek-chat";
 
@@ -176,22 +176,8 @@ fn pages_typed_by_the_user() {
 }
 
 #[test]
-fn the_language_is_guessed_like_the_core_does() {
-    let cases: Value = serde_json::from_str(include_str!("../../../../packages/contracts/fixtures/source-lang-cases.json")).unwrap();
-    let cases = cases["cases"].as_array().unwrap();
-    for case in cases {
-        let found = match guess(Scripts::of(case["text"].as_str().unwrap())) {
-            Guess::Lang(lang) => Some(lang.code()),
-            _ => None,
-        };
-        assert_eq!(found, case["expect"].as_str(), "{}", case["name"]);
-    }
-    let chinese = cases.iter().find(|case| case["name"].as_str().unwrap().starts_with("kanji only")).unwrap();
-    assert_eq!(guess(Scripts::of(chinese["text"].as_str().unwrap())), Guess::OtherCjk);
-    assert_eq!(Scripts::of("APIの設計ー"), Scripts { kana: 2, kanji: 2, latin: 3 });
-    // Pages with a few characters say nothing.
-    let ja = Scripts::of(cases[0]["text"].as_str().unwrap());
-    assert_eq!(guess_pages([(10, Scripts::default()), (300, ja)]), Guess::Lang(Lang::Ja));
-    assert_eq!(guess_pages([(10, ja)]), Guess::Unknown);
+fn the_language_found_is_shown() {
+    let found = [Detection::Language(ENGLISH), Detection::Language(JAPANESE), Detection::TooFewLetters(9), Detection::OtherCjk].map(Guess::from);
+    assert_eq!(found, [Guess::Lang(Lang::En), Guess::Lang(Lang::Ja), Guess::Unknown, Guess::OtherCjk]);
     assert_eq!([None, Some("ja"), Some("fr")].map(Lang::of), [Lang::En, Lang::Ja, Lang::En]);
 }

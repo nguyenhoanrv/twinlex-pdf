@@ -51,8 +51,8 @@ cargo-typify into `.tools/` and the pinned rustfmt toolchain on first use. Outpu
 `packages/contracts/rust/src/generated/`. `make-corpus` and the tests need `python3` (standard library only).
 
 `rust/` is the crate `twinlex-contracts`: the generated types, and the text rules the app and the engine must apply the same way
-(`cjk`, `term_match`). `packages/desktop-core` (re-exported as `desktop_core::contracts`) and `packages/engine` both use it.
+(`cjk`, `term_match`, `source_lang`, `env_file`). `packages/desktop-core` (re-exported as `desktop_core::contracts`) and `packages/engine` both use it.
 
-`fixtures/` holds the cases that the tests of the app and of the engine both run, for rules that each has in code of its own:
-`pending-changes-cases.json`, `term-match-cases.json` (does a text contain a glossary term), `source-lang-cases.json` (English or
-Japanese) and `override-guard-cases.json` (may an edit be saved). `fold-cases.json` (search with and without accents) is read by the app only.
+`fixtures/` holds the cases of these rules: `term-match-cases.json` (does a text contain a glossary term) and `source-lang-cases.json`
+(English or Japanese). The tests of the app and of the engine both run `pending-changes-cases.json` and `override-guard-cases.json` (may an
+edit be saved), for rules that each has in code of its own. `fold-cases.json` (search with and without accents) is read by the app only.
