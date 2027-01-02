@@ -76,8 +76,8 @@ describe("definitions shared between schemas", () => {
 });
 
 describe("make-corpus", () => {
-  it("the committed corpus is what scripts/make-corpus.py writes", () => {
-    const proc = spawnSync("python3", [path.join(PKG, "scripts/make-corpus.py"), "--check"], { encoding: "utf8" });
+  it("the committed corpus is what tools/make-corpus.py writes", () => {
+    const proc = spawnSync("python3", [path.resolve(PKG, "../../tools/make-corpus.py"), "--check"], { encoding: "utf8" });
     assert.equal(proc.error, undefined, `cannot run python3: ${proc.error?.message}`);
     assert.equal(proc.status, 0, proc.stderr);
   });

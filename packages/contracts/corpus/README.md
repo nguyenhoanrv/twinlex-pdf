@@ -1,6 +1,6 @@
 # Corpus
 
-Synthetic files for every contract, written by `scripts/make-corpus.py` (do not edit by hand; `--check` and the tests
+Synthetic files for every contract, written by `tools/make-corpus.py` (do not edit by hand; `--check` and the tests
 fail when the files differ from the script). No real document, path or user data: paths are under `/data/papers/`.
 Each file is formatted like its writer formats it (see the script's docstring).
 

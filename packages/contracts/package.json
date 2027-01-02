@@ -10,7 +10,7 @@
   },
   "scripts": {
     "gen": "node scripts/gen.mjs",
-    "make-corpus": "python3 scripts/make-corpus.py",
+    "make-corpus": "python3 ../../tools/make-corpus.py",
     "test": "node --test \"test/*.test.mjs\" && cargo test --locked --manifest-path rust/Cargo.toml"
   },
   "devDependencies": {

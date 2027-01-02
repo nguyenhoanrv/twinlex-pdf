@@ -1,4 +1,4 @@
-"""Write the synthetic corpus of every contract: no real document, path or user data.
+"""Write the synthetic corpus of every contract in packages/contracts: no real document, path or user data.
 
   corpus/<schema>/*            files in the current format, and in older formats the schema still accepts
   corpus/<schema>/readable/*   older or partly broken files that the readers still open with their own rescue rules (an item
@@ -11,8 +11,8 @@ compact `serde_json::to_string` plus a newline for notes, chat and overrides, an
 `to_string_pretty` without a newline for recents. corpus/README.md says how each reader treats the `readable` and
 `corpus-invalid` files.
 
-  python3 packages/contracts/scripts/make-corpus.py            write the files
-  python3 packages/contracts/scripts/make-corpus.py --check    exit 1 when the committed files differ
+  python3 tools/make-corpus.py            write the files
+  python3 tools/make-corpus.py --check    exit 1 when the committed files differ
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ import json
 import sys
 from pathlib import Path
 
-PKG = Path(__file__).resolve().parents[1]
+PKG = Path(__file__).resolve().parents[1] / "packages/contracts"
 CORPUS_DIRS = ("corpus", "corpus-invalid")
 KEEP = {"README.md"}
 
@@ -588,9 +588,9 @@ def main(argv: list[str]) -> int:
     if argv == ["--check"]:
         diff = drift()
         if diff:
-            print("corpus differs from scripts/make-corpus.py:\n  " + "\n  ".join(diff), file=sys.stderr)
+            print("corpus differs from tools/make-corpus.py:\n  " + "\n  ".join(diff), file=sys.stderr)
             return 1
-        print("corpus matches scripts/make-corpus.py")
+        print("corpus matches tools/make-corpus.py")
         return 0
     for rel in existing():
         (PKG / rel).unlink()
