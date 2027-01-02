@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use mupdf::pdf::PdfDocument;
@@ -629,17 +629,20 @@ const PAGES: [&[&str]; 4] = [
 /// once.
 fn translate_pages(workers: usize, resume: bool, broken: &'static str) -> (Vec<Option<Titles>>, Vec<Vec<String>>, usize) {
     let (inner, calls) = model_of(&[]);
-    let running = Arc::new(Mutex::new((0_usize, 0_usize)));
+    let running = Arc::new((Mutex::new((0_usize, 0_usize)), Condvar::new()));
     let counted = running.clone();
     let model: Model = Arc::new(move |prompt: &str| {
         {
-            let mut running = counted.lock().unwrap();
+            let (running, changed) = &*counted;
+            let mut running = running.lock().unwrap();
             running.0 += 1;
             running.1 = running.0.max(running.1);
+            changed.notify_all();
+            // the first request waits for a second one: on a busy machine that may take a while
+            drop(changed.wait_timeout_while(running, Duration::from_secs(20), |running| workers > 1 && running.1 < 2).unwrap());
         }
-        std::thread::sleep(Duration::from_millis(60));
         let answer = inner(prompt);
-        counted.lock().unwrap().0 -= 1;
+        counted.0.lock().unwrap().0 -= 1;
         if sources_of_batch(prompt).values().any(|source| source == broken) { Err(error("lỗi giả", "server")) } else { answer }
     });
     let home = tempfile::tempdir().unwrap();
@@ -649,7 +652,7 @@ fn translate_pages(workers: usize, resume: bool, broken: &'static str) -> (Vec<O
     let found = translate_parts(&pages, &translator, Path::new("none.csv"), "S", workers).unwrap();
     let mut calls = calls.lock().unwrap().clone();
     calls.sort();
-    let at_once = running.lock().unwrap().1;
+    let at_once = running.0.lock().unwrap().1;
     (found.into_iter().map(|page| page.map(|page| page.into_iter().collect())).collect(), calls, at_once)
 }
 
@@ -658,7 +661,8 @@ fn pages_are_translated_at_the_same_time_and_a_repeated_title_once() {
     let count = |calls: &[Vec<String>], title: &str| calls.iter().flatten().filter(|sent| *sent == title).count();
     let (one_by_one, calls, _) = translate_pages(1, true, "");
     let (together, same_calls, at_once) = translate_pages(4, true, "");
-    assert!(one_by_one.iter().all(Option::is_some) && at_once > 1);
+    assert!(one_by_one.iter().all(Option::is_some), "{one_by_one:?}");
+    assert!(at_once > 1);
     assert_eq!((&together, &same_calls), (&one_by_one, &calls));
     assert_eq!((count(&calls, "Exercises"), count(&calls, "Summary")), (1, 1));
 
