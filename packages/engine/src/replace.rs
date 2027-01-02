@@ -157,7 +157,8 @@ mod tests {
         let place = folder.path().join("z");
         let held = std::fs::File::options().read(true).share_mode(1).open(&place).unwrap();
         let error = replace_all(&files, &folder.path().join("kept")).unwrap_err();
-        assert!(error.to_string().starts_with("z đang được chương trình khác mở"), "{error}");
+        let text = error.to_string();
+        assert!(text.starts_with("z đang được ") && text.contains(" mở nên không thay được"), "{text}");
         assert_eq!(crate::file_errors::code_of(&error).as_deref(), Some("file_access"));
         assert_eq!(read(folder.path(), "a").as_deref(), Some("old a"));
         drop(held);

@@ -53,10 +53,22 @@ pub fn rename_over(file: &Path, place: &Path) -> io::Result<()> {
 pub fn not_replaced(error: &io::Error, place: &Path, more: &str) -> io::Error {
     let name = place.file_name().unwrap_or_default().display();
     if is_held(error) {
-        let why = format!("{name} đang được chương trình khác mở nên không thay được: hãy đóng chương trình đó rồi thử lại{more}");
+        let who = holders(place).unwrap_or_else(|| "chương trình khác".into());
+        let why = format!("{name} đang được {who} mở nên không thay được: hãy đóng chương trình đó rồi thử lại{more}");
         return io::Error::new(io::ErrorKind::PermissionDenied, why);
     }
     io::Error::new(error.kind(), format!("không thay được {name}: {error}{more}"))
+}
+
+/// The programs that have the file open, where the system tells.
+#[cfg(windows)]
+fn holders(file: &Path) -> Option<String> {
+    Some(crate::file_holders::names(file).join(", ")).filter(|names| !names.is_empty())
+}
+
+#[cfg(not(windows))]
+fn holders(_: &Path) -> Option<String> {
+    None
 }
 
 /// Deletes a file that may not be there.
