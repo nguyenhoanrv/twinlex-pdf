@@ -67,5 +67,5 @@ jobs:
         run: |
           cargo build --release --locked --manifest-path apps/desktop/Cargo.toml
           # The feature that tools/build-core turns on for Linux.
-          cargo build --release --locked --manifest-path packages/engine/Cargo.toml ${{ runner.os == 'Linux' && '--features onnxruntime-beside' || '' }}
+          cargo test --no-run --release --locked --manifest-path packages/engine/Cargo.toml --test runs ${{ runner.os == 'Linux' && '--features onnxruntime-beside' || '' }}
           cargo install cargo-packager --version 0.11.8 --locked

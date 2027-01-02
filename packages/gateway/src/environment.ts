@@ -18,6 +18,9 @@ const KEPT = new Set([
 ]);
 const PROVIDER_VARS = new Set(PROVIDERS.flatMap((p) => p.fields.map((f) => f.name)));
 
+/** This machine, in every spelling the HTTP clients know. */
+const THIS_MACHINE = "localhost,127.0.0.1,::1,[::1]";
+
 export type Environment = Record<string, string | undefined>;
 
 /** Removes every variable of `env` that is neither kept above nor a known provider variable named in TWINLEX_GATEWAY_ENV. */
@@ -30,6 +33,10 @@ export function cleanEnvironment(env: Environment): void {
   // The AWS SDK retries by itself and asks the EC2 metadata address for credentials; the caller retries, and a laptop has no such address.
   env.AWS_MAX_ATTEMPTS = "1";
   env.AWS_EC2_METADATA_DISABLED = "true";
+  // A proxy cannot reach a model server on this machine (Ollama, LM Studio). Bun would send it those calls too, and reads the lower-case name first.
+  const direct = env.no_proxy || env.NO_PROXY;
+  env.NO_PROXY = direct ? `${direct},${THIS_MACHINE}` : THIS_MACHINE;
+  env.no_proxy = env.NO_PROXY;
 }
 
 /** The values of `env` that must never appear in a message. */

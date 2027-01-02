@@ -6,7 +6,7 @@ Dynamic int8 quantization of the fp32 `onnx/model.onnx` of intfloat/multilingual
 `model_qint8_avx512_vnni.onnx` it does not depend on AVX512-VNNI, and it indexes a
 634-page book about 1.8x faster on arm64.
 
-    uv run --with onnx python tools/eval/quantize-embedding-model.py model.onnx model-int8.onnx
+    uv run --project tools/eval --group quantize python tools/eval/quantize-embedding-model.py model.onnx model-int8.onnx
 """
 
 import sys

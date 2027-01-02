@@ -37,7 +37,8 @@ indexmap = "2"
 jpeg-encoder = "0.7"
 log = "0.4"
 lopdf = { version = "0.45", default-features = false }
-mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "img"] }
+# bundled-fonts-droid: without it the text of a Chinese, Japanese or Korean font that is not in the PDF is read and drawn as Latin letters
+mupdf = { version = "=0.8.0", default-features = false, features = ["base14-fonts", "bundled-fonts-droid", "img"] }
 npyz = { version = "0.9", default-features = false, features = ["half"] }
 # The release whose ONNX Runtime was compared with the Python core's; see src/onnx.rs for how it is set up.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["api-31", "download-binaries", "std", "tls-rustls"] }

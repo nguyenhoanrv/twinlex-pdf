@@ -69,6 +69,17 @@ fn check_and_catalog_print_one_line() {
     assert_eq!(serde_json::from_str::<Value>(&stdout).unwrap()["ok"], false);
 }
 
+#[test]
+fn the_help_lists_what_this_engine_does() {
+    for help in ["--help", "-h"] {
+        let (code, stdout, stderr) = run(&[help]);
+        assert_eq!((code, stderr.as_str()), (Some(0), ""));
+        let commands = stdout.split_once("Commands:").unwrap().1.split_once("Options:").unwrap().0;
+        let names: Vec<&str> = commands.lines().filter_map(|line| line.split_whitespace().next()).collect();
+        assert_eq!(names, ["annotate", "assist", "catalog", "check", "glossary", "ocr", "translate"], "{stdout}");
+    }
+}
+
 /// The app knows a core that is new enough by this text.
 #[test]
 fn the_help_of_translate_needs_no_python() {
@@ -80,11 +91,9 @@ fn the_help_of_translate_needs_no_python() {
 /// The commands this engine does not know run in the repository's Python core.
 #[test]
 fn another_command_runs_in_the_python_core() {
-    let (code, stdout, stderr) = run(&["glossary", "--help"]);
-    assert!(code == Some(0) && stdout.contains("--core"), "{stderr}");
-    assert!(stderr.starts_with("lõi Python chạy lệnh glossary\n"), "{stderr}");
-    let (code, stdout, _) = run(&["--help"]);
-    assert!(code == Some(0) && stdout.contains("translate") && stdout.contains("annotate"));
+    let (code, stdout, stderr) = run(&["proxy", "--help"]);
+    assert!(code == Some(0) && stdout.contains("--dump"), "{stderr}");
+    assert!(stderr.starts_with("lõi Python chạy lệnh proxy\n"), "{stderr}");
     assert_eq!(run(&["khong-co"]).0, Some(2));
     assert_eq!(run(&["translate", "/khong-co.pdf", "--progress-json"]).0, Some(1));
 }
@@ -265,7 +274,7 @@ fn a_killed_engine_leaves_no_gateway_and_no_key_in_a_command_line() {
     for signal in [libc::SIGKILL, libc::SIGTERM] {
         let mut command = twinlex(&["check", "--env-file", config.path().to_str().unwrap()]);
         // A proxy set for the system must get neither the calls to the gateway nor those to a server of this machine.
-        command.envs([("HTTP_PROXY", "http://127.0.0.1:1"), ("ALL_PROXY", "http://127.0.0.1:1"), ("NO_PROXY", "127.0.0.1")]);
+        command.envs([("HTTP_PROXY", "http://127.0.0.1:1"), ("ALL_PROXY", "http://127.0.0.1:1"), ("NO_PROXY", ""), ("no_proxy", "")]);
         let mut engine = command.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let call = (0..300).find_map(|_| {
             std::thread::sleep(Duration::from_millis(50));
@@ -362,17 +371,18 @@ fn a_python_core_that_does_not_start_is_an_error() {
     assert!(String::from_utf8(out.stderr).unwrap().lines().last().unwrap().starts_with("lỗi: không chạy được lõi Python"));
 }
 
-/// Reading a long document to choose the engine takes seconds; here it never ends, as nobody writes into the pipe.
+/// Reading a long document takes seconds before anything else happens. Here it never ends: the result of the translation is a pipe that
+/// nobody writes into.
 #[cfg(unix)]
 #[test]
-fn a_run_can_be_stopped_while_its_engine_is_chosen() {
+fn a_run_can_be_stopped_while_it_still_reads() {
     let folder = tempfile::tempdir().unwrap();
-    let pdf = folder.path().join("a.pdf");
-    assert!(Command::new("mkfifo").arg(&pdf).status().unwrap().success());
+    let (pdf, out, result) = (format!("{REPOSITORY}/tools/golden/fixtures/text.pdf"), folder.path(), folder.path().join("result.json"));
+    assert!(Command::new("mkfifo").arg(&result).status().unwrap().success());
     for signal in [libc::SIGTERM, libc::SIGINT] {
-        let mut command = twinlex(&["translate", pdf.to_str().unwrap(), "--progress-json"]);
+        let mut command = twinlex(&["translate", &pdf, "--out", out.to_str().unwrap(), "--rebuild", "--progress-json"]);
         let mut engine = command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
-        let _document = std::fs::File::options().write(true).open(&pdf).unwrap(); // returns once the engine reads it
+        let _result = std::fs::File::options().write(true).open(&result).unwrap(); // returns once the engine reads it
         // SAFETY: the process is a child that has not been waited for.
         unsafe { libc::kill(engine.id().try_into().unwrap(), signal) };
         let mut events = String::new();
@@ -390,7 +400,7 @@ fn a_package_without_the_python_core_says_so() {
     std::fs::remove_file(core.path().join("launch.py")).unwrap();
     let run = |args: &[&str]| Command::new(core.path().join("bin/twinlex")).args(args).output().unwrap();
     assert!(run(&["translate", "--help"]).status.success());
-    let out = run(&["glossary", "x.pdf"]);
+    let out = run(&["proxy"]);
     let log = String::from_utf8(out.stderr).unwrap();
     assert_eq!((out.status.code(), log.lines().last().unwrap().contains("không có lõi Python")), (Some(1), true), "{log}");
 }

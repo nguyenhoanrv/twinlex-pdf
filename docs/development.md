@@ -168,12 +168,11 @@ cargo test --test runs -- rebuild::                # one subject
 ```
 
 They cost no API: models and downloads are answered by small servers inside the tests. `tests/command.rs` runs the executable itself,
-also for a command handed to the Python core (played by a script). One test needs the real embedding model in `~/.cache/twinlex/embed`:
-`cargo test the_real_model -- --ignored`. `uv run python tools/eval/book-retrieval.py --engine rust` scores the search in a book on a
+also for a command handed to the Python core (played by a script). `uv run python tools/eval/book-retrieval.py --engine rust` scores the search in a book on a
 question set, `--engine python` the Python core's, both without a model call.
 
 ONNX Runtime is linked into the executable: the crate `ort` downloads it when it is first compiled. That build needs glibc 2.38, so on an
-older Linux compile with `--features onnxruntime-beside` and put Microsoft's `libonnxruntime.so` next to the executable, as `build-core.py`
+older Linux compile with `--features onnxruntime-beside` and put Microsoft's `libonnxruntime.so` next to the executable, as `build.ts`
 does (`src/onnx.rs`).
 
 `tests/runs/` starts the command as the app does, on synthetic documents, with a stand-in for the model provider (`tests/runs/stub.rs`), so
@@ -183,7 +182,7 @@ nothing is paid for. The layout model is downloaded when it is missing. Two tran
 After an intended change, look at the difference, then record it with `INSTA_UPDATE=always cargo test --test runs -- golden::`.
 
 With `TWINLEX_PACKAGE=FOLDER` the same tests run the command of a built core, and `-- --ignored packaged` checks that the folder is complete
-and runs on a machine that has nothing else. `bun tools/build-core/build.ts` builds such a core without Python; the app does not use it yet.
+and runs on a machine that has nothing else (see [Bundled core](#bundled-core)).
 
 The Python core's tests of whole translations can start the engine instead of the Python core too; those for images, scans and Japanese have
 no successor in `tests/runs/` yet:
@@ -195,8 +194,14 @@ TWINLEX_TEST_ENGINE=rust uv run pytest packages/core/tests/test_progress_json.py
 
 Only the tests that start the command `twinlex` change.
 
-Reading pictures is tested with the real engines by hand, because CI has neither the models nor Apple Vision. The first translation of a scan
-downloads the models; a Mac tests both engines: `cargo test --lib reading:: -- --ignored`.
+The unit tests that need the downloaded models are ignored by default. CI gets the models first, and so can you:
+
+```bash
+cargo run --example get_downloads      # every model and font the engine may download, 290 MB
+cargo test --lib -- --ignored          # reading pictures (on a Mac also with Apple Vision), and the search in a book
+```
+
+`cargo run --example check_downloads` asks every address of those files whether it still serves them; a workflow does so every week.
 
 ## Desktop tests
 
@@ -231,7 +236,7 @@ generated `twinlex/contracts/` is excluded). Fix formatting with:
 cd packages/core && uv run ruff format . && uv run ruff check --fix .
 ```
 
-CI runs the core's lint and typecheck once, in the desktop job, which already has uv and node. The model gateway
+CI runs the core's lint and typecheck in the desktop job, and clippy over the engine in the engine job. The model gateway
 typechecks with `tsc`.
 
 [Biome](https://biomejs.dev) lints, formats and sorts the imports of the TypeScript and JavaScript (`packages/gateway`, `packages/contracts`),
@@ -275,63 +280,50 @@ transparent corners and a margin. To make them again: `npx tauri icon icons/sour
 ### Installing a local build
 
 ```bash
-uv run python tools/build-core/build-core.py            # at the root
+bun tools/build-core/build.ts            # at the root
 cd apps/desktop && cargo packager --release --formats app
 ditto "installers/Twinlex PDF.app" "/Applications/Twinlex PDF.app"   # macOS, with the app closed
 ```
 
 Delete `installers/Twinlex PDF.app` afterwards, or Launchpad shows two icons.
 
-The app carries that core in `Contents/Resources/core` (about 495 MB, about 195 MB compressed: the engine with ONNX Runtime, portable Python,
-libraries, the model gateway and BabelDOC fonts; models are downloaded on first use) and uses it before the repository's `uv run twinlex` and an
-install on PATH, so the repository can be moved or deleted after installing. To make the app run the repository's code,
-set the core path in Settings. The core must have `--progress-json` and the `assist` and `annotate` commands; older
-ones are skipped.
+The app carries that core in `Contents/Resources/core` (about 145 MB, 64 MB compressed: the engine with ONNX Runtime, the model gateway and
+the fonts; models are downloaded on first use) and uses it before the repository's and an install on PATH, so the repository can be moved or
+deleted after installing. To make the app run the repository's code, set the core path in Settings. The core must have `--progress-json` and
+the `assist` and `annotate` commands; older ones are skipped.
 
 ## Bundled core
 
 ```bash
-uv run python tools/build-core/build-core.py [OUT_DIR]               # default OUT_DIR: packages/core/dist/core (not committed)
-uv run python tools/build-core/checks/bundled-core-check.py --trace  # every command of the bundled core in a clean, offline environment
+bun tools/build-core/build.ts [FOLDER] [--max-packed-mb N]    # default FOLDER: packages/engine/dist/core (not committed)
+TWINLEX_PACKAGE=FOLDER cargo test --manifest-path packages/engine/Cargo.toml --test runs -- --ignored packaged
 ```
 
-- `build-core.py` builds the core for Apple-silicon macOS, Windows x64 or Linux from the engine (`bin/twinlex`, compiled here, so it needs Rust), uv's portable Python, the libraries in
-  `uv.lock`, the model gateway (compiled here, so it needs Bun and `npm install`), the BabelDOC fonts, and the launcher `launch.py` copied from
-  `tools/build-core/core-launch.py`. It needs the network while building and prints the size of each part. Its only
-  argument is the output directory, so do not pass `--help`. A core runs only on the platform that built it.
-- The bundled core carries no Python bytecode: the first translation is about 3 seconds slower while it compiles into
-  `~/Library/Caches/twinlex/pycache` (Windows: `%LOCALAPPDATA%\twinlex\pycache`; about 60 MB); later runs
-  are normal.
-- The layout, OCR and embedding models are downloaded into `packages/core/.build-cache/home` for the check only, not put into the core.
-  `bundled-core-check.py` first runs without them and without network, on a user folder as version 0.4.10 left it.
-- On Linux the engine loads `bin/libonnxruntime.so`, which `build-core.py` takes from Microsoft's release (version and sha256 are fixed
-  there); on macOS and Windows ONNX Runtime is part of `bin/twinlex`.
-- libpython and the libonnxruntime of the Python package are removed only when no binary links to them: some builds of uv's portable Python need libpython,
-  others do not.
-- The check fails when two files over 1 MB are identical, when a symlink leads nowhere
-  and, on macOS, when any symlink is left (an installer holds a copy of its target). `--max-packed-mb`
-  fails it when the core grows past a limit.
-- The fonts are trimmed (see [architecture.md](architecture.md#pipeline)).
+- `build.ts` builds the core for the platform it runs on. Its head says what goes into the folder, and it prints the size of each part. The
+  second command checks that nothing is missing and nothing else is there, and runs every command as on a machine without a network that has only
+  the app. `TWINLEX_PACKAGE` needs an absolute path.
+- Downloads are kept in `packages/engine/.build-cache`.
+- On Linux the engine loads `bin/libonnxruntime.so`, which `build.ts` takes from Microsoft's release (version and sha256 are fixed there); on
+  macOS and Windows ONNX Runtime is part of `bin/twinlex`. `build.ts` fails when a file needs a glibc newer than 2.35.
+- `THIRD-PARTY-NOTICES.md` names the code, models and fonts of others that the engine uses; it is the file of the same name in `packages/engine`.
 - The gateway goes to `gateway/`, with `THIRD-PARTY-LICENSES.txt`: Bun's own notice, the full LGPL texts for the libraries Bun links
   (JavaScriptCore, tinycc) and the license of every npm package inside. `packages/gateway/scripts/licenses.ts` writes it and
   fails when a package has no text; the copies in `packages/gateway/THIRD-PARTY-LICENSES/` have to be checked whenever `.bun-version`
   or pi-ai changes.
 - Never run `strip` or `patchelf` on the gateway: an executable compiled by Bun no longer starts after it. `linuxdeploy` does that when
   an AppImage is made, so set `PATCHELF` to `tools/build-core/linuxdeploy-patchelf.sh` when you build one outside CI.
-- After every upgrade of pdf2zh_next or BabelDOC, run `bundled-core-check.py --trace`: it runs every
-  command of the bundled core in a clean environment with the network blocked, and lists the packages no path loads, so
-  the trim list in `build-core.py` does not cut something needed.
 
 ## Installers
 
 `.github/workflows/build.yml` makes the `.dmg` on `macos-15`, the NSIS installer on `windows-latest`, and an `AppImage` and a `.deb` on
 `ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (arm64), with [cargo-packager](https://github.com/crabnebula-dev/cargo-packager) configured in
 `apps/desktop/Cargo.toml`. It runs on a pull request that touches what goes into the installers, by hand (Run workflow in the Actions tab) and
-on a `v*` tag. Linux is built on the oldest system the release supports (glibc 2.35); `glibc-baseline.py` fails the job if the core needs a
+on a `v*` tag. Linux is built on the oldest system the release supports (glibc 2.35); `build.ts` fails the job if the core needs a
 newer one. Each installer is built on its own platform, because the core runs only where it was built.
 
-On each platform the job builds the core, runs `bundled-core-check.py --trace`, packages the app, opens it, and on Windows and Linux installs
-it over 0.4.10 as the updater of that version does. Another job tests and lints the app and the engine on macOS and Windows; Linux is in `ci.yml`.
+On each platform the job builds the core, checks it, packages the app, checks the core inside the package again, looks for Python in it, opens
+the app, and on Windows and Linux installs it over 0.4.10 as the updater of that version does. The setup program of Windows first deletes the
+`core` folder of the version that is there (`preinstall-section` in `apps/desktop/Cargo.toml`), because it otherwise only writes over files. Another job tests and lints the app and the engine on macOS and Windows; Linux is in `ci.yml`.
 
 `.github/workflows/warm-rust-cache.yml` compiles the Rust dependencies of the app and of the engine on `main` when a `Cargo.lock` changes and every three days, because
 a tag's run can only read caches made on `main` or by the same tag. `build.yml` finds them only while both files use the same runners, the same
@@ -401,7 +393,8 @@ owner may bypass it only when merging a pull request.
 ## Evaluation
 
 The blind evaluation and the seeded-error test of the review pass are in `tools/eval/` (for example
-`uv run python tools/eval/review-seeded.py`). These call a real model and cost money. Their results are
+`uv run --project tools/eval python tools/eval/review-seeded.py`; the folder has an environment of its own). These call a real model and
+cost money. Their results are
 working notes kept outside git.
 
 ## Documentation links

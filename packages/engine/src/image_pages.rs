@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use mupdf::{ColorParams, Colorspace, Device, Error, Image, Matrix, NativeDevice, Rect};
 
 use crate::file_errors::open_pdf;
-use crate::page_text::MIN_CHARS;
+use crate::page_text::{MIN_CHARS, count_chars};
 
 /// Of the page's area.
 const MIN_COVERAGE: f64 = 0.6;
@@ -77,6 +77,17 @@ pub fn find(pdf: &Path, counts: &[usize]) -> Result<Vec<ImagePage>, Error> {
         }
     }
     Ok(found)
+}
+
+/// Which of `pages`, which have almost no text, to read for the language of the document. An empty page has nothing to read; in a document
+/// without any text the letters may be drawn as shapes, so there all of them count.
+pub fn to_read_for_language(pdf: &Path, text: &[String], pages: &[usize], others_have_text: bool) -> Result<Vec<usize>, Error> {
+    let mut pages = pages.to_vec();
+    if others_have_text {
+        let pictures = find(pdf, &count_chars(text))?;
+        pages.retain(|page| pictures.iter().any(|picture| picture.index == *page));
+    }
+    Ok(pages)
 }
 
 #[cfg(test)]

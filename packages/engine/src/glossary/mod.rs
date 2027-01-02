@@ -97,13 +97,13 @@ pub fn rows_for_requests(path: &Path) -> io::Result<GlossaryRows> {
 }
 
 /// Everything that changes the result of this pass. `pages` is the user's text for them, `core` the table of the field.
-pub fn fingerprint(pdf_sha256: &str, pages: Option<&str>, core: &str, model: &str, source_lang: &str) -> Value {
+pub fn fingerprint(pdf_sha256: &str, pages: Option<&str>, core: &str, model: &str, review: bool, source_lang: &str) -> Value {
     let mut fingerprint = json!({
         "pdf_sha256": pdf_sha256,
         "pages": pages.filter(|pages| !pages.is_empty()),
         "core_sha256": sha256_hex(core.as_bytes()),
         "model": model,
-        "review": true,
+        "review": review,
         "chunk_tokens": CHUNK_TOKENS,
         "version": VERSION,
     });
@@ -178,6 +178,8 @@ pub struct Job<'a> {
     pub out: &'a Path,
     pub model: &'a dyn Ask,
     pub workers: usize,
+    /// Whether the model checks the terms it found.
+    pub review: bool,
     pub source_lang: &'a str,
     /// Summary and chunks of an earlier run are taken from here, and new ones added.
     pub resume: Option<&'a Resume>,
@@ -220,7 +222,7 @@ impl Job<'_> {
         let mut merged = merge(&raw, &document, &core);
         let (absent, in_core, count) = (merged.absent, merged.in_core, merged.entries.len());
         log(format!("sau gộp: {count} mục ({in_core} trùng bảng ngành, bỏ {absent} mục không có trong văn bản)"));
-        let changes = self.review(&mut merged.entries, &core, &domain, &summary)?;
+        let changes = if self.review { self.check_terms(&mut merged.entries, &core, &domain, &summary)? } else { Vec::new() };
         let last: Vec<&terms::Entry> = merged.entries.iter().filter(|entry| !entry.dropped).collect();
 
         let mut rows = Terms::new();
@@ -308,7 +310,7 @@ impl Job<'_> {
     }
 
     /// Lets the model check the document's own terms; the field's table is not up for review.
-    fn review(&self, entries: &mut [terms::Entry], core: &Terms, domain: &str, summary: &str) -> Result<Vec<Value>, GlossaryError> {
+    fn check_terms(&self, entries: &mut [terms::Entry], core: &Terms, domain: &str, summary: &str) -> Result<Vec<Value>, GlossaryError> {
         let mut own: Vec<&mut terms::Entry> = entries.iter_mut().filter(|entry| entry.is_of_document()).collect();
         if own.is_empty() {
             return Ok(Vec::new());

@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use babeldoc_engine::{Hooks, Stage};
 use serde_json::{Value, json};
@@ -17,6 +18,8 @@ use crate::glossary::GlossaryError;
 use crate::llm::LlmError;
 use crate::memory::Memory;
 use crate::tests::support::{TEXT_PDF, variables};
+
+mod downloads;
 
 /// The events of a run.
 #[derive(Clone, Default)]

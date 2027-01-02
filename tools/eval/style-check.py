@@ -1,7 +1,7 @@
 """Machine check of the scientific-writing rules on the sample-passage translations: hedging strength kept, both senses of "we",
 Figure/Table references.
 
-  uv run python tools/eval/style-check.py tools/eval/outputs/<name>.json [--source-lang en|ja]
+  uv run --project tools/eval python tools/eval/style-check.py tools/eval/outputs/<name>.json [--source-lang en|ja]
 
 Reads `tools/eval/passages.json` (source text) and a result file of `blind-eval.py translate` (the `translations` key). Only
 passages labelled in LABELS are checked. The rules check by keyword, so they can misfire: a failing passage must be read by hand

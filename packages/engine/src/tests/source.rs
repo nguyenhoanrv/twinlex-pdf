@@ -13,7 +13,7 @@ use crate::source::math_rules::fill;
 const SHORT: &str = "q 1 0 0 1 100 100 cm [] 0 d 0 J 0.398 w 0 0 m 20 0 l S Q";
 
 /// A PDF with one page for each content stream; `resources` makes what they use.
-fn write_pdf(path: &Path, size: [i64; 2], contents: &[&str], resources: impl Fn(&mut Document) -> Dictionary) {
+pub(super) fn write_pdf(path: &Path, size: [i64; 2], contents: &[&str], resources: impl Fn(&mut Document) -> Dictionary) {
     let mut document = Document::with_version("1.5");
     let pages = document.new_object_id();
     let resources = resources(&mut document);
@@ -36,7 +36,7 @@ fn write_pdf(path: &Path, size: [i64; 2], contents: &[&str], resources: impl Fn(
     document.save(path).unwrap();
 }
 
-fn font(name: &str) -> Dictionary {
+pub(super) fn font(name: &str) -> Dictionary {
     dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => name }
 }
 

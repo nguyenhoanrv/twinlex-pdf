@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use cargo_packager_resource_resolver::{PackageFormat, current_format, resources_dir};
-use desktop_core::{AppDirs, core_locator};
+use desktop_core::{AppDirs, core_locator, old_core_files};
 use gpui_kit::component::TitleBar;
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyWindowHandle, App, Bounds, Entity, WindowBounds, WindowOptions, px, size};
@@ -74,6 +74,7 @@ fn prepare(cx: &mut App) -> Result<()> {
     });
     Queue::global(cx).update(cx, |queue, cx| queue.read_runs(cx));
     Library::global(cx).update(cx, Library::read);
+    std::thread::spawn(old_core_files::remove_old_core_files);
     actions::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_window_closed(|cx, _| {

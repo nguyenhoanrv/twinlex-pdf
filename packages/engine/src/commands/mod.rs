@@ -4,6 +4,10 @@ pub mod annotate;
 pub mod assist;
 pub mod catalog;
 pub mod check;
+pub mod glossary;
+mod model_args;
+pub mod ocr;
+mod plain;
 pub mod translate;
 
 use std::ffi::OsString;
@@ -20,7 +24,7 @@ use crate::{Engine, engine_for};
 
 // What argparse, which reads the arguments of the other commands, allows too: a shortened option, and one given twice.
 #[derive(Parser)]
-#[command(name = "twinlex", version, infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
+#[command(name = "twinlex", version, about = "Dịch PDF sang tiếng Việt và làm việc với bản dịch", infer_long_args = true, args_override_self = true, disable_help_subcommand = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -37,6 +41,10 @@ enum Command {
     Catalog(catalog::Args),
     /// kiểm file cấu hình và kết nối tới model bằng một yêu cầu rẻ nhất; in một dòng JSON {ok, model, latency_s, price_known, error}
     Check(check::Args),
+    /// chỉ rút và soát bảng thuật ngữ của một PDF, không dịch
+    Glossary(glossary::Args),
+    /// OCR một PDF scan thành PDF có lớp chữ nằm trên ảnh
+    Ocr(ocr::Args),
     /// dịch PDF sang tiếng Việt, giữ nguyên bố cục
     Translate(Box<translate::Args>),
 }
@@ -107,6 +115,8 @@ pub fn run(args: &[OsString], cancel: &CancellationToken) -> i32 {
             Ok(runtime) => (runtime.block_on(catalog::run(args, variables)), true),
             Err(e) => (Err(e.to_string()), false),
         },
+        Command::Glossary(args) => return glossary::run(args, variables, cancel),
+        Command::Ocr(args) => return ocr::run(args, cancel),
         Command::Translate(args) => return translate::run(args, variables, cancel),
         Command::Check(args) => match runtime() {
             Ok(runtime) => {
@@ -129,6 +139,19 @@ pub fn run(args: &[OsString], cancel: &CancellationToken) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The app asked the run to stop, and must not read about a broken file instead.
+    #[test]
+    fn a_stop_counts_more_than_an_error_that_comes_with_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let pdf = folder.path().join("broken.pdf");
+        std::fs::write(&pdf, "no PDF").unwrap();
+        let args = ["translate".into(), pdf.into_os_string(), "--env-file".into(), folder.path().join("none").into_os_string()];
+        let cancel = CancellationToken::new();
+        assert_eq!(run(&args, &cancel), 1);
+        cancel.cancel();
+        assert_eq!(run(&args, &cancel), 130);
+    }
 
     #[test]
     fn a_document_that_brings_the_choice_down_goes_to_the_python_core() {

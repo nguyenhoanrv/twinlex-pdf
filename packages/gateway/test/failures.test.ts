@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { cleanEnvironment, type Environment } from "../src/environment.ts";
 import { classifyProviderFailure, type ErrorCode } from "../src/errors.ts";
 import { redact, redactSignIn } from "../src/redact.ts";
+import { startGateway } from "./support/gateway.ts";
+import { completions } from "./support/replies.ts";
 
 const classify = (message: string, status?: number, plan = false, headers: Record<string, string> = {}) =>
   classifyProviderFailure({ message, plan, secrets: [], ...(status !== undefined && { response: { status, headers } }) });
@@ -105,5 +107,54 @@ test("only system variables and provider variables the caller names stay in the 
   expect(env).toEqual({
     ...{ PATH: "/bin", https_proxy: "http://p", OPENAI_API_KEY: "a", TWINLEX_CUSTOM_API_KEY: "c" },
     ...{ TWINLEX_GATEWAY_ENV: "OPENAI_API_KEY, NODE_OPTIONS", AWS_MAX_ATTEMPTS: "1", AWS_EC2_METADATA_DISABLED: "true" },
+    ...{ NO_PROXY: "localhost,127.0.0.1,::1,[::1]", no_proxy: "localhost,127.0.0.1,::1,[::1]" },
+  });
+});
+
+describe("a model server on this machine is called without the proxy of the system", () => {
+  const closed = "http://127.0.0.1:9";
+  const proxies = { HTTP_PROXY: closed, HTTPS_PROXY: closed, ALL_PROXY: closed };
+  const cases: Record<string, Record<string, string>> = { "no exceptions": {}, "exceptions of the user": { no_proxy: "intranet.example" } };
+  for (const [name, env] of Object.entries(cases)) {
+    test(name, async () => {
+      const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => completions(["chào"]) });
+      const gateway = await startGateway({ ...proxies, ...env, TWINLEX_CUSTOM_API_KEY: "none" });
+      try {
+        for (const host of ["127.0.0.1", "localhost"]) {
+          const { status, body } = await gateway.ask("other/local", { base_url: `http://${host}:${server.port}/v1` });
+          expect([status, body.choices?.[0]?.message.content]).toEqual([200, "chào"]);
+        }
+      } finally {
+        await gateway.close();
+        await server.stop(true);
+      }
+    });
+  }
+
+  test("the exceptions of the user hold in both spellings, for other machines too", async () => {
+    const proxy = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => completions(["qua proxy"]) });
+    const isProxied = async (variables: Record<string, string>) => {
+      const gateway = await startGateway({ HTTP_PROXY: proxy.url.origin, ...variables, TWINLEX_CUSTOM_API_KEY: "none" });
+      const { status } = await gateway.ask("other/local", { base_url: "http://model.invalid/v1" }); // a name that no network has
+      await gateway.close();
+      return status === 200;
+    };
+    try {
+      expect(await isProxied({})).toBe(true);
+      for (const name of ["NO_PROXY", "no_proxy"]) {
+        expect(await isProxied({ [name]: "other.invalid" })).toBe(true);
+        for (const value of ["*", "model.invalid", "other.invalid, .invalid"]) expect(await isProxied({ [name]: value })).toBe(false);
+      }
+    } finally {
+      await proxy.stop(true);
+    }
+  });
+
+  test("the exceptions of the user stay", () => {
+    for (const env of [{ NO_PROXY: "a.example" }, { NO_PROXY: "b.example", no_proxy: "a.example" }] as Environment[]) {
+      cleanEnvironment(env);
+      expect(env.no_proxy).toBe("a.example,localhost,127.0.0.1,::1,[::1]");
+      expect(env.NO_PROXY).toBe(env.no_proxy);
+    }
   });
 });

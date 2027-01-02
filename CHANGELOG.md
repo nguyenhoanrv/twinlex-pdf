@@ -15,10 +15,12 @@ Viết 3 đến 5 điểm nổi bật trước, phần còn lại để dưới 
 
 ### Chi tiết
 
+- Dòng lệnh: bỏ lệnh `twinlex proxy`, vì lõi mới không còn proxy soát. Lượt soát vẫn chạy trong `twinlex translate`, kết quả ghi ở `review.jsonl`.
 - Linux: không cần WebKitGTK nữa, nhưng cần trình điều khiển đồ họa có Vulkan. Nếu cập nhật gói `.deb` trong app bị báo lỗi vì thiếu thư viện, chạy `sudo apt --fix-broken install`.
 - Trong bản dịch của trang scan, số trang không còn bị che, chữ chép ra không còn mất dấu cách, và ký hiệu như ≤, ≈, → chép ra được.
 - Phần tải thêm lấy từ Hugging Face, PyPI, GitHub hoặc ModelScope và được kiểm mã trước khi dùng. App không gửi nội dung tài liệu tới các nơi này.
 - App tải xong rồi mới gọi AI, nên mất mạng ở bước này không tốn tiền. Có mạng lại thì bấm Thử lại.
+- Máy đi mạng qua proxy giờ dùng được model chạy trên chính máy đó (Ollama, LM Studio). Trước đây yêu cầu tới model này bị gửi nhầm qua proxy.
 - Tài liệu đã dịch từ trước không tự sửa: hãy dịch lại các trang cần sửa.
 
 ## [0.4.10] - 2026-12-28

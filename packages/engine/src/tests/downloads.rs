@@ -115,6 +115,20 @@ async fn wrong_content_is_refused_and_the_second_address_used() {
     }
 }
 
+/// As ModelScope does.
+#[tokio::test]
+async fn a_second_address_that_wants_to_know_the_client_is_used() {
+    let server = FakeServer::start(|request| match request.path.split('/').nth(1) {
+        Some("one") => Reply::new(404, ""),
+        _ if request.agent.is_empty() => Reply::new(403, "denied by UA ACL"),
+        _ => good(request),
+    });
+    let home = Home::new();
+    home.ensure(&package(&server)).await.unwrap();
+    home.assert_complete(); // with the right content, which is checked for every address
+    assert!(server.requests().iter().all(|request| request.agent == "reqwest"), "the hosts do not learn which program asks");
+}
+
 #[tokio::test]
 async fn a_busy_server_is_asked_again_and_a_cut_connection_is_an_error() {
     let busy = std::sync::atomic::AtomicBool::new(true);

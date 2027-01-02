@@ -34,7 +34,7 @@ use crate::image_page;
 use crate::image_pages;
 use crate::json::truthy;
 use crate::out_dir::{RESULT_FILE, read_object};
-use crate::page_text::{self, count_chars};
+use crate::page_text;
 use crate::pages::{self, canonical, covered, to_spec};
 use crate::runs::Run;
 use crate::scan;
@@ -185,12 +185,7 @@ pub fn translate(
     let selected = pages::parse(options.pages.as_deref(), text.len())?;
     let lang = if options.work == Work::Translate {
         let read_pictures = |pages: &[usize], others_have_text: bool| {
-            let mut pages = pages.to_vec();
-            if others_have_text {
-                // an empty page has nothing to read; in a document without any text the letters may be drawn as shapes
-                let pictures = image_pages::find(&pdf, &count_chars(&text))?;
-                pages.retain(|page| pictures.iter().any(|picture| picture.index == *page));
-            }
+            let pages = image_pages::to_read_for_language(&pdf, &text, pages, others_have_text)?;
             if pages.is_empty() {
                 return Ok(None);
             }
