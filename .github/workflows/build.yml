@@ -185,6 +185,8 @@ jobs:
           path: pictures
           if-no-files-found: warn
 
+  # This job holds the signing keys and the next one may write to the repository, so their actions are named by commit: a tag can be moved to
+  # other code. The same goes for warm-rust-cache.yml, whose cache is used here.
   package:
     name: ${{ matrix.name }}
     needs: version
@@ -206,7 +208,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Install what GPUI, MuPDF and the packager need
         if: runner.os == 'Linux'
@@ -216,12 +218,12 @@ jobs:
             libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libssl-dev libvulkan1 mesa-vulkan-drivers xvfb xauth \
             file patchelf desktop-file-utils
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with:
           node-version: 22
 
       # Compiles the model gateway; its version is part of the executable, so it is pinned.
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2.2.0
         with:
           bun-version-file: packages/gateway/.bun-version
           no-cache: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -232,11 +234,11 @@ jobs:
         if: runner.os == 'Windows'
         run: echo "BUN_INSTALL_CACHE_DIR=$GITHUB_WORKSPACE\\.bun-cache" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1  # stable
 
       # Filled on main by warm-rust-cache.yml, with the same shared-key. A tag saves no cache in this job: no later tag could read it, and
       # each release would push the caches of main out of the repository's 10 GB.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
           workspaces: |
             apps/desktop
@@ -245,7 +247,7 @@ jobs:
           save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
       # What build.ts downloads, and the models its check takes from the user's cache.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           path: |
@@ -282,7 +284,12 @@ jobs:
           echo "PATCHELF=$GITHUB_WORKSPACE/tools/build-core/linuxdeploy-patchelf.sh" >> "$GITHUB_ENV"
           # The packager downloads AppRun for its owner only to run, which appimagetool now refuses. It leaves one that is there as it is.
           apprun="AppRun-$(uname -m)"
+          case "$apprun" in
+            AppRun-x86_64) sum=f30140a43a0a59e46db21bdefdf749b9e9f2c6946e92afabbacf98b8ae73fb4f ;;
+            AppRun-aarch64) sum=072f17c0895a85c490282fe5395c5007e5fc75da727e553b3b8fb680feb11578 ;;
+          esac
           curl -fsSL --retry 5 -o "$RUNNER_TEMP/$apprun" "https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/$apprun"
+          echo "$sum  $RUNNER_TEMP/$apprun" | sha256sum --check
           install -Dm755 "$RUNNER_TEMP/$apprun" "$HOME/.cache/.cargo-packager/AppImage/$apprun"
 
       # macOS ties the privacy permissions a user grants (Downloads, Documents...) to the app's signature. An ad-hoc signature names one
@@ -522,7 +529,7 @@ jobs:
           done
           ls packages-out
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: twinlex-${{ matrix.bundle }}
           path: packages-out/*
@@ -544,11 +551,11 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TAG: v${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Read the release notes from CHANGELOG.md
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: ffurrer2/extract-release-notes@v3.1.0
+        uses: ffurrer2/extract-release-notes@273da39a24fb7db106a35526c8162815faffd31d  # v3.1.0
         with:
           release_notes_file: notes.md
 
@@ -556,7 +563,7 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         run: echo "Bản thử" > notes.md
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: twinlex-@(macos|windows|linux-x64)
           path: release
