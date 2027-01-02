@@ -25,6 +25,7 @@ mod progress;
 mod reading;
 mod rebuild;
 mod records;
+mod references;
 mod retranslate;
 mod scans;
 mod secrets;

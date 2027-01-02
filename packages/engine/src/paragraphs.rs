@@ -132,6 +132,10 @@ pub fn drawn_boxes(document: &TypesettingIrDocument) -> HashMap<String, [f64; 4]
     for page in document.pages() {
         for paragraph in page.paragraphs() {
             let Some((id, _)) = debug_id(paragraph.origin()) else { continue };
+            // only a paragraph that stayed still has its formulas: without them the box would be too small
+            if paragraph.content().iter().any(|part| matches!(part, TypesettingParagraphContent::Formula { .. })) {
+                continue;
+            }
             let mut area: Option<BoundingBox> = None;
             for part in paragraph.content() {
                 let TypesettingParagraphContent::RenderedCharacter { value: character } = part else { continue };
