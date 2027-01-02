@@ -52,8 +52,9 @@ const SENTENCES: [&str; 10] = [
     "Most of the remaining errors of {} come from pages where the original layout was already ambiguous.",
 ];
 
+/// Does not keep the file open: tests start engines all the time, and on Windows each would hold the files open here until it ends.
 pub fn open(path: &Path) -> PdfDocument {
-    pdf_store::open(path.to_str().unwrap()).unwrap()
+    pdf_store::from_bytes(&std::fs::read(path).unwrap()).unwrap()
 }
 
 /// Puts some pages of another document (0-based) at the end.

@@ -124,7 +124,10 @@ impl Gateways {
         let mut command = Command::new(executable(&self.variables)?);
         command.args(args).env_clear().envs(env.iter()).stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
         #[cfg(windows)]
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+        {
+            command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+            crate::inherited_files::keep();
+        }
         command.spawn().map_err(|e| GatewayError(format!("không chạy được {GATEWAY}: {e}")))
     }
 

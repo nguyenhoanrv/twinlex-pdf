@@ -6,7 +6,7 @@ use babeldoc_engine::mupdf::{Boxes, Finish, finish};
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 
 use super::faces;
-use crate::files::patiently;
+use crate::files::rename_over;
 use crate::pipeline::fonts::names;
 
 /// Saves `document` in place of the file `path`, which it may have been read from. Of the fonts only the glyphs that are used stay, and
@@ -27,7 +27,7 @@ pub fn save_over(document: PdfDocument, path: &Path) -> anyhow::Result<()> {
         #[cfg(all(test, unix))]
         assert!(!is_open_here(path), "something still holds the document: Windows would not let it be replaced");
         finish(&whole, &last, &Boxes::new(), &Finish { garbage: 4, own_fonts: names().into_iter().chain(faces::names().map(str::to_owned)).collect(), ..Finish::default() })?;
-        anyhow::Ok(patiently(|| std::fs::rename(&last, path))?)
+        anyhow::Ok(rename_over(&last, path)?)
     })();
     for file in [whole, last] {
         let _ = std::fs::remove_file(file); // gone already where all went well

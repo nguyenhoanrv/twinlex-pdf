@@ -15,6 +15,8 @@ mod file_errors;
 mod gateway;
 mod image_pages;
 mod glossary;
+#[cfg(windows)]
+mod inherited_files;
 mod japanese;
 mod japanese_documents;
 mod llm;

@@ -4,8 +4,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::file_errors::is_held;
-use crate::files::{patiently, remove_if_there};
+use crate::files::{not_replaced, patiently, remove_if_there};
 
 /// Where old files go that cannot be put back: nothing ever deletes it.
 const RESCUED: &str = "ban-cu-chua-tra-lai";
@@ -72,17 +71,12 @@ pub fn replace_all(files: &[Replacement], kept: &Path) -> io::Result<()> {
         match replaced {
             Ok(was_there) => done.push((place, was_there.then_some(old))),
             Err(e) => {
-                let why = match is_held(&e) {
-                    true => format!("{} đang được chương trình khác mở nên không thay được: hãy đóng chương trình đó rồi thử lại", name.display()),
-                    false => format!("không thay được {}: {e}", name.display()),
-                };
                 let more = match put_back(done) {
                     Ok(None) => String::new(),
                     Ok(Some(rescued)) => format!("; một số file cũ chưa trả lại được chỗ cũ, đang nằm trong {}", rescued.display()),
                     Err(other) => format!("; không trả lại được bản cũ: {other}"),
                 };
-                let kind = if is_held(&e) { io::ErrorKind::PermissionDenied } else { e.kind() };
-                return Err(io::Error::new(kind, why + &more));
+                return Err(not_replaced(&e, place, &more));
             }
         }
     }

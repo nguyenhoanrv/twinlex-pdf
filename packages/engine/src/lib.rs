@@ -28,6 +28,8 @@ pub mod gateway;
 pub mod glossary;
 pub mod image_page;
 pub mod image_pages;
+#[cfg(windows)]
+pub mod inherited_files;
 pub mod install;
 pub mod json;
 pub mod layout;

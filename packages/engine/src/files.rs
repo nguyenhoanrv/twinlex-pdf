@@ -44,6 +44,21 @@ pub fn put_in_place(file: TempPath, path: &Path) -> io::Result<()> {
     })
 }
 
+/// Gives a finished file the name `place`, in place of the file that has it. The error names the file and says what the user can do.
+pub fn rename_over(file: &Path, place: &Path) -> io::Result<()> {
+    patiently(|| std::fs::rename(file, place)).map_err(|e| not_replaced(&e, place, ""))
+}
+
+/// The error of a file that could not be replaced, for the user; `more` is what else happened.
+pub fn not_replaced(error: &io::Error, place: &Path, more: &str) -> io::Error {
+    let name = place.file_name().unwrap_or_default().display();
+    if is_held(error) {
+        let why = format!("{name} đang được chương trình khác mở nên không thay được: hãy đóng chương trình đó rồi thử lại{more}");
+        return io::Error::new(io::ErrorKind::PermissionDenied, why);
+    }
+    io::Error::new(error.kind(), format!("không thay được {name}: {error}{more}"))
+}
+
 /// Deletes a file that may not be there.
 pub fn remove_if_there(path: &Path) -> io::Result<()> {
     match std::fs::remove_file(path) {
