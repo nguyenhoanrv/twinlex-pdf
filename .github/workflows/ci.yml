@@ -1,12 +1,10 @@
 # Checks on every pull request and every push to main, on Ubuntu. There is no path filter: the ruleset protect-main requires
 # each job below by name, so a workflow that did not start (docs-only change) would leave the PR waiting for them forever.
-# Instead the core jobs start and skip their steps when no file the Python core's tests read has changed (see the shards job).
 # - engine: lint and tests of the Rust engine (packages/engine), whole translations compared with recorded ones among them; tests of what starts
 #   it in the app (packages/desktop-core), of packages/gateway (which needs Bun: they run the compiled executable) and of tools/build-core.
 # - desktop: lint, tests and pictures of the app (apps/desktop), the tests of packages/contracts, Biome over the TypeScript and tools/, and a
 #   check that the code generated from the schemas matches the committed files (`gen -- --check`). build.yml runs the app on macOS and Windows.
-# - core: until packages/core is deleted, one job per shard of packages/core/tests/shards.toml (the Python core's pytest except `samples` and
-#   `macos`; Linux golden is one shard). The core calls models through packages/gateway, so each job compiles it with Bun.
+# - shards, core: do nothing. protect-main still asks for them by name; they can go once it asks for `engine` instead.
 # They go through turbo (`npx turbo run ...`), the same commands as on a dev machine; see turbo.json and each package's package.json.
 name: ci
 
@@ -21,139 +19,35 @@ permissions:
 
 env:
   TURBO_TELEMETRY_DISABLED: "1"
-  PYTHONUTF8: "1"
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Shard names are read from shards.toml, so adding a shard there adds a job; the `rest` shard checks itself that no test is left out.
+  # The tests of the core that was written in Python ran in these jobs. They only keep the names that protect-main waits for.
   shards:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read  # gh run list
-    outputs:
-      names: ${{ steps.list.outputs.names }}
-      core: ${{ steps.changes.outputs.core }}
     steps:
-      - uses: actions/checkout@v7
-
-      - id: list
-        run: echo "names=$(python3 tools/run-test-shards.py --list)" >> "$GITHUB_OUTPUT"
-
-      # Compared with the last commit of main whose ci run passed, not with the previous push: a push that failed or was cancelled
-      # halfway must not hide its changes behind a later docs-only push. A run started by hand always tests everything.
-      - id: changes
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          core=true
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ]; then
-            passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success \
-              --limit 1 --json headSha --jq '.[0].headSha // ""') || passed=""
-            if [ -n "$passed" ] && git fetch --no-tags --depth=1 origin "$passed"; then
-              core=$(python3 tools/run-test-shards.py --needed-since "$passed")
-            fi
-          fi
-          echo "run the core tests: $core"
-          echo "core=$core" >> "$GITHUB_OUTPUT"
+      - run: echo "Nothing to do, see the comment in the workflow."
 
   core:
     needs: shards
     name: core (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 5
     strategy:
-      fail-fast: false  # see every broken shard in one run
       matrix:
-        shard: ${{ fromJSON(needs.shards.outputs.names) }}
+        shard: [edits, ledger, rebuild, golden, rest]
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Nothing to test
-        if: needs.shards.outputs.core != 'true'
-        run: echo "No file the core's tests read has changed since the last green run on main, see the shards job."
-
-      - uses: astral-sh/setup-uv@v10.4.0  # same version as build.yml
-        if: needs.shards.outputs.core == 'true'
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      - name: Set up the Python environment
-        if: needs.shards.outputs.core == 'true'
-        run: uv sync --frozen
-
-      # BabelDOC's fonts, layout model, cmaps and tiktoken (about 500 MB) and the RapidOCR models (31 MB). Not cached:
-      # ~/.cache/babeldoc/working (the working directory) or ~/.cache/pdf2zh_next (the translation cache, which would make tests bypass the review proxy).
-      - uses: actions/cache@v6
-        if: needs.shards.outputs.core == 'true'
-        with:
-          path: |
-            ~/.cache/babeldoc/models
-            ~/.cache/babeldoc/fonts
-            ~/.cache/babeldoc/cmap
-            ~/.cache/babeldoc/tiktoken
-            ~/.cache/twinlex/rapidocr
-          key: ci-models-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-          restore-keys: ci-models-${{ runner.os }}-
-
-      # Download all models when the cache is empty (does nothing when it is already there): BabelDOC's font test runs in a network-blocked directory,
-      # so it would FAIL with a cold cache, and the RapidOCR test would skip without the models.
-      - name: Warm up BabelDOC and RapidOCR models
-        if: needs.shards.outputs.core == 'true'
-        run: |
-          uv run python -c "from babeldoc.assets.assets import warmup; warmup()"
-          uv run python -c "from twinlex import ocr_rapid; ocr_rapid._engine()"
-
-      # No npm cache here: few packages are installed, and a cache sharing its key with the desktop job would be saved without the desktop's packages.
-      - uses: actions/setup-node@v7
-        if: needs.shards.outputs.core == 'true'
-        with:
-          node-version: 22
-
-      # The gateway is compiled with Bun; its version is part of the executable, so it is pinned.
-      - uses: oven-sh/setup-bun@v2
-        if: needs.shards.outputs.core == 'true'
-        with:
-          bun-version-file: packages/gateway/.bun-version
-
-      # turbo (a root devDependency) and the packages compiled into the gateway; the core has no npm packages.
-      - name: Install turbo and the gateway's packages
-        if: needs.shards.outputs.core == 'true'
-        run: npm ci --workspace @twinlex/core --workspace @twinlex/gateway --include-workspace-root
-
-      # The core finds it at packages/gateway/dist.
-      - name: Build the model gateway
-        if: needs.shards.outputs.core == 'true'
-        run: npm run build --workspace @twinlex/gateway
-
-      - name: Configure the runner
-        if: needs.shards.outputs.core == 'true'
-        run: nproc; free -m
-
-      # packages/core's test:ci script calls tools/run-test-shards.py; after the first `--` come that script's arguments.
-      - name: Test the core (${{ matrix.shard }})
-        if: needs.shards.outputs.core == 'true'
-        run: >-
-          npx turbo run test:ci --filter=@twinlex/core --log-order=stream --log-prefix=none
-          -- --shard "${{ matrix.shard }}" -- -v --durations=20
+      - run: echo "Nothing to do, see the comment in the workflow."
 
   engine:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-
-      # Until packages/core is deleted: a few tests run its Python (`uv run`).
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --frozen
 
       - uses: actions/setup-node@v7
         with:
@@ -226,13 +120,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Until packages/core is deleted: its lint and typecheck, and the scripts of packages/contracts that are or make Python.
-      - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-      - run: uv sync --frozen
-
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -267,10 +154,6 @@ jobs:
       - name: Lint and format check of the TypeScript
         run: npx biome ci --error-on-warnings
 
-      # Until packages/core is deleted: ruff check, ruff format --check and pyright (pinned in the `dev` uv group); pyright needs the job's node.
-      - name: Lint and typecheck the core
-        run: npx turbo run lint typecheck --filter=@twinlex/core --log-order=stream
-
       - name: Lint the app
         run: npx turbo run lint --filter=@twinlex/desktop --log-order=stream
 
@@ -301,7 +184,7 @@ jobs:
           key: contracts-tools-${{ runner.os }}-${{ hashFiles('packages/contracts/scripts/gen.mjs') }}
           restore-keys: contracts-tools-${{ runner.os }}-
 
-      # Regenerates Python and Rust into a temp directory and compares with the committed files; on a difference it prints the diff and exits 1. rustfmt comes from
+      # Regenerates the types into a temp directory and compares with the committed files; on a difference it prints the diff and exits 1. rustfmt comes from
       # the toolchain pinned in gen.mjs (the script installs a minimal one itself), not the job's stable toolchain.
       - name: Code generated from the schemas matches the committed files
         run: npm run gen --workspace @twinlex/contracts -- --check
